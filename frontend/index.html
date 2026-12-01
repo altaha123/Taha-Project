@@ -222,6 +222,7 @@
 <link rel="stylesheet" href="calls.css?v=20261121-type">
 <link rel="stylesheet" href="watchlists.css?v=20261121-fill">
 <link rel="stylesheet" href="strategy-lab.css?v=20261121-type">
+<link rel="stylesheet" href="price-action.css?v=20261201">
 <link rel="stylesheet" href="picks.css?v=20261127-three">
 <script src="picks.js?v=20261127-review"></script>
 <script src="universe-voyage.js?v=20261120-seo"></script>
@@ -275,6 +276,7 @@
 <script src="calls.js?v=20261121-type" defer></script>
 <script src="watchlists.js?v=20261121-fill" defer></script>
 <script src="strategy-lab.js?v=20261121-type" defer></script>
+<script src="price-action.js?v=20261201" defer></script>
 </template>
 <script>AltahaBoot.declared()</script>
 <script>AltahaBoot.late(1)</script>
@@ -1475,6 +1477,7 @@
         <button id="tab-calls" role="menuitem">Track record</button>
         <button id="tab-watchlists" role="menuitem">Watchlists</button>
         <button id="tab-strategies" role="menuitem">Strategy lab</button>
+        <button id="tab-priceaction" role="menuitem">Price action</button>
         <button id="tab-results" role="menuitem">Results</button>
         <button id="tab-options" role="menuitem">Options</button>
         <button id="tab-wow" role="menuitem">WOW orders</button>
@@ -1501,6 +1504,8 @@
   <div id="view-watchlists" style="display:none" aria-label="Watchlists"></div>
   <!-- Textbook trading rules tested on one stock, beside holding it (strategy-lab.js). -->
   <div id="view-strategies" style="display:none" aria-label="Strategy lab"></div>
+  <!-- Price-action setups on the latest candle, read from the live bars (price-action.js). -->
+  <div id="view-priceaction" style="display:none" aria-label="Price action"></div>
 
   <div id="view-screener" style="display:none">
   <div class="searchrow">
@@ -2427,11 +2432,11 @@ const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7
 
 
 /* ── Tabs ───────────────────────────────────────────────────────────── */
-const TABS = ["today","ideahub","money","screener","ideas","filings","deals","flows","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies"];
+const TABS = ["today","ideahub","money","screener","ideas","filings","deals","flows","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction"];
 /* Tabs that live under the More menu rather than in the main bar. The bar was
    carrying nine items, which on a phone wrapped to two rows and made everything
    look equally important. Five primary, the rest one tap away. */
-const OVERFLOW_TABS = ["today","ideahub","money","deals","flows","special","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies"];
+const OVERFLOW_TABS = ["today","ideahub","money","deals","flows","special","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction"];
 function closeMore(){
   const m = $("moreMenu"), b = $("tab-more");
   if(m) m.classList.remove("open");
@@ -2576,6 +2581,8 @@ function switchTab(which){
   if(which==="calls" && window.AltahaCalls) window.AltahaCalls.open();
   if(which==="watchlists" && window.AltahaWatchlists) window.AltahaWatchlists.open();
   if(which==="strategies" && window.AltahaStrategyLab) window.AltahaStrategyLab.open();
+  // Price action asks the server again only while it is the page on screen.
+  if(window.AltahaPriceAction) window.AltahaPriceAction[which==="priceaction" ? "open" : "close"]();
   refreshSegsSoon();
   // The Alerts page polls only while it is the page on screen (laPoll).
   laPoll(which === "live");

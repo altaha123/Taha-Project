@@ -194,7 +194,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await page.locator('#sh-mega-research').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#sh-mega-discover').isVisible(), false, 'two menus are open at once');
   assert.deepEqual(await menuTabs('research'),
-                   ['query', 'lenses', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'calls']);
+                   ['query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'calls']);
   assert.match(await page.locator('#sh-mega-research .sh-mega-lead').innerText(), /Open Ideas/);
   await page.screenshot({ path: path.join(output, '1280-menu-ideas.png') });
   await page.locator('.sh-doorwrap[data-sec="portfolio"]').hover();
@@ -331,7 +331,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await page.locator('#sh-sheet-research').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#sh-sheet-discover').isVisible(), false, 'two doors are showing at once');
   assert.deepEqual(await sheetTabs('research'),
-                   ['query', 'lenses', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'calls']);
+                   ['query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'calls']);
   await sheet.locator('.sh-sheet-tab[data-sec="research"]').press('ArrowRight');
   await page.locator('#sh-sheet-portfolio').waitFor({ state: 'visible' });
   assert.deepEqual(await sheetTabs('portfolio'), ['portfolio', 'watchlists', 'broker.html', 'allocate', 'planner', 'advisors.html', 'wealth.html']);
@@ -427,7 +427,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   ['ideas', 'screener', 'charts', 'results', 'investors', 'funds', 'filings', 'concalls',
    'social', 'vocab', 'calls', 'portfolio', 'planner', 'live', 'deals', 'flows', 'special',
    'wow', 'options', 'allocate', 'score', 'query', 'lenses',
-   'today', 'ideahub', 'money', 'strategies'].forEach(t => {
+   'today', 'ideahub', 'money', 'strategies', 'priceaction'].forEach(t => {
     assert.ok(owners[t], `${t} lost its home in the restructure`);
   });
 
@@ -438,7 +438,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   assert.equal(sections[2].tabs[0], 'money');
   ['live', 'deals', 'flows', 'wow', 'special', 'results', 'filings', 'options', 'screener'].forEach(t =>
     assert.equal(owners[t], 'discover', `${t} belongs behind Market`));
-  ['ideas', 'query', 'lenses', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
+  ['ideas', 'query', 'lenses', 'priceaction', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
     assert.equal(owners[t], 'research', `${t} belongs behind Ideas`));
   ['portfolio', 'allocate', 'planner'].forEach(t => assert.equal(owners[t], 'portfolio', `${t} belongs behind Portfolio`));
   /* Setups ("Opportunities now") was removed as a tool: Market's own page

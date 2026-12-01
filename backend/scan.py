@@ -58,6 +58,12 @@ try:
 except Exception:
     breakouts = None
 
+# The Price action page reads the same bars the same way (price_action.py).
+try:
+    import price_action
+except Exception:
+    price_action = None
+
 # The point-in-time ledger. Optional import: if pit_store.py isn't present
 # the scan still runs exactly as before, it just records nothing.
 try:
@@ -662,8 +668,15 @@ def phase1(symbols, progress, state, chunk_size=None):
                     bo = breakouts.read_daily(df, drop_partial=bo_partial) if breakouts else None
                 except Exception:
                     bo = None
+                # None for all but the few hundred most-traded names, so this
+                # is not held for every candidate.
+                try:
+                    pa = (price_action.read_daily(df, drop_partial=bo_partial)
+                          if price_action else None)
+                except Exception:
+                    pa = None
                 candidates.append({"symbol": s, "score": tech["score"], "turnover": turnover,
-                                   "leader_sig": sig, "bo": bo})
+                                   "leader_sig": sig, "bo": bo, "pa": pa})
                 del tech
             except Exception:
                 skipped_nodata += 1
@@ -1761,10 +1774,19 @@ def run_scan(progress=None, names=None, checkpoint=None):
             breakouts.ingest({str(c["symbol"]).upper(): c.get("bo") for c in main_cands}, meta=meta)
         except Exception:
             pass
+    # The Price action page: the same pass, the same rule about who may
+    # replace it.
+    if price_action is not None and names is None:
+        try:
+            price_action.ingest({str(c["symbol"]).upper(): c.get("pa") for c in main_cands},
+                                meta={sym: {"sector": b.get("sector")} for sym, b in blocks.items()})
+        except Exception:
+            pass
     for c in cands:
         c["leader"] = blocks.get(str(c["symbol"]).upper())
         c.pop("leader_sig", None)
         c.pop("bo", None)
+        c.pop("pa", None)
     del blocks
     _note_attempt(phase="phase 2: fundamentals and archetypes",
                   candidates=len(cands))

@@ -29,7 +29,7 @@ and its own address, in exactly one door.
 | Door | The question it answers | What lives behind it |
 |---|---|---|
 | **Market** (`#discover`) | *What is happening today?* | A live overview — Nifty and the other indices, a three-month chart, FII/DII flows, every sector, the movers, headlines — then Alerts, Big trades, Order wins, Delivery trends, Results calendar, Filings & news, Options and the Market board |
-| **Ideas** (`#research`) | *What should I look at?* | Stock picks for a week, a month, momentum and the long term — see [`research/IDEAS-STUDY.md`](research/IDEAS-STUDY.md) — then the Track record, the Screener, Investor styles (with the companies several styles agree on), the Forum ([`FORUM.md`](FORUM.md)), the Research Deck ([`RESEARCH-DECK.md`](RESEARCH-DECK.md)), Who owns what and Fund houses, Charts, the Strategy lab ([`STRATEGY-LAB.md`](STRATEGY-LAB.md)) and Concalls |
+| **Ideas** (`#research`) | *What should I look at?* | Stock picks for a week, a month, momentum and the long term — see [`research/IDEAS-STUDY.md`](research/IDEAS-STUDY.md) — then the Track record, the Screener, Investor styles (with the companies several styles agree on), the Forum ([`FORUM.md`](FORUM.md)), the Research Deck ([`RESEARCH-DECK.md`](RESEARCH-DECK.md)), Who owns what and Fund houses, Charts, Price action (setups on the live bars, see below), the Strategy lab ([`STRATEGY-LAB.md`](STRATEGY-LAB.md)) and Concalls |
 | **Portfolio** (`#portfolio`) | *How am I doing, and what next?* | Your saved portfolio, the Watchlists, Your broker (connect Dhan or Zerodha, see funds, holdings and orders, and trade from any stock page — see [`BROKER.md`](BROKER.md)), the Portfolio review — see [`IC-REVIEW.md`](IC-REVIEW.md) — the Allocation plan ([`ALLOCATE-FLOW.md`](ALLOCATE-FLOW.md)), the Money planner (the month work becomes optional, and what moves it — see below), Advisors, and the Wealth desk for portfolio managers ([`WEALTH-DESK.md`](WEALTH-DESK.md)) |
 | **Me** | Account, settings and learning | Sign in, Altaha Pro (plans and pricing: ₹5,000 a quarter or ₹15,000 a year), appearance, the watchlist, How the score works, the Glossary, Post drafts |
 
@@ -313,6 +313,50 @@ fragments that were joined and eval'd.
 `window.AltahaCharts.state()` reports what is on screen, for tests and for
 anyone driving the chart from code. `frontend/tests/charts-browser.cjs` places
 every tool and runs the rest on desktop and on a phone.
+
+## Price action — setups on the live bars
+
+`#research/priceaction` (`backend/price_action.py`, `/price-action`,
+`frontend/price-action.js`). Which of the 400 most-traded stocks show a
+price-action setup on the latest candle. During market hours that candle is
+today's, read from the same 20-second bulk quote the alerts use, so the list
+changes through the session; after the close it is the candle that closed.
+
+The method is the one Rayner Teo teaches, four questions in a fixed order,
+and every card shows which of the four its setup has:
+
+| | Question | The rule here |
+|---|---|---|
+| **M** | Market structure | Uptrend, downtrend or sideways, from the 200-day average. A bullish setup is never listed in a downtrend |
+| **A** | Area of value | The price is at one of the two strongest support or resistance zones on its side (`levels.py`) |
+| **E** | Entry trigger | A hammer or engulfing candle at the zone, a false break, or a break after a buildup |
+| **E** | Exit | Stop one ATR beyond the level, target just before the next zone, reward at least equal to the risk |
+
+A setup needs three of the four to be listed. The setups: pullback to
+support, break and retest, the bottom of a range, a breakout after higher
+lows or a tight buildup (never a breakout out of nowhere, and never one that
+has already run), coiling under resistance, and a false break. Each has a
+mirror for falling prices, found by turning the chart upside down and running
+the same rules.
+
+Three things to know before changing it:
+
+- **A setup on an unfinished candle is "Forming", not a signal.** A hammer at
+  11:00 can be a plain red candle by 15:30. The status says which it is
+  (waiting for a trigger, forming now, confirmed at close), and the method
+  enters on the open after a confirmed trigger.
+- **It costs no data call.** The daily bars come from the after-close scan
+  (`scan.phase1` hands each frame to `price_action.read_daily`), today's candle
+  from the quote `intraday.py` already takes. The reading runs when the page
+  asks, at most once every 15 seconds, never inside the alert pass.
+- **It prints a stop and a target.** Like the Alerts page, this is a chart
+  reading by fixed rules and the page says so (`price_action.DISCLAIMER`). It
+  does not say buy or sell, and it should stay that way: see the note on
+  advice at the top of this file.
+
+Tests: `backend/tests/test_price_action.py`.
+
+---
 
 ## Strategy lab — would a trading rule have beaten holding?
 

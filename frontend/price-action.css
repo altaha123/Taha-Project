@@ -1,0 +1,92 @@
+/* Altaha — Price action (price-action.js). Site tokens, so both themes follow.
+   Green and red are kept for the day's move, as everywhere else: a bullish or
+   bearish setup is a word and an arrow, and a status is a tint. */
+
+.pa { max-width: 1120px; margin: 0 auto; padding: 8px 0 56px; color: var(--text-primary); }
+.pa * { box-sizing: border-box; }
+.pa-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.pa-head { margin: 4px 0 var(--sp-5); }
+.pa-kick { font: 500 var(--fs-label)/var(--lh-small) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); margin: 0 0 8px; }
+.pa-head h2 { font: 500 var(--fs-h1)/var(--lh-h1) var(--font-display); letter-spacing: var(--ls-heading); margin: 0; }
+.pa-lede { color: var(--text-secondary); font-size: var(--fs-body); line-height: var(--lh-body); max-width: 720px; margin: 12px 0 0; }
+
+/* Where the page is reading from: live quotes or the last closed candle. */
+.pa-status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-raised); border-radius: var(--r-control); color: var(--text-secondary);
+  font-size: var(--fs-small); line-height: var(--lh-small); margin: 0 0 var(--sp-4); }
+.pa-status b { color: var(--text-primary); font-weight: 600; }
+.pa-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--text-muted); margin-right: 6px; transform: translateY(-1px); }
+.pa-status.live .pa-dot { background: var(--highlight); animation: pa-beat 2s ease-in-out infinite; }
+@keyframes pa-beat { 50% { transform: translateY(-1px) scale(1.5); } }
+@media (prefers-reduced-motion: reduce) { .pa-status.live .pa-dot { animation: none; } }
+
+/* The four things the method asks for. */
+.pa-how { border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface); margin: 0 0 var(--sp-5); }
+.pa-how > summary { cursor: pointer; padding: var(--sp-3) var(--sp-4); font: 500 var(--fs-body)/var(--lh-body) var(--font-sans); color: var(--text-primary); }
+.pa-how > summary span { color: var(--text-muted); font-weight: 400; margin-left: 8px; }
+.pa-how > summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-four { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0; border-top: 1px solid var(--border); }
+.pa-four div { padding: var(--sp-4); min-width: 0; }
+.pa-four b { display: block; font: 500 var(--fs-body)/var(--lh-body) var(--font-sans); }
+.pa-four b i { font: 500 var(--fs-h3)/var(--lh-none) var(--font-display); font-style: normal; color: var(--highlight-text); margin-right: 8px; }
+.pa-four p { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--fs-small); line-height: var(--lh-small); }
+.pa-words { margin: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); border-top: 1px solid var(--border); color: var(--text-secondary); font-size: var(--fs-small); line-height: var(--lh-small); }
+.pa-words b { color: var(--text-primary); font-weight: 600; }
+
+/* Filters */
+.pa-filters { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; margin: 0 0 var(--sp-4); }
+.pa-group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pa-group > span { font: 500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); margin-right: 2px; }
+.pa-filters .chip { height: 32px; padding: 0 var(--sp-3); font-size: var(--fs-small); }
+.pa-filters .chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-filters .chip em { font-style: normal; color: var(--text-muted); margin-left: 6px; font-variant-numeric: tabular-nums; }
+
+/* States */
+.pa-wait, .pa-none { padding: var(--card-pad); border: 1px dashed var(--border); border-radius: var(--r-card); color: var(--text-secondary); font-size: var(--fs-body); line-height: var(--lh-body); }
+.pa-wait small, .pa-none small { display: block; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); margin-top: 4px; }
+.pa-err { padding: var(--sp-3) var(--sp-4); border-left: 2px solid var(--loss); border-radius: var(--r-control); background: var(--loss-bg); color: var(--text-primary); font-size: var(--fs-body); line-height: var(--lh-body); }
+.pa-err button { margin-left: 8px; border: 0; background: none; color: var(--highlight-text); font: 500 var(--fs-body) var(--font-sans); text-decoration: underline; cursor: pointer; }
+
+/* The setups */
+.pa-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: var(--sp-4); }
+.pa-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-card); padding: var(--sp-4) var(--sp-5); min-width: 0;
+  display: flex; flex-direction: column; gap: var(--sp-3); }
+.pa-top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pa-sym { font: 600 var(--fs-body)/var(--lh-body) var(--font-sans); color: var(--text-primary); text-decoration: none; letter-spacing: normal; }
+.pa-sym:hover { color: var(--highlight-text); text-decoration: underline; }
+.pa-sym:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.pa-px { font: 400 var(--fs-small)/var(--lh-small) var(--font-mono); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.pa-px .chg-up::before { content: "\25B2\00A0"; display: inline-block; transform: scale(.72); transform-origin: left center; }
+.pa-px .chg-down::before { content: "\25BC\00A0"; display: inline-block; transform: scale(.72); transform-origin: left center; }
+.pa-pill { margin-left: auto; display: inline-flex; align-items: center; height: 22px; padding: 0 var(--sp-2); border-radius: var(--r-pill);
+  font: 500 var(--fs-label)/var(--lh-none) var(--font-sans); white-space: nowrap; background: var(--wash-strong); color: var(--text-secondary); }
+.pa-pill.forming { background: var(--warning-bg); color: var(--warning); }
+.pa-pill.confirmed { background: var(--info-bg); color: var(--info); }
+
+.pa-title { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--font-display); letter-spacing: var(--ls-heading); }
+.pa-side { display: block; margin-top: 2px; font: 500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+
+/* Trend, level, trigger, exit: a filled mark for what the setup has. */
+.pa-ticks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.pa-ticks li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: var(--r-control);
+  background: var(--wash); color: var(--text-muted); font: 500 var(--fs-label)/var(--lh-none) var(--font-sans); text-align: center; }
+.pa-ticks li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--border-strong); }
+.pa-ticks li.on { background: var(--highlight-subtle); color: var(--highlight-text); }
+.pa-ticks li.on::before { background: var(--highlight); border-color: var(--highlight); }
+
+.pa-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; margin: 0; }
+.pa-levels div { min-width: 0; }
+.pa-levels dt { font: 500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.pa-levels dd { margin: 2px 0 0; font: 400 var(--fs-body)/var(--lh-body) var(--font-mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.pa-why { margin: 0; padding: 0 0 0 18px; color: var(--text-secondary); font-size: var(--fs-small); line-height: var(--lh-small); display: grid; gap: 4px; }
+.pa-warn { margin: 0; padding: var(--sp-2) var(--sp-3); border-left: 2px solid var(--warning); border-radius: var(--r-xs); background: var(--warning-bg);
+  color: var(--text-primary); font-size: var(--fs-small); line-height: var(--lh-small); }
+
+.pa-disc { margin: var(--sp-6) 0 0; color: var(--text-muted); font-size: var(--fs-small); line-height: var(--lh-small); max-width: 760px; }
+
+@media (max-width: 480px) {
+  .pa-card { padding: var(--sp-4); }
+  .pa-levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
