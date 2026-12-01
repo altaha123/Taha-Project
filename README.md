@@ -1033,21 +1033,30 @@ point and target. Code: `backend/breakouts.py` (the rules) and
   fires only when the cross is fresh (the price was on the other side minutes
   ago — not a gap, not yesterday's break), the last five minutes traded 2× the
   stock's usual volume for that time of day, the price is on the right side of
-  VWAP, the stop is 0.4–1.5% away, the next level is at least one risk away,
-  and the index is not running hard the other way. One alert per stock per
-  direction per day, 09:20–15:00, at most 15 a day, best score first.
-- **The trade.** Stop just back inside the level (or the far side of the
-  tight range); target two risks away; book half at one risk; flat by 15:15.
+  VWAP, the stop is 0.4–1.5% away and never nearer than 0.4 of the stock's
+  average daily range, the next level is at least one risk away, and the
+  index is not running hard the other way. One alert per stock per
+  direction per day, 09:30–15:00 and only once the break has held a minute,
+  at most 15 a day, best score first.
+- **The trade.** Stop back inside the level (or the far side of the tight
+  range), outside the stock's ordinary wiggle; target two risks away; book
+  half at one risk; flat by 15:15.
 - **Two kinds of call.** Each alert is tagged `CONSOLIDATION` (it broke out of
   a base, or of a tight 40-minute range) or `INTRADAY` (every other level).
   Telegram and the page show them in plain words: Buy at / Stop loss / Target,
   and one sentence of why. No scores or ratios.
-- **The record.** After the close every call is checked on 5-minute bars —
-  hit the target, hit the stop loss, or closed at 3:15 pm — and Telegram gets
-  the day's calls with each one's profit or loss in percent. The page shows
-  the same counts and the average result per call, for each kind. **This is
-  what decides whether it makes money:** nothing here was backtested on
-  intraday history, so trade small for a few weeks and watch that record.
+- **The record.** After the close every call is checked on 5-minute bars, in
+  the order they traded — hit the target, hit the stop loss, or closed at
+  3:15 pm — and Telegram gets the day's calls with each one's profit or loss
+  in percent. The page shows the same counts and the average result per call,
+  for each kind. **This is what decides whether it makes money.** In December
+  2026 the rules were replayed over 54 sessions of intraday bars
+  (`research/alerts_lab.py`, results in `research/alerts-lab.json`). As they
+  were, 58–60% of the day's first fifteen calls hit the stop loss and the
+  average call made nothing before costs. With the stop outside the stock's
+  ordinary wiggle, no calls before 9:30 and a break that has held a minute,
+  38–48% do; the average call made money in one of the two periods replayed
+  and nothing in the other. So trade small and watch that record.
 
 **Needs:** Dhan's Data API subscription (live quotes and daily bars) and
 `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID` on Render. **Test alert** on the page
@@ -1066,7 +1075,10 @@ page and entering the admin key.
 
 **Tuning, without a redeploy** (Render → Environment): `BO_SURGE` (volume
 burst, default 2.0), `BO_MIN_SCORE` (50), `BO_MAX_RISK` / `BO_MIN_RISK` (1.5 /
-0.4 %), `BO_RR` (target in risks, 2), `BO_SHORTS=0` (longs only),
+0.4 %), `BO_STOP_ATR` (nearest stop as a share of the daily range, 0.4),
+`BO_START_MIN` (minutes after 9:15 the calls start, 15), `BO_CONFIRM_PASSES`
+(2: the break must hold a minute; 1 calls it at first sight),
+`BO_RR` (target in risks, 2), `BO_SHORTS=0` (longs only),
 `BO_UNIVERSE` (400), `BO_MIN_TURNOVER_CR` (15), `MAX_ALERTS_DAY` (15),
 `POLL_SECONDS` (20), `BO_END_MIN` (345 = 15:00). `BREAKOUT_ALERTS=0` turns it
 off. The older volume-spike signals are off; `VOLUME_ALERTS=1` brings them

@@ -90,6 +90,22 @@
     return short(parts[0]) + ' to ' + short(parts[1]);
   }
 
+  /* When the day's first call can come: the earliest start among the lanes
+     that are on, read from /breakouts/status ("09:25–14:45" -> "9:25 am").
+     '' when no lane says. The page used to say 9:20 whatever the engine did. */
+  function firstCall(lanes) {
+    var best = null, name;
+    for (name in (lanes || {})) {
+      if (!Object.prototype.hasOwnProperty.call(lanes, name)) continue;
+      var lane = lanes[name] || {};
+      if (lane.enabled === false) continue;
+      var m = mins(String(lane.window || '').split(/\s*[–-]\s*/)[0]);
+      if (m !== null && (best === null || m < best)) best = m;
+    }
+    if (best === null) return '';
+    return clock12(pad(Math.floor(best / 60)) + ':' + pad(best % 60));
+  }
+
   /* ₹ with Indian digit grouping and two decimals, like the cards. */
   function money(v) {
     var n = num(v);
@@ -796,7 +812,8 @@
   return {
     IST_MS: IST_MS, OPEN: OPEN, CLOSE: CLOSE, STALE_MS: STALE_MS, SLOTS: SLOTS, PREFS_KEY: PREFS_KEY, FILTER: FILTER,
     REASONS: REASONS,
-    num: num, mins: mins, clock12: clock12, span12: span12, money: money, pct: pct, rmult: rmult,
+    num: num, mins: mins, clock12: clock12, span12: span12, firstCall: firstCall,
+    money: money, pct: pct, rmult: rmult,
     ist: ist, callAt: callAt, ago: ago,
     engineOf: engineOf, isSelect: isSelect, keyOf: keyOf, pairs: pairs, primary: primary, items: items,
     partnerNote: partnerNote, countCalls: countCalls, dayCounts: dayCounts,

@@ -895,6 +895,58 @@ def test_candles_still_overrule_the_live_result(clock, monkeypatch):
     assert a["live_outcome"] == "STOP"                    # the live record is left as it was
 
 
+def _path(day, steps):
+    """5-minute candles from 10:00, one (high, low) a bar, closing mid-bar."""
+    idx = pd.date_range(pd.Timestamp(f"{day} 10:00"), periods=len(steps), freq="5min")
+    return pd.DataFrame({"Open": [100.5] * len(steps), "High": [h for h, _l in steps],
+                         "Low": [low for _h, low in steps],
+                         "Close": [(h + low) / 2 for h, low in steps],
+                         "Volume": [1000.0] * len(steps)}, index=idx)
+
+
+def _marked(monkeypatch, steps, **kw):
+    monkeypatch.setattr(intraday, "dhan", types.SimpleNamespace(
+        intraday_ohlcv=lambda *a, **k: _path(TODAY, steps), daily_ohlcv=lambda *a, **k: None))
+    a = call(time="10:00", **kw)                 # entry 100.50, stop 99.50, target 102.50
+    logged().append(a)
+    assert intraday.mark_outcomes() == 1
+    return a
+
+
+def test_a_target_reached_before_the_stop_is_a_win_not_a_stop_loss(clock, monkeypatch):
+    # The target trades at 10:05; the stock gives it all back and is under
+    # the stop by 10:15. The trade was over at 10:05. Read as one block (the
+    # session's high and low, the stop checked first) this was a stop loss.
+    clock.set(16, 5)
+    a = _marked(monkeypatch, [(101.0, 100.2), (102.8, 100.9), (101.5, 100.0), (100.0, 99.0)])
+    assert (a["outcome"], a["r"], a["pnl_pct"], a["source"]) == ("TARGET", 2.0, 1.99, "candles")
+
+
+def test_a_stop_that_trades_first_is_still_a_stop_loss(clock, monkeypatch):
+    clock.set(16, 5)
+    a = _marked(monkeypatch, [(101.0, 100.2), (100.4, 99.4), (101.5, 100.0), (103.0, 101.0)])
+    assert (a["outcome"], a["r"]) == ("STOP", -1.0)
+
+
+def test_both_levels_inside_one_candle_is_the_loss(clock, monkeypatch):
+    clock.set(16, 5)
+    a = _marked(monkeypatch, [(101.0, 100.2), (102.8, 99.4), (101.0, 100.6)])
+    assert a["outcome"] == "STOP"
+
+
+def test_a_short_is_read_in_order_too(clock, monkeypatch):
+    # Entry 99.50, stop 100.50, target 97.50: down through the target first.
+    clock.set(16, 5)
+    a = _marked(monkeypatch, [(99.8, 98.9), (99.0, 97.4), (100.9, 99.0)], direction="DOWN")
+    assert (a["outcome"], a["r"]) == ("TARGET", 2.0)
+
+
+def test_neither_level_trading_is_open_at_the_close(clock, monkeypatch):
+    clock.set(16, 5)
+    a = _marked(monkeypatch, [(101.0, 100.2), (101.4, 100.4), (101.2, 100.8)])
+    assert (a["outcome"], a["closed_at"], a["r"]) == ("OPEN_AT_CLOSE", 101.0, 0.5)
+
+
 # ---------------------------------------------------------------------------
 # 8. Volume profiles keyed by the bar's end
 # ---------------------------------------------------------------------------
@@ -1102,6 +1154,25 @@ def test_the_heartbeat_passes_the_select_window(monkeypatch, clock):
         format_day_open=lambda stocks, levels_asof, index_pct, poll_seconds=20: f"open {stocks}"))
     intraday._heartbeat()
     assert sent[1] == "open 400"
+
+
+def test_the_morning_line_says_when_classic_really_starts(monkeypatch, clock):
+    plain = alerts.format_day_open(400, "2026-11-16", 0.2)
+    assert plain.endswith("Calls come from 9:20 am to 3:00 pm.")          # told nothing: as it was
+    assert alerts.format_day_open(400, "2026-11-16", 0.2, window="09:30–15:00").endswith(
+        "Calls come from 9:30 am to 3:00 pm.")
+    # The heartbeat hands over the engine's own window, when Classic is on.
+    sent = []
+    monkeypatch.setattr(intraday, "HEARTBEAT", True)
+    clock.set(9, 18)
+    lanes = {"classic": {"enabled": True, "label": "Classic", "window": "09:30–15:00"},
+             "select": {"enabled": False, "label": "★ Select", "window": "09:25–14:45"}}
+    monkeypatch.setattr(intraday, "breakouts", types.SimpleNamespace(
+        status=lambda: {"stocks": 400, "usable": True, "asof": "2026-11-16", "lanes": lanes}))
+    monkeypatch.setattr(intraday, "notify", types.SimpleNamespace(
+        send_plain=sent.append, format_day_open=alerts.format_day_open))
+    intraday._heartbeat()
+    assert sent[0].endswith("Calls come from 9:30 am to 3:00 pm.")
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,18 @@
 """
 Altaha Screener — Live Intraday Scanner  (v24)
 
+DECEMBER 2026: THE RECORD COUNTED WINS AS LOSSES
+------------------------------------------------
+mark_outcomes() read the session's candles after a call as one block — its
+high, its low, the stop checked first — so a call that reached its target in
+the morning and came back through its stop in the afternoon went down as a
+stop loss. It now reads them in order and the first level to trade decides.
+On replayed calls (research/alerts_lab.py) the old reading turned 59% stopped
+and 31% at target into 65% and 25%. The Classic rules changed the same week
+(a stop outside the stock's noise, from 09:30, a break that has held a
+minute): those are in breakouts.py, and the morning message now says when
+Classic starts instead of "9:20".
+
 WHAT CHANGED IN v24 AND WHY
 ---------------------------
 1. TWO LANES, ONE QUOTE. breakouts.py runs two engines on the same 20-second
@@ -1440,6 +1452,12 @@ def _heartbeat():
             sel = _select_brief(st)
             if sel and _accepts(notify.format_day_open, "select"):
                 kw["select"] = sel
+            # When Classic's calls come, from the engine's own settings: the
+            # sentence used to say 9:20 whatever they were.
+            classic = (st.get("lanes") or {}).get("classic") or {}
+            if (classic.get("enabled") and classic.get("window")
+                    and _accepts(notify.format_day_open, "window")):
+                kw["window"] = classic["window"]
             notify.send_plain(notify.format_day_open(**kw))
         except Exception:
             pass
@@ -1898,6 +1916,24 @@ def call_record(rows=None):
             "consolidation": summary(groups["CONSOLIDATION"])}
 
 
+def _first_touch(up, stop, target, bars):
+    """Which came first over `bars`, [(high, low)] in the order they traded:
+    the stop, the target, or neither. Inside ONE bar the order cannot be
+    known, so a bar that trades both is the loss."""
+    for hi, lo in bars:
+        if up:
+            if lo <= stop:
+                return "STOP"
+            if hi >= target:
+                return "TARGET"
+        else:
+            if hi >= stop:
+                return "STOP"
+            if lo <= target:
+                return "TARGET"
+    return "OPEN_AT_CLOSE"
+
+
 def mark_outcomes():
     """
     Mark open alerts target-hit, stopped-out, or open-at-close.
@@ -1906,6 +1942,12 @@ def mark_outcomes():
     11:00 entry. Now also sweeps alerts from earlier days left unmarked by a
     restart — those used to sit at outcome=None forever and quietly never
     reached the hit rate.
+
+    The candles are read in order and the first level to trade decides. They
+    used to be read as one block (the session's high and its low after the
+    call, the stop checked first), so a call that reached its target at 09:40
+    and came back through its stop at 14:00 was recorded as a stop loss: the
+    record counted wins as losses whenever the stock later gave the move back.
 
     With no 5-minute candles for the call, a result the live tracker saw is
     used (approx, source "live") before the daily bar: the daily bar's high
@@ -1936,6 +1978,7 @@ def mark_outcomes():
             try:
                 for a in mine:
                     hi = lo = last = None
+                    seq = None
                     approx = False
                     if intra is not None and len(intra):
                         try:
@@ -1952,8 +1995,11 @@ def mark_outcomes():
                                 hi = float(sub["High"].max())
                                 lo = float(sub["Low"].min())
                                 last = float(sub["Close"].iloc[-1])
+                                seq = [(float(h_), float(l_)) for h_, l_
+                                       in zip(sub["High"], sub["Low"])
+                                       if h_ == h_ and l_ == l_]
                         except Exception:
-                            hi = lo = last = None
+                            hi = lo = last = seq = None
                     source = "candles"
                     if hi is None and a.get("live_outcome") in _LIVE_DONE:
                         live = _flt(a.get("live_exit"))
@@ -1980,16 +2026,10 @@ def mark_outcomes():
 
                     up = a.get("direction", "UP") == "UP"
                     with _lock:
-                        # Stop first: when both levels trade inside the same bar we
-                        # cannot know the order, so assume the loss.
-                        if up:
-                            a["outcome"] = ("STOP" if lo <= a["stop"]
-                                            else "TARGET" if hi >= a["target"]
-                                            else "OPEN_AT_CLOSE")
-                        else:
-                            a["outcome"] = ("STOP" if hi >= a["stop"]
-                                            else "TARGET" if lo <= a["target"]
-                                            else "OPEN_AT_CLOSE")
+                        # Bar by bar, the first level to trade. The daily bar
+                        # is one bar: both inside it is the loss.
+                        a["outcome"] = _first_touch(up, a["stop"], a["target"],
+                                                    seq if seq else [(hi, lo)])
                         a["closed_at"] = round(last, 2)
                         a["approx"] = approx
                         a["source"] = source

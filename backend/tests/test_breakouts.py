@@ -54,9 +54,15 @@ def fresh_state(monkeypatch, tmp_path):
     # switch it back on for themselves.
     monkeypatch.setattr(bo, "CHECKPOINT_SEC", 0, raising=False)
     monkeypatch.setattr(bo, "_mem", {"feed": None, "day": None})
-    # These tests pin down the Classic lane: today's rules, unchanged. The
-    # Select lane has its own tests below and in test_alert_live.py.
+    # These tests pin down the Classic lane's mechanics: which break is a
+    # call, with what stop and target. They read most plainly when a break
+    # is a call on the pass that shows it, from 09:20, so that is what they
+    # run with. What ships (from 09:30, once the break has held a minute)
+    # has its own tests: "as shipped", below. The Select lane has its own
+    # tests below and in test_alert_live.py.
     monkeypatch.setattr(bo, "LANES", ("classic",), raising=False)
+    monkeypatch.setattr(bo, "CONFIRM_PASSES", 1)
+    monkeypatch.setattr(bo, "START_MIN", 5)
     sent = []
     fake = types.SimpleNamespace(
         send_plain=lambda text: sent.append(text),
@@ -224,8 +230,9 @@ def test_a_fresh_cross_on_a_volume_burst_is_a_trade():
     a = fired[0]
     assert (a["symbol"], a["kind"], a["direction"]) == ("NEAR", "BO_BASE", "UP")
     assert a["level"] == 111.0 and a["entry"] == 111.3
-    # The stop sits just back inside the level; the target is two risks away.
-    assert 110.5 < a["stop"] < 111.0
+    # The stop sits back inside the level, no nearer than 0.4 of the stock's
+    # 2% daily range; the target is two risks away.
+    assert a["stop"] == pytest.approx(111.3 * (1 - 0.4 * 2.0 / 100), abs=0.01) and a["stop"] < 111.0
     risk = a["entry"] - a["stop"]
     assert a["t1"] == pytest.approx(a["entry"] + risk, abs=0.02)
     assert a["target"] == pytest.approx(a["entry"] + 2 * risk, abs=0.02)
@@ -236,6 +243,128 @@ def test_a_fresh_cross_on_a_volume_burst_is_a_trade():
     # Once the caller has logged it, the same stock does not fire again.
     assert bo.check_live(q(111.5, vol + 90_000, vwap=109.0),
                          now=t + dt.timedelta(seconds=20), fired={("NEAR", "UP")}) == []
+
+
+def _breakout(atr, monkeypatch=None, floor=0.3):
+    if monkeypatch is not None:
+        monkeypatch.setattr(bo, "STOP_ATR", floor)
+    _arm()
+    bo._mem["feed"]["levels"]["NEAR"]["atr"] = atr
+    t, vol = quiet_tape(at(9, 55), 5)
+    fired = bo.check_live(q(111.3, vol + 60_000, vwap=109.0), now=t)
+    assert len(fired) == 1
+    return fired[0]
+
+
+def test_the_stop_is_no_nearer_than_the_stocks_own_noise(monkeypatch):
+    # "Just back inside the level" is 0.57% under the entry. For a stock
+    # that moves 4% a day that is inside an ordinary wiggle: the stop goes
+    # out to the set share of its daily range (0.3 here), and the half-book
+    # level and the target go out with it.
+    a = _breakout(4.0, monkeypatch)
+    assert a["risk_pct"] == pytest.approx(0.3 * 4.0)
+    assert a["stop"] == pytest.approx(111.3 * (1 - 0.012), abs=0.01)
+    risk = a["entry"] - a["stop"]
+    assert a["t1"] == pytest.approx(a["entry"] + risk, abs=0.02)
+    assert a["target"] == pytest.approx(a["entry"] + 2 * risk, abs=0.02)
+
+
+def test_a_steady_stock_keeps_the_stop_the_level_gives_it(monkeypatch):
+    # 1.5% a day: 0.3 of that is 0.45%, nearer than the level's own 0.57%.
+    a = _breakout(1.5, monkeypatch)
+    assert a["stop"] == pytest.approx(111.0 * 0.997, abs=0.01)
+    assert a["risk_pct"] == pytest.approx(0.57, abs=0.01)
+
+
+def test_the_noise_floor_never_passes_the_risk_limit(monkeypatch):
+    a = _breakout(8.0, monkeypatch)              # 0.3 of the range would be 2.4%
+    assert a["risk_pct"] == pytest.approx(bo.MAX_RISK)
+
+
+def test_the_noise_floor_at_what_ships(monkeypatch):
+    a = _breakout(3.0, monkeypatch, floor=0.4)
+    assert a["risk_pct"] == pytest.approx(1.2)
+
+
+def test_the_noise_floor_can_be_switched_off_and_never_moves_the_score(monkeypatch):
+    wide = _breakout(4.0, monkeypatch)
+    old = _breakout(4.0, monkeypatch, floor=0.0)
+    assert old["risk_pct"] == pytest.approx(0.57, abs=0.01)
+    assert old["stop"] == pytest.approx(111.0 * 0.997, abs=0.01)
+    # The score reads how snug the level makes the stop, not where the stop
+    # was then placed: the same break scores the same either way.
+    assert wide["score"] == old["score"] and wide["score_parts"] == old["score_parts"]
+
+
+def test_select_can_carry_its_own_noise_floor(monkeypatch):
+    monkeypatch.setitem(bo.SELECT, "STOP_ATR", 0.5)
+    assert bo._cfg("select")["STOP_ATR"] == 0.5 and bo._cfg("classic")["STOP_ATR"] == bo.STOP_ATR
+    monkeypatch.setitem(bo.SELECT, "STOP_ATR", None)
+    assert bo._cfg("select")["STOP_ATR"] == bo.STOP_ATR
+
+
+# As shipped: from 09:30, and only once the break has held a minute.
+SHIPPED = {"START_MIN": 15, "CONFIRM_PASSES": 2, "CONFIRM_MIN_GAP_SEC": 60.0, "STOP_ATR": 0.4}
+
+
+def _as_shipped(monkeypatch):
+    for k, v in SHIPPED.items():
+        monkeypatch.setattr(bo, k, v)
+
+
+def test_what_ships_is_what_the_replay_chose():
+    # The module's own defaults, read from a fresh copy so the fixture above
+    # cannot stand in for them.
+    spec = importlib.util.spec_from_file_location("bo_fresh", os.path.join(BACKEND, "breakouts.py"))
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    assert {k: getattr(fresh, k) for k in SHIPPED} == SHIPPED
+    # Select keeps its own start and its own 15-second look.
+    s = fresh._cfg("select")
+    assert (s["START_MIN"], s["CONFIRM_PASSES"], s["CONFIRM_MIN_GAP_SEC"]) == (10, 2, 15.0)
+
+
+def test_as_shipped_a_break_is_a_call_once_it_has_held_a_minute(monkeypatch):
+    _as_shipped(monkeypatch)
+    _arm()
+    t, vol = quiet_tape(at(9, 55), 5)
+    step = dt.timedelta(seconds=20)
+    # The pass that shows the break, and the two after it: seen, not called.
+    for k in range(3):
+        assert bo.check_live(q(111.3, vol + 60_000 + k * 20_000, vwap=109.0), now=t + k * step) == []
+    w = bo.status(now=t + 2 * step)["waiting"]
+    assert w and w[0]["code"] == "confirm" and "1/2" in w[0]["why"]
+    # A minute after it first showed, still through the level: the call.
+    fired = bo.check_live(q(111.4, vol + 120_000, vwap=109.0), now=t + 3 * step)
+    assert [(a["kind"], a["level"], a["entry"]) for a in fired] == [("BO_BASE", 111.0, 111.4)]
+    assert fired[0]["confirm_passes"] == 2
+
+
+def test_as_shipped_a_poke_that_falls_back_inside_the_minute_is_no_call(monkeypatch):
+    _as_shipped(monkeypatch)
+    _arm()
+    t, vol = quiet_tape(at(9, 55), 5)
+    step = dt.timedelta(seconds=20)
+    assert bo.check_live(q(111.3, vol + 60_000, vwap=109.0), now=t) == []
+    assert bo.check_live(q(110.6, vol + 70_000, vwap=109.0), now=t + step) == []      # back inside
+    # Through again at the minute: a fresh break, which has its own minute to hold.
+    assert bo.check_live(q(111.3, vol + 130_000, vwap=109.0), now=t + 3 * step) == []
+    assert bo.check_live(q(111.3, vol + 150_000, vwap=109.0), now=t + 4 * step) == []
+    fired = bo.check_live(q(111.3, vol + 200_000, vwap=109.0), now=t + 6 * step)
+    assert [a["kind"] for a in fired] == ["BO_BASE"]
+
+
+def test_as_shipped_nothing_is_called_before_half_past_nine(monkeypatch):
+    _as_shipped(monkeypatch)
+    _arm()
+    bo.check_live(q(108.0, 5_000), now=at(9, 16))
+    t, vol = at(9, 20), 150_000
+    for _ in range(27):                                   # 09:20 to 09:29, through the level
+        assert bo.check_live(q(111.3, vol, vwap=109.0), now=t) == []
+        t += dt.timedelta(seconds=20)
+        vol += 30_000
+    assert bo.status(now=t)["lanes"]["classic"]["window"] == "09:30–15:00"
+    assert bo.rules()["window"].startswith("09:30 to 15:00")
 
 
 def test_a_cross_on_thin_volume_waits_and_says_why():
@@ -326,7 +455,9 @@ def test_a_level_too_close_overhead_leaves_no_room():
     assert "too close" in bo.status(now=t)["waiting"][0]["why"]
 
 
-def test_a_tight_intraday_range_broken_on_volume_is_a_trade():
+def test_a_tight_intraday_range_broken_on_volume_is_a_trade(monkeypatch):
+    # Where the range itself puts the stop: the noise floor has its own tests.
+    monkeypatch.setattr(bo, "STOP_ATR", 0.0)
     _arm()
     bo.check_live(q(108.0, 5_000, pc=107.0), now=at(9, 16))
     t, vol = at(11, 0), 400_000
@@ -771,7 +902,9 @@ def _hod_break(px, vol):
     return {"HOD1": quote(px, vol, pc=112.0, opn=112.0, vwap=113.9, hi=px, lo=111.5)}
 
 
-def test_select_calls_a_fresh_day_high_after_a_pause_that_held_vwap(select_only):
+def test_select_calls_a_fresh_day_high_after_a_pause_that_held_vwap(select_only, monkeypatch):
+    # Where the setup itself puts the stop: the noise floor has its own tests.
+    monkeypatch.setattr(bo, "STOP_ATR", 0.0)
     t, vol = _pause_after_a_high()
     assert bo.check_live(_hod_break(115.3, vol + 60_000), now=t) == []          # held? one more pass
     fired = bo.check_live(_hod_break(115.4, vol + 70_000), now=t + STEP)
