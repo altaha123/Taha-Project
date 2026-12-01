@@ -49,11 +49,12 @@ Routes
   POST   /wealth/share/leave                   a member leaves a desk shared with them
   POST   /wealth/share/transfer                offer the whole desk to another email
   DELETE /wealth/share/transfer                withdraw the offer
-  POST   /wealth/share/transfer/{id}/accept    the person it was offered to takes it
+  POST   /wealth/share/transfer/{id}/accept    the person it was offered to takes it ({merge, keep})
   POST   /wealth/share/transfer/{id}/decline   or does not
   GET    /wealth/backup.json                   the whole desk as one file (owner)
   POST   /wealth/restore                       add a backup's clients to my desk
   GET    /wealth/activity                      who changed what, newest first
+  POST   /wealth/terms/apply                   one fee term, for the desk and every client (owner)
 
 ANOTHER PERSON'S DESK
 Any route can carry ?desk=<owner id>. It then acts on that desk, if its owner
@@ -299,6 +300,17 @@ def wealth_demo_news():
     bounded, and each is written once for everybody."""
     quotes, pending, mo = _quotes(W.sample_symbols())
     return _news(W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True))
+
+
+@router.post("/wealth/terms/apply")
+def wealth_apply_terms(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Change a fee term for the desk's default and every client at once,
+    e.g. {"terms": {"basis": "realised"}} for a desk that charges on booked
+    profit. It rewrites every client's agreement, so it is the owner's."""
+    user = _manager(authorization, owner_only=True)
+    out = _do(W.apply_terms_all, user["id"], (payload or {}).get("terms"))
+    _note(user, "Changed the fee terms for every client", out["terms_label"])
+    return out
 
 
 # ── Clients ─────────────────────────────────────────────────────────────────
@@ -699,7 +711,10 @@ def wealth_cancel_transfer(authorization: Optional[str] = Header(None)):
 def wealth_accept_transfer(transfer_id: int, payload: dict = Body(default={}),
                            authorization: Optional[str] = Header(None)):
     user = _user(authorization)
-    return _do(WS.accept_transfer, transfer_id, user, bool((payload or {}).get("merge")))
+    payload = payload or {}
+    keep = payload.get("keep")
+    return _do(WS.accept_transfer, transfer_id, user, bool(payload.get("merge")),
+               bool(keep) if keep is not None else None)
 
 
 @router.post("/wealth/share/transfer/{transfer_id}/decline")

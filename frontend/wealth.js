@@ -517,13 +517,17 @@
     var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
     var fill = line + ' L' + pts[pts.length - 1][0].toFixed(1) + ' ' + H + ' L' + pts[0][0].toFixed(1) + ' ' + H + ' Z';
     CHARTS[id] = { pts: pts, dates: dates || [], W: W, H: H, fmt: opts.fmt || inr };
+    var end = pts[pts.length - 1];
     var grid = [0.25, 0.5, 0.75].map(function (f) { return '<line class="gd" vector-effect="non-scaling-stroke" x1="0" x2="' + W + '" y1="' + (H * f) + '" y2="' + (H * f) + '"/>'; }).join('');
     return '<div class="wd-area' + (opts.light ? ' light' : '') + '" id="' + id + '" role="img" aria-label="' + esc(opts.label || 'Value over the last sessions') + '">' +
       '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">' +
-        grid + '<path class="fl" d="' + fill + '"/>' +
+        '<defs><linearGradient id="' + id + 'g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--a, var(--chart-1))" stop-opacity=".34"/>' +
+          '<stop offset="1" stop-color="var(--a, var(--chart-1))" stop-opacity="0"/></linearGradient></defs>' +
+        grid + '<path class="fl" d="' + fill + '" style="fill:url(#' + id + 'g);fill-opacity:1"/>' +
         '<path class="ln" pathLength="1" vector-effect="non-scaling-stroke" d="' + line + '"/>' +
         '<line class="cx" vector-effect="non-scaling-stroke" x1="0" x2="0" y1="0" y2="' + H + '" style="display:none"/>' +
-      '</svg><span class="wd-tip" style="display:none"></span></div>';
+      '</svg><i class="wd-now" style="left:' + (end[0] / W * 100).toFixed(2) + '%;top:' + (end[1] / H * 100).toFixed(2) + '%" aria-hidden="true"></i>' +
+      '<span class="wd-tip" style="display:none"></span></div>';
   }
 
   function wireCharts(root) {
@@ -1332,10 +1336,10 @@
     var due = f.overdue ? '<span class="wd-chip warn">Period ended ' + esc(day(f.next_due)) + '</span>' : '<span class="wd-chip">Period ends ' + esc(day(f.next_due)) + '</span>';
     var hwm = num(f.to_hwm) > 0.5 && t.share_pct
       ? '<p class="wd-note" style="color:var(--dn)">' + pv(esc(inr(f.to_hwm, 0))) + ' below the ' + (t.hwm ? 'high-water mark' : 'last settlement') + '. No profit share is due until it is made back.</p>' : '';
-    var receipt = '<div class="wd-receipt"><div class="wd-due"><div><small>Accrued this period</small><b class="pv">' + esc(inr(f.total)) + '</b></div>' +
+    var receipt = '<div class="wd-receipt"><div class="wd-due"><div><small>Earned, not yet billed</small><b class="pv">' + esc(inr(f.total)) + '</b></div>' +
       '<div style="text-align:right">' + due + '<div class="wd-muted" style="font-size:var(--fs-small);margin-top:6px">' + esc(c.terms_label) + '</div></div></div>' +
       '<ol class="wd-steps">' + steps + '</ol>' + hwm +
-      (ro ? '' : '<div class="wd-acts" style="margin-top:14px"><button type="button" class="wd-btn primary" data-act="settle" data-id="' + c.id + '">' + ic('bill') + 'Settle this period</button>' +
+      (ro ? '' : '<div class="wd-acts" style="margin-top:14px"><button type="button" class="wd-btn primary" data-act="settle" data-id="' + c.id + '">' + ic('bill') + 'Bill this commission</button>' +
         '<button type="button" class="wd-btn" data-act="past" data-id="' + c.id + '">Record an earlier settlement</button></div>') + '</div>';
     var w = f.whatif || {};
     S.whatif[c.id] = { terms: t, w: w };
@@ -1356,7 +1360,7 @@
         '<span class="amt"><span class="pv">' + esc(inr(s.amount)) + '</span> <span class="wd-pst ' + esc(s.status) + '">' + esc(s.status === 'nil' ? 'nothing due' : s.status) + '</span></span>' +
         '<span class="acts" style="display:flex;gap:6px;justify-content:flex-end">' + acts + '</span></li>';
     }).join('') + '</ul>' : '<p class="wd-muted" style="margin:0">No settlements yet. ' + (ro ? '' : 'When you bill this client, settle the period here. It becomes the high-water mark the next period is measured from.') + '</p>';
-    return '<div class="wd-feegrid">' + receipt + wi + '</div>' +
+    return '<div class="wd-feegrid">' + receipt + wi + '</div>' + P.bookingsPanel(c) +
       '<div class="wd-panel" style="margin-top:16px"><h3>Settlements <small>' + plural(hist.length, 'period') + '</small></h3>' + list + '</div>' +
       (ro ? '' : '<p class="wd-note">' + esc(S.book.fee_note) + '</p>');
   }
@@ -1457,7 +1461,8 @@
     var b = S.book, t = b.totals, cm = b.commission;
     var live = b.clients.filter(function (c) { return c.status !== 'closed'; });
     var sMax = Math.max.apply(null, cm.sensitivity.map(function (s) { return num(s.fee); })) || 1;
-    var html = '<div class="wd-hero c-gold wd-rise" style="grid-template-columns:minmax(0,1fr)"><span class="wd-glow" aria-hidden="true"></span>' +
+    var top = P.feesTop();
+    var html = top ? top : '<div class="wd-hero c-gold wd-rise" style="grid-template-columns:minmax(0,1fr)"><span class="wd-glow" aria-hidden="true"></span>' +
       '<div><p class="wd-hero-k">Commission · ' + esc(t.fy_label) + '</p><p class="wd-hero-hi">What your agreements have earned this period, before you bill it.</p>' +
       '<p class="wd-big pv" data-count="' + num(t.accrued) + '">' + esc(inr(t.accrued, 0)) + '<small>accrued</small></p></div>' +
       '<div class="wd-trio"><div><small>Billed, awaiting payment</small><b class="pv">' + esc(inr(t.due, 0)) + '</b><span>' +
@@ -1479,14 +1484,14 @@
         '<td class="' + tone(f.gain) + ' pv">' + esc(signed(f.gain, 0)) + (num(f.to_hwm) > 0.5 ? '<small>below the mark</small>' : '') + '</td>' +
         '<td><b class="pv">' + esc(inr(f.total, 0)) + '</b></td>' +
         '<td>' + (last ? esc(day(last.period_end)) + '<small><span class="wd-pst ' + esc(last.status) + '">' + esc(last.status === 'nil' ? 'nothing due' : last.status) + '</span></small>' : '<span class="wd-muted">Never</span>') + '</td>' +
-        '<td><button type="button" class="wd-btn sm" data-act="settle" data-id="' + c.id + '">Settle</button></td></tr>';
+        '<td><button type="button" class="wd-btn sm" data-act="settle" data-id="' + c.id + '">Bill</button></td></tr>';
     }).join('');
-    html += '<div class="wd-sec"><div><h2>By client</h2><p>The period each client is in now, and what it has earned so far.</p></div></div>' +
+    html += '<div class="wd-sec"><div><h2>By client</h2></div></div>' +
       '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th scope="col">Client</th><th scope="col">Period from</th><th scope="col">Ends</th><th scope="col">New profit</th>' +
-      '<th scope="col">Accrued</th><th scope="col">Last settled</th><th scope="col"><span class="wd-sr">Settle</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+      '<th scope="col">Earned</th><th scope="col">Last billed</th><th scope="col"><span class="wd-sr">Bill</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
     var segs = [['all', 'All'], ['due', 'Awaiting payment'], ['paid', 'Paid']];
     var stl = cm.settlements.filter(function (s) { return S.stlFilter === 'all' || s.status === S.stlFilter; });
-    html += '<div class="wd-sec"><div><h2>Invoices</h2><p>Every period you have settled. Mark one paid when the money arrives.</p></div>' +
+    html += '<div class="wd-sec"><div><h2>Invoices</h2><p>Mark one paid when the money arrives.</p></div>' +
       '<button type="button" class="wd-btn" data-act="export" data-what="fees">' + ic('download') + 'Export CSV</button></div>' +
       '<div class="wd-tools"><div class="wd-seg" role="group" aria-label="Show">' + segs.map(function (s) {
         return '<button type="button" data-act="stlfilter" data-v="' + s[0] + '" class="' + (S.stlFilter === s[0] ? 'on' : '') + '" aria-pressed="' + (S.stlFilter === s[0]) + '">' + s[1] + '</button>';
@@ -2000,6 +2005,8 @@
         }
         return api('/wealth/clients/' + c.id + '/events', { method: 'POST', body: { events: [out] } }).then(function (d) {
           if (d.warning) toast(d.warning);
+          // A sale at a profit is worth telling the client about, straight away.
+          if (k === 'sell') { var who = c.id, what = out.symbol; S.then = function () { P.celebrate(who, what); }; }
           return d.warning ? '' : 'Added.';
         });
       }
@@ -2669,10 +2676,10 @@
   function settleModal(c) {
     var f = c.fee || {};
     modal({
-      title: 'Settle ' + esc(c.name) + '’s fee', color: c.color, submit: ic('bill') + 'Settle',
-      sub: 'Crystallises the period: the profit level becomes the mark the next period is measured from.',
-      body: '<div class="wd-sum"><span>Due by your terms, ' + esc(day(f.period_start)) + ' → today</span><b class="pv">' + esc(inr(f.total)) + '</b></div>' +
-        '<div class="wd-form">' + field('Settle as of', '<input name="as_of" type="date" max="' + today() + '" min="' + esc(f.period_start || '') + '" value="' + today() + '">',
+      title: 'Bill ' + esc(c.name), color: c.color, submit: ic('bill') + 'Bill it',
+      sub: 'Turns what they have earned you into an invoice. The next bill starts from here.',
+      body: '<div class="wd-sum"><span>' + esc(c.terms && c.terms.basis === 'realised' ? 'On booked profit' : 'On all profit') + ', ' + esc(day(f.period_start)) + ' → today</span><b class="pv">' + esc(inr(f.total)) + '</b></div>' +
+        '<div class="wd-form">' + field('Bill as of', '<input name="as_of" type="date" max="' + today() + '" min="' + esc(f.period_start || '') + '" value="' + today() + '">',
           'A past date (a quarter end) is valued at that day’s closes, within about six weeks.') +
         field('Amount billed <em>optional</em>', '<input name="amount" inputmode="decimal" placeholder="' + esc(String(f.total)) + '">', 'Leave blank for what the terms say. Kept beside the computed figure.') +
         field('Note <em>optional</em>', '<input name="note" maxlength="200" placeholder="Invoice number, how it was paid…">', '', 'full') + '</div>',

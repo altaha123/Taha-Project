@@ -147,11 +147,17 @@ def test_a_viewer_reads_a_partner_writes_and_only_the_owner_shares_or_moves(http
                                ("get", "/wealth/backup.json", None),
                                ("post", "/wealth/restore", {"backup": {}}),
                                ("put", "/wealth/desk", {"display_name": "Mine Now"}),
+                               ("post", "/wealth/terms/apply", {"terms": {"share_pct": 50}}),
                                ("delete", "/wealth/desk", {"confirm": "DELETE"})):
         r = http.request(method.upper(), path, headers=ph, params=q, json=body)
         assert r.status_code == 403, (path, r.status_code, r.text)
     assert W.get_desk(owner["id"])["display_name"] == "Nadia Rahman"
+    assert all(c["terms"]["share_pct"] == 20 for c in W.load(owner["id"])["clients"])
     assert not W.has_desk(accounts.user_for_session(ph["Authorization"].split()[1])["id"])
+    # The owner changes one term for everybody, in one request.
+    r = http.post("/wealth/terms/apply", headers=oh, json={"terms": {"basis": "realised"}})
+    assert r.status_code == 200 and r.json()["clients"] == 3
+    assert {c["terms"]["basis"] for c in W.load(owner["id"])["clients"]} == {"realised"}
 
     # Somebody the desk was never shared with cannot tell it exists.
     assert http.get("/wealth/book", headers=sh, params=q).status_code == 404
@@ -250,9 +256,12 @@ def test_accepting_moves_every_row_and_loses_none():
     # The book still opens and adds up on the new account.
     book = W.compute_book(d, {})
     assert book["totals"]["clients"] == 2 and not any(c["errors"] for c in book["clients"])
-    # The old owner kept the seat they asked for; the assistant kept theirs.
+    # The old owner kept the seat they asked for. The person THEY had let in
+    # did not come across: who opens this desk is now the new owner's say.
     assert WS.role_for(other["id"], "nadia@example.com") == "viewer"
-    assert WS.role_for(other["id"], "assistant@example.com") == "viewer"
+    assert WS.role_for(other["id"], "assistant@example.com") is None
+    assert out["moved"]["access_ended"] == ["assistant@example.com"] and out["moved"]["kept"] == "viewer"
+    assert conn.execute("SELECT COUNT(*) FROM wm_members WHERE user_id=?", (owner["id"],)).fetchone()[0] == 0
     assert WS.incoming("new@example.com") == []
     assert any(a["verb"] == "Took over the desk" for a in WS.activity(other["id"]))
     assert any(a["detail"] == "Ayesha Kapoor" for a in WS.activity(other["id"]))   # the trail came too
@@ -282,6 +291,74 @@ def test_moving_onto_an_account_that_has_a_desk_merges_and_never_overwrites():
     assert not W.has_desk(owner["id"])
 
 
+def test_a_merge_lets_nobody_into_the_clients_the_receiver_already_had():
+    """The sender picks a partner and asks to stay a partner, then offers a
+    one-client desk to somebody who runs a real one. Accepting must not hand
+    either of them the receiver's own clients."""
+    _, sender = person("sender@example.com")
+    _, victim = person("victim@example.com")
+    W.save_desk(sender["id"], {"display_name": "Sender"})
+    W.create_client(sender["id"], {"name": "Bait"})
+    WS.add_member(sender["id"], {"email": "mallory@example.com", "role": "partner"})
+    a_desk(victim["id"], name="Victim's Desk")
+    t = WS.start_transfer(sender["id"], {"email": "victim@example.com", "keep_role": "partner"})
+    assert WS.incoming("victim@example.com")[0]["seats"] == 1          # the receiver is told somebody was let in
+    out = WS.accept_transfer(t["id"], victim, merge=True)
+    assert out["moved"]["kept"] == "" and out["moved"]["access_ended"] == ["mallory@example.com"]
+    assert WS.role_for(victim["id"], "mallory@example.com") is None
+    assert WS.role_for(victim["id"], "sender@example.com") is None
+    assert WS.members(victim["id"]) == [] and WS.desks_for("mallory@example.com") == []
+    assert len(W.load(victim["id"])["clients"]) == 3
+
+
+def test_the_old_owner_keeps_a_seat_only_when_the_new_owner_says_so():
+    def move(keep, merge=False):
+        n = move.n = getattr(move, "n", 0) + 1
+        _, a = person(f"from{n}@example.com")
+        _, b = person(f"to{n}@example.com")
+        W.save_desk(a["id"], {"display_name": "From"})
+        W.create_client(a["id"], {"name": "Somebody"})
+        if merge:
+            W.save_desk(b["id"], {"display_name": "To"})
+        t = WS.start_transfer(a["id"], {"email": b["email"], "keep_role": "partner"})
+        WS.accept_transfer(t["id"], b, merge=merge, keep=keep)
+        return WS.role_for(b["id"], a["email"])
+    assert move(None) == "partner"                # a plain move: as the offer said
+    assert move(False) is None                    # refused
+    assert move(True) == "partner"
+    assert move(None, merge=True) is None         # a merge: only on a plain yes
+    assert move(True, merge=True) == "partner"
+
+
+def test_an_offer_withdrawn_while_it_is_being_accepted_moves_nothing(monkeypatch):
+    _, owner = person("nadia@example.com")
+    _, other = person("new@example.com")
+    a_desk(owner["id"])
+    t = WS.start_transfer(owner["id"], {"email": "new@example.com"})
+    real = WS._pending_for
+
+    def withdrawn_just_after_the_check(conn, tid, email):
+        row = real(conn, tid, email)              # still pending when read...
+        WS.cancel_transfer(owner["id"])           # ...and withdrawn before anything moves
+        return row
+    monkeypatch.setattr(WS, "_pending_for", withdrawn_just_after_the_check)
+    with pytest.raises(LookupError):
+        WS.accept_transfer(t["id"], other)
+    assert W.has_desk(owner["id"]) and not W.has_desk(other["id"])
+    assert len(W.load(owner["id"])["clients"]) == 2
+    assert W._conn().execute("SELECT status FROM wm_transfers WHERE id=?", (t["id"],)).fetchone()[0] == "cancelled"
+
+
+def test_a_client_code_made_free_is_still_a_code():
+    _, owner = person("nadia@example.com")
+    W.save_desk(owner["id"], {"display_name": "Nadia"})
+    conn = W._conn()
+    long = "ABCDEFGHIJKLMNOP"                     # sixteen characters, the most a code can be
+    taken = {long} | {f"{long[:16 - len(f'-{n}')]}-{n}" for n in range(2, 120)}
+    code = WS._free_code(conn, owner["id"], long, taken)
+    assert len(code) <= 16 and code not in taken and W._CODE_RE.match(code)
+
+
 def test_the_move_works_through_the_routes_and_the_new_owner_sees_the_offer(http):
     oh, owner = person("nadia@example.com")
     nh, new = person("new@example.com")
@@ -293,7 +370,7 @@ def test_the_move_works_through_the_routes_and_the_new_owner_sees_the_offer(http
     assert info["incoming"][0]["counts"]["clients"] == 2
     tid = info["incoming"][0]["id"]
     assert http.post(f"/wealth/share/transfer/{tid}/accept", headers=oh, json={}).status_code == 404   # not the owner's to accept
-    assert http.post(f"/wealth/share/transfer/{tid}/accept", headers=nh, json={}).status_code == 200
+    assert http.post(f"/wealth/share/transfer/{tid}/accept", headers=nh, json={"keep": True}).status_code == 200
     assert http.get("/wealth/book", headers=nh).json()["totals"]["clients"] == 2
     assert http.get("/wealth/book", headers=oh).status_code == 403                 # the old account has no desk of its own now
     again = http.get("/wealth/book", headers=oh, params={"desk": new["id"]})       # but kept a partner's seat
@@ -360,6 +437,62 @@ def test_a_file_that_is_not_a_backup_or_is_broken_writes_nothing():
     with pytest.raises(ValueError):
         WS.import_desk(other["id"], broken)
     assert not W.has_desk(other["id"])                      # a failed restore does not leave an empty desk behind
+
+
+def test_a_backup_is_held_to_what_the_desk_itself_would_accept():
+    """A restore is a way to type a whole ledger in at once, so it gets the
+    checks typing gets. Each of these would otherwise be stored and then
+    break the client it landed on."""
+    _, owner = person("nadia@example.com")
+    _, other = person("new@example.com")
+    a_desk(owner["id"])
+    good = json.loads(json.dumps(WS.export_desk(owner["id"])))
+    before = snapshot(owner["id"])
+
+    def broken(change):
+        doc = json.loads(json.dumps(good))
+        change(doc)
+        return doc
+
+    tomorrow = (W.today() + dt.timedelta(days=1)).isoformat()
+    cases = {
+        "a sale of shares never bought": lambda d: d["clients"][0]["events"].append(
+            {"kind": "sell", "on_date": days_ago(5), "symbol": "NEVER", "qty": 50, "price": 10}),
+        "money out that was never in": lambda d: d["clients"][1]["events"].append(
+            {"kind": "withdrawal", "on_date": days_ago(5), "amount": 9e10}),
+        "a settlement in the future": lambda d: d["clients"][0]["settlements"][0].update(period_end=tomorrow),
+        "a settlement that ends before it starts": lambda d: d["clients"][0]["settlements"][0].update(
+            period_start=days_ago(10), period_end=days_ago(20)),
+        "a negative bill": lambda d: d["clients"][0]["settlements"][0].update(amount=-5),
+        "a high-water mark nobody could reach": lambda d: d["clients"][0]["settlements"][0].update(level_total=1e13),
+        "settlements that are not a list": lambda d: d["clients"][0].update(settlements=5),
+        "more settlements than a lifetime": lambda d: d["clients"][0].update(
+            settlements=[d["clients"][0]["settlements"][0]] * (WS.MAX_SETTLEMENTS + 1)),
+        "a version that is not a number": lambda d: d.update(version=[1]),
+        "a price dated nonsense": lambda d: d["prices"][0].update(as_of="not a date"),
+    }
+    for what, change in cases.items():
+        with pytest.raises(ValueError):
+            WS.import_desk(owner["id"], broken(change))
+        assert snapshot(owner["id"]) == before, what
+        with pytest.raises(ValueError):
+            WS.import_desk(other["id"], broken(change))
+        assert not W.has_desk(other["id"]), f"{what}: left an empty desk behind"
+    # A working that is too large to be one is dropped; the settlement is kept.
+    fat = broken(lambda d: d["clients"][0]["settlements"][0].update(detail={"x": "y" * (WS.MAX_DETAIL + 1)}))
+    WS.import_desk(other["id"], fat)
+    assert [s["detail"] for ss in W.load(other["id"])["settlements"].values() for s in ss] == [{}]
+
+
+def test_closing_a_desk_that_arrived_by_a_move_keeps_nothing_about_it():
+    _, owner = person("nadia@example.com")
+    _, other = person("new@example.com")
+    a_desk(owner["id"])
+    t = WS.start_transfer(owner["id"], {"email": "new@example.com"})
+    WS.accept_transfer(t["id"], other)
+    assert WS.history(other["id"], "new@example.com")[0]["moved"]["profile"]["display_name"] == "Nadia Rahman"
+    W.delete_desk(other["id"])
+    assert WS.history(other["id"], "new@example.com")[0]["moved"] is None
 
 
 def test_the_backup_route_is_the_owners_and_restore_goes_into_my_own_desk(http):

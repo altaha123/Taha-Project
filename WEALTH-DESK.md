@@ -50,11 +50,15 @@ registration (PMS `INP…`, RIA `INA…`, RA `INH…`, AMFI `ARN-…`, or none).
 | **Desk** | Profile and default terms, privacy, hand-set prices, CSV exports (holdings, ledger, fees, capital gains), sharing, moving and backing up, the activity trail, and closing the desk |
 
 A client's page has six tabs of its own: **Holdings, Health, Tax, Ledger, Fees,
-Profile**. The overview opens with a **morning brief** (the book in a few
-plain sentences, each one a link to where it came from), **what is coming up**
-in the next sixty days (period ends, lots turning long-term, goals falling
-due, the financial year end), and a **heat map** of every stock sized by what
-is in it. **Ctrl or ⌘ + K** searches clients, stocks and actions from
+Profile**. Under the overview's hero sit **four tiles** (today's move and what
+did it, profit booked this year, commission to bill, the book's health), each
+a door to where its number came from; then **what is coming up** in the next
+sixty days (period ends, lots turning long-term, goals falling due, the
+financial year end), and a **heat map** of every stock sized by what is in
+it. The new screens are charts first: a ring and a six-point web for health,
+a half-dial for risk, one bar pulling right for what made money and left for
+what cost it. The working behind each is folded under *How this is worked
+out*, one tap away, not on the page. **Ctrl or ⌘ + K** searches clients, stocks and actions from
 anywhere on the desk. The Clients tab can be cards or a table.
 
 **Recommend once, book many.** A call is made once. *Book for clients* lists
@@ -211,6 +215,48 @@ They never see the manager's notes, a note on any trade, or anybody else's
 portfolio. The Me menu says "Your portfolio manager" for them and "Your
 wealth desk" for a manager.
 
+## Commission on booked profit, and telling the client
+
+A desk that collects its share when profit is **booked**, not while it is on
+paper, says so once. The Commission tab opens with *Commission is charged
+on:* **Booked profit** · *All profit, booked and on paper*. Choosing one asks
+first, then changes that one term for the desk's default and for every
+client (`POST /wealth/terms/apply`); each client's share, hurdle and billing
+period stay as they were, and invoices already raised are untouched. On
+booked profit a gain earns nothing until it is sold.
+
+Under it, the path the money takes, in three figures and one bar:
+**Earned, not yet billed → Billed, awaiting payment → Received**. *Bill it*
+lists every client who has earned something, each a tap from an invoice
+(the settlement described below; the words on the page are "bill" and
+"invoice").
+
+**Profit booked.** Every sale is a card: the stock, the client, the profit
+and its percentage, what was sold and at what price against what it had
+cost, how long it was held, and the profit cut in two: the manager's share
+and what the client keeps. A card says whether its share is *to bill* or
+already *billed*. The share shown for a sale is share % × its profit after
+that sale's charges, and nothing for a loss. With no hurdle and no fixed fee
+that is exactly the sale's part of the bill, and a test checks the cards
+add up to the bill. With either, the bill is worked out across the period,
+so the card says "before the hurdle" and the fee is left out of the message
+unless ticked.
+
+**Congratulate the client.** Recording a sale at a profit opens the
+congratulation by itself; any earlier sale has *Congratulate* on its card.
+It shows the profit, composes a WhatsApp message from that sale ("🎉
+Congratulations, Ayesha! We booked a profit in HAL…": shares and price
+sold, the price bought at, how long held, the profit, the fee and what they
+keep, what has been booked for them this year, and the manager's name and
+registration), and offers three ways out: **Send on WhatsApp** (their own
+chat when a phone number is on file), **Share as a picture** (the same
+congratulation drawn as an image, handed to the phone's share sheet or
+saved), and **Copy message**. The message can be edited first, and *Bill
+commission* is one button away. Nothing is sent by this site.
+
+A client looking at their own portfolio sees their booked profits and the
+fee on each, without the buttons.
+
 ## Share, move, back up
 
 The **Share** button in the desk bar opens one window with three tabs. Nothing
@@ -236,22 +282,34 @@ else.
 **Move to another email.** For changing the email one signs in with, or
 passing the book on. It is an **offer**, not a push:
 
-1. The owner types the other email twice, chooses what this account keeps
-   afterwards (nothing, a viewer's seat or a partner's), and types `MOVE`.
+1. The owner types the other email twice, says what this account would like
+   to keep afterwards (nothing, a viewer's seat or a partner's), and types
+   `MOVE`.
 2. Nothing has changed. The desk stays where it is, and the offer can be
    withdrawn. The window gives a message to send them by email or WhatsApp.
 3. The person who signs in with that email sees the offer at the top of their
    wealth desk page (whose desk, how many clients, entries, calls and
    settlements) and accepts or declines.
-4. On acceptance every row is **re-keyed** to their account in one
-   transaction: clients, ledger entries, calls, settlements, hand-set prices,
-   people with access and the activity trail. Nothing is copied and nothing is
+4. On acceptance every row of the book is **re-keyed** to their account in
+   one transaction: clients, ledger entries, calls, settlements, hand-set
+   prices and the activity trail. Nothing is copied and nothing of the book is
    deleted; a trade still points at the call it was booked on. A test counts
-   the rows before and after.
+   the rows before and after. The offer is claimed first, inside that
+   transaction, so one withdrawn a moment earlier moves nothing.
 
 So a mistyped address moves nothing, and nobody can be handed a book they did
 not ask for. Only the address it was offered to can accept; to anybody else
 the offer does not exist.
+
+*Who can open the desk afterwards is the new owner's decision, and nobody
+else's.* The people the old owner had let in do **not** come across: a seat
+on a desk is its owner's word, and the owner has changed. The offer says how
+many there were. The seat the old owner asked to keep is a box the new owner
+ticks: ticked to begin with on a plain move, unticked when the desk is
+joining one that already has clients. Without this, somebody could offer a
+one-client desk to a manager with a real book, and the manager, by accepting,
+would let the sender and whoever the sender had chosen into clients that
+were never theirs.
 
 *Where the receiving account already runs a desk,* accepting must say so
 (`merge`), and the two become one: the incoming clients join the desk, a
@@ -268,8 +326,11 @@ with their whole ledger, and trades are re-linked to the restored calls.
 What is already on the desk is never changed. On an account with no desk the
 file sets the desk up too, which is the other way to carry a desk across
 accounts (the setup screen offers it). The file is read whole and checked
-before anything is written; a file that is not a backup, or has one bad row,
-writes nothing. It holds clients' names and trades, so only the owner can
+before anything is written, and it is held to what the desk itself would
+accept: each client's ledger is replayed, so a sale of shares never bought
+is refused as it would be if typed in; a settlement must have ended, end
+after it starts and bill an amount that is an amount. A file that is not a
+backup, or has one bad row, writes nothing and leaves no empty desk behind. It holds clients' names and trades, so only the owner can
 take it.
 
 **The activity trail.** Once two people can change a book, "who did that?"
@@ -356,11 +417,11 @@ an assumption, not a promise).
   clients are.
 - **Stock X-ray:** each stock added up across the clients who hold it, with
   who holds it, at what cost, and how much of their portfolio it is.
-- **The morning brief:** the day's move and what did it, profit since the
-  start, commission accrued and owed, the book's health and its weakest part,
-  anybody running hotter than their profile, losses worth booking, and the
-  next date on the calendar. Sentences written by rules from the numbers on
-  the page, not by a model.
+- **The four tiles:** the day's move with the two stocks that led it and the
+  two that dragged, profit booked this year, commission to bill over a bar of
+  received, billed and earned, and the book's health. The server also writes
+  the same facts as sentences (`insights.brief`), from rules, not a model;
+  the page no longer prints them.
 
 ## The arithmetic
 
@@ -513,14 +574,17 @@ shows a 50% loss.
 | `POST /wealth/share/members` `{email, role}` · `PUT`/`DELETE /wealth/share/members/{id}` | let an email in, change their access, take it away |
 | `POST /wealth/share/leave` `{owner_id}` | a member leaves a desk shared with them |
 | `POST /wealth/share/transfer` `{email, confirm_email, keep_role, note}` · `DELETE` | offer the whole desk to another email; withdraw the offer |
-| `POST /wealth/share/transfer/{id}/accept` `{merge}` · `…/decline` | the person it was offered to takes it, or does not |
+| `POST /wealth/share/transfer/{id}/accept` `{merge, keep}` · `…/decline` | the person it was offered to takes it (`keep` grants the old owner the seat they asked for), or does not |
 | `GET /wealth/backup.json` | the whole desk as one file (owner) |
 | `POST /wealth/restore` `{backup}` | add a backup's clients, ledgers, calls and settlements to my own desk |
 | `GET /wealth/activity` | who changed what, newest first |
+| `POST /wealth/terms/apply` `{terms: {basis: "realised"}}` | one fee term, for the desk's default and every client (owner) |
 
 `GET /wealth/desk` also lists `desks` (desks shared with me) and `incoming`
 (desks offered to me). `GET /wealth/book` carries `insights` and, per client,
-`health`, `risk_now`, `risk_fit`, `tax`, `goal` and `goal_view`.
+`health`, `risk_now`, `risk_fit`, `tax`, `goal`, `goal_view` and `bookings`
+(every sale, with its profit and the manager's share). `totals.basis` says
+what commission is charged on across the desk: `realised`, `total` or `mixed`.
 
 **Somebody else's desk.** Any route can carry `?desk=<owner id>`. It then acts
 on that desk if its owner has let the caller in: a viewer may `GET`, a partner

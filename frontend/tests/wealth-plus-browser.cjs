@@ -3,9 +3,15 @@
    from the real compute_book(), insights and all.
 
    What this is guarding — every one of these fails without a sound:
-     · INSIGHTS SHOW THE SERVER'S NUMBERS: the health score, the brief, the
-       tax estimate and the revenue pace are the fixture's, and none of the
-       four tabs reads NaN or undefined.
+     · INSIGHTS SHOW THE SERVER'S NUMBERS: the health score, the tiles under
+       the hero, the tax estimate and the revenue pace are the fixture's, and
+       none of the four tabs reads NaN or undefined.
+     · COMMISSION IS CHARGED ON WHAT THE MANAGER SAYS: switching to booked
+       profit asks first, then sends that one term for every client.
+     · A PROFIT BOOKED IS CONGRATULATED: a sale typed in at a profit opens
+       the message for that client, with the sale's own numbers, the fee and
+       what they keep; the WhatsApp link carries what was edited; a client
+       whose terms have a hurdle gets no per-sale fee line unless ticked.
      · THE X-RAY ADDS UP: one row per stock held, and a stock's window lists
        exactly the clients who hold it.
      · SHARING SENDS WHAT WAS TYPED: an email and a role; a changed role; a
@@ -14,6 +20,9 @@
        with it, both emails and the access to keep are.
      · AN OFFER IS ACCEPTED ON PURPOSE: the banner names who and how much,
        and accepting asks first; on an account with a desk it sends merge.
+     · THE NEW OWNER DECIDES WHO IS LET IN: the old owner's request to keep
+       a seat is a box to tick, unticked when the desk joins one that already
+       has clients, and what is sent is what the box says.
      · A BACKUP ROUND-TRIPS: the download is the server's document, and a
        file chosen for restore is sent whole, to the caller's own desk.
      · SOMEBODY ELSE'S DESK: every request carries ?desk=, a viewer is shown
@@ -120,6 +129,22 @@ async function wire(context, state) {
     if (p === '/wealth/backup.json') return route.fulfill({ json: { format: 'altaha-wealth-desk', version: 1, desk: state.book.desk, clients: [{ name: 'Ayesha Kapoor', events: [] }], recs: [], prices: [], counts: { clients: 1, entries: 0, calls: 0, settlements: 0, prices: 0 } } });
     if (p === '/wealth/restore') return route.fulfill({ json: { clients: body().backup.clients.length, entries: 3, calls: 0, settlements: 0, prices: 0, desk_created: false } });
     if (/\/wealth\/clients\/\d+$/.test(p) && m === 'PUT') return route.fulfill({ json: { client: state.book.clients[0] } });
+    if (p === '/wealth/terms/apply') {
+      state.book.totals.basis = body().terms.basis;
+      return route.fulfill({ json: { clients: state.book.clients.length, terms: state.book.desk.terms, terms_label: '' } });
+    }
+    if (/\/events$/.test(p) && m === 'POST') {
+      // The sale joins the book as a booking, as the server's would.
+      const e = body().events[0], c = state.book.clients.find(x => String(x.id) === p.split('/')[3]);
+      if (e.kind === 'sell' && c) {
+        const cost = 1000 * +e.qty, proceeds = +e.price * +e.qty, profit = proceeds - cost, share = c.terms.share_pct;
+        c.bookings.rows.unshift({ event_id: 9001, symbol: e.symbol.toUpperCase(), date: e.on_date, qty: +e.qty, cost, proceeds, bought: '2026-01-05', price: +e.price,
+          avg_buy: 1000, charges: 0, profit, pct: 100 * profit / cost, days: 300, term: 'short', share_pct: share,
+          commission: profit > 0 ? share / 100 * profit : 0, keeps: profit > 0 ? profit * (1 - share / 100) : profit, billed: false });
+      }
+      return route.fulfill({ json: { ids: [9001], added: 1, warning: null } });
+    }
+    if (/\/settle$/.test(p)) return route.fulfill({ json: { settlement: { id: 77, amount: 1234, status: 'due' } } });
     return route.fulfill({ json: { ok: true } });
   });
 }
@@ -159,20 +184,21 @@ async function clean(page, label) {
     {
       const state = fresh();
       const { ctx, page } = await open(state, 'overview');
-      await page.waitForSelector('.wd-brief');
-      const brief = await page.locator('.wd-brief li').allInnerTexts();
-      assert.equal(brief.length, I.brief.length, 'every line of the brief is shown');
-      assert.ok(brief[0].includes(I.brief[0].text.slice(0, 40)), 'the brief is the server\'s sentence');
-      assert.equal(await page.locator('.wd-cals li').count(), Math.min(5, I.calendar.length));
+      await page.waitForSelector('.wd-glance');
+      const tiles = await page.locator('.wd-glance .wd-gt').allInnerTexts();
+      assert.equal(tiles.length, 4, 'four tiles under the hero');
+      assert.ok(tiles[3].includes(String(I.health.score)), 'the health tile carries the server\'s score');
+      assert.ok(/win/.test(tiles[1]) && tiles[1].includes(String(I.booked.wins)), 'the booked tile counts the year\'s wins');
+      assert.equal(await page.locator('.wd-cals li').count(), Math.min(3, I.calendar.length));
       assert.ok(await page.locator('#wd-heat .wd-tile').count() >= 10, 'the heat map has a tile per stock');
       await clean(page, 'overview');
 
       await page.click('.wd-tab[data-go=insights]');
-      await page.waitForSelector('.wd-ring.lg');
-      assert.equal((await page.textContent('.wd-ring.lg b')).trim(), String(I.health.score), 'the book\'s health is the server\'s');
+      await page.waitForSelector('.wd-ring.xl');
+      assert.equal((await page.textContent('.wd-ring.xl b')).trim(), String(I.health.score), 'the book\'s health is the server\'s');
       assert.equal(await page.locator('.wd-parts li').count(), I.health.parts.length);
-      const fitRows = await page.locator('.wd-table tbody tr').count();
-      assert.equal(fitRows, I.suitability.length, 'one risk row per client with holdings');
+      assert.equal(await page.locator('.wd-radar circle').count(), I.health.parts.length, 'the web has a point for each part');
+      assert.equal(await page.locator('.wd-fitcard').count(), I.suitability.length, 'one risk card per client with holdings');
       await clean(page, 'insights/health');
       await page.screenshot({ path: `${output}/insights-health.png`, fullPage: true });
 
@@ -183,7 +209,7 @@ async function clean(page, label) {
 
       await page.click('[data-go="insights/tax"]');
       await page.waitForSelector('.wd-hero .wd-big');
-      const tax = (await page.textContent('.wd-hero .wd-big')).replace(/[^\d]/g, '');
+      const tax = (await page.evaluate(() => document.querySelector('.wd-hero .wd-big').firstChild.textContent)).replace(/[^\d]/g, '');
       assert.equal(tax, String(Math.round(I.tax.est_tax)), 'the tax estimate is the server\'s');
       assert.equal(await page.locator('.wd-table tbody tr').count(), I.tax.clients.length);
       await clean(page, 'insights/tax');
@@ -283,7 +309,7 @@ async function clean(page, label) {
     // ── A desk offered to me ───────────────────────────────────────────
     {
       const state = fresh({ incoming: [{ id: 4, from_email: 'old@example.com', to_email: 'nadia@example.com', keep_role: 'viewer', note: 'Moving to my work email', status: 'pending',
-        desk: { display_name: 'Old Desk', firm: 'Old Firm' }, counts: { clients: 12, entries: 340, calls: 8, settlements: 20, prices: 1 } }] });
+        desk: { display_name: 'Old Desk', firm: 'Old Firm' }, seats: 2, counts: { clients: 12, entries: 340, calls: 8, settlements: 20, prices: 1 } }] });
       const { ctx, page } = await open(state, 'overview');
       await page.waitForSelector('.wd-offer');
       const offer = await page.innerText('.wd-offer');
@@ -292,11 +318,36 @@ async function clean(page, label) {
       await page.click('[data-act=offer-accept]');
       await page.waitForSelector('#wd-modal[open]');
       assert.ok(!state.writes.some(x => /accept/.test(x.p)), 'accepting asks first');
+      const ask = await page.innerText('#wd-modal .wd-mb');
+      assert.ok(/2 other people .* lose access/.test(ask), 'the people the old owner let in are said to lose access');
+      assert.ok(/old@example\.com keep viewer access/.test(ask) && /clients already on it/.test(ask), 'the seat asked for is spelled out');
+      assert.equal(await page.isChecked('#wd-modal [name=keep]'), false, 'on a desk with clients of its own, the seat starts refused');
+      await page.waitForTimeout(350);
       await page.screenshot({ path: `${output}/offer-confirm.png` });
       await page.click('#wd-modal [type=submit]');
       await page.waitForFunction(() => !document.querySelector('.wd-offer'));
       const w = state.writes.filter(x => /transfer\/4\/accept$/.test(x.p))[0];
-      assert.deepEqual(w.body, { merge: true }, 'on an account with a desk, accepting sends merge');
+      assert.deepEqual(w.body, { merge: true, keep: false }, 'on an account with a desk, accepting sends merge and refuses the seat unless ticked');
+      await ctx.close();
+    }
+    {
+      // Ticked, the seat is granted: what is sent is what the box says.
+      const state = fresh({ desk: false, incoming: [{ id: 6, from_email: 'old@example.com', to_email: 'nadia@example.com', keep_role: 'partner', note: '', status: 'pending',
+        desk: { display_name: 'Old Desk', firm: '' }, seats: 0, counts: { clients: 2, entries: 9, calls: 1, settlements: 0, prices: 0 } }] });
+      const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+      await wire(ctx, state);
+      const page = await ctx.newPage();
+      page.on('pageerror', e => errors.push(`offer, keep: ${e.message}`));
+      await page.goto(`${base}/wealth.html`);
+      await page.waitForSelector('.wd-offer');
+      await page.click('[data-act=offer-accept]');
+      await page.waitForSelector('#wd-modal [name=keep]');
+      assert.equal(await page.isChecked('#wd-modal [name=keep]'), true, 'on a plain move the seat the offer asked for starts ticked');
+      assert.ok(/partner can add and change/i.test(await page.innerText('#wd-modal .wd-mb')), 'and says what a partner can do');
+      await page.uncheck('#wd-modal [name=keep]');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForSelector('.wd-bar');
+      assert.deepEqual(state.writes.filter(x => /transfer\/6\/accept$/.test(x.p))[0].body, { merge: false, keep: false });
       await ctx.close();
     }
     {
@@ -352,7 +403,7 @@ async function clean(page, label) {
       const state = fresh();
       const ayesha = BOOK.clients.find(c => c.name === 'Ayesha Kapoor');
       const { ctx, page } = await open(state, 'overview');
-      await page.waitForSelector('.wd-brief');
+      await page.waitForSelector('.wd-glance');
       await page.keyboard.press('Control+k');
       await page.waitForSelector('#wd-pal[open]');
       await page.fill('#wd-pal-q', 'ayesha');
@@ -364,8 +415,8 @@ async function clean(page, label) {
 
       // Health: the score and the six parts; Tax: the server's working.
       await page.click('[data-ctab=analysis]');
-      await page.waitForSelector('.wd-ring.lg');
-      assert.equal((await page.textContent('.wd-ring.lg b')).trim(), String(ayesha.health.score));
+      await page.waitForSelector('.wd-ring.xl');
+      assert.equal((await page.textContent('.wd-ring.xl b')).trim(), String(ayesha.health.score));
       assert.ok((await page.innerText('#wd-view')).includes(ayesha.goal_view.name), 'their goal is on the page');
       await clean(page, 'client health');
       await page.click('[data-ctab=tax]');
@@ -397,6 +448,81 @@ async function clean(page, label) {
       await ctx.close();
     }
 
+    // ── Commission: charged on what, billed how, and a profit congratulated ─
+    {
+      const state = fresh();
+      // Ayesha here is on a plain share of profit: no hurdle, no fixed fee.
+      state.book.clients.forEach(c => { if (c.name === 'Ayesha Kapoor') { c.phone = '98200 12345'; c.bookings.exact = true; } });
+      const ayesha = state.book.clients.find(c => c.name === 'Ayesha Kapoor'), arjun = state.book.clients.find(c => c.name === 'Arjun Mehta');
+      const { ctx, page } = await open(state, 'fees');
+      await page.waitForSelector('.wd-money');
+      await page.waitForTimeout(1300);                                   // the count-up
+      const steps = await page.locator('.wd-step3 b').allInnerTexts();
+      assert.deepEqual(steps.map(x => x.replace(/[^\d]/g, '')), [BOOK.totals.accrued, BOOK.totals.due, BOOK.totals.collected_fy].map(v => String(Math.round(v))),
+        'earned, billed and received are the book\'s own three figures');
+      const feed = [];
+      BOOK.clients.forEach(c => c.bookings.rows.forEach(b => feed.push(b)));
+      assert.equal(await page.locator('.wd-wins .wd-win').count(), Math.min(9, feed.length), 'a card for every sale');
+      await clean(page, 'commission');
+      await page.screenshot({ path: `${output}/commission.png`, fullPage: true });
+
+      // Switching what commission is charged on asks first, then sends one term.
+      await page.click('.wd-basis [data-v=realised]');
+      await page.waitForSelector('#wd-modal[open]');
+      assert.ok(!state.writes.some(x => x.p === '/wealth/terms/apply'), 'the switch asks first');
+      assert.ok(new RegExp(BOOK.clients.length + ' clients').test(await page.innerText('#wd-modal .wd-mb')), 'and says how many clients it changes');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForFunction(() => document.querySelector('.wd-basis [data-v=realised]').classList.contains('on'));
+      assert.deepEqual(state.writes.find(x => x.p === '/wealth/terms/apply').body, { terms: { basis: 'realised' } });
+      assert.equal(await page.locator('.wd-tip2').count(), 0, 'on booked profit there is nothing on paper to warn about');
+
+      // "Bill it" lists who has earned something, each one a tap from an invoice.
+      await page.click('[data-act=bill-pick]');
+      await page.waitForSelector('#wd-modal .wd-people li');
+      assert.equal(await page.locator('#wd-modal .wd-people li').count(), BOOK.clients.filter(c => c.fee.total > 0.5).length);
+      await page.click('#wd-modal .wd-people li [data-act=m-settle]');
+      await page.waitForSelector('#wd-modal [name=as_of]');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForFunction(() => !document.querySelector('#wd-modal[open]'));
+      assert.ok(state.writes.some(x => /\/settle$/.test(x.p)), 'billing sends the settlement');
+
+      // A booking already on the desk can be congratulated from its card.
+      const first = ayesha.bookings.rows[0];
+      await page.click(`.wd-win [data-act=win][data-id="${ayesha.id}"]`);
+      await page.waitForSelector('.wd-cheer');
+      let msg = await page.inputValue('#wd-modal [data-wa-text]');
+      assert.ok(msg.includes('Congratulations, Ayesha') && msg.includes('*' + first.symbol + '*'), 'the message is to this client, about this stock');
+      assert.ok(msg.includes('Our fee (' + first.share_pct + '% of profit)') && msg.includes('You keep:'), 'with the fee and what they keep');
+      let href = await page.getAttribute('#wd-modal [data-win-link]', 'href');
+      assert.ok(href.startsWith('https://wa.me/919820012345?text='), 'it opens their own chat');
+      await page.uncheck('#wd-modal [data-win=fee]');
+      msg = await page.inputValue('#wd-modal [data-wa-text]');
+      assert.ok(!/Our fee/.test(msg), 'unticked, the fee is left out');
+      await page.fill('#wd-modal [data-wa-text]', 'Well done!');
+      href = await page.getAttribute('#wd-modal [data-win-link]', 'href');
+      assert.ok(href.endsWith('?text=' + encodeURIComponent('Well done!')), 'the link carries what was edited');
+      await page.screenshot({ path: `${output}/congratulate.png` });
+      await page.click('#wd-modal [data-close]');
+
+      // A sale typed in at a profit opens the congratulation by itself.
+      await page.evaluate(id => { location.hash = '#client/' + id; }, arjun.id);
+      await page.waitForSelector('.wd-chero');
+      await page.click('.wd-acts [data-act=add-event][data-kind=sell]');
+      await page.waitForSelector('#wd-modal [name=symbol]');
+      await page.fill('#wd-modal [name=symbol]', 'TITAN');
+      await page.fill('#wd-modal [name=qty]', '10');
+      await page.fill('#wd-modal [name=price]', '1500');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForSelector('.wd-cheer');
+      const cheer = await page.innerText('.wd-cheer');
+      assert.ok(/5,000/.test(cheer) && /TITAN/i.test(cheer), 'the profit of the sale just typed is on the card');
+      // Arjun's terms have a hurdle, so the fee is not promised sale by sale.
+      assert.equal(await page.isChecked('#wd-modal [data-win=fee]'), false, 'a hurdle client gets no per-sale fee line by default');
+      assert.ok(!/Our fee/.test(await page.inputValue('#wd-modal [data-wa-text]')));
+      assert.ok(/hurdle or a fixed fee/.test(await page.innerText('#wd-modal .wd-mb')), 'and the page says why');
+      await ctx.close();
+    }
+
     // ── A client's own view: their tax, never the manager's reading ────
     {
       const mine = JSON.parse(JSON.stringify(BOOK.clients[0]));
@@ -422,7 +548,7 @@ async function clean(page, label) {
     {
       const state = fresh();
       const { ctx, page } = await open(state, 'overview', { width: 390, height: 844 });
-      for (const h of ['overview', 'insights/health', 'insights/growth', 'insights/xray', 'insights/tax', 'client/1/analysis', 'client/1/tax', 'settings']) {
+      for (const h of ['overview', 'insights/health', 'insights/growth', 'insights/xray', 'insights/tax', 'client/1/analysis', 'client/1/tax', 'client/1/fees', 'fees', 'settings']) {
         await page.evaluate(x => { location.hash = '#' + x; }, h);
         await page.waitForTimeout(350);
         await noSideways(page, h);
@@ -435,7 +561,7 @@ async function clean(page, label) {
     }
 
     assert.deepEqual(errors, [], 'no script errors');
-    console.log('wealth desk plus: insights, X-ray, sharing, moving, backup, offers, a viewer\'s desk, search, goals, a client\'s view and a phone all pass');
+    console.log('wealth desk plus: insights, X-ray, commission, congratulations, sharing, moving, backup, offers, a viewer\'s desk, search, goals, a client\'s view and a phone all pass');
   } finally {
     await browser.close();
     server.close();

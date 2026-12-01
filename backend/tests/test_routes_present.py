@@ -342,6 +342,7 @@ POST    /wealth/share/transfer
 POST    /wealth/share/transfer/{transfer_id}/accept
 POST    /wealth/share/transfer/{transfer_id}/decline
 GET     /wealth/shared
+POST    /wealth/terms/apply
 GET     /weekly
 GET     /weekly/issues
 GET     /wow-order
