@@ -285,16 +285,16 @@
         /* One entry. "Call log" and "Track record" sat here as two, and were
            one thing: every idea, dated, and what it has returned since. */
         { tab: 'calls', g: 'proof', label: 'Track record', icon: 'target', hint: 'Every idea, the day it was made, and its return since', kw: 'track record tracker performance returns calls call log history dated when called buy zone stop target' },
-        /* Setups on the latest candle, read from the live bars: the one tool
-           behind this door that changes during the session. */
-        { tab: 'priceaction', g: 'find', label: 'Price action', icon: 'pulse', hint: 'Stocks at support or resistance right now, and what the candle there says',
-          tip: 'Setups forming on the live bars', kw: 'price action setup setups pullback breakout false break retest support resistance hammer engulfing candle candlestick trigger live bars rayner swing trade buildup' },
         { tab: 'query', g: 'find', label: 'Screener', icon: 'funnel', hint: 'Pick what you want in a company, or write your own query', kw: 'query filter screen screener finder roe roce pe debt pledge promoter dividend growth cheap' },
         /* One entry for the styles and for the stocks several of them agree
            on: "Convergence" was a second door into the same idea, and is a
            section of this page now (lenses.js). */
         { tab: 'lenses', g: 'find', label: 'Investor styles', icon: 'lens', hint: 'Stocks picked the way great investors pick them, and the ones several styles agree on',
           tip: 'How great investors pick, and where they agree', kw: 'lenses philosophy coffee can moat qglp convergence agree several styles' },
+        /* Setups on the latest candle, read from the live bars: the one tool
+           behind this door that changes during the session. */
+        { tab: 'priceaction', g: 'find', label: 'Price action', icon: 'pulse', hint: 'Stocks at support or resistance right now, and what the candle there says',
+          tip: 'Setups forming on the live bars', kw: 'price action setup setups pullback breakout false break retest support resistance hammer engulfing candle candlestick trigger live bars rayner swing trade buildup' },
         { href: 'forum.html', g: 'talk', label: 'Forum', icon: 'users', hint: 'Discuss stocks and the market with other investors',
           tip: 'Discuss stocks with other investors', kw: 'forum discussion discuss community talk chat ask question questions members opinion thread threads stock discussion' },
         /* The Research Deck: the owner's own articles, photos and charts, each
