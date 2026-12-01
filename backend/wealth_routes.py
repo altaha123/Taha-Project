@@ -55,6 +55,8 @@ Routes
   POST   /wealth/restore                       add a backup's clients to my desk
   GET    /wealth/activity                      who changed what, newest first
   POST   /wealth/terms/apply                   one fee term, for the desk and every client (owner)
+  GET    /wealth/pulse                         sectors against the news, stock ideas, losses to book by 31 March
+  GET    /wealth/demo/pulse                    the same, for the sample desk
 
 ANOTHER PERSON'S DESK
 Any route can carry ?desk=<owner id>. It then acts on that desk, if its owner
@@ -76,6 +78,7 @@ from fastapi.responses import Response
 import accounts
 import wealth as W
 import wealth_insights as WI
+import wealth_market as WM
 import wealth_news as WN
 import wealth_share as WS
 
@@ -101,6 +104,10 @@ QUOTES = None
 # Tests replace this with (filings, press, status); production reads the
 # filing and press caches already in memory (wealth_news.gather).
 NEWS = None
+# Tests replace this with (scan_rows, filings, press, momentum); production
+# reads the whole market's filings and press, and the sector indices, from
+# the caches the rest of the site keeps.
+PULSE = None
 
 
 def _bearer(authorization: Optional[str]) -> str:
@@ -311,6 +318,78 @@ def wealth_apply_terms(payload: dict = Body(...), authorization: Optional[str] =
     out = _do(W.apply_terms_all, user["id"], (payload or {}).get("terms"))
     _note(user, "Changed the fee terms for every client", out["terms_label"])
     return out
+
+
+# ── The book against the market ─────────────────────────────────────────────
+
+_warming = {"on": False}
+
+
+def _momentum():
+    """Sector index returns if they are already cached; warmed behind the
+    answer otherwise, so a page never waits on a download."""
+    try:
+        import sectors as SX
+    except Exception:                                         # pragma: no cover
+        return None
+    data = SX._CACHE.get("data")
+    if data is None and not _warming["on"]:
+        import threading
+
+        def warm():
+            try:
+                SX.momentum()
+            except Exception:
+                pass
+            finally:
+                _warming["on"] = False
+        _warming["on"] = True
+        threading.Thread(target=warm, daemon=True).start()
+    return data
+
+
+def _market():
+    if PULSE is not None:
+        return PULSE() if callable(PULSE) else PULSE
+    try:
+        scan = SCAN_ROWS() or []
+    except Exception:
+        scan = []
+    filings, press = [], []
+    try:
+        import announcements as ann
+        try:
+            ann.poll_if_stale(seconds=WN.LIVE_SECONDS)
+        except Exception:
+            pass
+        filings = (ann.feed(limit=200, min_importance="medium") or {}).get("rows") or []
+    except Exception as e:                                    # pragma: no cover
+        print(f"[wealth] pulse filings: {type(e).__name__}: {e}", flush=True)
+    try:
+        import news_feed
+        press = news_feed.feed(limit=400, max_age_hours=WM.NEWS_DAYS * 24) or []
+    except Exception as e:                                    # pragma: no cover
+        print(f"[wealth] pulse press: {type(e).__name__}: {e}", flush=True)
+    return scan, filings, press, _momentum()
+
+
+def _pulse(book: dict) -> dict:
+    scan, filings, press, momentum = _market()
+    out = WM.pulse(book, scan, filings, press, momentum)
+    out["demo"] = bool(book.get("demo"))
+    return out
+
+
+@router.get("/wealth/pulse")
+def wealth_pulse(authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    return _pulse(_book(user["id"]))
+
+
+@router.get("/wealth/demo/pulse")
+def wealth_demo_pulse():
+    quotes, pending, mo = _quotes(W.sample_symbols())
+    return _pulse(W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True))
 
 
 # ── Clients ─────────────────────────────────────────────────────────────────

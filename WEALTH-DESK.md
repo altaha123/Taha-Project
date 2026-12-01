@@ -46,20 +46,16 @@ registration (PMS `INP…`, RIA `INA…`, RA `INH…`, AMFI `ARN-…`, or none).
 | **Recommendations** | Each call: stock, price, target, stop, horizon, why; where the price sits between stop and target; which clients were booked on it, their average fill against the call; a scorecard |
 | **News** | The week's exchange filings and press on every stock the book holds, grouped by stock, with the clients who hold it and how much is in it; a short brief of each filing; filter by filings or press, or by client |
 | **Commission** | Accrued now, billed and awaiting payment, collected this year; twelve months billed vs received; what the book would accrue if every price moved ±5–20%; each client's current period; every invoice, marked paid in one click |
-| **Insights** | *Health and risk:* the book's score out of 100 and its six parts, volatility, deepest fall, worst and best day, and each client's measured risk beside their profile. *Growth and revenue:* money put in against what it earned, new money month by month, what made and cost money, the revenue run-rate and who it depends on. *Stock X-ray:* every stock added up across clients, as a heat map and a table. *Tax centre:* the year's gains, the estimate, and what can still be done |
+| **Insights** | One page: the book's money by sector beside how much of the whole market's news this week is about each sector; stock ideas from the Altaha Score; client by client, the losses to book before 31 March |
 | **Desk** | Profile and default terms, privacy, hand-set prices, CSV exports (holdings, ledger, fees, capital gains), sharing, moving and backing up, the activity trail, and closing the desk |
 
-A client's page has six tabs of its own: **Holdings, Health, Tax, Ledger, Fees,
-Profile**. Under the overview's hero sit **four tiles** (today's move and what
-did it, profit booked this year, commission to bill, the book's health), each
-a door to where its number came from; then **what is coming up** in the next
-sixty days (period ends, lots turning long-term, goals falling due, the
-financial year end), and a **heat map** of every stock sized by what is in
-it. The new screens are charts first: a ring and a six-point web for health,
-a half-dial for risk, one bar pulling right for what made money and left for
-what cost it. The working behind each is folded under *How this is worked
-out*, one tap away, not on the page. **Ctrl or ⌘ + K** searches clients, stocks and actions from
-anywhere on the desk. The Clients tab can be cards or a table.
+A client's page has four tabs: **Holdings, Ledger, Fees, Profile**. Under the
+overview's hero sit **four tiles** (today's move and what did it, profit
+booked this year, commission to bill, losses to book by 31 March), each a
+door to where its number came from; then the next fee dates, and a **heat
+map** of every stock sized by what is in it. **Ctrl or ⌘ + K** searches
+clients, stocks and actions from anywhere on the desk. The Clients tab can be
+cards or a table.
 
 **Recommend once, book many.** A call is made once. *Book for clients* lists
 every client: tick who acted, give an amount in rupees (the shares are worked
@@ -340,88 +336,37 @@ listed on the Desk tab, to everybody with access. The last 5,000 are kept.
 
 ## Insights
 
-Everything here is worked out from the ledger and the quotes the book already
-has (`wealth_insights.py`). Nothing is typed in and nothing is stored.
+One page, from data the server already keeps in memory
+(`wealth_market.py`, `GET /wealth/pulse`). Nothing is fetched on the request
+and nothing is stored.
 
-### Health, out of 100
+**Your money and the market's attention.** One row a sector: on the left the
+share of the book in it, on the right how many exchange filings that matter
+(results, orders, deals, ratings; not trading-window notices) and press
+stories there were this week about **every listed company** in that sector,
+not only the ones held, and the sector index's move over the month where the
+indices are cached. A row opens to its headlines, one per company. Three
+tags: *Hot, and you hold little* (among the three loudest sectors and under
+5% of the book), *In the news*, and *Heavy, and quiet* (a fifth of the book
+or more, and no news).
 
-One score for a portfolio, and one for the book, from six parts a manager
-would check by hand. Each part goes to the page with its number and a
-sentence, the way every score on this site does.
+**Stock ideas.** The best Altaha Scores the book does not hold, nudged
+towards sectors in the news (+6) and sectors under 5% of the book (+4), at
+most two from any one sector, six in all, each with its reasons. *Make a
+call* opens a new call with the stock filled in. Below them, held stocks
+whose score is under 40 are *worth a second look*. A ranking from the site's
+own score, and the page says it is not advice.
 
-| Part | Out of | Full marks | None |
-|---|---|---|---|
-| Spread: the *effective* number of holdings, 1 / Σw² | 25 | 10 or more | 1 |
-| Largest holding, as a share of the portfolio | 20 | 15% or less | 40% |
-| Quality held: the value-weighted Altaha Score | 20 | the score itself, /100 | |
-| Sector tilt: the largest sector | 15 | 30% or less | 60% |
-| Money at work: cash | 10 | 10% or less | 35% |
-| Recent fall: the deepest fall of today's holdings | 10 | 4% or less | 18% |
+**Book losses before 31 March.** Every client is in India, so the year ends
+on 31 March, and the page counts the days. For each client, the holdings
+below cost (FIFO lots, a loss of at least ₹100), what booking them would take
+off this year's tax at 20% short-term and 12.5% long-term above the ₹1.25
+lakh exemption, or "carry forward" where there is no gain to set them
+against. *Tell client* composes the WhatsApp message.
 
-80 and up is *Strong*, 65 *Good*, 50 *Fair*, below that *Needs work*. It is a
-prompt to look, not advice, and the page says so.
-
-### Risk, and risk beside the profile
-
-Volatility (annualised), the deepest fall from a peak, and the best and worst
-sessions are measured on **today's holdings walked back** over the sessions
-the quotes carry, about thirty. So a deposit or a trade inside the window is
-not mistaken for a return. A hand-priced holding stands still.
-
-Each client has a risk profile. Their portfolio is read as *low* (yearly
-swings under 12%), *medium* (under 20%) or *high*, lifted a notch when one
-stock is over 35% of it. A portfolio carrying more risk than the profile asks
-for is flagged in *Needs your attention* and on the Insights tab's badge.
-Thirty sessions is a short ruler, and the page says that too. A client
-looking at their own portfolio sees neither the health score nor this
-reading: both are the manager's working.
-
-### Tax
-
-India's capital gains on listed shares, lot by lot (FIFO, the same lots the
-holdings are made of), at the rates in force from 23 July 2024:
-
-- held twelve months or less: **short-term, 20%**;
-- held longer: **long-term, 12.5%** on gains above **₹1,25,000** a financial
-  year;
-- a short-term loss is set off against any gain, a long-term loss against
-  long-term gains only.
-
-For the financial year so far: gains booked by term, the estimate with its
-working, **losses worth booking** (holdings below cost, and what booking them
-would take off the estimate), **lots about to turn long-term** (within sixty
-days, with the date and what waiting saves), and the **tax-free room** (open
-long-term gains that still fit this year's exemption). A bonus or split keeps
-a lot's cost and its date. *Export → Capital gains* is every sale, lot by
-lot, for the client's return.
-
-It is an estimate for planning, before surcharge and cess, and leaves out
-charges, grandfathering of pre-2018 purchases and the client's other income.
-The page says so on every screen it appears on.
-
-### A goal
-
-A target amount and a date, per client. The page shows how far along the
-portfolio is, the return a year it needs with nothing added, and the monthly
-top-up that would close the gap at an assumed 12% a year (said on the page:
-an assumption, not a promise).
-
-### The book
-
-- **Where it came from:** money clients put in plus what it earned equals
-  the book today; net new money month by month for a year.
-- **What made and cost money:** profit on paper and booked, by stock, across
-  every client.
-- **Revenue:** this period's accrual stretched to a year (a pace, never a
-  forecast), the fee yield on the book, and how much of it the top three
-  clients are.
-- **Stock X-ray:** each stock added up across the clients who hold it, with
-  who holds it, at what cost, and how much of their portfolio it is.
-- **The four tiles:** the day's move with the two stocks that led it and the
-  two that dragged, profit booked this year, commission to bill over a bar of
-  received, billed and earned, and the book's health. The server also writes
-  the same facts as sentences (`insights.brief`), from rules, not a model;
-  the page no longer prints them.
+The book payload still carries per-client `tax`, `health` and `risk_now`
+(`wealth_insights.py`); the losses to book are read from `tax`, and the page
+shows nothing else of them.
 
 ## The arithmetic
 
@@ -578,6 +523,7 @@ shows a 50% loss.
 | `GET /wealth/backup.json` | the whole desk as one file (owner) |
 | `POST /wealth/restore` `{backup}` | add a backup's clients, ledgers, calls and settlements to my own desk |
 | `GET /wealth/activity` | who changed what, newest first |
+| `GET /wealth/pulse` · `GET /wealth/demo/pulse` | the Insights page: sectors against the news, stock ideas, losses to book by 31 March |
 | `POST /wealth/terms/apply` `{terms: {basis: "realised"}}` | one fee term, for the desk's default and every client (owner) |
 
 `GET /wealth/desk` also lists `desks` (desks shared with me) and `incoming`
