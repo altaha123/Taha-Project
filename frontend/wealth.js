@@ -23,8 +23,18 @@
      portfolio, read-only (#mine). Nobody else's, and no private notes.
 
    VIEWS (the hash)
-   #overview  #clients  #client/ID[/holdings|ledger|fees|profile]
-   #calls  #news  #fees  #settings  #mine
+   #overview  #clients  #client/ID[/holdings|analysis|tax|ledger|fees|profile]
+   #calls  #news  #fees  #insights[/health|growth|xray|tax]  #settings  #mine
+
+   WHAT IS IN wealth-plus.js
+   Everything added on top of the book: the Insights tab, a client's Health
+   and Tax tabs, the heat map, the morning brief, sharing a desk, moving it
+   to another email, the backup file, and the search box (Ctrl or ⌘ + K).
+   It is given this file's helpers as a kit and returns the views it draws.
+
+   SOMEBODY ELSE'S DESK
+   A desk can be shared. S.desk is then its owner's id and goes on every
+   request as ?desk=; the book says what the reader may do (book.access).
 
    NEWS AND FILINGS (#news, a panel on the overview, one on each client)
    The week's exchange filings and press on the stocks the book holds, from
@@ -44,6 +54,7 @@
   var API = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE
     : (window.API_BASE || 'https://taha-project.onrender.com');
   var PRIV_KEY = 'altaha-wealth-private-v1';
+  var DESK_KEY = 'altaha-wealth-desk-v1';       // the shared desk last opened on this browser
   var UNI_KEY = 'altaha-universe-v4';        // shared with shell.js (see its note)
   var COLORS = ['gold', 'green', 'blue', 'rose', 'violet', 'slate'];
   /* The six series colours in their order, then the first four again at half
@@ -51,13 +62,15 @@
   var PALETTE = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)',
     'color-mix(in srgb, var(--chart-1) 50%, var(--surface))', 'color-mix(in srgb, var(--chart-2) 50%, var(--surface))',
     'color-mix(in srgb, var(--chart-3) 50%, var(--surface))', 'color-mix(in srgb, var(--chart-4) 50%, var(--surface))'];
-  var CTABS = [['holdings', 'Holdings'], ['ledger', 'Ledger'], ['fees', 'Fees'], ['profile', 'Profile']];
+  var CTABS = [['holdings', 'Holdings'], ['analysis', 'Health'], ['tax', 'Tax'], ['ledger', 'Ledger'], ['fees', 'Fees'], ['profile', 'Profile']];
+  var ITABS = ['health', 'growth', 'xray', 'tax'];
 
   var S = {
     mode: 'boot', book: null, info: null, shared: null, view: 'overview', cid: null, ctab: 'holdings',
     q: '', status: 'live', sort: 'value', recFilter: 'open', stlFilter: 'all', ledFilter: 'all',
     priv: false, polls: 0, timer: null, uni: null, step: 1, setup: {}, mine: 0, whatif: {},
-    news: null, newsAt: 0, newsBusy: false, newsErr: '', newsPolls: 0, newsTimer: null, newsKind: 'all', newsClient: 0, newsBase: undefined
+    news: null, newsAt: 0, newsBusy: false, newsErr: '', newsPolls: 0, newsTimer: null, newsKind: 'all', newsClient: 0, newsBase: undefined,
+    desk: null, itab: 'health', layout: 'cards', heat: 'today', xq: '', xsort: 'value'
   };
 
   /* ── Small helpers ───────────────────────────────────────────────────── */
@@ -203,7 +216,17 @@
     shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
     news: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2Z"/><path d="M17 9h3v8a2 2 0 0 1-2 2"/><path d="M7.5 9h6M7.5 12h6M7.5 15h3.5"/>',
     wa: '<path d="M20.5 11.6a8.4 8.4 0 0 1-12.4 7.4L3.5 20.5 5 16.1a8.4 8.4 0 1 1 15.5-4.5Z"/><path d="M9.2 8.6c-.4 2.8 2.6 5.9 5.6 5.7l.9-1.4-1.8-1-.8.7a3.4 3.4 0 0 1-2.1-2.1l.7-.8-1-1.8Z"/>',
-    copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.2"/><path d="M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>'
+    copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.2"/><path d="M15.5 8.5V5.5a1.5 1.5 0 0 0-1.5-1.5H5.5A1.5 1.5 0 0 0 4 5.5V14a1.5 1.5 0 0 0 1.5 1.5h3"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',
+    pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>',
+    flag: '<path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/>',
+    grid: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
+    rows: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    swap: '<path d="M7 7h13l-3.5-3.5M17 17H4l3.5 3.5"/>',
+    cal: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    file: '<path d="M7 3h7l4 4v14H7Z"/><path d="M14 3v4h4M10 13h5M10 17h5"/>',
+    clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+    mail: '<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/>'
   };
   function ic(k) {
     return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (IC[k] || '') + '</svg>';
@@ -230,6 +253,15 @@
       e.demo = true;
       return Promise.reject(e);
     }
+    /* A viewer of somebody's desk changes nothing. The server refuses too;
+       saying so here saves the round trip and reads better than a 403. */
+    var acc = S.book && S.book.access;
+    if (S.desk && acc && !acc.can_write && method !== 'GET' && !opts.mine) {
+      var ev = new Error('You can look at this desk but not change it. Ask its owner for partner access.');
+      ev.demo = true;
+      return Promise.reject(ev);
+    }
+    if (S.desk && !opts.mine) path += (path.indexOf('?') < 0 ? '?' : '&') + 'desk=' + encodeURIComponent(S.desk);
     var init = { method: method, headers: {} };
     if (opts.body !== undefined) { init.body = JSON.stringify(opts.body); init.headers['Content-Type'] = 'application/json'; }
     var a = auth();
@@ -261,6 +293,10 @@
       S.view = 'client';
       S.cid = parseInt(h[1], 10);
       S.ctab = CTABS.some(function (t) { return t[0] === h[2]; }) ? h[2] : 'holdings';
+    } else if (v === 'insights') {
+      S.view = v;
+      // "risk" is where the brief and the alerts point; it lives on the first tab.
+      S.itab = h[1] === 'risk' ? 'health' : ITABS.indexOf(h[1]) >= 0 ? h[1] : (h[1] ? 'health' : S.itab);
     } else if (['overview', 'clients', 'calls', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
       S.view = v;
     } else {
@@ -293,9 +329,14 @@
     measureChrome();
     if (isDemo()) { loadDemo(); return; }
     if (!signedIn()) { landing(); return; }
-    api('/wealth/desk').then(function (d) {
+    api('/wealth/desk', { mine: true }).then(function (d) {
       S.info = d;
-      if (d.desk) {
+      /* Which desk to open: the shared one this browser last had open, if it
+         is still shared; else my own; else the first one shared with me. */
+      var desks = d.desks || [], want = local(DESK_KEY);
+      var pick = desks.filter(function (x) { return String(x.owner_id) === want; })[0];
+      S.desk = pick ? pick.owner_id : (!d.desk && desks.length ? desks[0].owner_id : null);
+      if (d.desk || S.desk) {
         loadBook(false);
         if (d.shared) loadShared(true);
       } else if (d.shared) {
@@ -333,10 +374,23 @@
       schedulePoll();
       return d;
     }).catch(function (e) {
+      // A desk that is no longer shared with me: forget it and start again.
+      if (S.desk && (e.status === 404 || e.status === 403)) { openDesk(null, true); return; }
       if (e.status === 403) { setupView(); return; }
       if (!quiet) failView(e.message);
       throw e;
     });
+  }
+
+  /* Switch to another desk (an owner id), or back to my own (null). */
+  function openDesk(ownerId, quiet) {
+    S.desk = ownerId || null;
+    setLocal(DESK_KEY, S.desk ? String(S.desk) : '');
+    S.book = null; S.news = null; S.newsAt = 0; S.polls = 0;
+    clearTimeout(S.timer);
+    if (!quiet) { var root = $('wd'); if (root) root.innerHTML = '<div class="wd-skel"><i style="height:70px"></i><i style="height:300px"></i></div>'; }
+    if (location.hash && location.hash !== '#overview') { history.replaceState(null, '', location.pathname + location.search + '#overview'); readHash(); }
+    boot();
   }
 
   function loadShared(quiet) {
@@ -566,7 +620,7 @@
     root.classList.toggle('wd-private', S.priv);
     if (S.mode === 'portal') { root.innerHTML = portalFrame(); after(root); return; }
     if (!S.book) return;
-    root.innerHTML = deskBar() + demoBanner() + '<nav class="wd-tabs" id="wd-tabs" aria-label="Wealth desk">' + tabsHTML() + '</nav>' +
+    root.innerHTML = deskBar() + P.banners() + demoBanner() + '<nav class="wd-tabs" id="wd-tabs" aria-label="Wealth desk">' + tabsHTML() + '</nav>' +
       '<section id="wd-view" aria-live="polite">' + viewHTML() + '</section>';
     after(root);
     document.title = (S.view === 'client' && clientById(S.cid) ? clientById(S.cid).name + ' | ' : '') + 'Wealth desk | Altaha Screener';
@@ -593,6 +647,7 @@
     wireTerms(root);
     measureChrome();
     ensureNews();
+    P.after(root);
   }
 
   function paintTabs() {
@@ -606,16 +661,20 @@
       : '<span class="wd-reg none">Not registered</span>';
     var pend = b.pending && b.pending.length
       ? '<span class="wd-pending"><i></i>Fetching prices for ' + plural(b.pending.length, 'stock') + '…</span>' : '';
+    var acc = b.access || { role: 'owner', owner: true, can_write: true };
+    var write = acc.can_write !== false;
     return '<header class="wd-bar">' +
       '<span class="wd-mono" aria-hidden="true">' + esc((d.display_name || 'W').trim().charAt(0).toUpperCase()) + '</span>' +
-      '<div class="wd-who"><p class="wd-kick">Wealth desk' + (b.demo ? ' · sample' : '') + '</p>' +
+      '<div class="wd-who"><p class="wd-kick">Wealth desk' + (b.demo ? ' · sample' : '') + (acc.owner === false ? ' · ' + esc(acc.role === 'partner' ? 'you are a partner' : 'view only') : '') + '</p>' +
         '<h1>' + esc(d.display_name || 'Your desk') + '</h1>' +
         '<small>' + esc(d.firm || '') + (d.firm ? ' · ' : '') + reg + '</small></div>' +
-      '<div class="wd-bar-r">' + pend +
+      '<div class="wd-bar-r">' + pend + P.deskPicker() +
+        '<button type="button" class="wd-find" data-act="palette" aria-label="Search the desk" title="Search clients, stocks and actions">' + ic('search') + '<span>Search</span><kbd>' + P.modKey() + 'K</kbd></button>' +
         '<button type="button" class="wd-ic" data-act="privacy" aria-pressed="' + S.priv + '" title="' + (S.priv ? 'Show amounts and names' : 'Hide amounts and names (for screen-sharing)') +
           '" aria-label="' + (S.priv ? 'Show amounts and names' : 'Hide amounts and names') + '">' + ic(S.priv ? 'eyeoff' : 'eye') + '</button>' +
-        '<button type="button" class="wd-btn" data-act="new-rec">' + ic('call') + 'New call</button>' +
-        '<button type="button" class="wd-btn primary" data-act="add-client">' + ic('plus') + 'Add client</button>' +
+        (acc.owner !== false ? '<button type="button" class="wd-btn" data-act="desk-share" title="Share this desk, move it to another email, or back it up">' + ic('share') + 'Share</button>' : '') +
+        (write ? '<button type="button" class="wd-btn" data-act="new-rec">' + ic('call') + 'New call</button>' +
+          '<button type="button" class="wd-btn primary" data-act="add-client">' + ic('plus') + 'Add client</button>' : '') +
       '</div></header>';
   }
 
@@ -629,8 +688,9 @@
     var b = S.book, alerts = (b && b.alerts || []).filter(function (a) { return ['overdue', 'unpaid', 'stop'].indexOf(a.kind) >= 0; }).length;
     var due = (b && b.clients || []).filter(function (c) { return c.status !== 'closed' && c.fee && c.fee.overdue && c.fee.total > 0.5; }).length;
     var hot = S.news && S.news.counts ? S.news.counts.material : 0;
+    var hotFit = ((b && b.insights && b.insights.suitability) || []).filter(function (x) { return x.fit === 'above'; }).length;
     var tabs = [['overview', 'Overview', 'home', alerts], ['clients', 'Clients', 'users', 0], ['calls', 'Recommendations', 'target', 0],
-                ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['settings', 'Desk', 'gear', 0]];
+                ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['insights', 'Insights', 'pulse', hotFit], ['settings', 'Desk', 'gear', 0]];
     if (S.shared && S.shared.length) tabs.push(['mine', 'Shared with me', 'share', 0]);
     var cur = S.view === 'client' ? 'clients' : S.view;
     return tabs.map(function (t) {
@@ -646,6 +706,7 @@
       case 'calls': return callsView();
       case 'news': return newsView();
       case 'fees': return feesView();
+      case 'insights': return P.insightsView();
       case 'settings': return settingsView();
       case 'mine': return mineView();
       default: return overviewView();
@@ -684,6 +745,8 @@
         '<div><small>Collected · ' + esc(t.fy_label) + '</small><b class="pv">' + esc(inr(t.collected_fy, 0)) + '</b><span>' + (num(t.due) > 0.5 ? pv(esc(short(t.due))) + ' billed, awaiting payment' : 'Nothing awaiting payment') + '</span></div>' +
       '</div></div>';
 
+    html += P.briefRow();
+
     var rs = b.rec_stats || {};
     html += '<div class="wd-kpis">' +
       kpi('Clients', t.active + (t.paused ? ' <small class="wd-muted">+' + t.paused + ' paused</small>' : ''), t.clients + ' on the desk', 'users', 'c-blue', 1) +
@@ -701,6 +764,8 @@
 
     html += '<div class="wd-panel wd-news-panel wd-rise" style="--i:3;margin-top:16px"><h3><span>' + ic('news') + 'On your stocks this week ' + liveTag() + '</span>' +
       '<button type="button" class="wd-link" data-go="news">All news ›</button></h3><div data-news="brief"></div></div>';
+
+    html += P.heatPanel();
 
     var top = b.clients.filter(function (c) { return c.status !== 'closed'; }).sort(function (x, y) { return num(y.value) - num(x.value); }).slice(0, 6);
     html += '<div class="wd-sec"><div><h2>Your clients</h2><p>Largest first. Tap a client for their holdings, ledger and fees.</p></div>' +
@@ -721,7 +786,8 @@
   }
 
   var ALERT_STYLE = { overdue: ['gold', 'bill'], unpaid: ['rose', 'coins'], below_hwm: ['rose', 'down'], target: ['green', 'target'],
-                      stop: ['rose', 'alert'], concentration: ['violet', 'spark'], unpriced: ['slate', 'rupee'], cash: ['blue', 'rupee'] };
+                      stop: ['rose', 'alert'], concentration: ['violet', 'spark'], unpriced: ['slate', 'rupee'], cash: ['blue', 'rupee'],
+                      risk_fit: ['rose', 'shield'] };
 
   function alertsHTML(list) {
     if (!list.length) {
@@ -729,7 +795,7 @@
     }
     return '<ul class="wd-alerts">' + list.map(function (a) {
       var st = ALERT_STYLE[a.kind] || ['slate', 'bell'];
-      var to = a.rec_id ? 'calls' : a.client_id ? 'client/' + a.client_id + (a.kind === 'overdue' || a.kind === 'unpaid' || a.kind === 'below_hwm' ? '/fees' : '') : 'overview';
+      var to = a.rec_id ? 'calls' : a.client_id ? 'client/' + a.client_id + (a.kind === 'overdue' || a.kind === 'unpaid' || a.kind === 'below_hwm' ? '/fees' : a.kind === 'risk_fit' ? '/analysis' : '') : 'overview';
       return '<li><button type="button" class="wd-alert c-' + st[0] + '" data-go="' + to + '"><span class="dotc">' + ic(st[1]) + '</span><span class="pv">' + esc(a.text) + '</span><em>›</em></button></li>';
     }).join('') + '</ul>';
   }
@@ -1034,12 +1100,12 @@
       foot = '<span class="wd-chip warn pv">' + esc(short(f.to_hwm)) + ' below mark</span>';
     } else foot = '<span class="wd-fee pv">' + ic('coins') + esc(inr(f.total, 0)) + '</span>';
     return '<button type="button" class="wd-card c-' + esc(c.color) + ' wd-rise" style="--i:' + (i || 0) + '" data-go="client/' + c.id + '">' +
-      '<span class="wd-card-top"><span class="wd-av">' + esc(initials(c.name)) + '</span><span class="wd-card-n"><b class="pv">' + esc(c.name) + '</b>' +
+      '<span class="wd-card-top"><span class="wd-avw"><span class="wd-av">' + esc(initials(c.name)) + '</span>' + P.healthBadge(c) + '</span><span class="wd-card-n"><b class="pv">' + esc(c.name) + '</b>' +
         '<small>' + esc(c.code) + (c.city ? ' · ' + esc(c.city) : '') + ' · ' + esc(c.risk) + '</small></span>' +
         '<span class="wd-st ' + esc(c.status) + '">' + esc(c.status) + '</span></span>' +
       '<span class="wd-card-v"><b class="pv">' + esc(short(c.value)) + '</b><span class="ret ' + tone(c.profit) + '">' + esc(pct(c.profit_pct, 1)) +
         '<small class="pv">' + esc(signed(c.profit, 0)) + '</small></span></span>' +
-      spark(c.spark && c.spark.values) +
+      spark(c.spark && c.spark.values) + P.goalLine(c) +
       '<span class="wd-card-f"><span class="' + tone(c.day_change) + '">' + esc(pct(c.day_pct)) + ' today</span><span>' + esc(termsShort(t)) + '</span>' + foot + '</span>' +
       '</button>';
   }
@@ -1055,10 +1121,10 @@
         return '<button type="button" data-act="status" data-v="' + s[0] + '" class="' + (S.status === s[0] ? 'on' : '') + '" aria-pressed="' + (S.status === s[0]) + '">' + s[1] + '</button>';
       }).join('') + '</div>' +
       '<label><span class="wd-sr">Sort</span><select class="wd-select" id="wd-sort">' +
-        [['value', 'Largest'], ['return', 'Best return'], ['today', 'Today'], ['fee', 'Commission accrued'], ['name', 'Name']].map(function (o) {
+        [['value', 'Largest'], ['return', 'Best return'], ['today', 'Today'], ['fee', 'Commission accrued'], ['health', 'Health, weakest first'], ['name', 'Name']].map(function (o) {
           return '<option value="' + o[0] + '"' + (S.sort === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
-        }).join('') + '</select></label></div>' +
-      '<div class="wd-cards" id="wd-cardgrid">' + clientCards() + '</div>';
+        }).join('') + '</select></label>' + P.layoutToggle() + '</div>' +
+      '<div class="' + (S.layout === 'table' ? 'wd-ctable' : 'wd-cards') + '" id="wd-cardgrid">' + clientCards() + '</div>';
   }
 
   function clientCards() {
@@ -1071,9 +1137,11 @@
     });
     var key = { value: function (c) { return -num(c.value); }, return: function (c) { return -num(c.profit_pct); },
                 today: function (c) { return -num(c.day_pct); }, fee: function (c) { return -num(c.fee && c.fee.total); },
+                health: function (c) { return c.health ? num(c.health.score) : 999; },
                 name: function (c) { return c.name.toLowerCase(); } }[S.sort] || function (c) { return -num(c.value); };
     list.sort(function (a, b) { var x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
     if (!list.length) return '<div class="wd-empty" style="grid-column:1/-1"><p style="margin:0">No client matches that.</p></div>';
+    if (S.layout === 'table') return P.clientTable(list);
     return list.map(card).join('');
   }
 
@@ -1101,12 +1169,14 @@
         (contact ? ' · <span class="pv">' + contact + '</span>' : '') + '</p></div></div>' +
         '<div class="wd-terms"><span class="wd-chip dark">' + ic('coins') + esc(c.terms_label) + '</span>' +
           (c.portal && !ro ? '<span class="wd-chip dark" title="This client can see their portfolio when they sign in">' + ic('share') + 'Shared with client</span>' : '') +
+          (ro ? '' : P.healthChip(c)) +
           (c.tags || []).map(function (x) { return '<span class="wd-chip dark">' + esc(x) + '</span>'; }).join('') + '</div>' +
         '<div class="wd-cvals"><div class="wd-cv"><small>Value today</small><p class="wd-big pv" data-count="' + num(c.value) + '">' + esc(inr(c.value, 0)) + '</p></div>' +
           '<div class="wd-cv"><small>Profit</small><b class="pv ' + (num(c.profit) < 0 ? 'dn' : '') + '">' + esc(signed(c.profit, 0)) + '</b></div>' +
           '<div class="wd-cv"><small>Return</small><b>' + esc(pct(c.profit_pct, 1)) + '</b></div>' +
           '<div class="wd-cv"><small>XIRR</small><b title="' + (c.xirr == null ? 'Shown once the money has been in for 90 days' : 'Annualised, money-weighted') + '">' + (c.xirr == null ? '—' : esc(pct(c.xirr, 1))) + '</b></div>' +
           '<div class="wd-cv"><small>Today</small><b class="pv">' + esc(signed(c.day_change, 0)) + '</b></div></div>' +
+        P.goalBar(c) +
         '<div class="wd-acts">' + acts + '</div></div>' +
       '<div class="wd-hero-chart"><div class="wd-chart-k"><span>Value, last sessions</span><span class="pv">' + esc(short(c.capital)) + ' capital in</span></div>' +
         area(c.spark && c.spark.values, c.spark && c.spark.dates, { label: c.name + '’s portfolio value' }) +
@@ -1117,14 +1187,16 @@
     if (c.errors && c.errors.length && !ro) {
       html += '<div class="wd-demo" style="border-color:var(--dn)"><span>⚠️ <b>Something in this ledger does not add up:</b> ' + esc(c.errors[0]) + ' Check the ledger.</span></div>';
     }
-    var tabs = ro ? CTABS.filter(function (x) { return x[0] !== 'profile'; }) : CTABS;
+    var tabs = ro ? CTABS.filter(function (x) { return x[0] !== 'profile' && x[0] !== 'analysis'; }) : CTABS;
     var counts = { holdings: c.holdings.length, ledger: c.events.length };
-    var cur = ro ? (S.ctab === 'profile' ? 'holdings' : S.ctab) : S.ctab;
+    var cur = ro ? (S.ctab === 'profile' || S.ctab === 'analysis' ? 'holdings' : S.ctab) : S.ctab;
     html += '<div class="wd-subtabs c-' + esc(c.color) + '" role="tablist">' + tabs.map(function (x) {
       return '<button type="button" role="tab" aria-selected="' + (cur === x[0]) + '" class="' + (cur === x[0] ? 'on' : '') + '" data-ctab="' + x[0] + '">' +
         x[1] + (counts[x[0]] ? ' <span class="wd-muted">' + counts[x[0]] + '</span>' : '') + '</button>';
     }).join('') + '</div><div class="c-' + esc(c.color) + '">';
     if (cur === 'ledger') html += ledgerTab(c, ro);
+    else if (cur === 'analysis' && !ro) html += P.analysisTab(c);
+    else if (cur === 'tax') html += P.taxTab(c, ro);
     else if (cur === 'fees') html += feesTab(c, ro);
     else if (cur === 'profile' && !ro) html += profileTab(c);
     else html += holdingsTab(c, ro);
@@ -1448,6 +1520,7 @@
 
   function settingsView() {
     var b = S.book, d = b.desk;
+    if (b.access && b.access.owner === false) return P.memberSettings();
     var notes = (d.notes || []).map(function (n) { return '<div class="wd-demo" style="border-color:var(--dn)"><span>⚠️ ' + esc(n) + '</span></div>'; }).join('');
     var prices = (b.prices || []).length ? '<ul class="wd-stl">' + b.prices.map(function (p) {
       return '<li><span><b>' + esc(p.symbol) + '</b><small>set ' + esc(day(p.as_of)) + '</small></span><span class="amt">' + esc(px(p.price)) + '</span>' +
@@ -1464,8 +1537,11 @@
       '<div class="wd-panel"><h3>Export</h3><p style="margin:0 0 12px;color:var(--text-secondary);font-size:var(--fs-body)">Spreadsheets of the whole desk, for your accountant or your own records.</p>' +
         '<div class="wd-acts"><button type="button" class="wd-btn" data-act="export" data-what="holdings">' + ic('download') + 'Holdings</button>' +
         '<button type="button" class="wd-btn" data-act="export" data-what="ledger">' + ic('download') + 'Ledger</button>' +
-        '<button type="button" class="wd-btn" data-act="export" data-what="fees">' + ic('download') + 'Fees</button></div></div></div>' +
+        '<button type="button" class="wd-btn" data-act="export" data-what="fees">' + ic('download') + 'Fees</button>' +
+        '<button type="button" class="wd-btn" data-act="export" data-what="gains">' + ic('download') + 'Capital gains</button></div></div></div>' +
+      P.sharingPanel() +
       '<div class="wd-panel" style="margin-top:16px"><h3>Hand-set prices</h3>' + prices + '</div>' +
+      P.activityPanel() +
       '<div class="wd-panel wd-danger" style="margin-top:16px"><h3>Close this desk</h3><p style="margin:0 0 12px;color:var(--text-secondary);font-size:var(--fs-body)">' +
         'Deletes the desk and everything on it: every client, trade, call and settlement. Export first if you want a copy. This cannot be undone.</p>' +
         '<button type="button" class="wd-btn danger" data-act="del-desk">' + ic('trash') + 'Delete the desk</button></div>' +
@@ -1493,7 +1569,7 @@
       '<div class="wd-who"><p class="wd-kick">Your portfolio</p><h1>Managed for you</h1><small>' + esc(me.email || '') + '</small></div>' +
       '<div class="wd-bar-r"><button type="button" class="wd-ic" data-act="privacy" aria-pressed="' + S.priv + '" aria-label="Hide or show amounts">' + ic(S.priv ? 'eyeoff' : 'eye') + '</button>' +
       '<button type="button" class="wd-btn" data-act="start-setup">I manage money. Set up a desk</button></div></header>' +
-      '<section id="wd-view">' + (S.shared ? mineView() : '<div class="wd-skel"><i style="height:300px"></i></div>') + '</section>';
+      P.banners() + '<section id="wd-view">' + (S.shared ? mineView() : '<div class="wd-skel"><i style="height:300px"></i></div>') + '</section>';
   }
 
   /* ── Landing, setup, failure ─────────────────────────────────────────── */
@@ -1524,6 +1600,9 @@
         feat('users', 'Client by client', 'Holdings, cash, profit, XIRR and a thirty-session chart for each client, and the whole book at a glance.') +
         feat('target', 'Every holding, live', 'Add all of a client’s stocks in one go or upload the broker’s statement. Each shows its average cost, today’s price and the profit.') +
         feat('coins', 'Profit share, worked out', 'High-water mark, hard or soft hurdle, fixed fee, GST, booked or on-paper, all with the working shown, settled and tracked to paid.') +
+        feat('pulse', 'Health, risk and a morning brief', 'A score out of 100 for every portfolio with its six parts shown, the risk it carries beside the client’s profile, and the book in a few plain sentences each morning.') +
+        feat('bill', 'Tax, before March', 'Short and long-term gains by lot, an estimate of the tax, losses worth booking, lots about to turn long-term and the exemption still unused.') +
+        feat('share', 'Share it, move it, back it up', 'Let a partner or an assistant in by email, hand the whole desk to another email when you change firms, and keep the lot in one backup file.') +
       '</div>';
   }
 
@@ -1546,14 +1625,15 @@
       ? '<h3>About you</h3><p class="wd-muted" style="margin:-6px 0 14px">This is how your desk and your clients’ statements are headed.</p>' + deskFields(st)
       : '<h3>How you charge</h3><p class="wd-muted" style="margin:-6px 0 14px">The terms a new client starts on. You can change them for any client later.</p>' + termsFields(terms, 't_') +
         '<p class="wd-note">' + esc((S.info && S.info.fee_note) || '') + '</p>';
-    root.innerHTML = '<div class="wd-setup wd-rise"><p class="wd-kick">Set up your wealth desk · step ' + step + ' of 2</p>' +
+    root.innerHTML = P.banners() + '<div class="wd-setup wd-rise"><p class="wd-kick">Set up your wealth desk · step ' + step + ' of 2</p>' +
       '<h1>' + (step === 1 ? 'Your book, in one place.' : 'Your commission, worked out.') + '</h1>' +
       '<p class="wd-muted" style="margin:0 0 16px">Signed in as ' + esc(me.email || '') + '. Only you will see your clients.</p>' +
       '<div class="wd-steps-top"><i class="on"></i><i class="' + (step === 2 ? 'on' : '') + '"></i></div>' +
       '<form class="wd-panel" data-form="setup">' + body +
         '<div class="wd-acts" style="margin-top:16px">' + (step === 2 ? '<button type="button" class="wd-btn" data-act="setup-back">' + ic('back') + 'Back</button>' : '') +
         '<button type="submit" class="wd-btn primary">' + (step === 1 ? 'Next' : ic('check') + 'Open my desk') + '</button><span class="wd-err" role="alert"></span></div></form>' +
-      '<p class="wd-note">Want to look around first? <a class="wd-link" href="wealth.html?demo=1">Open the sample desk</a>.</p></div>';
+      '<p class="wd-note">Want to look around first? <a class="wd-link" href="wealth.html?demo=1">Open the sample desk</a>. ' +
+        'Moving from another account? <button type="button" class="wd-link" data-act="restore-open">Restore a backup file</button>.</p></div>';
     wireTerms(root);
   }
 
@@ -1627,6 +1707,7 @@
       }).join('') + '</div></div>' +
       field('Tags <em>optional</em>', '<input name="tags" maxlength="200" value="' + esc((c.tags || []).join(', ')) + '" placeholder="HNI, Family, Retirement">', 'Separated by commas.') +
       field('Private notes <em>optional</em>', '<textarea name="notes" maxlength="2000">' + esc(c.notes || '') + '</textarea>', 'Only you see these, never the client.', 'full') +
+      P.goalFields(c) +
       '<fieldset class="wd-fieldset full"><legend>Fee terms</legend>' + termsFields(t, 't_') + '</fieldset>' +
       '<fieldset class="wd-fieldset full"><legend>Show the client</legend><label class="wd-toggle"><input type="checkbox" name="portal"' + (c.portal ? ' checked' : '') +
         '> Let this client see their own portfolio, read-only</label><p class="wd-note">They sign in on Altaha with the email above and see their holdings, ledger and fees, but not your notes, and nobody else’s portfolio.</p></fieldset>' +
@@ -1637,7 +1718,7 @@
     return { name: fd.get('name'), code: fd.get('code'), email: fd.get('email'), phone: fd.get('phone'), city: fd.get('city'),
              since: fd.get('since'), risk: fd.get('risk'), status: fd.get('status'), color: fd.get('color') || 'gold',
              tags: String(fd.get('tags') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean),
-             notes: fd.get('notes'), portal: fd.get('portal') === 'on', terms: readTerms(fd, 't_') };
+             notes: fd.get('notes'), portal: fd.get('portal') === 'on', terms: readTerms(fd, 't_'), goal: P.readGoal(fd) };
   }
 
   /* ── The modal ───────────────────────────────────────────────────────── */
@@ -1648,6 +1729,7 @@
     var m = $('wd-modal');
     if (!m) return;
     M = o;
+    m.removeAttribute('data-kind');
     m.className = 'wd-modal' + (o.wide ? ' wide' : '');
     m.innerHTML = '<form method="dialog" novalidate>' +
       '<div class="wd-mh"><div><h3 id="wd-mt">' + o.title + '</h3>' + (o.sub ? '<p>' + o.sub + '</p>' : '') + '</div>' +
@@ -1729,7 +1811,8 @@
       return Promise.resolve();
     }
     S.setup.terms = readTerms(fd, 't_');
-    return api('/wealth/desk', { method: 'PUT', body: S.setup }).then(function () {
+    S.desk = null; setLocal(DESK_KEY, '');
+    return api('/wealth/desk', { method: 'PUT', body: S.setup, mine: true }).then(function () {
       if (window.AltahaTrack) window.AltahaTrack('wealth_desk_created', {});
       S.step = 1;
       location.hash = '#overview';
@@ -2033,6 +2116,8 @@
         b('data-act="m-event" data-id="' + c.id + '" data-kind="split"', 'split', 'Record a bonus or split') +
         b('data-act="m-settle" data-id="' + c.id + '"', 'bill', 'Settle the fee') +
         b('data-act="m-statement" data-id="' + c.id + '"', 'print', 'Print a statement') +
+        b('data-act="client-update" data-id="' + c.id + '"', 'wa', 'Send a portfolio update on WhatsApp') +
+        b('data-act="goal" data-id="' + c.id + '"', 'flag', c.goal ? 'Change their goal' : 'Set a goal') +
         b('data-go="client/' + c.id + '/profile" data-close', 'edit', 'Edit client details') + '</div>'
     });
   }
@@ -2835,8 +2920,9 @@
       case 'ledfilter': S.ledFilter = el.dataset.v; patch(); return;
       case 'mine': S.mine = +el.dataset.v; render(); return;
       case 'setup-back': S.step = 1; setupView(); return;
-      case 'start-setup': S.step = 1; setupView(); return;
+      case 'start-setup': S.step = 1; S.desk = null; setLocal(DESK_KEY, ''); setupView(); return;
     }
+    P.act(el, c);
   }
 
   function segOn(el) {
@@ -2885,8 +2971,14 @@
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'wd-sort') { S.sort = e.target.value; repaintCards(); }
     if (e.target && e.target.id === 'wd-news-client') { S.newsClient = +e.target.value || 0; paintNews(); }
+    if (e.target && e.target.id === 'wd-desk-pick') { openDesk(e.target.value === 'mine' ? null : +e.target.value); }
   });
   document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k' && (S.mode === 'desk' || S.mode === 'demo')) {
+      e.preventDefault();
+      P.palette();
+      return;
+    }
     if (e.key === '/' && S.view === 'clients' && document.activeElement === document.body) {
       var q = $('wd-q');
       if (q) { e.preventDefault(); q.focus(); }
@@ -2899,6 +2991,27 @@
   });
 
   window.AltahaWealth = { reload: function () { return loadBook(false); }, state: function () { return S; }, feeMath: feeMath };
+
+  /* wealth-plus.js draws everything added on top of the book. It gets this
+     file's helpers and hands back its views; were it ever missing, the desk
+     still opens, without them. */
+  var KIT = { S: S, $: $, esc: esc, finite: finite, num: num, inr: inr, px: px, signed: signed, short: short, pct: pct, qty: qty,
+    tone: tone, day: day, dshort: dshort, monthLabel: monthLabel, MON: MON, today: today, initials: initials, logo: logo,
+    plural: plural, toast: toast, ic: ic, api: api, go: go, reload: reload, render: render, patch: patch, clients: clients,
+    clientById: clientById, recById: recById, pv: pv, spark: spark, area: area, donut: donut, kpi: kpi, field: field, opt: opt,
+    modal: modal, closeModal: closeModal, confirmModal: confirmModal, waNumber: waNumber, waLink: waLink, firstName: firstName,
+    track: track, signedIn: signedIn, auth: auth, local: local, setLocal: setLocal, scoreChip: scoreChip, still: still,
+    openDesk: openDesk, boot: boot, setupView: setupView, recModal: recModal, clientModal: clientModal, setPrivacy: setPrivacy,
+    exportCsv: exportCsv, repaintCards: repaintCards, segOn: segOn, loadBook: loadBook, DESK_KEY: DESK_KEY, isDemo: isDemo };
+  var NOP = function () { return ''; };
+  var P = { banners: NOP, deskPicker: NOP, modKey: function () { return 'Ctrl '; }, insightsView: NOP, briefRow: NOP, heatPanel: NOP,
+    healthBadge: NOP, goalLine: NOP, layoutToggle: NOP, clientTable: NOP, healthChip: NOP, goalBar: NOP, analysisTab: NOP, taxTab: NOP,
+    goalFields: NOP, readGoal: function () { return undefined; }, memberSettings: NOP, sharingPanel: NOP, activityPanel: NOP,
+    after: function () {}, act: function () {}, palette: function () {} };
+  if (typeof window.AltahaWealthPlus === 'function') {
+    try { var made = window.AltahaWealthPlus(KIT); Object.keys(made).forEach(function (k) { P[k] = made[k]; }); }
+    catch (e) { if (window.console) console.error('wealth-plus', e); }
+  }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
