@@ -46,7 +46,9 @@ def test_the_put_routes_are_the_ones_that_save_to_an_account():
                     # Corrections: one entry, several, a holding's prices.
                     "/wealth/clients/{client_id}/events/{event_id}",
                     "/wealth/clients/{client_id}/events",
-                    "/wealth/clients/{client_id}/holdings/{symbol}"}
+                    "/wealth/clients/{client_id}/holdings/{symbol}",
+                    # Sharing a desk: changing what somebody may do on it.
+                    "/wealth/share/members/{member_id}"}
     assert "PUT" in main.ALLOWED_METHODS
 
 
@@ -60,7 +62,11 @@ def test_deleting_a_saved_screen_is_allowed_through_cors():
                        # anything that is not the caller's own.
                        "/wealth/desk", "/wealth/clients/{client_id}",
                        "/wealth/clients/{client_id}/events/{event_id}",
-                       "/wealth/settlements/{settlement_id}", "/wealth/recs/{rec_id}"}
+                       "/wealth/settlements/{settlement_id}", "/wealth/recs/{rec_id}",
+                       # Sharing a desk: taking a person's access away, and
+                       # withdrawing an offer to move it. Neither removes a
+                       # client, a trade or a settlement.
+                       "/wealth/share/members/{member_id}", "/wealth/share/transfer"}
     assert "DELETE" in main.ALLOWED_METHODS
 
 

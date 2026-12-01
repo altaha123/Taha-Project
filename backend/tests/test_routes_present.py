@@ -299,6 +299,8 @@ GET     /unsubscribe
 POST    /unsubscribe
 GET     /watchlist/featured
 GET     /watchlist/quotes
+GET     /wealth/activity
+GET     /wealth/backup.json
 GET     /wealth/book
 POST    /wealth/clients
 DELETE  /wealth/clients/{client_id}
@@ -327,8 +329,18 @@ POST    /wealth/recs
 DELETE  /wealth/recs/{rec_id}
 PUT     /wealth/recs/{rec_id}
 POST    /wealth/recs/{rec_id}/apply
+POST    /wealth/restore
 DELETE  /wealth/settlements/{settlement_id}
 POST    /wealth/settlements/{settlement_id}
+GET     /wealth/share
+POST    /wealth/share/leave
+POST    /wealth/share/members
+DELETE  /wealth/share/members/{member_id}
+PUT     /wealth/share/members/{member_id}
+DELETE  /wealth/share/transfer
+POST    /wealth/share/transfer
+POST    /wealth/share/transfer/{transfer_id}/accept
+POST    /wealth/share/transfer/{transfer_id}/decline
 GET     /wealth/shared
 GET     /weekly
 GET     /weekly/issues

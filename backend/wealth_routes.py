@@ -41,23 +41,56 @@ Routes
   GET    /wealth/news                          the week's filings and press on the stocks the book holds
   GET    /wealth/demo/news                     the same, for the sample desk
   GET    /wealth/shared                        portfolios a manager shows me, read-only
-  GET    /wealth/export.csv?what=              holdings | ledger | fees
+  GET    /wealth/export.csv?what=              holdings | ledger | fees | gains
+  GET    /wealth/share                         who has access, any move on offer (owner)
+  POST   /wealth/share/members                 let an email in, as viewer or partner
+  PUT    /wealth/share/members/{id}            change their access
+  DELETE /wealth/share/members/{id}            take it away
+  POST   /wealth/share/leave                   a member leaves a desk shared with them
+  POST   /wealth/share/transfer                offer the whole desk to another email
+  DELETE /wealth/share/transfer                withdraw the offer
+  POST   /wealth/share/transfer/{id}/accept    the person it was offered to takes it
+  POST   /wealth/share/transfer/{id}/decline   or does not
+  GET    /wealth/backup.json                   the whole desk as one file (owner)
+  POST   /wealth/restore                       add a backup's clients to my desk
+  GET    /wealth/activity                      who changed what, newest first
+
+ANOTHER PERSON'S DESK
+Any route can carry ?desk=<owner id>. It then acts on that desk, if its owner
+has let the signed-in email in: a viewer may read, a partner may also write,
+and only the owner may share, move, back up, restore or close it. A desk that
+is not shared with the caller answers 404, the same as one that is not there.
 """
 from __future__ import annotations
 
+import contextvars
 import csv
 import io
 import sqlite3
 from typing import Optional
 
-from fastapi import APIRouter, Body, Header, HTTPException
+from fastapi import APIRouter, Body, Depends, Header, HTTPException, Request
 from fastapi.responses import Response
 
 import accounts
 import wealth as W
+import wealth_insights as WI
 import wealth_news as WN
+import wealth_share as WS
 
-router = APIRouter(tags=["wealth"])
+# Which desk a request is about, and whether it means to change it. Set once
+# per request from the query string, so no handler has to carry it. A handler
+# called directly (the tests do) finds nothing here and acts on the caller's
+# own desk with every right.
+_CTX = contextvars.ContextVar("wealth_desk", default=None)
+
+
+async def _desk_ctx(request: Request):
+    _CTX.set({"desk": (request.query_params.get("desk") or "").strip(),
+              "write": request.method not in ("GET", "HEAD", "OPTIONS")})
+
+
+router = APIRouter(tags=["wealth"], dependencies=[Depends(_desk_ctx)])
 
 # main.py points this at the universe scan rows already in memory, so a quote
 # carries the Altaha Score, the company's name and its sector at no cost.
@@ -97,11 +130,45 @@ def _user(authorization: Optional[str]) -> dict:
     return user
 
 
-def _manager(authorization: Optional[str]) -> dict:
+def _other_desk(user: dict):
+    """The desk id in ?desk=, when it names somebody else's desk."""
+    ctx = _CTX.get() or {}
+    target = ctx.get("desk")
+    if not target or target == str(user["id"]):
+        return None, ctx
+    return target, ctx
+
+
+def _manager(authorization: Optional[str], owner_only: bool = False) -> dict:
+    """Who is asking, and whose desk they are acting on. The returned `id` is
+    the DESK's (its owner's account), so every rule in wealth.py is applied to
+    the right book; `actor` is the person, for the activity trail."""
     user = _user(authorization)
+    target, ctx = _other_desk(user)
+    if target is not None:
+        role = _do(WS.role_for, target, user["email"])
+        if not role:
+            raise HTTPException(404, "That desk is not shared with you.")
+        if owner_only:
+            raise HTTPException(403, "Only the desk's owner can do that.")
+        if ctx.get("write") and role != "partner":
+            raise HTTPException(403, "You can look at this desk but not change it. "
+                                     "Ask its owner for partner access.")
+        return dict(user, id=int(target), actor=user["email"], actor_id=user["id"], role=role)
     if not _do(W.has_desk, user["id"]):
         raise HTTPException(403, "Set up your wealth desk first.")
-    return user
+    return dict(user, actor=user["email"], actor_id=user["id"], role="owner")
+
+
+def _note(user: dict, verb: str, detail: str = "", client_id=None) -> None:
+    WS.log(user["id"], user.get("actor") or user.get("email") or "?", verb, detail, client_id)
+
+
+def _cname(user: dict, client_id) -> str:
+    try:
+        return W._client_row(W._conn(), user["id"], client_id)["name"]
+    except Exception:
+        return ""
 
 
 def _quotes(symbols) -> tuple:
@@ -144,6 +211,13 @@ def _book(user_id: int) -> dict:
     return W.compute_book(data, quotes, pending=pending, market_open=mo)
 
 
+def _access(user: dict) -> dict:
+    """Who the reader is on this desk, for the page to draw the right buttons."""
+    owner = user.get("role", "owner") == "owner"
+    return {"role": user.get("role", "owner"), "owner_id": user["id"], "me": user.get("actor") or user["email"],
+            "can_write": user.get("role", "owner") in ("owner", "partner"), "owner": owner}
+
+
 # ── The desk ────────────────────────────────────────────────────────────────
 
 @router.get("/wealth/desk")
@@ -151,6 +225,8 @@ def wealth_desk(authorization: Optional[str] = Header(None)):
     user = _user(authorization)
     shared = _do(W.shared_with, user["email"])
     return {"desk": _do(W.get_desk, user["id"]), "email": user["email"], "shared": len(shared),
+            "user_id": user["id"], "desks": _do(WS.desks_for, user["email"]),
+            "incoming": _do(WS.incoming, user["email"]),
             "registrations": [{"id": k, "label": v["label"], "hint": v["hint"]}
                               for k, v in W.REGISTRATIONS.items()],
             "default_terms": W.DEFAULT_TERMS, "fee_note": W.FEE_NOTE, "disclaimer": W.DISCLAIMER}
@@ -159,12 +235,17 @@ def wealth_desk(authorization: Optional[str] = Header(None)):
 @router.put("/wealth/desk")
 def wealth_save_desk(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _user(authorization)
-    return {"desk": _do(W.save_desk, user["id"], payload)}
+    if _other_desk(user)[0] is not None:
+        raise HTTPException(403, "Only the desk's owner can change its profile and default terms.")
+    new = not _do(W.has_desk, user["id"])
+    desk = _do(W.save_desk, user["id"], payload)
+    WS.log(user["id"], user["email"], "Opened the desk" if new else "Edited the desk profile", desk["display_name"])
+    return {"desk": desk}
 
 
 @router.delete("/wealth/desk")
 def wealth_delete_desk(payload: dict = Body(default={}), authorization: Optional[str] = Header(None)):
-    user = _manager(authorization)
+    user = _manager(authorization, owner_only=True)
     if str((payload or {}).get("confirm") or "") != "DELETE":
         raise HTTPException(400, 'Type DELETE to confirm. Every client, trade and settlement goes with it.')
     return {"deleted": _do(W.delete_desk, user["id"])}
@@ -173,7 +254,11 @@ def wealth_delete_desk(payload: dict = Body(default={}), authorization: Optional
 @router.get("/wealth/book")
 def wealth_book(authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _book(user["id"])
+    book = _book(user["id"])
+    book["access"] = _access(user)
+    if user["role"] != "owner":
+        WS.touch(user["id"], user["actor"])
+    return book
 
 
 @router.get("/wealth/demo")
@@ -218,22 +303,48 @@ def wealth_demo_news():
 
 # ── Clients ─────────────────────────────────────────────────────────────────
 
+_EV_WORD = {"buy": "bought", "sell": "sold", "deposit": "money in", "withdrawal": "money out",
+            "dividend": "dividend", "split": "bonus or split"}
+
+
+def _events_line(evs) -> str:
+    """"bought 10 TCS", or "4 entries" for a batch: the trail's one line."""
+    evs = evs if isinstance(evs, list) else []
+    if len(evs) != 1 or not isinstance(evs[0], dict):
+        return f"{len(evs)} entries"
+    e = evs[0]
+    k = str(e.get("kind") or e.get("side") or "").lower()
+    word = _EV_WORD.get(k, "an entry")
+    if k in ("buy", "sell"):
+        return f"{word} {e.get('qty')} {str(e.get('symbol') or '').upper()}"
+    if k == "split":
+        return f"{word} on {str(e.get('symbol') or '').upper()}"
+    return f"{word} {e.get('amount')}"
+
+
 @router.post("/wealth/clients")
 def wealth_add_client(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return {"client": _do(W.create_client, user["id"], payload)}
+    c = _do(W.create_client, user["id"], payload)
+    _note(user, "Added a client", c["name"], c["id"])
+    return {"client": c}
 
 
 @router.put("/wealth/clients/{client_id}")
 def wealth_edit_client(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return {"client": _do(W.update_client, user["id"], client_id, payload)}
+    c = _do(W.update_client, user["id"], client_id, payload)
+    _note(user, "Edited a client", c["name"], c["id"])
+    return {"client": c}
 
 
 @router.delete("/wealth/clients/{client_id}")
 def wealth_delete_client(client_id: int, authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.delete_client, user["id"], client_id)
+    name = _cname(user, client_id)
+    out = _do(W.delete_client, user["id"], client_id)
+    _note(user, "Removed a client", f"{name}: {out['events']} ledger entries and {out['settlements']} settlements")
+    return out
 
 
 @router.post("/wealth/clients/{client_id}/events")
@@ -242,32 +353,42 @@ def wealth_add_events(client_id: int, payload: dict = Body(...), authorization: 
     evs = payload.get("events")
     if evs is None and payload.get("kind"):
         evs = [payload]
-    return _do(W.add_events, user["id"], client_id, evs)
+    out = _do(W.add_events, user["id"], client_id, evs)
+    _note(user, "Added to the ledger", f"{_cname(user, client_id)}: {_events_line(evs)}", client_id)
+    return out
 
 
 @router.post("/wealth/clients/{client_id}/import")
 def wealth_import(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.import_rows, user["id"], client_id, payload.get("text"), payload.get("date"))
+    out = _do(W.import_rows, user["id"], client_id, payload.get("text"), payload.get("date"))
+    _note(user, "Pasted rows into the ledger", _cname(user, client_id), client_id)
+    return out
 
 
 @router.delete("/wealth/clients/{client_id}/events/{event_id}")
 def wealth_delete_event(client_id: int, event_id: int, authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.delete_event, user["id"], client_id, event_id)
+    out = _do(W.delete_event, user["id"], client_id, event_id)
+    _note(user, "Removed a ledger entry", _cname(user, client_id), client_id)
+    return out
 
 
 @router.put("/wealth/clients/{client_id}/events/{event_id}")
 def wealth_edit_event(client_id: int, event_id: int, payload: dict = Body(...),
                       authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.update_events, user["id"], client_id, [dict(payload or {}, id=event_id)])
+    out = _do(W.update_events, user["id"], client_id, [dict(payload or {}, id=event_id)])
+    _note(user, "Corrected a ledger entry", _cname(user, client_id), client_id)
+    return out
 
 
 @router.put("/wealth/clients/{client_id}/events")
 def wealth_edit_events(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.update_events, user["id"], client_id, (payload or {}).get("edits"))
+    out = _do(W.update_events, user["id"], client_id, (payload or {}).get("edits"))
+    _note(user, "Corrected ledger entries", _cname(user, client_id), client_id)
+    return out
 
 
 @router.put("/wealth/clients/{client_id}/holdings/{symbol}")
@@ -277,8 +398,10 @@ def wealth_edit_holding(client_id: int, symbol: str, payload: dict = Body(...),
     is scaled by one factor) and/or the recommended price on them."""
     user = _manager(authorization)
     payload = payload or {}
-    return _do(W.set_holding, user["id"], client_id, symbol, payload.get("avg"),
-               payload.get("rec_price") if "rec_price" in payload else None)
+    out = _do(W.set_holding, user["id"], client_id, symbol, payload.get("avg"),
+              payload.get("rec_price") if "rec_price" in payload else None)
+    _note(user, "Corrected a holding's price", f"{_cname(user, client_id)}: {str(symbol).upper()}", client_id)
+    return out
 
 
 @router.post("/wealth/isin")
@@ -310,7 +433,9 @@ def wealth_statement_plan(client_id: int, payload: dict = Body(...), authorizati
 def wealth_statement_apply(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
     _do(W._client_row, W._conn(), user["id"], client_id)
-    return _do(W.statement_apply, user["id"], client_id, payload, _held_quotes(user["id"], client_id))
+    out = _do(W.statement_apply, user["id"], client_id, payload, _held_quotes(user["id"], client_id))
+    _note(user, "Took in a holdings statement", _cname(user, client_id), client_id)
+    return out
 
 
 @router.post("/wealth/clients/{client_id}/settle")
@@ -321,27 +446,35 @@ def wealth_settle(client_id: int, payload: dict = Body(default={}), authorizatio
                   - set(data["prices"]))
     quotes, pending, _ = _quotes(syms)
     payload = payload or {}
-    return {"settlement": _do(W.settle, user["id"], client_id, quotes, payload.get("as_of"),
-                              payload.get("amount"), payload.get("note") or "")}
+    s = _do(W.settle, user["id"], client_id, quotes, payload.get("as_of"),
+            payload.get("amount"), payload.get("note") or "")
+    _note(user, "Settled a period", f"{_cname(user, client_id)}: {W._inr(s['amount'])} to {s['period_end']}", client_id)
+    return {"settlement": s}
 
 
 @router.post("/wealth/clients/{client_id}/past")
 def wealth_record_past(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return {"settlement": _do(W.record_past, user["id"], client_id, payload)}
+    s = _do(W.record_past, user["id"], client_id, payload)
+    _note(user, "Recorded an earlier settlement", f"{_cname(user, client_id)}: to {s['period_end']}", client_id)
+    return {"settlement": s}
 
 
 @router.post("/wealth/settlements/{settlement_id}")
 def wealth_mark(settlement_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return {"settlement": _do(W.mark_settlement, user["id"], settlement_id, payload.get("status"),
-                              payload.get("paid_on"))}
+    s = _do(W.mark_settlement, user["id"], settlement_id, payload.get("status"), payload.get("paid_on"))
+    _note(user, f"Marked an invoice {s['status']}", f"{_cname(user, s['client_id'])}: {W._inr(s['amount'])}",
+          s["client_id"])
+    return {"settlement": s}
 
 
 @router.delete("/wealth/settlements/{settlement_id}")
 def wealth_undo(settlement_id: int, authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.undo_settlement, user["id"], settlement_id)
+    out = _do(W.undo_settlement, user["id"], settlement_id)
+    _note(user, "Undid a settlement")
+    return out
 
 
 # ── Recommendations ─────────────────────────────────────────────────────────
@@ -349,25 +482,33 @@ def wealth_undo(settlement_id: int, authorization: Optional[str] = Header(None))
 @router.post("/wealth/recs")
 def wealth_add_rec(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return {"rec": _do(W.create_rec, user["id"], payload)}
+    r = _do(W.create_rec, user["id"], payload)
+    _note(user, "Made a call", f"{r['action'].title()} {r['symbol']} at {W._inr(r['price'])}")
+    return {"rec": r}
 
 
 @router.put("/wealth/recs/{rec_id}")
 def wealth_edit_rec(rec_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return {"rec": _do(W.update_rec, user["id"], rec_id, payload)}
+    r = _do(W.update_rec, user["id"], rec_id, payload)
+    _note(user, "Closed a call" if r["status"] == "closed" else "Edited a call", r["symbol"])
+    return {"rec": r}
 
 
 @router.delete("/wealth/recs/{rec_id}")
 def wealth_delete_rec(rec_id: int, authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.delete_rec, user["id"], rec_id)
+    out = _do(W.delete_rec, user["id"], rec_id)
+    _note(user, "Deleted a call")
+    return out
 
 
 @router.post("/wealth/recs/{rec_id}/apply")
 def wealth_apply_rec(rec_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.apply_rec, user["id"], rec_id, payload.get("fills"))
+    out = _do(W.apply_rec, user["id"], rec_id, payload.get("fills"))
+    _note(user, "Booked a call for clients", f"{len(payload.get('fills') or [])} clients")
+    return out
 
 
 # ── Prices and corporate actions ────────────────────────────────────────────
@@ -375,7 +516,9 @@ def wealth_apply_rec(rec_id: int, payload: dict = Body(...), authorization: Opti
 @router.put("/wealth/prices")
 def wealth_set_price(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    return _do(W.set_price, user["id"], payload.get("symbol"), payload.get("price"))
+    out = _do(W.set_price, user["id"], payload.get("symbol"), payload.get("price"))
+    _note(user, "Set a price by hand" if out["price"] else "Cleared a hand-set price", out["symbol"])
+    return out
 
 
 @router.post("/wealth/corporate-action")
@@ -400,7 +543,9 @@ def wealth_corporate_action(payload: dict = Body(...), authorization: Optional[s
             raise ValueError(f"No client held {sym} on {ev['on_date']}.")
         return {"clients": done, "symbol": sym, "factor": ev["qty"]}
 
-    return _do(run)
+    out = _do(run)
+    _note(user, "Recorded a bonus or split", f"{out['symbol']} ×{out['factor']:g} for {len(out['clients'])} clients")
+    return out
 
 
 # ── A client's own view ─────────────────────────────────────────────────────
@@ -461,6 +606,18 @@ def wealth_export(what: str = "holdings", authorization: Optional[str] = Header(
             f = c["fee"]
             w.writerow([c["code"], c["name"], f["period_start"], f["period_end"], f["level"], f["total"],
                         "", f["gst"], "accrued", ""])
+    elif what == "gains":
+        # Every sale, lot by lot, for the client's tax return: what the
+        # accountant asks for each July.
+        w.writerow(["client_code", "client", "symbol", "bought_on", "sold_on", "days_held", "term", "qty",
+                    "cost", "proceeds", "gain", "financial_year"])
+        data = _do(W.load, user["id"])
+        for c in data["clients"]:
+            st = W.replay(data["events"].get(c["id"], []))
+            for g in WI.gains_rows(st):
+                w.writerow([c["code"], c["name"], g["symbol"], g["buy_date"], g["sell_date"], g["days"],
+                            g["term"] + "-term", g["qty"], g["cost"], g["proceeds"], g["gain"],
+                            W.fy_label(W._d(g["sell_date"]))])
     else:
         what = "holdings"
         w.writerow(["client_code", "client", "symbol", "qty", "avg_buy", "recommended", "ltp", "value",
@@ -472,3 +629,109 @@ def wealth_export(what: str = "holdings", authorization: Optional[str] = Header(
                             h["pnl_pct"] if h["pnl_pct"] is not None else "", h["weight"] or ""])
     return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="wealth-{what}-{book["as_of"]}.csv"'})
+
+
+# ── Sharing, moving and backing up a desk ───────────────────────────────────
+
+@router.get("/wealth/share")
+def wealth_sharing(authorization: Optional[str] = Header(None)):
+    """Who has access, and any move on offer. The owner's view only."""
+    user = _manager(authorization, owner_only=True)
+    return _do(WS.sharing, user["id"])
+
+
+@router.post("/wealth/share/members")
+def wealth_add_member(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization, owner_only=True)
+    m = _do(WS.add_member, user["id"], payload, user["email"])
+    _note(user, "Shared the desk", f"{m['email']} as {m['role']}")
+    return {"member": m}
+
+
+@router.put("/wealth/share/members/{member_id}")
+def wealth_edit_member(member_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization, owner_only=True)
+    m = _do(WS.update_member, user["id"], member_id, payload)
+    _note(user, "Changed somebody's access", f"{m['email']} is now a {m['role']}")
+    return {"member": m}
+
+
+@router.delete("/wealth/share/members/{member_id}")
+def wealth_remove_member(member_id: int, authorization: Optional[str] = Header(None)):
+    user = _manager(authorization, owner_only=True)
+    out = _do(WS.remove_member, user["id"], member_id)
+    _note(user, "Took away access", out["removed"])
+    return out
+
+
+@router.post("/wealth/share/leave")
+def wealth_leave(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """A member walks away from a desk somebody shared with them."""
+    user = _user(authorization)
+    owner = (payload or {}).get("owner_id")
+    try:
+        owner = int(owner)
+    except (TypeError, ValueError):
+        raise HTTPException(404, "That desk is not shared with you.")
+    out = _do(WS.leave, owner, user["email"])
+    WS.log(owner, user["email"], "Left the desk", "")
+    return out
+
+
+@router.post("/wealth/share/transfer")
+def wealth_start_transfer(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Offer the whole desk to another email. It stays put until they accept."""
+    user = _manager(authorization, owner_only=True)
+    t = _do(WS.start_transfer, user["id"], payload)
+    _note(user, "Offered to move the desk", f"to {t['to_email']}")
+    return {"transfer": t}
+
+
+@router.delete("/wealth/share/transfer")
+def wealth_cancel_transfer(authorization: Optional[str] = Header(None)):
+    user = _manager(authorization, owner_only=True)
+    out = _do(WS.cancel_transfer, user["id"])
+    _note(user, "Withdrew the offer to move the desk")
+    return out
+
+
+@router.post("/wealth/share/transfer/{transfer_id}/accept")
+def wealth_accept_transfer(transfer_id: int, payload: dict = Body(default={}),
+                           authorization: Optional[str] = Header(None)):
+    user = _user(authorization)
+    return _do(WS.accept_transfer, transfer_id, user, bool((payload or {}).get("merge")))
+
+
+@router.post("/wealth/share/transfer/{transfer_id}/decline")
+def wealth_decline_transfer(transfer_id: int, authorization: Optional[str] = Header(None)):
+    user = _user(authorization)
+    return _do(WS.decline_transfer, transfer_id, user["email"])
+
+
+@router.get("/wealth/backup.json")
+def wealth_backup(authorization: Optional[str] = Header(None)):
+    """The whole desk as one file. It carries clients' names and trades, so
+    only the owner can take it."""
+    user = _manager(authorization, owner_only=True)
+    doc = _do(WS.export_desk, user["id"])
+    _note(user, "Downloaded a backup", f"{doc['counts']['clients']} clients")
+    return doc
+
+
+@router.post("/wealth/restore")
+def wealth_restore(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Add a backup's clients, ledgers, calls and settlements to the caller's
+    own desk. On an account with no desk, the file sets the desk up too."""
+    user = _user(authorization)
+    if _other_desk(user)[0] is not None:
+        raise HTTPException(403, "A backup is restored into your own desk. Switch to it first.")
+    out = _do(WS.import_desk, user["id"], (payload or {}).get("backup"))
+    WS.log(user["id"], user["email"], "Restored a backup",
+           f"{out['clients']} clients, {out['entries']} ledger entries")
+    return out
+
+
+@router.get("/wealth/activity")
+def wealth_activity(limit: int = 60, authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    return {"activity": _do(WS.activity, user["id"], limit)}

@@ -1,0 +1,267 @@
+/* Altaha — Wealth desk, the second file (wealth-plus.js).
+   Insights, health and tax, the heat map, the morning brief, sharing and
+   moving a desk, and search. Tokens only, as in wealth.css, so both themes
+   follow. Good, fair and poor are --gain, --warning and --loss; a client's
+   own mark is still one of the six chart colours. */
+
+/* ── Desk bar: search, the desk switch ─────────────────────────────── */
+.wd-find { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); padding: 0 var(--sp-3); cursor: pointer;
+  border-radius: var(--r-control); border: 1px solid var(--border); background: var(--surface-raised); color: var(--text-muted);
+  font: 400 var(--fs-body)/var(--lh-none) var(--font-sans); transition: border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease); }
+.wd-find:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.wd-find:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.wd-find svg { width: 16px; height: 16px; flex: none; }
+.wd-find span { min-width: 64px; text-align: left; }
+.wd-find kbd, .wd-pal kbd { font: 500 var(--fs-label)/var(--lh-none) var(--font-mono); padding: 3px 6px; border-radius: var(--r-xs);
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-secondary); white-space: nowrap; }
+.wd-deskpick { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: var(--control-h); padding: 0 var(--sp-3); border-radius: var(--r-control);
+  border: 1px solid var(--border-strong); background: var(--highlight-subtle); color: var(--highlight-text); }
+.wd-deskpick svg { width: 15px; height: 15px; flex: none; }
+.wd-deskpick select { border: 0; background: transparent; color: var(--text-primary); font: 500 var(--fs-body)/var(--lh-none) var(--font-sans); max-width: 200px;
+  min-height: 38px; cursor: pointer; }
+.wd-deskpick select:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+
+/* ── A desk on offer, and whose desk this is ───────────────────────── */
+.wd-offer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-4); align-items: center; padding: var(--sp-4) var(--sp-5);
+  margin: 0 0 var(--sp-6); border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--highlight); }
+.wd-offer-ic { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r-card); background: var(--highlight-subtle); color: var(--highlight-text); }
+.wd-offer-ic svg { width: 22px; height: 22px; }
+.wd-offer-t b { display: block; font: 500 var(--fs-h2)/var(--lh-h2) var(--font-display); letter-spacing: var(--ls-heading); }
+.wd-offer-t p { margin: 4px 0 0; color: var(--text-secondary); font-size: var(--fs-body); }
+.wd-offer-a { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.wd-member svg { width: 16px; height: 16px; vertical-align: -3px; margin-right: 4px; color: var(--highlight-text); }
+
+/* ── Health: the ring, the badge, the six parts ────────────────────── */
+.wd-ring { --rc: var(--text-muted); position: relative; display: inline-grid; place-items: center; width: 96px; height: 96px; flex: none; }
+.wd-ring.g { --rc: var(--gain); } .wd-ring.f { --rc: var(--warning); } .wd-ring.p { --rc: var(--loss); }
+.wd-ring.lg { width: 132px; height: 132px; }
+.wd-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.wd-ring circle { fill: none; stroke-width: 9; }
+.wd-ring .bg { stroke: var(--wash-strong); }
+.wd-ring .fg { stroke: var(--rc); stroke-linecap: round; stroke-dasharray: 0 999; animation: wd-sweep 1.2s cubic-bezier(.2, .8, .2, 1) .15s forwards; }
+.wd-ring > span { position: relative; text-align: center; }
+.wd-ring b { display: block; font: 500 var(--fs-h1)/var(--lh-none) var(--font-display); letter-spacing: var(--ls-heading); }
+.wd-ring.lg b { font-size: var(--fs-display); }
+.wd-ring small { color: var(--text-muted); font-size: var(--fs-label); }
+.wd-hb { --rc: var(--text-muted); display: inline-grid; place-items: center; min-width: 30px; height: 22px; padding: 0 var(--sp-2); border-radius: var(--r-pill); flex: none;
+  font: 500 var(--fs-label)/var(--lh-none) var(--font-sans); color: var(--rc); background: color-mix(in srgb, var(--rc) 12%, transparent); font-variant-numeric: tabular-nums; }
+.wd-hb.g { --rc: var(--gain); } .wd-hb.f { --rc: var(--warning); } .wd-hb.p { --rc: var(--loss); }
+/* On a client's card the score sits on the corner of their initials. */
+.wd-avw { position: relative; flex: none; display: inline-grid; }
+.wd-avw .wd-hb { position: absolute; right: -9px; bottom: -7px; min-width: 24px; height: 18px; padding: 0 5px; border: 2px solid var(--wd-card);
+  background: color-mix(in srgb, var(--rc) 14%, var(--surface)); box-sizing: content-box; }
+.wd-hchip { cursor: pointer; }
+.wd-hchip svg { width: 13px; height: 13px; }
+.wd-hchip.g svg { color: var(--gain); } .wd-hchip.f svg { color: var(--warning); } .wd-hchip.p svg { color: var(--loss); }
+.wd-hchip:hover { border-color: var(--border-strong); }
+.wd-healthtop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-5); align-items: center; margin-bottom: var(--sp-5); }
+.wd-lede { margin: 0; color: var(--text-secondary); font-size: var(--fs-body); line-height: var(--lh-body); }
+.wd-lede b { color: var(--text-primary); font-weight: 600; }
+.wd-parts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); }
+.wd-parts .h { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: baseline; margin-bottom: 6px; }
+.wd-parts .h b { font-size: var(--fs-body); font-weight: 600; }
+.wd-parts .h span { color: var(--text-muted); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-parts .h em { font-style: normal; font-weight: 600; font-size: var(--fs-body); font-variant-numeric: tabular-nums; }
+.wd-parts .h em small { color: var(--text-muted); font-weight: 400; }
+.wd-parts p { margin: 6px 0 0; color: var(--text-secondary); font-size: var(--fs-small); }
+.wd-track.g i { background: var(--gain); } .wd-track.f i { background: var(--warning); } .wd-track.p i { background: var(--loss); }
+
+/* ── Figures in a row ──────────────────────────────────────────────── */
+.wd-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.wd-stats.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wd-stat { padding: var(--sp-3) var(--sp-4); border-radius: var(--r-card); background: var(--surface-raised); border: 1px solid var(--border); min-width: 0; }
+.wd-modal .wd-stat { background: var(--surface); }
+.wd-stat small { display: block; font: 500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.wd-stat b { display: block; font: 500 var(--fs-h2)/var(--lh-h2) var(--font-display); letter-spacing: var(--ls-heading); margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-stat > span { display: block; font-size: var(--fs-small); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; }
+/* The close button of a window sits at its far edge, whatever the heading's length. */
+.wd-mh > div { flex: 1 1 auto; min-width: 0; }
+.wd-kpis.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wd-plain { text-decoration: none; color: inherit; font: inherit; text-align: left; }
+.wd-plain:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.wd-rowgo { cursor: pointer; }
+.wd-rowgo:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.wd-select.sm { min-height: 32px; font-size: var(--fs-small); }
+
+/* ── The morning brief and what is coming up ───────────────────────── */
+.wd-briefrow { margin-top: 0; }
+.wd-panel > h3 > span { display: inline-flex; align-items: center; gap: var(--sp-2); min-width: 0; }
+.wd-panel > h3 > span > svg { width: 16px; height: 16px; flex: none; color: var(--highlight); }
+.wd-brief ul, .wd-cals, .wd-todo, .wd-people, .wd-activity { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-2); }
+.wd-bl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: start; width: 100%; text-align: left; cursor: pointer;
+  padding: var(--sp-3); border-radius: var(--r-card); border: 1px solid transparent; background: transparent; transition: background-color var(--t-fast) var(--ease); }
+.wd-bl:hover { background: var(--surface-raised); }
+.wd-bl:focus-visible, .wd-cal:focus-visible, .wd-tile:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.wd-bl .ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--surface-raised); border: 1px solid var(--border); color: var(--text-secondary); }
+.wd-bl.up .ic { color: var(--gain); } .wd-bl.dn .ic { color: var(--loss); } .wd-bl.gold .ic { color: var(--highlight); }
+/* The arrow before a rise or a fall belongs to figures, not to a sentence. */
+.wd .wd-bl.up::before, .wd .wd-bl.dn::before { content: none; }
+.wd .wd-bl.up, .wd .wd-bl.dn { color: var(--text-primary); }
+.wd-bl .ic svg { width: 15px; height: 15px; }
+.wd-bl > span:nth-child(2) { font-size: var(--fs-body); line-height: var(--lh-body); padding-top: 3px; }
+.wd-bl em { font-style: normal; color: var(--text-muted); padding-top: 3px; }
+.wd-cal { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: center; width: 100%; text-align: left; cursor: pointer;
+  padding: var(--sp-2); border-radius: var(--r-card); border: 0; background: transparent; }
+.wd-cal:hover { background: var(--surface-raised); }
+.wd-cal .d { width: 46px; height: 48px; display: grid; place-content: center; text-align: center; border-radius: var(--r-control); background: var(--surface-raised); border: 1px solid var(--border); }
+.wd-cal .d b { font: 500 var(--fs-h3)/var(--lh-none) var(--font-display); }
+.wd-cal .d small { font-size: var(--fs-label); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--ls-label); }
+.wd-cal .t { font-size: var(--fs-small); line-height: var(--lh-label); min-width: 0; }
+.wd-cal .t small { display: flex; align-items: center; gap: 4px; color: var(--text-muted); margin-top: 2px; }
+.wd-cal .t small svg { width: 12px; height: 12px; }
+
+/* ── The heat map ──────────────────────────────────────────────────── */
+.wd-heat { position: relative; width: 100%; aspect-ratio: 100 / 42; border-radius: var(--r-control); overflow: hidden; background: var(--surface-raised); }
+.wd-tile { --k: 0%; position: absolute; display: grid; align-content: center; justify-items: center; gap: 2px; padding: 2px; overflow: hidden; cursor: pointer; text-align: center;
+  border: 1px solid var(--surface); border-radius: var(--r-xs); background: var(--wash-strong); color: var(--text-primary);
+  transition: filter var(--t-fast) var(--ease); animation: wd-fade .5s ease backwards; }
+.wd-tile.u { background: color-mix(in srgb, var(--gain) var(--k), var(--surface-raised)); }
+.wd-tile.d { background: color-mix(in srgb, var(--loss) var(--k), var(--surface-raised)); }
+.wd-tile:hover { filter: brightness(.95); z-index: 1; }
+.wd-tile b { font: 600 var(--fs-small)/var(--lh-none) var(--font-sans); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-tile small { font: 500 var(--fs-label)/var(--lh-none) var(--font-sans); font-variant-numeric: tabular-nums; }
+.wd-tile i { font: 400 var(--fs-label)/var(--lh-none) var(--font-sans); font-style: normal; color: var(--text-secondary); }
+.wd-panel > h3 .wd-seg button { padding: var(--sp-1) 0; min-height: 28px; font-size: var(--fs-small); font-weight: 500; }
+
+/* ── Growth: the bridge and the money in and out ───────────────────── */
+.wd-bridge { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--sp-3); align-items: center; }
+.wd-bridge > div small { display: block; font: 500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.wd-bridge > div b { display: block; font: 500 var(--fs-h1)/var(--lh-h1) var(--font-display); letter-spacing: var(--ls-heading); white-space: nowrap; }
+.wd-bridge > span { font: 400 var(--fs-h2)/var(--lh-none) var(--font-display); color: var(--text-muted); }
+.wd-split { display: flex; height: 12px; border-radius: var(--r-pill); overflow: hidden; margin-top: var(--sp-4); background: var(--wash-strong); }
+.wd-split i { display: block; height: 100%; }
+.wd-split .c { background: var(--chart-5); } .wd-split .e { background: var(--chart-1); } .wd-split .e.neg { background: var(--wash-strong); }
+.wd-flows { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-2); height: 170px; }
+.wd-flow { display: grid; grid-template-rows: 1fr 1fr auto; gap: 2px; min-width: 0; height: 100%; }
+.wd-flow span { display: flex; justify-content: center; min-height: 0; }
+.wd-flow .in { align-items: flex-end; border-bottom: 1px solid var(--border-strong); }
+.wd-flow .out { align-items: flex-start; }
+.wd-flow i { display: block; width: 60%; max-width: 20px; border-radius: var(--r-xs); animation: wd-up .8s cubic-bezier(.2, .8, .2, 1) backwards; animation-delay: calc(var(--i) * 40ms); }
+.wd-flow .in i { background: var(--chart-3); transform-origin: bottom; }
+.wd-flow .out i { background: var(--chart-6); transform-origin: top; }
+.wd-flows.noout .wd-flow { grid-template-rows: 1fr 0 auto; }
+.wd-flows.noout .wd-flow .out { display: none; }
+.wd-flow small { text-align: center; color: var(--text-muted); font-size: var(--fs-label); padding-top: 4px; }
+
+/* ── A client's goal ───────────────────────────────────────────────── */
+.wd-gl { display: grid; grid-template-columns: minmax(0, auto) minmax(40px, 1fr) auto; gap: var(--sp-2); align-items: center; font-size: var(--fs-small); color: var(--text-secondary); }
+.wd-gl .t { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-gl .t svg { width: 12px; height: 12px; flex: none; color: var(--highlight); }
+.wd-gl .b, .wd-goal-b { display: block; height: 5px; border-radius: var(--r-pill); background: var(--wash-strong); overflow: hidden; }
+.wd-gl .b i, .wd-goal-b i { display: block; height: 100%; border-radius: inherit; background: var(--a, var(--chart-1)); }
+.wd-gl .n { font-weight: 600; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.wd-goal { margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-card); background: var(--surface-raised); border: 1px solid var(--border); }
+.wd-panel .wd-goal { margin-top: 0; }
+.wd-goal-h { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; font-size: var(--fs-small); color: var(--text-secondary); }
+.wd-goal-h > span:first-child { display: inline-flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.wd-goal-h svg { width: 14px; height: 14px; flex: none; color: var(--highlight); }
+.wd-goal-h b { color: var(--text-primary); font-weight: 600; }
+.wd-goal-b { height: 8px; margin: var(--sp-2) 0; }
+.wd-goal p { margin: 0; font-size: var(--fs-small); color: var(--text-secondary); }
+.wd-goal p b { color: var(--text-primary); }
+
+/* ── Tax: what to do before the year ends ──────────────────────────── */
+.wd-todo li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: start; padding: var(--sp-3); border-radius: var(--r-card);
+  background: var(--surface-raised); font-size: var(--fs-body); line-height: var(--lh-body); color: var(--text-secondary); }
+.wd-todo li svg { width: 18px; height: 18px; color: var(--highlight); margin-top: 2px; }
+.wd-todo li b { color: var(--text-primary); font-weight: 600; }
+
+/* ── Clients as a table ────────────────────────────────────────────── */
+.wd-layout { display: inline-flex; gap: 4px; }
+.wd-layout .wd-ic { width: 36px; height: 36px; border-color: var(--border); }
+.wd-layout .wd-ic.on { background: var(--highlight-subtle); color: var(--highlight-text); border-color: transparent; }
+.wd-ctable { display: block; }
+
+/* ── Share, move, back up ──────────────────────────────────────────── */
+.wd-shtabs { border-bottom: 1px solid var(--border); gap: var(--sp-6); }
+.wd-shtabs button { display: inline-flex; align-items: center; gap: var(--sp-2); margin-bottom: -1px; }
+.wd-shtabs button svg { width: 15px; height: 15px; }
+.wd-shbody { display: grid; gap: var(--sp-4); min-height: 240px; align-content: start; }
+.wd-people li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--sp-3); align-items: center; padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border); }
+.wd-people .who b { display: block; font-size: var(--fs-body); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-people .who small { color: var(--text-muted); }
+.wd-people-send { grid-column: 2 / -1; }
+.wd-sendrow { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.wd-sendrow .wd-btn.wa { border-radius: var(--r-control); background: transparent; color: var(--text-primary); border-color: var(--border-strong); }
+.wd-sendrow .wd-btn.wa:hover { background: var(--surface); }
+.wd-addperson { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) auto; gap: var(--sp-3); align-items: end; }
+.wd-roles { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px var(--sp-3); font-size: var(--fs-small); }
+.wd-roles dt { font-weight: 600; }
+.wd-roles dd { margin: 0; color: var(--text-secondary); }
+.wd-how { margin: 0; padding: 0; list-style: none; counter-reset: how; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-3); }
+.wd-how li { counter-increment: how; padding: var(--sp-3) var(--sp-4); border-radius: var(--r-card); background: var(--surface); border: 1px solid var(--border);
+  font-size: var(--fs-small); color: var(--text-secondary); line-height: var(--lh-body); }
+.wd-how li::before { content: counter(how); display: block; font: 500 var(--fs-h2)/var(--lh-h2) var(--font-display); color: var(--highlight); margin-bottom: 2px; }
+.wd-how li b { color: var(--text-primary); font-weight: 600; }
+.wd-btn.ghost.danger { border-color: transparent; }
+
+/* ── Activity ──────────────────────────────────────────────────────── */
+.wd-activity { max-height: 420px; overflow-y: auto; gap: 2px; }
+.wd-activity li:not(.wd-day) { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-card); }
+.wd-activity li:not(.wd-day):hover { background: var(--surface-raised); }
+.wd-activity .t { font-size: var(--fs-body); min-width: 0; }
+.wd-activity .t b { font-weight: 600; }
+.wd-activity .t small { display: block; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Search ────────────────────────────────────────────────────────── */
+.wd-pal { width: min(620px, calc(100vw - 24px)); max-height: min(560px, calc(100vh - 80px)); margin-top: 12vh; padding: 0; overflow: hidden;
+  border: 1px solid var(--border-strong); border-radius: var(--r-card); background: var(--surface-raised); color: var(--text-primary);
+  box-shadow: var(--shadow-raised); font: 400 var(--fs-body)/var(--lh-small) var(--font-sans); }
+.wd-pal[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.wd-pal::backdrop { background: var(--scrim); }
+.wd-pal-h { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border); }
+.wd-pal-h svg { width: 18px; height: 18px; color: var(--text-muted); }
+.wd-pal-h input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--text-primary); font: 400 var(--fs-h3)/var(--lh-h3) var(--font-sans); }
+.wd-pal-h input:focus, .wd-pal-h input:focus-visible { outline: 0; box-shadow: none; border: 0; }
+.wd-pal-h input::-webkit-search-cancel-button { display: none; }
+.wd-pal ul { list-style: none; margin: 0; padding: var(--sp-2); overflow-y: auto; display: grid; gap: 2px; align-content: start; }
+.wd-pal li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-control); cursor: pointer; }
+.wd-pal li.on, .wd-pal li[data-pal]:hover { background: var(--highlight-subtle); }
+.wd-pal li.none { display: block; color: var(--text-muted); padding: var(--sp-5); text-align: center; cursor: default; }
+.wd-pal li .ic { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-control); background: var(--surface); border: 1px solid var(--border); color: var(--text-secondary); }
+.wd-pal li .ic svg { width: 15px; height: 15px; }
+.wd-pal li b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pal li small { display: block; color: var(--text-muted); font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pal li em { font-style: normal; font: 500 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--text-muted); }
+.wd-pal-f { display: flex; gap: var(--sp-4); flex-wrap: wrap; margin: 0; padding: var(--sp-3) var(--sp-5); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--fs-small); }
+.wd-pal-f kbd { margin-right: 4px; }
+
+/* ── Narrower screens ──────────────────────────────────────────────── */
+@media (max-width: 1080px) {
+  .wd-find span { display: none; }
+  .wd-kpis.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 900px) {
+  .wd-offer { grid-template-columns: auto minmax(0, 1fr); }
+  .wd-offer-a { grid-column: 1 / -1; }
+  .wd-how { grid-template-columns: minmax(0, 1fr); }
+  .wd-grid3 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .wd-find kbd { display: none; }
+  .wd-heat { aspect-ratio: 100 / 80; }
+  .wd-tile i { display: none; }
+  .wd-tile b { font-size: var(--fs-label); }
+  .wd-panel > h3 > span > small { display: none; }
+  .wd-stats, .wd-stats.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wd-healthtop { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .wd-bridge { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); }
+  .wd-bridge > span { display: none; }
+  .wd-bridge > div b { font-size: var(--fs-h2); }
+  .wd-addperson { grid-template-columns: minmax(0, 1fr); }
+  .wd-people li { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .wd-people li select { grid-column: 2 / 3; justify-self: start; }
+  .wd-parts .h { grid-template-columns: minmax(0, 1fr) auto; }
+  .wd-parts .h span { grid-column: 1 / -1; grid-row: 2; }
+  .wd-pal { margin-top: 12px; }
+  .wd-pal-f span:last-child { display: none; }
+  .wd-deskpick select { max-width: 130px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wd-ring .fg { animation: none; stroke-dasharray: var(--len) 999; }
+  .wd-tile, .wd-flow i { animation: none; }
+}
+:root[data-motion="off"] .wd-ring .fg { animation: none; stroke-dasharray: var(--len) 999; }
+:root[data-motion="off"] .wd-tile, :root[data-motion="off"] .wd-flow i { animation: none; }
+@media print { .wd-pal, .wd-offer { display: none !important; } }

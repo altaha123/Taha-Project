@@ -12,11 +12,16 @@ for the recommended price, another for the buying price, and a formula for the
 fee that is never quite right after a bad quarter.
 
 Code: `backend/wealth.py` (every rule, all the arithmetic, every statement),
+`backend/wealth_insights.py` (health, risk, tax, goals, the brief: pure, from
+the same ledger and quotes), `backend/wealth_share.py` (who else may open a
+desk, moving it to another email, the backup file, the activity trail),
 `backend/wealth_news.py` (news and filings on the stocks held, and their
 briefs), `backend/wealth_routes.py` (HTTP only), `frontend/wealth.html`,
-`frontend/wealth.js`, `frontend/wealth.css`. Tests:
-`backend/tests/test_wealth.py`, `backend/tests/test_wealth_news.py`,
-`frontend/tests/wealth-browser.cjs`, fixtures from
+`frontend/wealth.js` (the book), `frontend/wealth-plus.js` (everything on top
+of it), `frontend/wealth.css`, `frontend/wealth-plus.css`. Tests:
+`backend/tests/test_wealth.py`, `test_wealth_insights.py`,
+`test_wealth_share.py`, `test_wealth_news.py`,
+`frontend/tests/wealth-browser.cjs`, `wealth-plus-browser.cjs`, fixtures from
 `backend/tests/make_wealth_fixture.py`.
 
 ## What it looks like from outside
@@ -31,7 +36,7 @@ registration (PMS `INP…`, RIA `INA…`, RA `INH…`, AMFI `ARN-…`, or none).
 *How you charge* sets the default terms, with a live line: "on a client's
 ₹10,00,000 that makes 15% in a year, you earn ₹X". Then the first client.
 
-**The desk**, six tabs:
+**The desk**, seven tabs:
 
 | Tab | What it answers |
 |---|---|
@@ -41,7 +46,16 @@ registration (PMS `INP…`, RIA `INA…`, RA `INH…`, AMFI `ARN-…`, or none).
 | **Recommendations** | Each call: stock, price, target, stop, horizon, why; where the price sits between stop and target; which clients were booked on it, their average fill against the call; a scorecard |
 | **News** | The week's exchange filings and press on every stock the book holds, grouped by stock, with the clients who hold it and how much is in it; a short brief of each filing; filter by filings or press, or by client |
 | **Commission** | Accrued now, billed and awaiting payment, collected this year; twelve months billed vs received; what the book would accrue if every price moved ±5–20%; each client's current period; every invoice, marked paid in one click |
-| **Desk** | Profile and default terms, privacy, hand-set prices, CSV exports (holdings, ledger, fees), and closing the desk |
+| **Insights** | *Health and risk:* the book's score out of 100 and its six parts, volatility, deepest fall, worst and best day, and each client's measured risk beside their profile. *Growth and revenue:* money put in against what it earned, new money month by month, what made and cost money, the revenue run-rate and who it depends on. *Stock X-ray:* every stock added up across clients, as a heat map and a table. *Tax centre:* the year's gains, the estimate, and what can still be done |
+| **Desk** | Profile and default terms, privacy, hand-set prices, CSV exports (holdings, ledger, fees, capital gains), sharing, moving and backing up, the activity trail, and closing the desk |
+
+A client's page has six tabs of its own: **Holdings, Health, Tax, Ledger, Fees,
+Profile**. The overview opens with a **morning brief** (the book in a few
+plain sentences, each one a link to where it came from), **what is coming up**
+in the next sixty days (period ends, lots turning long-term, goals falling
+due, the financial year end), and a **heat map** of every stock sized by what
+is in it. **Ctrl or ⌘ + K** searches clients, stocks and actions from
+anywhere on the desk. The Clients tab can be cards or a table.
 
 **Recommend once, book many.** A call is made once. *Book for clients* lists
 every client: tick who acted, give an amount in rupees (the shares are worked
@@ -197,6 +211,157 @@ They never see the manager's notes, a note on any trade, or anybody else's
 portfolio. The Me menu says "Your portfolio manager" for them and "Your
 wealth desk" for a manager.
 
+## Share, move, back up
+
+The **Share** button in the desk bar opens one window with three tabs. Nothing
+in it deletes a client, a trade or a settlement.
+
+**People.** The owner gives another email access to the *whole* desk. They
+sign in on Altaha with that email and the desk is there, in a switcher beside
+the desk's name if they run one of their own.
+
+| | Reads everything | Clients, trades, calls, settlements | Shares, moves, backs up, restores into, renames or closes the desk |
+|---|---|---|---|
+| **Viewer** | yes | no | no |
+| **Partner** | yes | yes | no |
+| **Owner** | yes | yes | yes |
+
+Up to twelve people. A role is changed or taken away in the same list, and it
+is gone at their next request. A member can leave a desk themselves. A Gmail
+address is one inbox however it is typed (`a.b+work@gmail.com` reaches
+`ab@gmail.com`), the same rule sign-in uses. This is not the same thing as
+*Show the client*, which shows one client their own portfolio and nothing
+else.
+
+**Move to another email.** For changing the email one signs in with, or
+passing the book on. It is an **offer**, not a push:
+
+1. The owner types the other email twice, chooses what this account keeps
+   afterwards (nothing, a viewer's seat or a partner's), and types `MOVE`.
+2. Nothing has changed. The desk stays where it is, and the offer can be
+   withdrawn. The window gives a message to send them by email or WhatsApp.
+3. The person who signs in with that email sees the offer at the top of their
+   wealth desk page (whose desk, how many clients, entries, calls and
+   settlements) and accepts or declines.
+4. On acceptance every row is **re-keyed** to their account in one
+   transaction: clients, ledger entries, calls, settlements, hand-set prices,
+   people with access and the activity trail. Nothing is copied and nothing is
+   deleted; a trade still points at the call it was booked on. A test counts
+   the rows before and after.
+
+So a mistyped address moves nothing, and nobody can be handed a book they did
+not ask for. Only the address it was offered to can accept; to anybody else
+the offer does not exist.
+
+*Where the receiving account already runs a desk,* accepting must say so
+(`merge`), and the two become one: the incoming clients join the desk, a
+client code already in use gets a suffix (`AK-01` → `AK-01-2`), a hand-set
+price the receiving desk already has stands, and the incoming desk's profile
+(name, firm, registration, default terms) is kept on the record of the move.
+Each client carries their own fee terms, so no bill changes.
+
+**Backup file.** *Download backup* is the whole desk as one JSON document
+(`altaha-wealth-desk`, version 1): the profile, every client with their
+ledger and settlements, every call, every hand-set price. *Restore* takes
+such a file and **adds** what is in it: every client arrives as a new client
+with their whole ledger, and trades are re-linked to the restored calls.
+What is already on the desk is never changed. On an account with no desk the
+file sets the desk up too, which is the other way to carry a desk across
+accounts (the setup screen offers it). The file is read whole and checked
+before anything is written; a file that is not a backup, or has one bad row,
+writes nothing. It holds clients' names and trades, so only the owner can
+take it.
+
+**The activity trail.** Once two people can change a book, "who did that?"
+needs an answer. Every write through the routes is noted with who, what and
+when ("partner@… · Added to the ledger · Ayesha Kapoor: bought 40 TCS"), and
+listed on the Desk tab, to everybody with access. The last 5,000 are kept.
+
+## Insights
+
+Everything here is worked out from the ledger and the quotes the book already
+has (`wealth_insights.py`). Nothing is typed in and nothing is stored.
+
+### Health, out of 100
+
+One score for a portfolio, and one for the book, from six parts a manager
+would check by hand. Each part goes to the page with its number and a
+sentence, the way every score on this site does.
+
+| Part | Out of | Full marks | None |
+|---|---|---|---|
+| Spread: the *effective* number of holdings, 1 / Σw² | 25 | 10 or more | 1 |
+| Largest holding, as a share of the portfolio | 20 | 15% or less | 40% |
+| Quality held: the value-weighted Altaha Score | 20 | the score itself, /100 | |
+| Sector tilt: the largest sector | 15 | 30% or less | 60% |
+| Money at work: cash | 10 | 10% or less | 35% |
+| Recent fall: the deepest fall of today's holdings | 10 | 4% or less | 18% |
+
+80 and up is *Strong*, 65 *Good*, 50 *Fair*, below that *Needs work*. It is a
+prompt to look, not advice, and the page says so.
+
+### Risk, and risk beside the profile
+
+Volatility (annualised), the deepest fall from a peak, and the best and worst
+sessions are measured on **today's holdings walked back** over the sessions
+the quotes carry, about thirty. So a deposit or a trade inside the window is
+not mistaken for a return. A hand-priced holding stands still.
+
+Each client has a risk profile. Their portfolio is read as *low* (yearly
+swings under 12%), *medium* (under 20%) or *high*, lifted a notch when one
+stock is over 35% of it. A portfolio carrying more risk than the profile asks
+for is flagged in *Needs your attention* and on the Insights tab's badge.
+Thirty sessions is a short ruler, and the page says that too. A client
+looking at their own portfolio sees neither the health score nor this
+reading: both are the manager's working.
+
+### Tax
+
+India's capital gains on listed shares, lot by lot (FIFO, the same lots the
+holdings are made of), at the rates in force from 23 July 2024:
+
+- held twelve months or less: **short-term, 20%**;
+- held longer: **long-term, 12.5%** on gains above **₹1,25,000** a financial
+  year;
+- a short-term loss is set off against any gain, a long-term loss against
+  long-term gains only.
+
+For the financial year so far: gains booked by term, the estimate with its
+working, **losses worth booking** (holdings below cost, and what booking them
+would take off the estimate), **lots about to turn long-term** (within sixty
+days, with the date and what waiting saves), and the **tax-free room** (open
+long-term gains that still fit this year's exemption). A bonus or split keeps
+a lot's cost and its date. *Export → Capital gains* is every sale, lot by
+lot, for the client's return.
+
+It is an estimate for planning, before surcharge and cess, and leaves out
+charges, grandfathering of pre-2018 purchases and the client's other income.
+The page says so on every screen it appears on.
+
+### A goal
+
+A target amount and a date, per client. The page shows how far along the
+portfolio is, the return a year it needs with nothing added, and the monthly
+top-up that would close the gap at an assumed 12% a year (said on the page:
+an assumption, not a promise).
+
+### The book
+
+- **Where it came from:** money clients put in plus what it earned equals
+  the book today; net new money month by month for a year.
+- **What made and cost money:** profit on paper and booked, by stock, across
+  every client.
+- **Revenue:** this period's accrual stretched to a year (a pace, never a
+  forecast), the fee yield on the book, and how much of it the top three
+  clients are.
+- **Stock X-ray:** each stock added up across the clients who hold it, with
+  who holds it, at what cost, and how much of their portfolio it is.
+- **The morning brief:** the day's move and what did it, profit since the
+  start, commission accrued and owed, the book's health and its weakest part,
+  anybody running hotter than their profile, losses worth booking, and the
+  next date on the calendar. Sentences written by rules from the numbers on
+  the page, not by a model.
+
 ## The arithmetic
 
 ### One ledger, everything else computed
@@ -343,10 +508,29 @@ shows a 50% loss.
 | `GET /wealth/news` | the week's filings and press on the stocks the book holds, with briefs; the briefs still to be written are queued |
 | `GET /wealth/demo/news` | the same, for the sample desk (public) |
 | `GET /wealth/shared` | the portfolios managers show me, read-only |
-| `GET /wealth/export.csv?what=holdings\|ledger\|fees` | spreadsheets |
+| `GET /wealth/export.csv?what=holdings\|ledger\|fees\|gains` | spreadsheets |
+| `GET /wealth/share` | who has access, any move on offer (owner) |
+| `POST /wealth/share/members` `{email, role}` · `PUT`/`DELETE /wealth/share/members/{id}` | let an email in, change their access, take it away |
+| `POST /wealth/share/leave` `{owner_id}` | a member leaves a desk shared with them |
+| `POST /wealth/share/transfer` `{email, confirm_email, keep_role, note}` · `DELETE` | offer the whole desk to another email; withdraw the offer |
+| `POST /wealth/share/transfer/{id}/accept` `{merge}` · `…/decline` | the person it was offered to takes it, or does not |
+| `GET /wealth/backup.json` | the whole desk as one file (owner) |
+| `POST /wealth/restore` `{backup}` | add a backup's clients, ledgers, calls and settlements to my own desk |
+| `GET /wealth/activity` | who changed what, newest first |
+
+`GET /wealth/desk` also lists `desks` (desks shared with me) and `incoming`
+(desks offered to me). `GET /wealth/book` carries `insights` and, per client,
+`health`, `risk_now`, `risk_fit`, `tax`, `goal` and `goal_view`.
+
+**Somebody else's desk.** Any route can carry `?desk=<owner id>`. It then acts
+on that desk if its owner has let the caller in: a viewer may `GET`, a partner
+may also write, and the routes in the last column of the table above are the
+owner's alone. The book says what the reader may do (`access`), so the page
+draws the right buttons, and the server checks every request regardless.
 
 Anything not yours answers **404**, the same as something that does not exist,
-so one manager cannot probe for another's client ids. Signed out is 401; signed
+so one manager cannot probe for another's client ids. A desk that is not
+shared with the caller answers 404 too. Signed out is 401; signed
 in with no desk is 403.
 
 ## Design decisions worth knowing
@@ -365,8 +549,19 @@ answer.
 backup already copies the file, and `advisors.py` set the pattern. The
 statements live in `wealth.py`, so moving to Postgres is two files.
 
+**Moving a desk re-keys rows; it does not copy them.** Client, event, call and
+settlement ids are global, so handing a desk to another account is one
+`UPDATE … SET user_id` per table inside one transaction. There is no second
+copy to drift, nothing to clean up afterwards, and no window in which a
+client exists twice.
+
+**New columns are added, never assumed.** `wm_clients.goal` arrived after
+desks were in use, so it is added to the live table where missing
+(`accounts._ensure_column`), and the three sharing tables are created on
+first use. No existing row is rewritten.
+
 **What is stored about a client:** a name, and optionally an email, a phone, a
-city, tags and the manager's notes. No PAN, no Aadhaar, no bank details, no
+city, tags, a goal and the manager's notes. No PAN, no Aadhaar, no bank details, no
 demat login. The email matters only for showing them their own portfolio.
 Deleting a client deletes their ledger and settlements. Deleting the desk
 deletes everything. Under India's Digital Personal Data Protection Act the

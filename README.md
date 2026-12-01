@@ -394,7 +394,8 @@ shorts, intraday, parameter optimisation) and why:
 
 ## Wealth desk — for portfolio managers
 
-`wealth.html` (`backend/wealth.py`, `/wealth/*`, `frontend/wealth.js`).
+`wealth.html` (`backend/wealth.py`, `wealth_insights.py`, `wealth_share.py`,
+`/wealth/*`, `frontend/wealth.js`, `wealth-plus.js`).
 Someone who manages other people's money signs in with their Altaha email
 and sets up a desk once. From then on that account is a wealth manager's:
 
@@ -418,6 +419,21 @@ and sets up a desk once. From then on that account is a wealth manager's:
 - **For the client:** switched on per client, they sign in with their own
   email and see their portfolio read-only. They never see the manager's notes
   or anyone else's portfolio.
+- **Insights.** A health score out of 100 for every portfolio and for the
+  book, with its six parts shown; the risk each portfolio carries beside the
+  client's stated profile; where the book's growth came from; who the revenue
+  depends on; every stock added up across clients, with a heat map; and a
+  morning brief in plain sentences.
+- **Tax, before March.** Short and long-term gains by FIFO lot for the
+  financial year, an estimate of the tax, losses worth booking, lots about to
+  turn long-term, the exemption still unused, and a capital-gains CSV.
+- **Goals.** A target and a date per client: how far along, what it needs a
+  year, and what a monthly top-up would have to be.
+- **Share, move, back up.** Let another email into the desk as a viewer or a
+  partner; hand the whole desk to another email (it is offered, and moves only
+  when they accept); keep it all in one backup file that restores on any
+  account. An activity trail says who changed what. None of it deletes a row.
+- **Search.** Ctrl or ⌘ + K finds a client, a stock or an action.
 
 There is a sample desk anyone can open (`wealth.html?demo=1`). The engine,
 every rule, the fee arithmetic, what is stored about a client and the SEBI
@@ -745,6 +761,8 @@ altaha/
 │   ├── engine.py     all indicator math + scoring, fully commented
 │   ├── main.py       the API server
 │   ├── wealth.py     the Wealth desk: ledger, fees, high-water mark, book
+│   ├── wealth_insights.py  its health, risk, tax, goals and morning brief
+│   ├── wealth_share.py     sharing a desk, moving it to another email, backup
 │   └── requirements.txt
 ├── frontend/
 │   ├── index.html    the whole website — one file, no build step

@@ -208,6 +208,20 @@ jobs:
         with:
           name: wealth-desk-verification
           path: test-results/wealth
+      - name: Verify the Wealth desk's insights, sharing, moving and backup
+        if: always()
+        # A move sent without MOVE typed, a viewer whose trade leaves the
+        # browser, a restore that goes to somebody else's desk, a health
+        # score that is not the server's, a client shown the manager's
+        # reading of them. None of them throws.
+        env:
+          NODE_PATH: /tmp/portfolio-browser/node_modules
+        run: node frontend/tests/wealth-plus-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wealth-desk-plus-verification
+          path: test-results/wealth-plus
       - name: Verify the results card shares to every network, with its logo
         if: always()
         # Four silent ones: a logo in the markup that draws nothing (or
