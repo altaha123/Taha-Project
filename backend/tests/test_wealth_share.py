@@ -147,11 +147,17 @@ def test_a_viewer_reads_a_partner_writes_and_only_the_owner_shares_or_moves(http
                                ("get", "/wealth/backup.json", None),
                                ("post", "/wealth/restore", {"backup": {}}),
                                ("put", "/wealth/desk", {"display_name": "Mine Now"}),
+                               ("post", "/wealth/terms/apply", {"terms": {"share_pct": 50}}),
                                ("delete", "/wealth/desk", {"confirm": "DELETE"})):
         r = http.request(method.upper(), path, headers=ph, params=q, json=body)
         assert r.status_code == 403, (path, r.status_code, r.text)
     assert W.get_desk(owner["id"])["display_name"] == "Nadia Rahman"
+    assert all(c["terms"]["share_pct"] == 20 for c in W.load(owner["id"])["clients"])
     assert not W.has_desk(accounts.user_for_session(ph["Authorization"].split()[1])["id"])
+    # The owner changes one term for everybody, in one request.
+    r = http.post("/wealth/terms/apply", headers=oh, json={"terms": {"basis": "realised"}})
+    assert r.status_code == 200 and r.json()["clients"] == 3
+    assert {c["terms"]["basis"] for c in W.load(owner["id"])["clients"]} == {"realised"}
 
     # Somebody the desk was never shared with cannot tell it exists.
     assert http.get("/wealth/book", headers=sh, params=q).status_code == 404

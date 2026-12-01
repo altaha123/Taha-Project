@@ -242,7 +242,7 @@ def _term(buy: str, sell: str) -> str:
 def gains_rows(st: W.State, start: str = None, end: str = None) -> list:
     """Every sale, lot by lot: what was bought when, sold when, for how much."""
     out = []
-    for sym, sold, bought, qty, cost, proceeds in st.chunks:
+    for sym, sold, bought, qty, cost, proceeds, _eid in st.chunks:
         if (start and sold < start) or (end and sold > end):
             continue
         out.append({"symbol": sym, "buy_date": bought, "sell_date": sold, "qty": _r(qty, 4),
@@ -351,6 +351,77 @@ def tax_of(st: W.State, prices: dict, on: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Profit booked, sale by sale
+# ---------------------------------------------------------------------------
+
+def bookings_of(client: dict, events: list, st: W.State, settles: list, on: str, limit: int = 30) -> dict:
+    """Every sale as one line a manager can read to a client: what was sold,
+    what it had cost, what it made, and the manager's share of that.
+
+    The share shown for one sale is share % × its profit after that sale's
+    charges, and nothing for a loss. It is that sale's part of the bill, not
+    the bill: an earlier loss still to be made back, a hurdle or a fixed fee
+    are settled across the period, on the Fees tab."""
+    share = float(client["terms"].get("share_pct") or 0)
+    charges = {e.get("id"): float(e.get("charges") or 0) for e in events if e["kind"] == "sell"}
+    billed_to = settles[-1]["period_end"] if settles else ""
+    rows, order = {}, []
+    for n, (sym, sold, bought, qty, cost, proceeds, eid) in enumerate(st.chunks):
+        key = (sym, sold, eid)
+        b = rows.get(key)
+        if b is None:
+            b = rows[key] = {"event_id": eid, "symbol": sym, "date": sold, "qty": 0.0, "cost": 0.0,
+                             "proceeds": 0.0, "bought": bought, "_days": 0.0, "_long": 0.0, "_n": n}
+            order.append(key)
+        held = (W._d(sold) - W._d(bought)).days
+        b["qty"] += qty
+        b["cost"] += cost
+        b["proceeds"] += proceeds
+        b["bought"] = min(b["bought"], bought)
+        b["_days"] += held * qty
+        if held > LT_DAYS:
+            b["_long"] += qty
+    today = W._d(on)
+    fy_s = W.fy_of(today)[0].isoformat()
+    fy = {"profit": 0.0, "commission": 0.0, "wins": 0, "losses": 0, "to_bill": 0.0}
+    out = []
+    for key in order:
+        b = rows[key]
+        ch = charges.get(b["event_id"], 0.0)
+        profit = b["proceeds"] - b["cost"] - ch
+        fee = share / 100 * profit if profit > 0 else 0.0
+        billed = bool(billed_to) and b["date"] <= billed_to
+        days = b.pop("_days") / b["qty"] if b["qty"] else 0
+        long_q = b.pop("_long")
+        seq = b.pop("_n")
+        b.update({"price": _r(b["proceeds"] / b["qty"]) if b["qty"] else None,
+                  "avg_buy": _r(b["cost"] / b["qty"]) if b["qty"] else None,
+                  "charges": _r(ch), "profit": _r(profit),
+                  "pct": _r(100 * profit / b["cost"], 1) if b["cost"] else None,
+                  "days": int(round(days)),
+                  "term": "long" if long_q >= b["qty"] - W._EPS else "short" if long_q <= W._EPS else "mixed",
+                  "share_pct": share, "commission": _r(fee), "keeps": _r(profit - fee),
+                  "billed": billed, "_seq": seq})
+        b["qty"], b["cost"], b["proceeds"] = _r(b["qty"], 4), _r(b["cost"]), _r(b["proceeds"])
+        if b["date"] >= fy_s:
+            fy["profit"] += profit
+            fy["commission"] += fee
+            fy["wins" if profit > 0 else "losses"] += 1
+        if not billed:
+            fy["to_bill"] += fee
+        out.append(b)
+    out.sort(key=lambda b: (b["date"], b["_seq"]), reverse=True)
+    for b in out:
+        b.pop("_seq")
+    t = client["terms"]
+    return {"rows": out[:limit], "count": len(out),
+            # With no hurdle and no fixed fee, a sale's share IS its part of
+            # the bill. With either, the bill is worked out across the period.
+            "exact": not (t.get("hurdle_pct") or t.get("fixed_pct")),
+            "fy": {k: (_r(v) if isinstance(v, float) else v) for k, v in fy.items()}}
+
+
+# ---------------------------------------------------------------------------
 # A goal
 # ---------------------------------------------------------------------------
 
@@ -397,7 +468,8 @@ def goal_of(goal: dict | None, value: float, on: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 def client_extras(client: dict, st: W.State, holdings: list, cash: float, value: float,
-                  quotes: dict, manual: dict, prices: dict, on: str, dates: list) -> dict:
+                  quotes: dict, manual: dict, prices: dict, on: str, dates: list,
+                  events: list = None, settles: list = None) -> dict:
     """What compute_client adds for one client. `_series` and `_flows` are for
     the book's own totals and are taken off before the payload leaves."""
     series = series_now(holdings, cash, quotes, manual, dates)
@@ -407,6 +479,7 @@ def client_extras(client: dict, st: W.State, holdings: list, cash: float, value:
     return {"risk_now": risk, "concentration": conc, "health": health_of(holdings, cash, risk),
             "risk_fit": risk_fit(client.get("risk") or "moderate", risk, conc),
             "tax": tax_of(st, prices, on), "goal_view": goal_of(client.get("goal"), value, on),
+            "bookings": bookings_of(client, events or [], st, settles or [], on),
             "_series": series, "_flows": list(st.flows)}
 
 
@@ -639,9 +712,15 @@ def build(book: dict, on: str) -> dict:
             when = "today" if e["days"] == 0 else "tomorrow" if e["days"] == 1 else f"in {e['days']} days"
             brief.append({"icon": "bell", "tone": "flat", "text": f"Next up, {when}: {e['text']}", "go": "overview"})
 
+    booked = {"profit": 0.0, "commission": 0.0, "wins": 0, "losses": 0, "to_bill": 0.0}
+    for c in live:
+        for k, v in ((c.get("bookings") or {}).get("fy") or {}).items():
+            booked[k] += v
+    booked = {k: (_r(v) if isinstance(v, float) else v) for k, v in booked.items()}
+
     for s in held:
         s["value"], s["pnl"], s["day"] = _r(s["value"]), _r(s["pnl"]), _r(s["day"])
-    return {"brief": brief, "health": health, "risk": risk, "concentration": conc,
+    return {"brief": brief, "booked": booked, "health": health, "risk": risk, "concentration": conc,
             "quality": dict(q, weak=[{"symbol": s["symbol"], "score": s["score"], "value": _r(s["value"]),
                                       "holders": s["holders"]} for s in weak]),
             "growth": growth, "movers": {"up": ups, "down": downs}, "attribution": attribution,

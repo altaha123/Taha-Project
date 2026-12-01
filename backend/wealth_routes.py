@@ -54,6 +54,7 @@ Routes
   GET    /wealth/backup.json                   the whole desk as one file (owner)
   POST   /wealth/restore                       add a backup's clients to my desk
   GET    /wealth/activity                      who changed what, newest first
+  POST   /wealth/terms/apply                   one fee term, for the desk and every client (owner)
 
 ANOTHER PERSON'S DESK
 Any route can carry ?desk=<owner id>. It then acts on that desk, if its owner
@@ -299,6 +300,17 @@ def wealth_demo_news():
     bounded, and each is written once for everybody."""
     quotes, pending, mo = _quotes(W.sample_symbols())
     return _news(W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True))
+
+
+@router.post("/wealth/terms/apply")
+def wealth_apply_terms(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Change a fee term for the desk's default and every client at once,
+    e.g. {"terms": {"basis": "realised"}} for a desk that charges on booked
+    profit. It rewrites every client's agreement, so it is the owner's."""
+    user = _manager(authorization, owner_only=True)
+    out = _do(W.apply_terms_all, user["id"], (payload or {}).get("terms"))
+    _note(user, "Changed the fee terms for every client", out["terms_label"])
+    return out
 
 
 # ── Clients ─────────────────────────────────────────────────────────────────

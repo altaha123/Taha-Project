@@ -259,3 +259,93 @@ def test_a_client_looking_at_their_own_portfolio_does_not_see_the_managers_readi
         assert k not in view
     assert view["tax"]["fy"] and view["goal_view"]["amount"] == 5000000
     accounts.reset_for_tests(str(tmp_path / "accounts.db"))
+
+
+# ── Profit booked, sale by sale ──────────────────────────────────────────
+
+def a_client(**terms):
+    return {"terms": W.clean_terms(terms), "since": "2020-01-01"}
+
+
+def test_each_sale_is_one_booking_with_its_profit_and_the_managers_share():
+    on = in_fy(200)
+    sold = (on - dt.timedelta(days=10)).isoformat()
+    events = [ev("buy", (on - dt.timedelta(days=500)).isoformat(), symbol="AAA", qty=100, price=100, id=1),
+              ev("buy", (on - dt.timedelta(days=100)).isoformat(), symbol="AAA", qty=100, price=150, id=2),
+              ev("sell", sold, symbol="AAA", qty=150, price=200, charges=500, id=3),     # two lots, one sale
+              ev("sell", sold, symbol="AAA", qty=50, price=120, id=4)]                   # the rest, at a loss
+    st = W.replay(events)
+    b = WI.bookings_of(a_client(share_pct=20), events, st, [], on.isoformat())
+    assert b["count"] == 2 and b["exact"]
+    loss, win = b["rows"]                                    # newest first; the later entry of the same day leads
+    assert (win["event_id"], win["qty"], win["cost"], win["proceeds"]) == (3, 150, 17500.0, 30000.0)
+    assert win["profit"] == 12000.0                          # 30,000 − 17,500 − 500 charges
+    assert win["commission"] == 2400.0 and win["keeps"] == 9600.0
+    assert win["avg_buy"] == pytest.approx(116.67, abs=0.01) and win["price"] == 200.0
+    assert win["term"] == "mixed" and win["bought"] == (on - dt.timedelta(days=500)).isoformat()
+    assert loss["profit"] == -1500.0 and loss["commission"] == 0.0     # no share of a loss
+    assert b["fy"] == {"profit": 10500.0, "commission": 2400.0, "wins": 1, "losses": 1, "to_bill": 2400.0}
+    # Every sale's profit adds up to what the ledger says was booked, after charges.
+    assert sum(r["profit"] for r in b["rows"]) == pytest.approx(sum(st.realised.values()) - st.charges)
+
+
+def test_a_sale_before_the_last_bill_is_billed_and_one_after_it_is_not():
+    on = in_fy(200)
+    early, late = (on - dt.timedelta(days=60)).isoformat(), (on - dt.timedelta(days=5)).isoformat()
+    events = [ev("buy", (on - dt.timedelta(days=300)).isoformat(), symbol="AAA", qty=100, price=100, id=1),
+              ev("sell", early, symbol="AAA", qty=40, price=150, id=2),
+              ev("sell", late, symbol="AAA", qty=40, price=160, id=3)]
+    settles = [{"period_end": (on - dt.timedelta(days=30)).isoformat()}]
+    b = WI.bookings_of(a_client(share_pct=10), events, W.replay(events), settles, on.isoformat())
+    assert [(r["date"], r["billed"]) for r in b["rows"]] == [(late, False), (early, True)]
+    assert b["fy"]["to_bill"] == pytest.approx(0.10 * 40 * 60)
+
+
+def test_a_hurdle_or_a_fixed_fee_means_a_sales_share_is_not_its_bill():
+    events = [ev("buy", ago(100), symbol="AAA", qty=10, price=100, id=1), ev("sell", ago(5), symbol="AAA", qty=10, price=150, id=2)]
+    st = W.replay(events)
+    assert WI.bookings_of(a_client(share_pct=20), events, st, [], ago(0))["exact"] is True
+    assert WI.bookings_of(a_client(share_pct=20, hurdle_pct=8), events, st, [], ago(0))["exact"] is False
+    assert WI.bookings_of(a_client(share_pct=20, fixed_pct=1), events, st, [], ago(0))["exact"] is False
+
+
+def test_on_booked_profit_with_plain_terms_the_shares_of_the_sales_are_the_bill(tmp_path):
+    """The desk this was built for: a share of booked profit, nothing else.
+    What the cards say is owed and what the bill says must be one number."""
+    import accounts
+    accounts.reset_for_tests(str(tmp_path / "accounts.db"))
+    done = accounts.complete_login(accounts.start_login("m@example.com")["token"])
+    uid = accounts.user_for_session(done["session"])["id"]
+    W.save_desk(uid, {"display_name": "Nadia Rahman", "terms": {"share_pct": 20, "basis": "realised"}})
+    c = W.create_client(uid, {"name": "Ayesha", "since": ago(400)})
+    W.add_events(uid, c["id"], [ev("buy", ago(300), symbol="TCS", qty=100, price=3000),
+                                ev("buy", ago(200), symbol="INFY", qty=100, price=1500),
+                                ev("sell", ago(20), symbol="TCS", qty=40, price=3500, charges=200),
+                                ev("sell", ago(10), symbol="INFY", qty=50, price=1700)])
+    book = W.compute_book(W.load(uid), {"TCS": {"ltp": 9000}, "INFY": {"ltp": 9000}})    # paper gains must not count
+    cl = book["clients"][0]
+    assert book["totals"]["basis"] == "realised"
+    assert cl["bookings"]["fy"]["to_bill"] == pytest.approx(0.20 * (40 * 500 - 200 + 50 * 200))
+    assert cl["fee"]["total"] == pytest.approx(cl["bookings"]["fy"]["to_bill"], abs=0.01)
+    assert book["insights"]["booked"]["wins"] == 2
+    accounts.reset_for_tests(str(tmp_path / "accounts.db"))
+
+
+def test_one_term_is_changed_for_every_client_and_nothing_else_about_them(tmp_path):
+    import accounts
+    accounts.reset_for_tests(str(tmp_path / "accounts.db"))
+    done = accounts.complete_login(accounts.start_login("m@example.com")["token"])
+    uid = accounts.user_for_session(done["session"])["id"]
+    W.save_desk(uid, {"display_name": "Nadia Rahman", "terms": {"share_pct": 20}})
+    a = W.create_client(uid, {"name": "Ayesha", "terms": {"share_pct": 25, "hurdle_pct": 8}})
+    b = W.create_client(uid, {"name": "Rohan", "terms": {"share_pct": 10, "period": "yearly"}})
+    out = W.apply_terms_all(uid, {"basis": "realised"})
+    assert out["clients"] == 2 and W.get_desk(uid)["terms"]["basis"] == "realised"
+    after = {c["name"]: c["terms"] for c in W.load(uid)["clients"]}
+    assert after["Ayesha"] == dict(a["terms"], basis="realised")
+    assert after["Rohan"] == dict(b["terms"], basis="realised")
+    for bad in ({}, None, {"basis": "whatever"}, {"not_a_term": 1}, {"share_pct": 900}):
+        with pytest.raises(ValueError):
+            W.apply_terms_all(uid, bad)
+    assert {c["name"]: c["terms"] for c in W.load(uid)["clients"]} == after       # a refused change changed nobody
+    accounts.reset_for_tests(str(tmp_path / "accounts.db"))

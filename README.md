@@ -419,11 +419,16 @@ and sets up a desk once. From then on that account is a wealth manager's:
 - **For the client:** switched on per client, they sign in with their own
   email and see their portfolio read-only. They never see the manager's notes
   or anyone else's portfolio.
+- **Commission on booked profit, and telling the client.** One switch
+  charges every client on booked profit; the path from earned to billed to
+  received is three figures and a button. Every sale at a profit is a card
+  with the manager's share and what the client keeps, and a congratulation
+  that goes out on WhatsApp as a message or a picture.
 - **Insights.** A health score out of 100 for every portfolio and for the
-  book, with its six parts shown; the risk each portfolio carries beside the
-  client's stated profile; where the book's growth came from; who the revenue
-  depends on; every stock added up across clients, with a heat map; and a
-  morning brief in plain sentences.
+  book, as a ring and a six-point web; the risk each portfolio carries on a
+  dial beside the client's stated profile; where the book's growth came
+  from; who the revenue depends on; every stock added up across clients,
+  with a heat map.
 - **Tax, before March.** Short and long-term gains by FIFO lot for the
   financial year, an estimate of the tax, losses worth booking, lots about to
   turn long-term, the exemption still unused, and a capital-gains CSV.

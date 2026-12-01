@@ -641,6 +641,32 @@ def update_client(user_id: int, client_id, payload: dict) -> dict:
     return _client_dict(_client_row(conn, user_id, row["id"]))
 
 
+def apply_terms_all(user_id: int, patch: dict) -> dict:
+    """Change one or more fee terms for the desk's default and for EVERY
+    client at once: the manager who charges on booked profit says so once,
+    not client by client. Each client's other terms stay as they were; every
+    set of terms is checked before any is written."""
+    _require_desk(user_id)
+    if not isinstance(patch, dict) or not patch:
+        raise ValueError("Say which term to change.")
+    unknown = sorted(set(patch) - set(DEFAULT_TERMS))
+    if unknown:
+        raise ValueError(f"{unknown[0]!r} is not a fee term.")
+    conn = _conn()
+    desk = get_desk(user_id)
+    new_desk = clean_terms(patch, base=desk["terms"])
+    rows = conn.execute("SELECT id, terms FROM wm_clients WHERE user_id=?", (user_id,)).fetchall()
+    new = [(r["id"], clean_terms(patch, base=clean_terms(_jl(r["terms"], {})))) for r in rows]
+    now = _now_iso()
+    with conn:
+        conn.execute("UPDATE wm_desks SET terms=?, updated_at=? WHERE user_id=?",
+                     (json.dumps(new_desk), now, user_id))
+        for cid, t in new:
+            conn.execute("UPDATE wm_clients SET terms=?, updated_at=? WHERE id=? AND user_id=?",
+                         (json.dumps(t), now, cid, user_id))
+    return {"clients": len(new), "terms": new_desk, "terms_label": terms_label(new_desk)}
+
+
 def delete_client(user_id: int, client_id) -> dict:
     conn = _conn()
     row = _client_row(conn, user_id, client_id)
@@ -721,7 +747,7 @@ class State:
         self.errors = []
         self.last_date = None
         self.topup_events = []      # [(date, rupees)] shown in the ledger as automatic
-        self.chunks = []            # [(SYMBOL, sold, bought, qty, cost, proceeds)] each sale, lot by lot
+        self.chunks = []            # [(SYMBOL, sold, bought, qty, cost, proceeds, sale's entry id)] each sale, lot by lot
 
     def qty(self, sym) -> float:
         return sum(l[0] for l in self.lots.get(sym, []))
@@ -822,7 +848,7 @@ def replay(events, until=None, strict=False) -> State:
                 lot = lots[0]
                 take = min(lot[0], left)
                 cost_sold += take * lot[1]
-                st.chunks.append((sym, d, lot[2], take, take * lot[1], take * e["price"]))
+                st.chunks.append((sym, d, lot[2], take, take * lot[1], take * e["price"], e.get("id")))
                 lot[0] -= take
                 left -= take
                 if lot[0] <= _EPS:
@@ -2252,7 +2278,7 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
     import wealth_insights
     out = dict(client)
     out.update(wealth_insights.client_extras(client, st, holdings, st.cash, value, quotes, manual, prices,
-                                             on, dates))
+                                             on, dates, events=events, settles=settles))
     out.update({
         "mode": "capital" if st.deposits > 0 else "holdings",
         "value": _r(value), "mv": _r(lv["mv"]), "cash": _r(st.cash), "capital": _r(st.capital),
@@ -2300,6 +2326,10 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
               "accrued_share": _r(sum(c["fee"]["share"] or 0 for c in live)),
               "accrued_fixed": _r(sum(c["fee"]["fixed"] or 0 for c in live)),
               "in_profit": sum(1 for c in live if (c["profit"] or 0) > 0),
+              # What the commission is measured on, across the clients who pay one.
+              "basis": (lambda b: "realised" if b == {"realised"} else "total" if b == {"total"} else
+                        "mixed" if b else data["desk"]["terms"].get("basis", "total"))(
+                  {c["terms"]["basis"] for c in live if c["terms"]["share_pct"]}),
               "below_hwm": sum(1 for c in live if (c["fee"]["to_hwm"] or 0) > 0.5)}
     # The book's own thirty sessions.
     if dates:
@@ -2646,6 +2676,18 @@ def sample_data(quotes: dict, on: str = None) -> dict:
                       "price": round(px("HAL") * 0.97, 2), "amount": None, "charges": 180.0, "rec_id": None,
                       "rec_price": None, "on_date": _months_ago(2, ref), "note": "Booked a third"})
     eid += 1
+    # Three more sales in the last fortnight, not yet billed, so the sample
+    # desk has profit freshly booked to congratulate a client on.
+    for cid, sym, part, x, ago in ((1, "BHARTIARTL", 4, 0.99, 6), (2, "HDFCBANK", 5, 1.0, 9), (5, "TITAN", 4, 0.98, 3)):
+        held = [e for e in events[cid] if e.get("symbol") == sym and e["kind"] == "buy"][0]
+        d = ref - dt.timedelta(days=ago)
+        while d.weekday() >= 5:
+            d -= dt.timedelta(days=1)
+        events[cid].append({"id": eid, "client_id": cid, "kind": "sell", "symbol": sym,
+                            "qty": float(max(1, math.floor(held["qty"] / part))), "price": round(px(sym) * x, 2),
+                            "amount": None, "charges": 120.0, "rec_id": None, "rec_price": None,
+                            "on_date": d.isoformat(), "note": "Booked part"})
+        eid += 1
     events[2].append({"id": eid, "client_id": 2, "kind": "dividend", "symbol": None, "qty": None, "price": None,
                       "amount": 4250.0, "charges": 0.0, "rec_id": None, "rec_price": None,
                       "on_date": _months_ago(3, ref), "note": "ITC final dividend"})
