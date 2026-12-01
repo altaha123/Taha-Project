@@ -403,7 +403,8 @@ def client_extras(client: dict, st: W.State, holdings: list, cash: float, value:
     series = series_now(holdings, cash, quotes, manual, dates)
     risk = risk_of(series, dates) if series else None
     conc = concentration(holdings, cash)
-    return {"risk": risk, "concentration": conc, "health": health_of(holdings, cash, risk),
+    # "risk" is the client's stated profile; the measured figures are risk_now.
+    return {"risk_now": risk, "concentration": conc, "health": health_of(holdings, cash, risk),
             "risk_fit": risk_fit(client.get("risk") or "moderate", risk, conc),
             "tax": tax_of(st, prices, on), "goal_view": goal_of(client.get("goal"), value, on),
             "_series": series, "_flows": list(st.flows)}

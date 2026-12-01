@@ -233,6 +233,7 @@ def test_the_book_carries_its_insights_and_they_agree_with_its_totals():
     assert all("_series" not in c and "_flows" not in c for c in b["clients"])
     for c in live:
         assert c["tax"]["fy"] == i["tax"]["fy"] and "health" in c and "risk_fit" in c
+        assert c["risk"] in W.RISKS                     # the stated profile is still the profile
     assert [c["goal_view"]["status"] for c in b["clients"] if c["goal"]]
 
 
