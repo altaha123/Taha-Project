@@ -233,6 +233,7 @@ POST    /portfolio
 GET     /portfolio/policy
 POST    /portfolio/start
 GET     /portfolio/status
+GET     /price-action
 POST    /pro/waitlist
 GET     /pro/waitlist/me
 GET     /quote

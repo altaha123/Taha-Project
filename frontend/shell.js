@@ -285,6 +285,10 @@
         /* One entry. "Call log" and "Track record" sat here as two, and were
            one thing: every idea, dated, and what it has returned since. */
         { tab: 'calls', g: 'proof', label: 'Track record', icon: 'target', hint: 'Every idea, the day it was made, and its return since', kw: 'track record tracker performance returns calls call log history dated when called buy zone stop target' },
+        /* Setups on the latest candle, read from the live bars: the one tool
+           behind this door that changes during the session. */
+        { tab: 'priceaction', g: 'find', label: 'Price action', icon: 'pulse', hint: 'Stocks at support or resistance right now, and what the candle there says',
+          tip: 'Setups forming on the live bars', kw: 'price action setup setups pullback breakout false break retest support resistance hammer engulfing candle candlestick trigger live bars rayner swing trade buildup' },
         { tab: 'query', g: 'find', label: 'Screener', icon: 'funnel', hint: 'Pick what you want in a company, or write your own query', kw: 'query filter screen screener finder roe roce pe debt pledge promoter dividend growth cheap' },
         /* One entry for the styles and for the stocks several of them agree
            on: "Convergence" was a second door into the same idea, and is a

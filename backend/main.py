@@ -256,6 +256,12 @@ import news_feed as press
 import intraday
 import alerts as notify
 import breakouts
+# Guarded: a fault in the newest page must not take the alerts down with it.
+try:
+    import price_action
+except Exception as _e:
+    price_action = None
+    print(f"price_action not loaded: {_e}")
 from plain import highlights, plain_verdict
 
 # MEMORY, PART ONE: THREADS.
@@ -6992,6 +6998,72 @@ def breakouts_status():
     pick lists do not already show.
     """
     return to_native(breakouts.status())
+
+
+# ---------------------------------------------------------------------------
+# Price action: setups read from the live bars (price_action.py)
+# ---------------------------------------------------------------------------
+
+_PA_BUILD = {"at": 0.0, "running": False}
+
+
+def _price_action_catch_up():
+    """
+    The daily bars normally arrive with the after-close scan. If there are
+    none at all (the first day after a deploy), or they are a session behind
+    on a trading morning, read them straight from Dhan, once, in the
+    background: about two minutes for 400 stocks. Returns True while that is
+    under way.
+    """
+    if price_action is None:
+        return False
+    if _PA_BUILD["running"]:
+        return True
+    try:
+        if dhan is None or not dhan.configured():
+            return False
+        now = price_action.now_ist()
+        mins = now.hour * 60 + now.minute
+        empty = not price_action.universe()
+        morning = now.weekday() < 5 and 510 <= mins <= 900          # 08:30 to 15:00
+        if not (empty or (morning and price_action.behind(now))):
+            return False
+        if time.time() - _PA_BUILD["at"] < 1800:
+            return False
+        syms = breakouts.universe() or _default_watchlist(400)
+        if not syms:
+            return False
+    except Exception:
+        return False
+    _PA_BUILD.update(at=time.time(), running=True)
+
+    def work():
+        try:
+            price_action.rebuild(syms, lambda s: dhan.daily_ohlcv(s, with_today=False))
+        except Exception:
+            pass
+        finally:
+            _PA_BUILD["running"] = False
+
+    threading.Thread(target=work, daemon=True, name="altaha-price-action").start()
+    return True
+
+
+@app.get("/price-action")
+def price_action_board():
+    """
+    The Price action page: which liquid stocks show a price-action setup on
+    the latest candle, and what each one has of the four things the method
+    asks for (trend, area of value, entry trigger, exit). During the session
+    the latest candle is today's, read from the live quotes, and a setup on
+    it is "forming" until the close. Public, and cached for a few seconds.
+    """
+    if price_action is None:
+        raise HTTPException(503, "Price action is not available on this server.")
+    building = _price_action_catch_up()
+    out = dict(price_action.board())
+    out["building"] = bool(building)
+    return to_native(out)
 
 
 _track_day = {"on": None}

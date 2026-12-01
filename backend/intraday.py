@@ -105,6 +105,13 @@ try:
 except Exception:
     breakouts = None
 
+# The Price action page reads today's candle off the same quote
+# (price_action.note_quotes keeps a reference and computes nothing).
+try:
+    import price_action
+except Exception:
+    price_action = None
+
 
 # ---------------------------------------------------------------------------
 # Configuration — every number is env-overridable, so thresholds can be tuned
@@ -1120,7 +1127,14 @@ def _scan_pass():
         # difference between a scanner and a silent scanner.
         # Today's open calls ride along, so a call is still marked to market
         # if its stock left the watch list: still the same one request.
-        req = list(dict.fromkeys(list(syms) + list(bo_syms) + _open_symbols() + [INDEX_PROXY]))
+        pa_syms = []
+        if price_action is not None:
+            try:
+                pa_syms = price_action.universe()
+            except Exception:
+                pa_syms = []
+        req = list(dict.fromkeys(list(syms) + list(bo_syms) + _open_symbols() + list(pa_syms)
+                                 + [INDEX_PROXY]))
         snap = dhan.bulk_quotes(req, mode="quote")
     except Exception as e:
         _state["error"] = str(e)[:160]
@@ -1130,6 +1144,11 @@ def _scan_pass():
                            "access token is the usual cause")
         return []
     _state["error"] = None
+    if price_action is not None:
+        try:
+            price_action.note_quotes(snap)
+        except Exception:
+            pass
 
     regime_pct = _regime(snap)
     _state["regime"] = regime_pct

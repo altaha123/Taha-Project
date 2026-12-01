@@ -59,8 +59,13 @@ def _pivots(high, low, k=PIVOT_K):
     return out
 
 
-def compute_levels(df, max_each=3):
-    """Return {'supports': [...], 'resistances': [...], 'method': str} or None."""
+def compute_levels(df, max_each=3, min_dist=0.004):
+    """Return {'supports': [...], 'resistances': [...], 'method': str} or None.
+
+    `min_dist` drops a zone whose middle is closer to the last price than
+    this share of it: on a stock page a "level" 0.2% away is the price, not a
+    level. price_action.py passes 0, because the zone a stock is sitting on
+    is the one it most needs to know about."""
     df = df.dropna(subset=["Close"]).tail(LOOKBACK)
     if len(df) < 60:
         return None
@@ -119,7 +124,7 @@ def compute_levels(df, max_each=3):
     for c in clusters:
         level = float(np.median(c["prices"]))
         dist = abs(level - px) / px
-        if dist > MAX_DIST or dist < 0.004:
+        if dist > MAX_DIST or dist < min_dist:
             continue
         # INDEPENDENT touches only. Two pivots three bars apart are one visit
         # to the level, not two tests of it. Counting them separately was the
