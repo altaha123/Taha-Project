@@ -49,7 +49,7 @@ Routes
   POST   /wealth/share/leave                   a member leaves a desk shared with them
   POST   /wealth/share/transfer                offer the whole desk to another email
   DELETE /wealth/share/transfer                withdraw the offer
-  POST   /wealth/share/transfer/{id}/accept    the person it was offered to takes it
+  POST   /wealth/share/transfer/{id}/accept    the person it was offered to takes it ({merge, keep})
   POST   /wealth/share/transfer/{id}/decline   or does not
   GET    /wealth/backup.json                   the whole desk as one file (owner)
   POST   /wealth/restore                       add a backup's clients to my desk
@@ -699,7 +699,10 @@ def wealth_cancel_transfer(authorization: Optional[str] = Header(None)):
 def wealth_accept_transfer(transfer_id: int, payload: dict = Body(default={}),
                            authorization: Optional[str] = Header(None)):
     user = _user(authorization)
-    return _do(WS.accept_transfer, transfer_id, user, bool((payload or {}).get("merge")))
+    payload = payload or {}
+    keep = payload.get("keep")
+    return _do(WS.accept_transfer, transfer_id, user, bool(payload.get("merge")),
+               bool(keep) if keep is not None else None)
 
 
 @router.post("/wealth/share/transfer/{transfer_id}/decline")

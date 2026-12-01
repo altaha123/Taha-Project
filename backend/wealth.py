@@ -267,10 +267,17 @@ def _conn():
     conn = accounts._connect()
     if getattr(_local, "ready", None) is not conn:
         conn.executescript(SCHEMA)
-        with conn:
-            # Added after desks were already in use: a table that exists is
-            # never re-created, so the column is added to it where missing.
-            accounts._ensure_column(conn, "wm_clients", "goal", "TEXT")
+        try:
+            with conn:
+                # Added after desks were already in use: a table that exists is
+                # never re-created, so the column is added to it where missing.
+                accounts._ensure_column(conn, "wm_clients", "goal", "TEXT")
+        except Exception as e:
+            # Two threads opening an old database at once both see the column
+            # missing; the second finds it already added, which is the result
+            # both wanted.
+            if "duplicate column" not in str(e).lower():
+                raise
         _local.ready = conn
     return conn
 

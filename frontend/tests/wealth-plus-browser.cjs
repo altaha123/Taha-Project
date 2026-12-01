@@ -14,6 +14,9 @@
        with it, both emails and the access to keep are.
      · AN OFFER IS ACCEPTED ON PURPOSE: the banner names who and how much,
        and accepting asks first; on an account with a desk it sends merge.
+     · THE NEW OWNER DECIDES WHO IS LET IN: the old owner's request to keep
+       a seat is a box to tick, unticked when the desk joins one that already
+       has clients, and what is sent is what the box says.
      · A BACKUP ROUND-TRIPS: the download is the server's document, and a
        file chosen for restore is sent whole, to the caller's own desk.
      · SOMEBODY ELSE'S DESK: every request carries ?desk=, a viewer is shown
@@ -283,7 +286,7 @@ async function clean(page, label) {
     // ── A desk offered to me ───────────────────────────────────────────
     {
       const state = fresh({ incoming: [{ id: 4, from_email: 'old@example.com', to_email: 'nadia@example.com', keep_role: 'viewer', note: 'Moving to my work email', status: 'pending',
-        desk: { display_name: 'Old Desk', firm: 'Old Firm' }, counts: { clients: 12, entries: 340, calls: 8, settlements: 20, prices: 1 } }] });
+        desk: { display_name: 'Old Desk', firm: 'Old Firm' }, seats: 2, counts: { clients: 12, entries: 340, calls: 8, settlements: 20, prices: 1 } }] });
       const { ctx, page } = await open(state, 'overview');
       await page.waitForSelector('.wd-offer');
       const offer = await page.innerText('.wd-offer');
@@ -292,11 +295,36 @@ async function clean(page, label) {
       await page.click('[data-act=offer-accept]');
       await page.waitForSelector('#wd-modal[open]');
       assert.ok(!state.writes.some(x => /accept/.test(x.p)), 'accepting asks first');
+      const ask = await page.innerText('#wd-modal .wd-mb');
+      assert.ok(/2 other people .* lose access/.test(ask), 'the people the old owner let in are said to lose access');
+      assert.ok(/old@example\.com keep viewer access/.test(ask) && /clients already on it/.test(ask), 'the seat asked for is spelled out');
+      assert.equal(await page.isChecked('#wd-modal [name=keep]'), false, 'on a desk with clients of its own, the seat starts refused');
+      await page.waitForTimeout(350);
       await page.screenshot({ path: `${output}/offer-confirm.png` });
       await page.click('#wd-modal [type=submit]');
       await page.waitForFunction(() => !document.querySelector('.wd-offer'));
       const w = state.writes.filter(x => /transfer\/4\/accept$/.test(x.p))[0];
-      assert.deepEqual(w.body, { merge: true }, 'on an account with a desk, accepting sends merge');
+      assert.deepEqual(w.body, { merge: true, keep: false }, 'on an account with a desk, accepting sends merge and refuses the seat unless ticked');
+      await ctx.close();
+    }
+    {
+      // Ticked, the seat is granted: what is sent is what the box says.
+      const state = fresh({ desk: false, incoming: [{ id: 6, from_email: 'old@example.com', to_email: 'nadia@example.com', keep_role: 'partner', note: '', status: 'pending',
+        desk: { display_name: 'Old Desk', firm: '' }, seats: 0, counts: { clients: 2, entries: 9, calls: 1, settlements: 0, prices: 0 } }] });
+      const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+      await wire(ctx, state);
+      const page = await ctx.newPage();
+      page.on('pageerror', e => errors.push(`offer, keep: ${e.message}`));
+      await page.goto(`${base}/wealth.html`);
+      await page.waitForSelector('.wd-offer');
+      await page.click('[data-act=offer-accept]');
+      await page.waitForSelector('#wd-modal [name=keep]');
+      assert.equal(await page.isChecked('#wd-modal [name=keep]'), true, 'on a plain move the seat the offer asked for starts ticked');
+      assert.ok(/partner can add and change/i.test(await page.innerText('#wd-modal .wd-mb')), 'and says what a partner can do');
+      await page.uncheck('#wd-modal [name=keep]');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForSelector('.wd-bar');
+      assert.deepEqual(state.writes.filter(x => /transfer\/6\/accept$/.test(x.p))[0].body, { merge: false, keep: false });
       await ctx.close();
     }
     {

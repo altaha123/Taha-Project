@@ -16,8 +16,17 @@ THREE WAYS A DESK LEAVES ONE PAIR OF HANDS
             who signs in with that email accepts. A mistyped address
             therefore moves nothing, and nobody can be handed a book they
             did not ask for. On acceptance every row is re-keyed to the new
-            account in one transaction. Nothing is copied and nothing is
-            deleted; the old account can keep a seat on the desk.
+            account in one transaction. Nothing is copied and nothing of
+            the book is deleted.
+
+            WHO CAN OPEN IT AFTERWARDS is the new owner's decision and
+            nobody else's. The people the old owner had let in do not come
+            across: a seat on a desk is the owner's word, and the owner has
+            changed. The old owner can ASK to keep a seat; it is granted
+            only when the person accepting says yes to it. Otherwise a
+            desk handed to somebody who already runs one would let a
+            stranger, chosen by the sender, into clients that were never
+            the sender's.
 
             Where the receiving account already runs a desk, the two are
             merged: the incoming clients join it (a client code already in
@@ -275,6 +284,10 @@ def _transfer_dict(conn, row, with_desk=True) -> dict:
         desk = W.get_desk(row["user_id"]) or {}
         out["desk"] = {"display_name": desk.get("display_name", ""), "firm": desk.get("firm", "")}
         out["counts"] = _counts(conn, row["user_id"])
+        # How many people the present owner has let in. Their access ends
+        # with the move, and both sides are told so.
+        out["seats"] = conn.execute("SELECT COUNT(*) AS n FROM wm_members WHERE user_id=?",
+                                    (row["user_id"],)).fetchone()["n"]
     return out
 
 
@@ -373,16 +386,23 @@ def _free_code(conn, user_id: int, code: str, taken: set) -> str:
                                           (user_id, c)).fetchone() is not None
     if not used(code):
         return code
-    base = code[:13]
     n = 2
-    while used(f"{base}-{n}"):
+    while True:
+        tail = f"-{n}"
+        cand = code[:16 - len(tail)] + tail          # a code is at most 16 characters
+        if not used(cand):
+            return cand
         n += 1
-    return f"{base}-{n}"
 
 
-def accept_transfer(transfer_id, user: dict, merge: bool = False) -> dict:
+def accept_transfer(transfer_id, user: dict, merge: bool = False, keep=None) -> dict:
     """The person the desk was offered to takes it. Every row is re-keyed to
-    their account in one transaction: all of it moves, or none of it does."""
+    their account in one transaction: all of it moves, or none of it does.
+
+    `keep` is the new owner's answer to the old owner's request for a seat:
+    True grants it, False refuses it. Left unsaid, it is granted on a plain
+    move (the desk was theirs, and the offer said so) and refused on a merge,
+    where it would open clients the old owner never had."""
     conn = _conn()
     row = _pending_for(conn, transfer_id, user["email"])
     old, new = row["user_id"], user["id"]
@@ -401,9 +421,15 @@ def accept_transfer(transfer_id, user: dict, merge: bool = False) -> dict:
         if have + counts["clients"] > W.MAX_CLIENTS:
             raise ValueError(f"Together the two desks would hold {have + counts['clients']} clients; "
                              f"a desk holds up to {W.MAX_CLIENTS}.")
+    grant = row["keep_role"] in ROLES and (bool(keep) if keep is not None else not mine)
     now = W._now_iso()
     renamed = {}
     with conn:
+        # Claim the offer before anything moves. An offer withdrawn a moment
+        # ago, or accepted twice at once, changes no row here and stops.
+        if not conn.execute("UPDATE wm_transfers SET status='accepted', decided_at=?, to_user_id=? "
+                            "WHERE id=? AND status='pending'", (now, new, row["id"])).rowcount:
+            raise LookupError("No such offer.")
         taken = set()
         for c in conn.execute("SELECT id, code FROM wm_clients WHERE user_id=? ORDER BY id", (old,)).fetchall():
             code = _free_code(conn, new, c["code"], taken)
@@ -418,30 +444,25 @@ def accept_transfer(transfer_id, user: dict, merge: bool = False) -> dict:
         conn.execute("INSERT OR IGNORE INTO wm_prices(user_id, symbol, price, as_of) "
                      "SELECT ?, symbol, price, as_of FROM wm_prices WHERE user_id=?", (new, old))
         conn.execute("DELETE FROM wm_prices WHERE user_id=?", (old,))
-        # People with a seat on the old desk keep it on the new one, except
-        # the new owner, who no longer needs one.
-        me = email_key(user["email"])
-        for m in conn.execute("SELECT * FROM wm_members WHERE user_id=?", (old,)).fetchall():
-            if m["email_key"] == me or conn.execute(
-                    "SELECT 1 FROM wm_members WHERE user_id=? AND email_key=?", (new, m["email_key"])).fetchone():
-                conn.execute("DELETE FROM wm_members WHERE id=?", (m["id"],))
-            else:
-                conn.execute("UPDATE wm_members SET user_id=? WHERE id=?", (new, m["id"]))
+        # The seats the old owner gave out end with their ownership. Who may
+        # open this desk now is for its new owner to say.
+        dropped = [m["email"] for m in conn.execute("SELECT email FROM wm_members WHERE user_id=?", (old,))]
+        conn.execute("DELETE FROM wm_members WHERE user_id=?", (old,))
         if mine:
             # Two desks become one. The incoming profile is kept on the record.
             conn.execute("DELETE FROM wm_desks WHERE user_id=?", (old,))
         else:
             conn.execute("UPDATE wm_desks SET user_id=?, updated_at=? WHERE user_id=?", (new, now, old))
-        if row["keep_role"] in ROLES:
+        if grant:
             key = email_key(row["from_email"])
             conn.execute("DELETE FROM wm_members WHERE user_id=? AND email_key=?", (new, key))
             conn.execute("INSERT INTO wm_members(user_id, email, email_key, role, note, invited_by, created_at) "
                          "VALUES(?,?,?,?,?,?,?)", (new, row["from_email"], key, row["keep_role"],
                                                    "Ran this desk before", user["email"], now))
-        moved = dict(counts, merged=bool(mine), renamed=renamed,
+        moved = dict(counts, merged=bool(mine), renamed=renamed, kept=row["keep_role"] if grant else "",
+                     access_ended=dropped,
                      profile={k: src[k] for k in ("display_name", "firm", "reg_kind", "registration", "terms")})
-        conn.execute("UPDATE wm_transfers SET status='accepted', decided_at=?, to_user_id=?, moved=? WHERE id=?",
-                     (now, new, json.dumps(moved), row["id"]))
+        conn.execute("UPDATE wm_transfers SET moved=? WHERE id=?", (json.dumps(moved), row["id"]))
         # Any other offer on the old desk has nothing left to offer.
         conn.execute("UPDATE wm_transfers SET status='cancelled', decided_at=? WHERE user_id=? AND status='pending'",
                      (now, old))
@@ -499,6 +520,9 @@ def forget_desk(conn, user_id: int) -> None:
         conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,))
     conn.execute("UPDATE wm_transfers SET status='cancelled', decided_at=? WHERE user_id=? AND status='pending'",
                  (W._now_iso(), user_id))
+    # Deleting a desk is real: the record of a move that brought it here
+    # keeps the dates and nothing about the desk.
+    conn.execute("UPDATE wm_transfers SET moved=NULL WHERE to_user_id=? AND status='accepted'", (user_id,))
 
 
 # ---------------------------------------------------------------------------
@@ -536,21 +560,32 @@ def export_desk(user_id: int) -> dict:
             "counts": _counts(_conn(), user_id)}
 
 
+MAX_SETTLEMENTS = 600          # per client in a backup: fifty years of monthly bills
+MAX_DETAIL = 20000             # characters of a settlement's stored working
+
+
 def _clean_settlement(raw: dict) -> dict:
-    raw = raw if isinstance(raw, dict) else {}
+    """One settlement from a backup, held to what settling on the desk itself
+    could have produced: a period that has ended, amounts that are amounts."""
+    if not isinstance(raw, dict):
+        raise ValueError("A settlement in the file is not readable.")
     status = str(raw.get("status") or "").strip().lower()
     if status not in W.SETTLE_STATUSES:
         raise ValueError("A settlement in the file has a status this desk does not know.")
-    out = {"period_start": W._date(raw.get("period_start"), "Settlement start", allow_future=True),
-           "period_end": W._date(raw.get("period_end"), "Settlement end", allow_future=True),
+    out = {"period_start": W._date(raw.get("period_start"), "Settlement start"),
+           "period_end": W._date(raw.get("period_end"), "Settlement end"),
            "status": status,
-           "paid_on": W._date(raw.get("paid_on"), "Paid on", allow_future=True) if raw.get("paid_on") else None,
-           "note": W._text(raw.get("note"), 200) or None,
-           "detail": raw.get("detail") if isinstance(raw.get("detail"), dict) else {}}
-    for k in ("level_total", "level_realised", "computed", "amount", "gst"):
+           "paid_on": W._date(raw.get("paid_on"), "Paid on") if raw.get("paid_on") else None,
+           "note": W._text(raw.get("note"), 200) or None}
+    if out["period_start"] > out["period_end"]:
+        raise ValueError("A settlement in the file ends before it starts.")
+    detail = raw.get("detail") if isinstance(raw.get("detail"), dict) else {}
+    out["detail"] = detail if len(json.dumps(detail)) <= MAX_DETAIL else {}
+    for k, signed in (("level_total", True), ("level_realised", True), ("computed", False),
+                      ("amount", False), ("gst", False)):
         v = W._num(raw.get(k))
-        if v is None or abs(v) > 1e13:
-            raise ValueError("A settlement in the file has an amount that is not a number.")
+        if v is None or abs(v) > 1e12 or (v < 0 and not signed):
+            raise ValueError("A settlement in the file has an amount this desk cannot accept.")
         out[k] = v
     return out
 
@@ -562,7 +597,10 @@ def import_desk(user_id: int, doc: dict) -> dict:
     one is taken. Checked whole before anything is written."""
     if not isinstance(doc, dict) or doc.get("format") != BACKUP_FORMAT:
         raise ValueError("That is not a wealth desk backup. Use the file from Share → Backup.")
-    if int(doc.get("version") or 0) > BACKUP_VERSION:
+    version = doc.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        raise ValueError("That is not a wealth desk backup. Use the file from Share → Backup.")
+    if version > BACKUP_VERSION:
         raise ValueError("That backup was made by a newer version of the desk than this one can read.")
     rows = doc.get("clients")
     if not isinstance(rows, list):
@@ -599,8 +637,26 @@ def import_desk(user_id: int, doc: dict) -> dict:
                 ce = W.clean_event(e)
                 ce["rec_ref"] = e.get("rec_id") if isinstance(e, dict) else None
                 events.append(ce)
-            stl = [_clean_settlement(s) for s in (raw.get("settlements") or [])]
+            # The ledger is walked whole, as it is when a trade is typed in: a
+            # file that sells shares never bought is refused, not stored.
+            try:
+                W.validate_ledger(events)
+            except ValueError as err:
+                raise ValueError(f"{c['name']}: {err}")
+            raw_stl = raw.get("settlements") or []
+            if not isinstance(raw_stl, list):
+                raise ValueError(f"{c['name']}: the settlements in the file are not a list.")
+            if len(raw_stl) > MAX_SETTLEMENTS:
+                raise ValueError(f"{c['name']} has {len(raw_stl)} settlements in the file; "
+                                 f"at most {MAX_SETTLEMENTS} are taken.")
+            stl = [_clean_settlement(s) for s in raw_stl]
             clients.append((c, events, stl))
+        prices = []
+        for p in (doc.get("prices") if isinstance(doc.get("prices"), list) else []):
+            if not isinstance(p, dict):
+                raise ValueError("A hand-set price in the file is not readable.")
+            prices.append((W.clean_symbol(p.get("symbol")), W._pos(p.get("price"), "Price", 1e7),
+                           W._date(p.get("as_of"), "Price date", default=W.today().isoformat())))
     except Exception:
         if created_desk:
             with conn:
@@ -608,6 +664,20 @@ def import_desk(user_id: int, doc: dict) -> dict:
         raise
     now = W._now_iso()
     out = {"clients": 0, "entries": 0, "calls": 0, "settlements": 0, "prices": 0, "desk_created": created_desk}
+    try:
+        _write_backup(conn, user_id, recs, clients, prices, now, out)
+    except Exception:
+        # Everything above rolled back together; a desk made only to receive
+        # this file goes with it.
+        if created_desk:
+            with conn:
+                conn.execute("DELETE FROM wm_desks WHERE user_id=?", (user_id,))
+        raise
+    return out
+
+
+def _write_backup(conn, user_id: int, recs: list, clients: list, prices: list, now: str, out: dict) -> None:
+    """Everything a checked backup holds, in one transaction."""
     with conn:
         rec_map = {}
         for ref, r in recs:
@@ -651,13 +721,7 @@ def import_desk(user_id: int, doc: dict) -> dict:
                      s["computed"], s["amount"], s["gst"], s["status"], s["paid_on"], s["note"],
                      json.dumps(s["detail"]), now))
                 out["settlements"] += 1
-        for p in (doc.get("prices") if isinstance(doc.get("prices"), list) else []):
-            try:
-                sym, price = W.clean_symbol(p.get("symbol")), W._pos(p.get("price"), "Price", 1e7)
-            except (ValueError, AttributeError):
-                continue
-            n = conn.execute("INSERT OR IGNORE INTO wm_prices(user_id, symbol, price, as_of) VALUES(?,?,?,?)",
-                             (user_id, sym, price, W._date(p.get("as_of"), "Price date",
-                                                           default=W.today().isoformat()))).rowcount
-            out["prices"] += n
-    return out
+        for sym, price, as_of in prices:
+            out["prices"] += conn.execute(
+                "INSERT OR IGNORE INTO wm_prices(user_id, symbol, price, as_of) VALUES(?,?,?,?)",
+                (user_id, sym, price, as_of)).rowcount

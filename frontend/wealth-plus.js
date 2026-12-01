@@ -56,6 +56,7 @@
             plural(num(c.entries), 'ledger entry', 'ledger entries') + ', ' + plural(num(c.calls), 'call') + ' and ' + plural(num(c.settlements), 'settlement') + '. ' +
             (info.desk ? 'You already run a desk here, so these clients would be added to it. Nothing on either desk is removed.'
                        : 'Everything arrives exactly as it is, and becomes yours.') +
+            ' Who can open it afterwards is yours to decide.' +
             (t.note ? ' <em>“' + esc(t.note) + '”</em>' : '') + '</p></div>' +
           '<div class="wd-offer-a"><button type="button" class="wd-btn gold" data-act="offer-accept" data-tid="' + t.id + '">' + ic('check') + 'Accept and move it here</button>' +
           '<button type="button" class="wd-btn ghost" data-act="offer-decline" data-tid="' + t.id + '">Decline</button></div></div>';
@@ -658,11 +659,12 @@
             '<ol class="wd-how"><li><b>You offer it</b> to an email address.</li><li><b>They sign in</b> with that email and accept.</li><li><b>Everything moves</b> at once, exactly as it is. Nothing is copied, nothing is deleted, and until they accept nothing has changed.</li></ol>' +
             '<div class="wd-form"><label class="wd-f"><span>Their email</span><input name="t_email" type="email" maxlength="254" placeholder="new@example.com" autocomplete="off"></label>' +
             '<label class="wd-f"><span>The same email again</span><input name="t_email2" type="email" maxlength="254" placeholder="to catch a slip of the finger" autocomplete="off"></label>' +
-            '<label class="wd-f"><span>After the move, this account</span><select name="t_keep">' + opt('', 'has no access to the desk', '') + opt('viewer', 'can still look at it (viewer)', '') + opt('partner', 'can still work on it (partner)', '') + '</select></label>' +
+            '<label class="wd-f"><span>After the move, ask that this account</span><select name="t_keep">' + opt('', 'has no access to the desk', '') + opt('viewer', 'can still look at it (viewer)', '') + opt('partner', 'can still work on it (partner)', '') + '</select></label>' +
             '<label class="wd-f"><span>Type MOVE to confirm</span><input name="t_confirm" autocomplete="off" autocapitalize="characters" placeholder="MOVE"></label>' +
             '<label class="wd-f full"><span>A line for them <em>optional</em></span><input name="t_note" maxlength="200" placeholder="Moving to my work email"></label></div>' +
             '<div class="wd-acts" style="margin-top:14px"><button type="button" class="wd-btn primary" data-act="transfer-start">' + ic('swap') + 'Offer the desk</button></div>' +
-            '<p class="wd-note">If that account already runs a desk, your clients join it; nothing on either desk is removed. People you have shared this desk with keep their access.</p>';
+            '<p class="wd-note">If that account already runs a desk, your clients join it; nothing on either desk is removed. Who can open the desk afterwards is its new owner’s decision: ' +
+              'the access you ask for above is theirs to grant, and ' + (((d.members || []).length) ? 'the ' + plural(d.members.length, 'person', 'people') + ' you have shared this desk with ' + (d.members.length === 1 ? 'loses' : 'lose') + ' access when it moves.' : 'anybody you share this desk with loses access when it moves.') + '</p>';
         }
         var hist = (d.history || []).slice(0, 4);
         if (hist.length) {
@@ -797,13 +799,23 @@
       var t = ((S.info && S.info.incoming) || []).filter(function (x) { return String(x.id) === String(tid); })[0];
       if (!t) return;
       var merge = !!(S.info && S.info.desk);
+      /* Who can open the desk afterwards is the new owner's decision. The old
+         owner can ask to keep a seat; it is a box to tick, and on a desk that
+         already has clients of its own it starts unticked. */
+      var ask = t.keep_role ? '<label class="wd-toggle" style="margin-top:14px"><input type="checkbox" name="keep"' + (merge ? '' : ' checked') + '><span>Let <span class="pv">' + esc(t.from_email) +
+        '</span> keep ' + esc(t.keep_role) + ' access to ' + (merge ? 'your desk, including the clients already on it' : 'this desk') + '</span></label>' +
+        '<p class="wd-note" style="margin-top:6px">' + (t.keep_role === 'partner' ? 'A partner can add and change clients, trades, calls and settlements.' : 'A viewer sees everything and changes nothing.') +
+        ' You can change or remove it later from Share.</p>' : '';
       modal({
-        title: 'Move this desk here?', submit: ic('check') + 'Accept and move it',
+        title: 'Move this desk here?', submit: ic('check') + 'Accept and move it', noFocus: true,
         body: '<p style="margin:0;color:var(--text-secondary)"><b>' + esc((t.desk || {}).display_name || t.from_email) + '</b>’s desk (' + esc(countsLine(t.counts)) + ') ' +
           (merge ? 'will be <b>added to the desk you already run</b>. Nothing on either is removed; a client code you already use gets a suffix.' : 'will become yours, exactly as it is.') +
-          ' It leaves <span class="pv">' + esc(t.from_email) + '</span>' + (t.keep_role ? ', who keeps ' + esc(t.keep_role) + ' access.' : '.') + '</p>',
-        onSubmit: function () {
-          return api('/wealth/share/transfer/' + t.id + '/accept', { method: 'POST', body: { merge: merge }, mine: true }).then(function (out) {
+          ' It leaves <span class="pv">' + esc(t.from_email) + '</span>.' +
+          (num(t.seats) ? ' ' + plural(num(t.seats), 'other person', 'other people') + ' they had let in ' + (num(t.seats) === 1 ? 'loses' : 'lose') + ' access; you choose who is let in from here.' : '') + '</p>' + ask,
+        onSubmit: function (fd) {
+          var body = { merge: merge };
+          if (t.keep_role) body.keep = fd.get('keep') === 'on';
+          return api('/wealth/share/transfer/' + t.id + '/accept', { method: 'POST', body: body, mine: true }).then(function (out) {
             toast('The desk is here: ' + plural(num(out.moved.clients), 'client') + ' moved.');
             S.desk = null; K.setLocal(K.DESK_KEY, ''); S.book = null;
             K.boot();

@@ -236,22 +236,34 @@ else.
 **Move to another email.** For changing the email one signs in with, or
 passing the book on. It is an **offer**, not a push:
 
-1. The owner types the other email twice, chooses what this account keeps
-   afterwards (nothing, a viewer's seat or a partner's), and types `MOVE`.
+1. The owner types the other email twice, says what this account would like
+   to keep afterwards (nothing, a viewer's seat or a partner's), and types
+   `MOVE`.
 2. Nothing has changed. The desk stays where it is, and the offer can be
    withdrawn. The window gives a message to send them by email or WhatsApp.
 3. The person who signs in with that email sees the offer at the top of their
    wealth desk page (whose desk, how many clients, entries, calls and
    settlements) and accepts or declines.
-4. On acceptance every row is **re-keyed** to their account in one
-   transaction: clients, ledger entries, calls, settlements, hand-set prices,
-   people with access and the activity trail. Nothing is copied and nothing is
+4. On acceptance every row of the book is **re-keyed** to their account in
+   one transaction: clients, ledger entries, calls, settlements, hand-set
+   prices and the activity trail. Nothing is copied and nothing of the book is
    deleted; a trade still points at the call it was booked on. A test counts
-   the rows before and after.
+   the rows before and after. The offer is claimed first, inside that
+   transaction, so one withdrawn a moment earlier moves nothing.
 
 So a mistyped address moves nothing, and nobody can be handed a book they did
 not ask for. Only the address it was offered to can accept; to anybody else
 the offer does not exist.
+
+*Who can open the desk afterwards is the new owner's decision, and nobody
+else's.* The people the old owner had let in do **not** come across: a seat
+on a desk is its owner's word, and the owner has changed. The offer says how
+many there were. The seat the old owner asked to keep is a box the new owner
+ticks: ticked to begin with on a plain move, unticked when the desk is
+joining one that already has clients. Without this, somebody could offer a
+one-client desk to a manager with a real book, and the manager, by accepting,
+would let the sender and whoever the sender had chosen into clients that
+were never theirs.
 
 *Where the receiving account already runs a desk,* accepting must say so
 (`merge`), and the two become one: the incoming clients join the desk, a
@@ -268,8 +280,11 @@ with their whole ledger, and trades are re-linked to the restored calls.
 What is already on the desk is never changed. On an account with no desk the
 file sets the desk up too, which is the other way to carry a desk across
 accounts (the setup screen offers it). The file is read whole and checked
-before anything is written; a file that is not a backup, or has one bad row,
-writes nothing. It holds clients' names and trades, so only the owner can
+before anything is written, and it is held to what the desk itself would
+accept: each client's ledger is replayed, so a sale of shares never bought
+is refused as it would be if typed in; a settlement must have ended, end
+after it starts and bill an amount that is an amount. A file that is not a
+backup, or has one bad row, writes nothing and leaves no empty desk behind. It holds clients' names and trades, so only the owner can
 take it.
 
 **The activity trail.** Once two people can change a book, "who did that?"
@@ -513,7 +528,7 @@ shows a 50% loss.
 | `POST /wealth/share/members` `{email, role}` · `PUT`/`DELETE /wealth/share/members/{id}` | let an email in, change their access, take it away |
 | `POST /wealth/share/leave` `{owner_id}` | a member leaves a desk shared with them |
 | `POST /wealth/share/transfer` `{email, confirm_email, keep_role, note}` · `DELETE` | offer the whole desk to another email; withdraw the offer |
-| `POST /wealth/share/transfer/{id}/accept` `{merge}` · `…/decline` | the person it was offered to takes it, or does not |
+| `POST /wealth/share/transfer/{id}/accept` `{merge, keep}` · `…/decline` | the person it was offered to takes it (`keep` grants the old owner the seat they asked for), or does not |
 | `GET /wealth/backup.json` | the whole desk as one file (owner) |
 | `POST /wealth/restore` `{backup}` | add a backup's clients, ledgers, calls and settlements to my own desk |
 | `GET /wealth/activity` | who changed what, newest first |
