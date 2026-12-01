@@ -479,16 +479,18 @@ def _clock_or(v, default):
     return v
 
 
-def format_day_open(stocks, levels_asof, index_pct, poll_seconds=20, select=None):
+def format_day_open(stocks, levels_asof, index_pct, poll_seconds=20, select=None, window=None):
     """Sent once, just after the open. Its only job is to make a dead scanner
     distinguishable from a quiet market. With the ★ Select lane on, one more
     line says how many of its calls the day can bring, and when.
     `select` may be a dict {"cap_day", "from", "to"}; any truthy value uses
-    the defaults."""
+    the defaults. `window` is when the Classic calls come, "09:30–15:00";
+    without one the sentence is what it always was."""
+    frm, _sep, to = str(window or "").replace("-", "–").partition("–")
     if stocks:
         text = ("<b>ALTAHA · live</b>\n" +
                 _e(f"Watching {stocks} stocks, checked every {poll_seconds} seconds. "
-                   "Calls come from 9:20 am to 3:00 pm."))
+                   f"Calls come from {_clock_or(frm, '9:20 am')} to {_clock_or(to, '3:00 pm')}."))
     else:
         text = ("<b>ALTAHA · live</b>\n" +
                 _e("Getting the watch list ready. Calls start in a few minutes."))

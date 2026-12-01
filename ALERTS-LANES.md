@@ -5,10 +5,10 @@ already had was taken away.
 
 | | **Classic** | **★ Select** |
 |---|---|---|
-| What it is | Today's breakout alerts, unchanged | Fewer, stronger calls, spread across the day |
+| What it is | The breakout alerts you had | Fewer, stronger calls, spread across the day |
 | How many | Up to 15 a day | Up to 8 a day: 3 in the opening hour, 3 mid-morning, 3 in the afternoon |
-| When | 9:20 am to 3:00 pm | 9:25 am to 2:45 pm |
-| Fires | On the first quote that breaks the level | Only if the break still holds 20 seconds later |
+| When | 9:30 am to 3:00 pm (was 9:20) | 9:25 am to 2:45 pm |
+| Fires | Once the break has held a minute (was: the first quote that broke the level) | Only if the break still holds 20 seconds later |
 | Settings | `BO_*` | `BOS_*` |
 
 Both lanes read the same quote request every 20 seconds, so the second lane costs
@@ -83,6 +83,55 @@ On top of everything Classic checks:
 - **Volume clock.** The older volume curve read five minutes ahead and made
   mornings look busier than they were. Fixed.
 
+## Fewer stop losses (December 2026)
+
+Too many calls were hitting the stop loss. The engine was replayed over 54
+sessions of real intraday bars to find out why (`research/alerts_lab.py`,
+results in `research/alerts-lab.json`). Three rules changed, and the record
+was fixed.
+
+1. **The stop is set by how much the stock moves** (both lanes). It used to
+   sit just back inside the level, often 0.4% to 0.6% away. For a stock that
+   moves 4% a day that is inside its ordinary wiggle. The stop is now never
+   nearer than 0.4 of the stock's average daily range, and still never more
+   than 1.5% away. The stop is further away, so the same rupee risk means
+   fewer shares.
+2. **Classic starts at 9:30, not 9:20.** Every level crossed in the first
+   five minutes used to fire at 9:20 together: 13 of the day's 15 calls in
+   one minute, into the opening swings.
+3. **Classic waits a minute.** A break is a call only if it is still there a
+   minute after it first showed.
+
+Classic's first 15 calls of the day, in the replay:
+
+| | November (17 sessions) | September to October (37 sessions) |
+|---|---|---|
+| As it was | 58% hit the stop loss, 37% made money | 60%, 35% |
+| + the new stop | 49%, 41% | 50%, 40% |
+| + from 9:30 | 42%, 47% | 51%, 40% |
+| + waits a minute (now) | 38%, 49% | 48%, 41% |
+| Stopped within 5 minutes | 19% before, 1% now | 12% before, 1% now |
+| Average result per call | about zero before, +0.22 risks now | about zero before and now |
+
+**What this does not show.** Fewer stop losses in both periods, yes. More
+money, only in November. In the two months before, the average call still
+made about nothing before costs. Those months could only be replayed in
+5-minute steps, which cannot show the 9:20 rush, so they test the new stop
+well and the other two rules poorly. Trade small until the live record agrees.
+
+**The record reads the candles in order.** The 4 pm check used to look at the
+day's high and low after the call as one block, stop first. A call that hit
+its target at 9:40 and fell back through its stop at 2 pm was counted as a
+stop loss. On the replayed calls that turned 59% stopped and 31% at target
+into 65% and 25%, and a result of about zero into −0.15 risks a call. Calls
+marked from now on are right. Older rows keep what they were given.
+
+**What did not help.** Score, volume (3x instead of 2x), longs only, a
+stricter index filter, the kind of level: none separated good calls from bad
+in both periods. The numbers are in `research/alerts-lab.json`.
+
+To go back: `BO_STOP_ATR=0`, `BO_START_MIN=5`, `BO_CONFIRM_PASSES=1`.
+
 ## Judging the two lanes
 
 `/intraday/stats` now has:
@@ -130,7 +179,17 @@ Change these on Render. No redeploy needed.
 | `BOS_HOD` / `BOS_VWAP` | on / on | The two day-made setups |
 | `BOS_MONEY_FLOW` | on | ±5 for the sector's money-flow quadrant |
 | `BOS_REENTRY` | on | A second call later in the day, only on a new day-made setup |
-| `BOS_MIN_RISK`, `BOS_MAX_RISK`, `BOS_RR`, `BOS_CHASE_MIN`, `BOS_CHASE_PCT`, `BOS_BUFFER_PCT`, `BOS_REGIME`, `BOS_SHORTS` | Classic's | Set only to differ from Classic |
+| `BOS_MIN_RISK`, `BOS_MAX_RISK`, `BOS_STOP_ATR`, `BOS_RR`, `BOS_CHASE_MIN`, `BOS_CHASE_PCT`, `BOS_BUFFER_PCT`, `BOS_REGIME`, `BOS_SHORTS` | Classic's | Set only to differ from Classic |
+
+**Classic: the stop, the target, the start** (`BO_*`; Select follows the first three unless its `BOS_*` is set)
+
+| Variable | Default | |
+|---|---|---|
+| `BO_STOP_ATR` | 0.4 | The stop is never nearer than this share of the stock's average daily range. 0 = as it was |
+| `BO_MIN_RISK` / `BO_MAX_RISK` | 0.4 / 1.5 | Nearest and furthest the stop may be, percent |
+| `BO_RR` | 2 | Target, in risks |
+| `BO_START_MIN` | 15 | Minutes after 9:15 Classic starts: 9:30 am. 5 = 9:20, as it was |
+| `BO_CONFIRM_PASSES` / `BO_CONFIRM_MIN_GAP_SEC` | 2 / 60 | The break must still hold 60 seconds after it first showed. 1 = call it at first sight, as it was |
 
 **The two day-made setups** (whichever lane uses them)
 
@@ -142,9 +201,9 @@ Change these on Render. No redeploy needed.
 | `BO_VWAP_STOP` | 0.25 | Stop this % across VWAP |
 
 **Classic can borrow any ★ Select idea.** Every Select setting also exists for
-Classic under `BO_*`, switched off: `BO_CONFIRM_PASSES=2` makes Classic wait for
-the break to hold, `BO_USE_PROFILE=1` gives it the per-stock volume profiles,
-and so on.
+Classic under `BO_*`. Waiting for the break to hold is on (`BO_CONFIRM_PASSES=2`,
+a minute apart); the rest are off: `BO_USE_PROFILE=1` gives Classic the
+per-stock volume profiles, and so on.
 
 **Plumbing**
 

@@ -36,7 +36,10 @@ HOW IT WORKS
      - SIDE    above VWAP for a long, below it for a short.
      - RISK    the stop — just back inside the level, or the far side of
                the tight range — is between BO_MIN_RISK and BO_MAX_RISK
-               percent away. Further than that and the entry is late.
+               percent away. Further than that and the entry is late. It is
+               then placed no nearer than BO_STOP_ATR of the stock's daily
+               range (its ATR): a stop inside the stock's ordinary wiggle is
+               hit by the wiggle, not by the trade failing.
      - ROOM    the next level in the way is at least one risk away.
      - MARKET  no longs with the index down hard, no shorts with it up hard.
      - NOT SPENT  the day's move so far is inside 2.5 daily ATRs.
@@ -57,9 +60,10 @@ TWO LANES
 Every pass runs two sets of rules over the same quotes, so the second one
 costs no extra request:
 
-    CLASSIC   the rules above, exactly as they were. intraday.py caps it at
-              MAX_ALERTS_DAY calls; 09:20 to 15:00; a break is a call on the
-              first pass that shows it. The BO_* variables.
+    CLASSIC   the rules above. intraday.py caps it at MAX_ALERTS_DAY calls;
+              09:30 to 15:00; a break is a call once it has held a minute
+              (it was 09:20 and the first pass that showed it until December
+              2026: see BO_START_MIN below). The BO_* variables.
 
     ★ SELECT  fewer, stronger calls spread across the session. The BOS_*
               variables. On top of the Classic tests:
@@ -177,12 +181,29 @@ CHASE_MIN = _f("BO_CHASE_MIN", 12.0)              # minutes a break may wait for
 CHASE_PCT = _f("BO_CHASE_PCT", 1.0)               # and how far past the level it may run
 MIN_RISK = _f("BO_MIN_RISK", 0.4)                 # percent; tighter stops are noise
 MAX_RISK = _f("BO_MAX_RISK", 1.5)                 # percent; wider and the entry is late
+# The stop is never nearer than this share of the stock's own daily range
+# (its 14-day ATR, in percent), up to the limit above. A stop 0.5% away is
+# outside the noise of a stock that moves 1.5% a day and well inside it for
+# one that moves 4%. Replayed over 54 sessions (research/alerts_lab.py), of
+# the day's first fifteen calls 58-60% hit the stop loss, 12-19% of them
+# inside five minutes; at 0.4 it is 49-50% and 3-6%, and the average result
+# per call is no worse. 0 = the fixed floor alone, as it was.
+STOP_ATR = _f("BO_STOP_ATR", 0.4)
 RR = _f("BO_RR", 2.0)                             # target, in risks
 ROOM_R = _f("BO_ROOM_R", 1.0)                     # the next level must be this many risks away
 REGIME = _f("BO_REGIME", 0.8)                     # index move, percent, that blocks the other side
 MIN_SCORE = _i("BO_MIN_SCORE", 50)
 SHORTS = _b("BO_SHORTS", True)
-START_MIN = _i("BO_START_MIN", 5)                 # 09:20
+# 09:30. It was 09:20, and a break was a call the moment it showed; every
+# level crossed in the first five minutes then fired at once, thirteen of a
+# day's fifteen calls in one minute, into the opening whipsaw. Replayed on
+# November 2026's 1-minute bars (research/alerts_lab.py), starting at 09:30
+# and asking the break to hold a minute took the day's first fifteen calls
+# from 49% stopped to 38% and their average result from +0.09 to +0.22 risks.
+# The two months before, which only 5-minute bars reach, cannot show a 09:20
+# rush and showed no change either way. BO_START_MIN=5 and
+# BO_CONFIRM_PASSES=1 put it back.
+START_MIN = _i("BO_START_MIN", 15)
 END_MIN = _i("BO_END_MIN", 345)                   # 15:00 — the last call still has 15 minutes
                                                   # before the 15:15 exit; asked for by the owner
 ORB_MIN = 15                                      # the opening range is the first 15 minutes
@@ -196,13 +217,16 @@ MIN_SCAN = _i("BO_MIN_SCAN", 150)                 # a smaller scan does not repl
 # session, so the day's morning is still on the tape in the afternoon.
 TAPE = max(60, _i("BO_TAPE", 1200))
 
-# What the Select lane switched on, here for Classic: every one off, which
-# is today's behaviour. Each can be turned on for Classic too.
-CONFIRM_PASSES = _i("BO_CONFIRM_PASSES", 1)       # passes a break must hold before it is a call
+# What the Select lane switched on, here for Classic. All but the first are
+# off, as they were; each can be turned on for Classic too.
+# Passes a break must hold before it is a call: 2, a minute apart (below), so
+# the break is still there a minute after it first showed. It was 1.
+CONFIRM_PASSES = _i("BO_CONFIRM_PASSES", 2)
 # A pass counts towards holding a break only this many seconds after the one
-# that last counted: an extra pass a second after the loop's (the owner's
-# "Scan once now", a cron tick) is not a second look at the break.
-CONFIRM_MIN_GAP_SEC = _f("BO_CONFIRM_MIN_GAP_SEC", 15.0)
+# that last counted. For Classic that is the minute the break must hold; it
+# also keeps an extra pass a second after the loop's (the owner's "Scan once
+# now", a cron tick) from counting as a second look. Select keeps its own.
+CONFIRM_MIN_GAP_SEC = _f("BO_CONFIRM_MIN_GAP_SEC", 60.0)
 USE_PROFILE = _b("BO_USE_PROFILE", False)         # the stock's own 5-minute volume profile
 MIN_RPOS = _f("BO_MIN_RPOS", 0.0)                 # share of the day's range below the price (0 = off)
 MIN_RPOS_VWAP = _f("BO_MIN_RPOS_VWAP", 0.0)       # the same for a VWAP pullback, which sits lower
@@ -280,6 +304,7 @@ SELECT = {
     "BUFFER_PCT": _opt_f("BOS_BUFFER_PCT"), "PACE_FLOOR": _opt_f("BOS_PACE_FLOOR"),
     "CHASE_MIN": _opt_f("BOS_CHASE_MIN"), "CHASE_PCT": _opt_f("BOS_CHASE_PCT"),
     "MIN_RISK": _opt_f("BOS_MIN_RISK"), "MAX_RISK": _opt_f("BOS_MAX_RISK"),
+    "STOP_ATR": _opt_f("BOS_STOP_ATR"),
     "RR": _opt_f("BOS_RR"), "ROOM_R": _opt_f("BOS_ROOM_R"), "REGIME": _opt_f("BOS_REGIME"),
     "SHORTS": _opt_b("BOS_SHORTS"),
 }
@@ -772,8 +797,8 @@ def _cfg(name):
     c = {"name": name, "label": "Classic",
          "UNIVERSE": UNIVERSE, "BUFFER_PCT": BUFFER_PCT, "SURGE": SURGE,
          "PACE_FLOOR": PACE_FLOOR, "CHASE_MIN": CHASE_MIN, "CHASE_PCT": CHASE_PCT,
-         "MIN_RISK": MIN_RISK, "MAX_RISK": MAX_RISK, "RR": RR, "ROOM_R": ROOM_R,
-         "REGIME": REGIME, "MIN_SCORE": MIN_SCORE, "SHORTS": SHORTS,
+         "MIN_RISK": MIN_RISK, "MAX_RISK": MAX_RISK, "STOP_ATR": STOP_ATR, "RR": RR,
+         "ROOM_R": ROOM_R, "REGIME": REGIME, "MIN_SCORE": MIN_SCORE, "SHORTS": SHORTS,
          "START_MIN": START_MIN, "END_MIN": END_MIN,
          "CONFIRM_PASSES": CONFIRM_PASSES, "CONFIRM_MIN_GAP_SEC": CONFIRM_MIN_GAP_SEC,
          "USE_PROFILE": USE_PROFILE,
@@ -1836,9 +1861,14 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
             stop, risk_pct = back, sign * (px - back) / px * 100
     if risk_pct > max_risk:
         return wait("risk", f"stop would be {risk_pct:.1f}% away, limit {max_risk:.1f}%")
-    if risk_pct < c["MIN_RISK"]:
-        stop = px * (1 - sign * c["MIN_RISK"] / 100)
-        risk_pct = c["MIN_RISK"]
+    # How snug the level makes the stop is what the score reads. Where the
+    # stop is then PLACED is no nearer than the stock's own noise: a share of
+    # its daily range, never under MIN_RISK and never past the limit above.
+    tight_pct = max(risk_pct, 0.0)
+    floor = min(max(c["MIN_RISK"], c["STOP_ATR"] * atr), max_risk)
+    if risk_pct < floor:
+        stop = px * (1 - sign * floor / 100)
+        risk_pct = floor
     risk = abs(px - stop)
     # ROOM
     ahead = [x["l"] for x in (lv["up"] if sign > 0 else lv["dn"]) if sign * (x["l"] - px) > 0]
@@ -1860,7 +1890,7 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     p_vol = min(vol_x, 4.0) / 4.0 * 30
     p_sig = {5: 25, 4: 21, 3: 15, 2: 9}[trig["s"]]
     p_also = min(len(trig["also"]), 2) * 4
-    p_risk = (1 - risk_pct / max_risk) * 10
+    p_risk = (1 - max(tight_pct, c["MIN_RISK"]) / max_risk) * 10
     p_rng = 8 if ranged else 0
     p_idx = 10 if (index_pct or 0) * sign > 0.3 else 6 if abs(index_pct or 0) <= 0.3 else 2
     p_rel = max(0.0, min(rel, 2.0)) / 2.0 * 10
@@ -2023,8 +2053,10 @@ def rules():
                   "the opening range, and a tight intraday range",
         "fires": (f"the price is through the level by {BUFFER_PCT:g}%, the last five minutes traded "
                   f"{SURGE:g}x their usual volume, and it is on the right side of VWAP"),
-        "risk": (f"stop {MIN_RISK:g}% to {MAX_RISK:g}% away, target {RR:g} times the risk, "
-                 "next level at least one risk away"),
+        "risk": (f"stop {MIN_RISK:g}% to {MAX_RISK:g}% away"
+                 + (f" and never nearer than {STOP_ATR:g} of the stock's daily range"
+                    if STOP_ATR > 0 else "")
+                 + f", target {RR:g} times the risk, next level at least one risk away"),
         "window": f"{_hhmm(START_MIN)} to {_hhmm(END_MIN)}, one alert per stock per direction a day",
         "universe": f"the {UNIVERSE} most-traded stocks, at least Rs {MIN_TURNOVER_CR:g} crore a day",
         "select": {

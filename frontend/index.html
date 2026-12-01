@@ -229,7 +229,7 @@
 <script src="universe-scan.js?v=20261121-type"></script>
 </template>
 <template id="later-9">
-<script src="alerts-logic.js?v=20261127-review" defer></script>
+<script src="alerts-logic.js?v=20261201-first-call" defer></script>
 <script src="charts.js" defer></script>
 <script src="portfolio-intelligence.js" defer></script>
 <script src="portfolio-story.js" defer></script>
@@ -3033,7 +3033,7 @@ function laRenderCalls(){
     const empty = total
       ? `<div class="la-empty"><span class="la-radar"></span><div>No ${what} matches ${esc(L.describe(f))}<small>${total} hidden by the filter · <button type="button" class="la-reset">Show all</button></small></div></div>`
       : `<div class="la-empty${live ? " live" : ""}"><span class="la-radar"></span><div>No ${what}${open ? " yet" : ""} today<small>${
-          live ? `Scanning ${stocks} stocks live` : open ? "Scanner paused" : "Calls resume at 9:20 am"}</small></div></div>`;
+          live ? `Scanning ${stocks} stocks live` : open ? "Scanner paused" : `Calls resume at ${(L.firstCall && L.firstCall(b && b.lanes)) || "9:25 am"}`}</small></div></div>`;
     laKeyed(el, list.length ? list.map(it => ({k: it.key, html: alertCard(it, open)})) : [{k: "empty", html: empty}]);
   };
   col($("lalerts"), $("lcount"), shown.filter(intra), every.filter(intra).length, "intraday call");
@@ -3160,7 +3160,7 @@ async function loadLive(){
     const stocks = b && b.usable ? laNum(b.stocks) : 0;
     const live = laIsLive(d, b);
     $("ldot").className = "la-dot" + (live ? " on" : "");
-    $("lstat").textContent = live ? "Live now" : d.market_open ? "Paused" : "Market closed · back at 9:20 am";
+    $("lstat").textContent = live ? "Live now" : d.market_open ? "Paused" : `Market closed · back at ${(L && L.firstCall && L.firstCall(b && b.lanes)) || "9:25 am"}`;
     const rows = d.alerts_today || [];
     // One figure per card, from the record the card shows (dayCounts).
     const n = L.dayCounts(rows, laNow());

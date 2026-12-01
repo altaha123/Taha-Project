@@ -59,6 +59,14 @@ assert.strictEqual(L.clock12("junk"), "");
 assert.strictEqual(L.span12("09:20–15:00"), "9:20 am to 3 pm");
 assert.strictEqual(L.span12("09:25-14:45"), "9:25 am to 2:45 pm");
 assert.strictEqual(L.span12(""), "");
+/* The day's first call: the earliest lane that is on. */
+assert.strictEqual(L.firstCall({ classic: { enabled: true, window: "09:30–15:00" },
+                                 select: { enabled: true, window: "09:25–14:45" } }), "9:25 am");
+assert.strictEqual(L.firstCall({ classic: { enabled: true, window: "09:30–15:00" },
+                                 select: { enabled: false, window: "09:25–14:45" } }), "9:30 am");
+assert.strictEqual(L.firstCall({ classic: { window: "10:05-15:00" } }), "10:05 am");
+assert.strictEqual(L.firstCall({ classic: { enabled: true } }), "");
+assert.strictEqual(L.firstCall(null), "");
 assert.strictEqual(L.money(418.4), "₹418.40");
 assert.strictEqual(L.money(11852), "₹11,852.00");
 assert.strictEqual(L.money(null), "—");
