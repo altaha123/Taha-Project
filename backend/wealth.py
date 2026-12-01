@@ -267,6 +267,10 @@ def _conn():
     conn = accounts._connect()
     if getattr(_local, "ready", None) is not conn:
         conn.executescript(SCHEMA)
+        with conn:
+            # Added after desks were already in use: a table that exists is
+            # never re-created, so the column is added to it where missing.
+            accounts._ensure_column(conn, "wm_clients", "goal", "TEXT")
         _local.ready = conn
     return conn
 
@@ -472,9 +476,12 @@ def delete_desk(user_id: int) -> dict:
     does the manager."""
     conn = _conn()
     counts = {}
+    import wealth_share
+    wealth_share._conn()
     with conn:
         for table in ("wm_events", "wm_settlements", "wm_recs", "wm_prices", "wm_clients", "wm_desks"):
             counts[table] = conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,)).rowcount
+        wealth_share.forget_desk(conn, user_id)
     return counts
 
 
@@ -505,7 +512,8 @@ def _client_dict(row) -> dict:
             "risk": row["risk"], "status": row["status"], "color": row["color"],
             "since": row["since"], "terms": terms, "terms_label": terms_label(terms),
             "tags": _jl(row["tags"], []), "notes": row["notes"] or "",
-            "portal": bool(row["portal"]), "created_at": row["created_at"]}
+            "portal": bool(row["portal"]), "goal": (_jl(row["goal"], {}) or None) if "goal" in row.keys() else None,
+            "created_at": row["created_at"]}
 
 
 def _next_code(conn, user_id: int) -> str:
@@ -515,6 +523,17 @@ def _next_code(conn, user_id: int) -> str:
         code = f"C-{n:03d}"
         if not conn.execute("SELECT 1 FROM wm_clients WHERE user_id=? AND code=?", (user_id, code)).fetchone():
             return code
+
+
+def clean_goal(raw):
+    """A target corpus and the date it is wanted by, or None for no goal."""
+    if not isinstance(raw, dict) or raw.get("amount") in (None, "", 0, "0"):
+        return None
+    amount = _pos(raw.get("amount"), "Goal amount", 1e12)
+    by = _date(raw.get("by"), "Goal date", allow_future=True)
+    if _d(by).year > today().year + 60:
+        raise ValueError("Goal date: that is too far ahead.")
+    return {"name": _text(raw.get("name"), 40) or "Goal", "amount": round(amount, 2), "by": by}
 
 
 def _clean_client(payload: dict, cur=None, default_terms=None) -> dict:
@@ -567,6 +586,7 @@ def _clean_client(payload: dict, cur=None, default_terms=None) -> dict:
         raise ValueError("To show a client their portfolio, add the email address they sign in with.")
     base = cur.get("terms") or default_terms or DEFAULT_TERMS
     out["terms"] = clean_terms(payload.get("terms"), base=base) if "terms" in payload else clean_terms({}, base)
+    out["goal"] = clean_goal(payload.get("goal")) if "goal" in payload else cur.get("goal")
     return out
 
 
@@ -585,10 +605,11 @@ def create_client(user_id: int, payload: dict) -> dict:
     with conn:
         cur = conn.execute(
             "INSERT INTO wm_clients(user_id, code, name, email, phone, city, risk, status, color, since, "
-            "terms, tags, notes, portal, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "terms, tags, notes, portal, goal, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
              c["risk"], c["status"], c["color"], c["since"], json.dumps(c["terms"]),
-             json.dumps(c["tags"]), c["notes"] or None, int(c["portal"]), now, now))
+             json.dumps(c["tags"]), c["notes"] or None, int(c["portal"]),
+             json.dumps(c["goal"]) if c["goal"] else None, now, now))
     return _client_dict(_client_row(conn, user_id, cur.lastrowid))
 
 
@@ -605,10 +626,11 @@ def update_client(user_id: int, client_id, payload: dict) -> dict:
     with conn:
         conn.execute(
             "UPDATE wm_clients SET code=?, name=?, email=?, phone=?, city=?, risk=?, status=?, color=?, "
-            "since=?, terms=?, tags=?, notes=?, portal=?, updated_at=? WHERE id=? AND user_id=?",
+            "since=?, terms=?, tags=?, notes=?, portal=?, goal=?, updated_at=? WHERE id=? AND user_id=?",
             (code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None, c["risk"],
              c["status"], c["color"], c["since"], json.dumps(c["terms"]), json.dumps(c["tags"]),
-             c["notes"] or None, int(c["portal"]), _now_iso(), row["id"], user_id))
+             c["notes"] or None, int(c["portal"]), json.dumps(c["goal"]) if c["goal"] else None,
+             _now_iso(), row["id"], user_id))
     return _client_dict(_client_row(conn, user_id, row["id"]))
 
 
@@ -677,7 +699,7 @@ class State:
 
     __slots__ = ("lots", "realised", "buys", "sells", "charges", "dividends", "deposits",
                  "withdrawals", "topups", "cash", "capital", "cap_points", "flows", "errors",
-                 "sold", "last_date", "topup_events")
+                 "sold", "last_date", "topup_events", "chunks")
 
     def __init__(self):
         self.lots = {}              # SYMBOL -> [[qty, cost_ps, date, rec_price, rec_id, event_id], ...]
@@ -692,6 +714,7 @@ class State:
         self.errors = []
         self.last_date = None
         self.topup_events = []      # [(date, rupees)] shown in the ledger as automatic
+        self.chunks = []            # [(SYMBOL, sold, bought, qty, cost, proceeds)] each sale, lot by lot
 
     def qty(self, sym) -> float:
         return sum(l[0] for l in self.lots.get(sym, []))
@@ -792,6 +815,7 @@ def replay(events, until=None, strict=False) -> State:
                 lot = lots[0]
                 take = min(lot[0], left)
                 cost_sold += take * lot[1]
+                st.chunks.append((sym, d, lot[2], take, take * lot[1], take * e["price"]))
                 lot[0] -= take
                 left -= take
                 if lot[0] <= _EPS:
@@ -2218,7 +2242,10 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
     for e in ledger:
         if e.get("rec_id") and e["rec_id"] in recs_by_id:
             e["rec_action"] = recs_by_id[e["rec_id"]]["action"]
+    import wealth_insights
     out = dict(client)
+    out.update(wealth_insights.client_extras(client, st, holdings, st.cash, value, quotes, manual, prices,
+                                             on, dates))
     out.update({
         "mode": "capital" if st.deposits > 0 else "holdings",
         "value": _r(value), "mv": _r(lv["mv"]), "cash": _r(st.cash), "capital": _r(st.capital),
@@ -2395,9 +2422,24 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
                                                         if n else ".")})
     for c in clients:
         alerts.extend(c["alerts"])
+    for c in clients:
+        fit = c.get("risk_fit") or {}
+        if fit.get("fit") == "above" and c["status"] != "closed":
+            note = {"kind": "risk_fit", "tone": "rose", "client_id": c["id"], "rank": 5,
+                    "text": f"{c['name']}'s portfolio {fit['note'][0].lower()}{fit['note'][1:]}"}
+            c["alerts"].append(note)
+            alerts.append(note)
     alerts.sort(key=lambda a: a.get("rank", 9))
 
+    import wealth_insights
+    book = {"clients": clients, "totals": totals, "spark": spark}
+    insights = wealth_insights.build(book, on)
+    for c in clients:
+        c.pop("_series", None)
+        c.pop("_flows", None)
+
     return {
+        "insights": insights,
         "desk": data["desk"], "as_of": on, "market_open": bool(market_open), "pending": list(pending or []),
         "demo": demo, "totals": totals, "spark": spark, "clients": clients,
         "exposures": exposures[:40], "sectors": sec,
@@ -2416,7 +2458,9 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
 # A client's own view
 # ---------------------------------------------------------------------------
 
-_PRIVATE = ("notes", "tags", "portal", "alerts", "errors")
+# The manager's own working: notes, and their reading of a client's risk.
+_PRIVATE = ("notes", "tags", "portal", "alerts", "errors", "health", "risk_fit", "concentration",
+            "_series", "_flows")
 
 
 def shared_with(email: str) -> list:
@@ -2523,6 +2567,17 @@ def _months_ago(n: int, ref: dt.date) -> str:
     return d.isoformat()
 
 
+# client index -> (name, target as a multiple of capital, years from now)
+_SAMPLE_GOALS = {0: ("Retire at 50", 3.2, 8), 1: ("Children's education", 2.0, 5), 2: ("Retirement income", 1.25, 2)}
+
+
+def _sample_goal(i: int, cap: float, ref: dt.date):
+    g = _SAMPLE_GOALS.get(i)
+    if not g:
+        return None
+    return {"name": g[0], "amount": float(round(cap * g[1], -5)), "by": dt.date(ref.year + g[2], 3, 31).isoformat()}
+
+
 def sample_symbols() -> list:
     return sorted({b[1] for b in _SAMPLE_BUYS})
 
@@ -2550,7 +2605,7 @@ def sample_data(quotes: dict, on: str = None) -> dict:
                         "risk": risk, "status": "active", "color": color, "since": since, "terms": t,
                         "terms_label": terms_label(t), "tags": tags, "portal": False,
                         "notes": "Sample client. Sign in and set up your desk to add your own.",
-                        "created_at": since})
+                        "goal": _sample_goal(i, cap, ref), "created_at": since})
         events[cid] = [{"id": eid, "client_id": cid, "kind": "deposit", "symbol": None, "qty": None,
                         "price": None, "amount": float(cap), "charges": 0.0, "rec_id": None,
                         "rec_price": None, "on_date": since, "note": "Opening capital"}]

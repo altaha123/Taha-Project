@@ -5164,6 +5164,10 @@ def auth_me(authorization: Optional[str] = Header(None)):
         import wealth
         out["wealth_desk"] = wealth.has_desk(user["id"])
         out["wealth_shared"] = len(wealth.shared_with(user["email"]))
+        if not out["wealth_desk"]:
+            # A seat on somebody else's desk is a desk to open, too.
+            import wealth_share
+            out["wealth_desk"] = bool(wealth_share.desks_for(user["email"]))
     except Exception:
         out["wealth_desk"], out["wealth_shared"] = False, 0
     return out
