@@ -123,6 +123,21 @@ try:
 except Exception:
     money_flow = None
 
+try:
+    import policy_brief
+except Exception:
+    policy_brief = None
+
+try:
+    import results_calendar
+except Exception:
+    results_calendar = None
+
+try:
+    import deals
+except Exception:
+    deals = None
+
 BENCHMARK = os.environ.get("INDEX_PROXY", "NIFTYBEES").strip().upper()
 
 SECTOR_CAP = int(os.environ.get("IDEAS_SECTOR_CAP", "3") or 3)
@@ -1014,6 +1029,448 @@ def _order_for(symbol):
     return _orders_cache["by_symbol"].get(str(symbol).upper())
 
 
+# ---- Policy brief, upcoming results, institutional bulk deals, story & risks ----
+# All four are live facts read from modules the app already runs. None of them
+# ever changes which stocks qualify on a tested list or reorders the three
+# fundamental lists: they surface the real-world story and honest catches right
+# beside each pick.
+
+POLICY_LOOKBACK_DAYS = 14
+UPCOMING_RESULTS_DAYS = 7
+_policy_cache = {"at": 0.0, "by_symbol": {}}
+_upcoming_cache = {"at": 0.0, "retry_at": 0.0, "by_symbol": {}}
+_upcoming_busy = threading.Lock()
+_deals_cache = {"at": 0.0, "retry_at": 0.0, "by_symbol": {}}
+_deals_busy = threading.Lock()
+_confluence_cache = {"key": None, "at": 0.0, "value": None}
+
+_POLICY_IMP_RANK = {"high": 0, "medium": 1, "low": 2}
+
+
+def _policy_for(symbol):
+    """Most recent government/regulator circular (DGFT, RBI, SEBI, PIB) from
+    the last POLICY_LOOKBACK_DAYS that directly names `symbol`, or None.
+    Local JSON read only (zero network cost)."""
+    if policy_brief is None or not symbol:
+        return None
+    now = time.time()
+    if now - _policy_cache["at"] > 300:
+        by = {}
+        try:
+            b = policy_brief.brief(days=POLICY_LOOKBACK_DAYS) or {}
+            for item in b.get("items") or []:
+                if item.get("impact") not in ("positive", "negative", "mixed"):
+                    continue
+                imp = _POLICY_IMP_RANK.get(item.get("importance"), 3)
+                day = str(item.get("date") or item.get("first_seen") or "")
+                for st in item.get("stocks") or []:
+                    sym = str(st.get("symbol") or "").strip().upper()
+                    if not sym:
+                        continue
+                    cand = {
+                        "source": str(item.get("source") or ""),
+                        "date": day[:10] or None,
+                        "direction": str(st.get("direction") or "helped"),
+                        "reason": str(st.get("reason") or "").strip()[:220],
+                        "title": str(item.get("title") or "").strip()[:180],
+                        "summary": str(item.get("summary") or "").strip()[:260],
+                        "link": item.get("link"),
+                        "importance": str(item.get("importance") or "low"),
+                        "_sort": (imp, -(dt.date.fromisoformat(day[:10]).toordinal()
+                                         if len(day) >= 10 else 0)),
+                    }
+                    cur = by.get(sym)
+                    if cur is None or cand["_sort"] < cur["_sort"]:
+                        by[sym] = cand
+            cleaned = {k: {fk: fv for fk, fv in v.items() if fk != "_sort"}
+                       for k, v in by.items()}
+        except Exception:
+            cleaned = _policy_cache["by_symbol"]
+        _policy_cache.update(at=now, by_symbol=cleaned)
+    return _policy_cache["by_symbol"].get(str(symbol).upper())
+
+
+def _parse_upcoming_from_calendar(cal):
+    """Extract {SYMBOL: upcoming_info} for meetings today..+UPCOMING_RESULTS_DAYS."""
+    if not isinstance(cal, dict) or not cal.get("available"):
+        return {}
+    try:
+        today = dt.date.fromisoformat(str(cal.get("today") or "")[:10])
+    except ValueError:
+        today = dt.date.today()
+    out = {}
+    for day_block in cal.get("days") or []:
+        try:
+            d = dt.date.fromisoformat(str(day_block.get("date") or "")[:10])
+        except ValueError:
+            continue
+        gap = (d - today).days
+        if gap < 0 or gap > UPCOMING_RESULTS_DAYS:
+            continue
+        for r in day_block.get("rows") or []:
+            if r.get("status") not in ("today", "scheduled"):
+                continue
+            sym = str(r.get("symbol") or "").strip().upper()
+            if not sym:
+                continue
+            cur = out.get(sym)
+            if cur is None or gap < cur["days_away"]:
+                out[sym] = {
+                    "date": d.isoformat(),
+                    "days_away": int(gap),
+                    "status": str(r.get("status")),
+                    "purpose": str(r.get("purpose") or "Financial Results")[:120],
+                }
+    return out
+
+
+def _upcoming_results_index():
+    """{SYMBOL: upcoming results info} from NSE's results calendar.
+    Never blocks /ideas: returns cached data immediately and warms in a
+    background thread when stale (skipped under pytest)."""
+    if results_calendar is None:
+        return {}
+    now = time.time()
+    if now - _upcoming_cache["at"] < 300 and _upcoming_cache["at"] > 0:
+        return _upcoming_cache["by_symbol"]
+    # Peek inside results_calendar's own cache if already warmed by /results/calendar.
+    try:
+        memo = getattr(results_calendar, "_memo", None) or {}
+        if memo:
+            latest = max(memo.values(), key=lambda x: x[0])
+            if now - latest[0] < 600:
+                parsed = _parse_upcoming_from_calendar(latest[1])
+                _upcoming_cache.update(at=now, by_symbol=parsed)
+                return parsed
+    except Exception:
+        pass
+    if os.environ.get("PYTEST_CURRENT_TEST") or now < _upcoming_cache["retry_at"]:
+        return _upcoming_cache["by_symbol"]
+    if _upcoming_busy.acquire(blocking=False):
+        def _warm():
+            try:
+                cal = results_calendar.calendar()
+                parsed = _parse_upcoming_from_calendar(cal)
+                if cal and cal.get("available"):
+                    _upcoming_cache.update(at=time.time(), by_symbol=parsed, retry_at=0.0)
+                else:
+                    _upcoming_cache["retry_at"] = time.time() + 900
+            except Exception:
+                _upcoming_cache["retry_at"] = time.time() + 900
+            finally:
+                _upcoming_busy.release()
+        threading.Thread(target=_warm, daemon=True, name="ideas-results-cal").start()
+    return _upcoming_cache["by_symbol"]
+
+
+def _upcoming_results_for(symbol, upcoming_idx=None, filing=None):
+    """Upcoming results meeting within UPCOMING_RESULTS_DAYS, from NSE's event
+    calendar or a recent BSE board-meeting filing mentioning results."""
+    sym = str(symbol or "").strip().upper()
+    if not sym:
+        return None
+    hit = (upcoming_idx or {}).get(sym)
+    if hit:
+        return hit
+    if filing and filing.get("category") == "Board meeting":
+        text = f"{filing.get('headline') or ''} {filing.get('line') or ''}".lower()
+        if "result" in text or "financial" in text:
+            return {"date": None, "days_away": None, "status": "scheduled",
+                    "purpose": str(filing.get("headline") or "Board meeting for financial results")[:120]}
+    return None
+
+
+def _parse_deals_snapshot(snap):
+    """Extract real non-prop netted bulk/block deals (>= ₹1 Cr net) by symbol."""
+    if not isinstance(snap, dict) or not snap.get("rows") or deals is None:
+        return {}
+    out = {}
+    try:
+        for item in deals.net_by_symbol(snap["rows"], min_value_cr=1.0) or []:
+            sym = str(item.get("symbol") or "").strip().upper()
+            net_cr = item.get("net_cr")
+            if not sym or not _finite_num(net_cr) or abs(float(net_cr)) < 1.0:
+                continue
+            buyers = item.get("top_buyers") or []
+            sellers = item.get("top_sellers") or []
+            if float(net_cr) > 0 and not buyers:
+                continue
+            if float(net_cr) < 0 and not sellers:
+                continue
+            top = buyers[0] if float(net_cr) > 0 else sellers[0]
+            out[sym] = {
+                "side": "BUY" if float(net_cr) > 0 else "SELL",
+                "net_cr": round(abs(float(net_cr)), 2),
+                "block": bool(item.get("block")),
+                "client": str(top.get("client") or "").strip()[:80] or None,
+                "institutional": bool(top.get("institutional")),
+                "reading": str(item.get("reading") or "")[:220],
+            }
+    except Exception:
+        return {}
+    return out
+
+
+def _deals_index():
+    """{SYMBOL: netted institutional bulk/block deal} from today's NSE disclosures.
+    Never blocks /ideas: returns cached data and warms in the background."""
+    if deals is None:
+        return {}
+    now = time.time()
+    if now - _deals_cache["at"] < 300 and _deals_cache["at"] > 0:
+        return _deals_cache["by_symbol"]
+    try:
+        dcache = getattr(deals, "_cache", None) or {}
+        hit = dcache.get("today")
+        if hit and now - hit[0] < 600 and hit[1]:
+            parsed = _parse_deals_snapshot(hit[1])
+            _deals_cache.update(at=now, by_symbol=parsed)
+            return parsed
+    except Exception:
+        pass
+    if os.environ.get("PYTEST_CURRENT_TEST") or now < _deals_cache["retry_at"]:
+        return _deals_cache["by_symbol"]
+    if _deals_busy.acquire(blocking=False):
+        def _warm():
+            try:
+                snap = deals.today()
+                if snap:
+                    _deals_cache.update(at=time.time(), by_symbol=_parse_deals_snapshot(snap), retry_at=0.0)
+                else:
+                    _deals_cache["retry_at"] = time.time() + 900
+            except Exception:
+                _deals_cache["retry_at"] = time.time() + 900
+            finally:
+                _deals_busy.release()
+        threading.Thread(target=_warm, daemon=True, name="ideas-deals").start()
+    return _deals_cache["by_symbol"]
+
+
+def _row_story(order=None, policy=None, deal=None, cat_bundle=None, results=None):
+    """Single sharpest factual story hook for an Ideas Desk card, or None.
+    Picks the highest-signal live catalyst so each row tells a real story."""
+    if order and _finite_num(order.get("value_cr")):
+        val = float(order["value_cr"])
+        pct = order.get("pct_of_market_cap")
+        if (_finite_num(pct) and float(pct) >= CATALYST_ORDER_PCT) or val >= 25.0:
+            pct_txt = f" ({float(pct):.1f}% of MCap)" if _finite_num(pct) else ""
+            return {"tag": "Order win", "text": f"₹{val:,.0f} Cr order{pct_txt}", "tone": "gain"}
+    if policy and policy.get("direction") == "helped":
+        why = policy.get("reason") or policy.get("title") or ""
+        src = policy.get("source") or "Policy"
+        return {"tag": f"{src} tailwind", "text": why[:110], "tone": "gain"}
+    if deal and deal.get("side") == "BUY" and _finite_num(deal.get("net_cr")):
+        kind = "Block inflow" if deal.get("block") else "Bulk inflow"
+        who = f" · {deal['client']}" if deal.get("client") else ""
+        return {"tag": kind, "text": f"₹{float(deal['net_cr']):,.1f} Cr net bought{who}"[:110], "tone": "gain"}
+    call = (cat_bundle or {}).get("concall")
+    if call and (call.get("headline") or call.get("said")):
+        q = f" ({call['quarter']})" if call.get("quarter") else ""
+        body = call.get("headline") or call.get("said") or ""
+        return {"tag": f"Concall{q}", "text": str(body)[:110], "tone": "info"}
+    if results and _finite_num(results.get("move_pct")) and float(results["move_pct"]) >= 3.0:
+        day = leaders._short_day(results.get("session")) if leaders else str(results.get("session") or "")
+        mv = float(results["move_pct"])
+        return {"tag": "Results pop", "text": f"{mv:+.1f}% on results" + (f" ({day})" if day else ""), "tone": "gain"}
+    news_list = (cat_bundle or {}).get("news") or []
+    if news_list and news_list[0].get("title"):
+        return {"tag": "In the news", "text": str(news_list[0]["title"])[:110], "tone": "info"}
+    return None
+
+
+def _row_cautions(key, row, block, upcoming=None, policy=None, deal=None):
+    """Up to two honest risk facts beside a pick: upcoming results gap risk,
+    policy headwind, bulk selling, missing filings, rich valuation, lagging
+    sector, or high volatility. Never invents a warning without a number."""
+    out = []
+    if upcoming:
+        days = upcoming.get("days_away")
+        if days == 0:
+            lbl = "Results today"
+            det = "Board meets today for financial results — expect sharp gap risk."
+        elif isinstance(days, int) and days > 0:
+            lbl = f"Results in {days}d"
+            det = f"Results scheduled on {upcoming.get('date')} — binary event risk."
+        else:
+            lbl = "Results soon"
+            det = f"{upcoming.get('purpose') or 'Board meeting for results'} — event risk."
+        out.append({"code": "results_soon", "label": lbl, "detail": det, "tone": "warn"})
+    if policy and policy.get("direction") == "hurt":
+        src = policy.get("source") or "Policy"
+        out.append({"code": "policy_hurt", "label": f"{src} headwind",
+                    "detail": str(policy.get("reason") or policy.get("title") or "")[:160], "tone": "warn"})
+    if deal and deal.get("side") == "SELL" and _finite_num(deal.get("net_cr")) and float(deal["net_cr"]) >= 2.0:
+        out.append({"code": "bulk_sell", "label": f"Bulk outflow ₹{float(deal['net_cr']):,.0f} Cr",
+                    "detail": str(deal.get("reading") or "Net outflow in today's large deals.")[:160], "tone": "warn"})
+    f = (block or {}).get("fundamentals") or {}
+    if key == "long" and isinstance(f, dict) and f and not f.get("is_financial"):
+        missing = [k for k in ("roce_pct", "cfo_to_pat", "debt_equity_x", "f_score") if f.get(k) is None]
+        if len(missing) >= 2:
+            out.append({"code": "incomplete_filings", "label": "Incomplete filings",
+                        "detail": "Some quality checks (ROCE, cash flow, debt, or F-score) were missing and skipped.",
+                        "tone": "warn"})
+    if key in ("long", "month") and _finite_num(f.get("pe")) and float(f["pe"]) > 65.0:
+        out.append({"code": "high_pe", "label": f"Rich P/E {float(f['pe']):.0f}×",
+                    "detail": "Priced for high expectations — less cushion if growth slows.", "tone": "info"})
+    fil = row.get("filing") or {}
+    if fil.get("category") == "Bonus / Split":
+        out.append({"code": "split_pe", "label": "Recent split/bonus",
+                    "detail": "Trailing P/E can read artificially low for a few quarters after a split or bonus.",
+                    "tone": "info"})
+    tw = row.get("sector_tailwind") or {}
+    so = row.get("sector_outlook") or {}
+    if tw.get("tier") == "bottom" or so.get("state") in ("Lagging", "Weakening"):
+        st = so.get("state") or "lagging"
+        out.append({"code": "weak_sector", "label": f"Sector {str(st).lower()}",
+                    "detail": str(tw.get("line") or so.get("why") or "Industry money flow is weak.")[:160],
+                    "tone": "warn"})
+    vol = ((block or {}).get("facts") or {}).get("volatility_pct")
+    if _finite_num(vol) and float(vol) >= 48.0:
+        out.append({"code": "high_vol", "label": f"Jumpy ({float(vol):.0f}% vol)",
+                    "detail": "Moves sharply — consider a smaller position size.", "tone": "info"})
+    return out[:2]
+
+
+_DESK_PILLARS = (
+    ("fundamentals", ("month", "results", "long")),
+    ("technicals", ("breakout", "technical", "quick", "flow", "emerging")),
+)
+_DESK_SHORT = {
+    "month": "Swing / Month", "results": "After Results", "long": "Long Term",
+    "breakout": "Breakouts", "technical": "Trend Pullbacks", "quick": "Swing Dips",
+    "flow": "Money Flow", "emerging": "Emerging",
+}
+
+
+def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
+    """
+    Stocks where multiple Ideas desks agree today (2+ lists, or an Ideas list
+    confirmed by a live ★ Select / 📈 Swing alert). Purely factual overlap
+    across the engine's own lists — zero extra scan cost.
+    """
+    if not payload or not has_picks(payload) or leaders is None:
+        return {"available": False, "rows": [], "pulse": None}
+    rows_all = payload.get("factor_universe") or payload.get("rankings") or []
+    scanned_at = payload.get("scanned_at")
+
+    # Collect live BUY alerts from Select & Swing lanes (and open Swing alerts).
+    live_by_sym = {}
+    for a in live_alerts or ():
+        if not isinstance(a, dict) or not a.get("symbol"):
+            continue
+        if str(a.get("direction") or "UP").upper() == "DOWN":
+            continue
+        lane = str(a.get("engine") or a.get("lane") or "").lower()
+        if not lane:
+            if a.get("hold_days") or str(a.get("kind") or "").startswith("SW_"):
+                lane = "swing"
+            elif a.get("select") or a.get("is_select"):
+                lane = "select"
+            else:
+                lane = "classic"
+        if lane not in ("select", "swing"):
+            continue
+        sym = str(a["symbol"]).strip().upper()
+        cur = live_by_sym.get(sym)
+        if cur is None or (lane == "swing" and cur["lane"] != "swing"):
+            live_by_sym[sym] = {
+                "lane": lane,
+                "label": "📈 Live Swing" if lane == "swing" else "★ Live Select",
+                "setup": str(a.get("setup") or "Breakout"),
+                "time": str(a.get("time") or ""),
+                "price": a.get("live_price") or a.get("entry"),
+                "pnl_pct": a.get("live_pnl_pct"),
+            }
+
+    cache_key = (scanned_at, tuple(sorted((k, v["lane"]) for k, v in live_by_sym.items())), int(limit))
+    now = time.time()
+    if _confluence_cache["key"] == cache_key and now - _confluence_cache["at"] < 60:
+        return _confluence_cache["value"]
+
+    by_sym = {}
+    lists_populated = 0
+    for pid, keys in _DESK_PILLARS:
+        for key in keys:
+            if key not in leaders.LISTS:
+                continue
+            spec = leaders.LISTS[key]
+            hours = max(72, spec["hold_days"] * 24)
+            picked = _choose_picks(rows_all, key, 15, hours)[0]
+            if picked:
+                lists_populated += 1
+            for r, entry, filing, _adverse in picked:
+                sym = str(r.get("symbol") or "").strip().upper()
+                if not sym:
+                    continue
+                rec = by_sym.setdefault(sym, {
+                    "symbol": sym, "name": r.get("name") or sym, "sector": r.get("sector"),
+                    "price": r.get("price"), "row": r, "filing": filing,
+                    "lists": [], "pillars": set(),
+                })
+                rec["lists"].append({
+                    "key": key, "label": _DESK_SHORT.get(key, spec["label"]),
+                    "pillar": pid, "rank": int(entry["rank"]),
+                    "score": round(float(entry.get("score") or 0), 1),
+                })
+                rec["pillars"].add(pid)
+
+    upcoming_idx = _upcoming_results_index()
+    deals_idx = _deals_index()
+    matches = []
+    for sym, rec in by_sym.items():
+        alert = live_by_sym.get(sym)
+        desk_count = len(rec["lists"]) + (1 if alert else 0)
+        if desk_count < 2:
+            continue
+        pillars = sorted(rec["pillars"] | ({"intraday"} if alert else set()))
+        cross_pillar = len(pillars) >= 2
+        avg_rank = sum(x["rank"] for x in rec["lists"]) / len(rec["lists"])
+        r = rec["row"]
+        block = r.get("leader") or {}
+        order = _order_for(sym)
+        policy = _policy_for(sym)
+        deal = deals_idx.get(sym)
+        upcoming = _upcoming_results_for(sym, upcoming_idx, rec["filing"])
+        cat = catalysts(sym, [], order)
+        story = _row_story(order=order, policy=policy, deal=deal, cat_bundle=cat, results=block.get("results"))
+        row_ctx = dict(r, filing=rec["filing"], sector_tailwind=sector_tailwind(sym))
+        cautions = _row_cautions(rec["lists"][0]["key"], row_ctx, block, upcoming=upcoming, policy=policy, deal=deal)
+        matches.append({
+            "symbol": sym,
+            "name": rec["name"],
+            "sector": rec["sector"],
+            "price": rec["price"],
+            "lists": sorted(rec["lists"], key=lambda x: (0 if x["pillar"] == "fundamentals" else 1, x["rank"])),
+            "pillars": pillars,
+            "cross_pillar": cross_pillar,
+            "desk_count": desk_count,
+            "live_alert": alert,
+            "story": story,
+            "cautions": cautions,
+            "upcoming_results": upcoming,
+            "_sort": (0 if alert else 1, 0 if cross_pillar else 1, -desk_count, avg_rank, sym),
+        })
+
+    matches.sort(key=lambda m: m["_sort"])
+    clean_rows = [{k: v for k, v in m.items() if k != "_sort"} for m in matches[:max(1, min(int(limit), 20))]]
+    out = {
+        "available": True,
+        "scanned_at": scanned_at,
+        "rows": clean_rows,
+        "count": len(clean_rows),
+        "pulse": {
+            "total_unique": len(by_sym),
+            "multi_desk": len(matches),
+            "cross_pillar": sum(1 for m in matches if m["cross_pillar"]),
+            "live_confirmed": sum(1 for m in matches if m["live_alert"]),
+            "breakout_watch": len(payload.get("breakout_watch") or []),
+            "lists_populated": lists_populated,
+        },
+    }
+    _confluence_cache.update(key=cache_key, at=now, value=out)
+    return out
+
+
 def market_test(key, regime):
     """
     What the test found for this list in a market like today's, in a sentence,
@@ -1543,6 +2000,8 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
     # And the study file must have measured the recipe this scan ran.
     study_current = _study_current(key)
     show_record = recipe_current and study_current
+    upcoming_idx = _upcoming_results_index()
+    deals_idx = _deals_index()
     chosen = []
     for r, entry, filing, adverse in picked:
         sym = (r.get("symbol") or "").upper()
@@ -1550,6 +2009,18 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         row = dict(r)
         tier, warn = liquidity_tier(row.get("avg_turnover_cr"))
         srow = _sector_row(outlook, row.get("sector"))
+        order = _order_for(sym)
+        news_rows = (news_idx.get(sym) or [])[:3]
+        cat_bundle = catalysts(sym, news_rows, order)
+        policy = _policy_for(sym)
+        deal = deals_idx.get(sym)
+        upcoming = _upcoming_results_for(sym, upcoming_idx, filing)
+        tw = sector_tailwind(sym)
+        so = ({"state": srow.get("state"), "index_name": srow.get("index_name"),
+               "rel_3m": (srow.get("relative") or {}).get("3M"),
+               "rel_1m": (srow.get("relative") or {}).get("1M"),
+               "above_200dma_pct": srow.get("above_200dma_pct"),
+               "why": srow.get("state_why")} if srow else None)
         row.update({
             "list": key,
             "chart_setup": row.get("setup"), "chart_setup_key": row.get("setup_key"),
@@ -1571,24 +2042,25 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
             "results": block.get("results"),
             # An order it disclosed lately, with its size against the
             # company's market value. A fact beside the pick; not ranked.
-            "order": _order_for(sym),
+            "order": order,
             # The chart and the tape, as facts (see CHART_NOTE).
             "technicals": block.get("technicals"),
             "chart": chart_facts(block.get("technicals"), block.get("facts"),
                                  row.get("chart_pattern"), row.get("price")),
-            "news": (news_idx.get(sym) or [])[:3],
-            "sector_outlook": ({"state": srow.get("state"), "index_name": srow.get("index_name"),
-                                "rel_3m": (srow.get("relative") or {}).get("3M"),
-                                "rel_1m": (srow.get("relative") or {}).get("1M"),
-                                "above_200dma_pct": srow.get("above_200dma_pct"),
-                                "why": srow.get("state_why")} if srow else None),
+            "news": news_rows,
+            "sector_outlook": so,
             # Its sector on Money Flow. A fact beside the pick; not ranked.
-            "sector_tailwind": sector_tailwind(sym),
+            "sector_tailwind": tw,
+            # Live story & risk facts: shown on every list; only setup lists
+            # (CATALYST_LISTS) reorder on catalyst score.
+            "catalysts": cat_bundle,
+            "policy": policy,
+            "deal": deal,
+            "upcoming_results": upcoming,
+            "story": _row_story(order=order, policy=policy, deal=deal,
+                                cat_bundle=cat_bundle, results=block.get("results")),
         })
-        if key in CATALYST_LISTS:
-            # An order, an earnings call, a week's news: live facts, untested,
-            # that move a pick up its list and never put one on it.
-            row["catalysts"] = catalysts(sym, row["news"], row["order"])
+        row["cautions"] = _row_cautions(key, row, block, upcoming=upcoming, policy=policy, deal=deal)
         band = "High" if entry["score"] >= 85 else ("Moderate" if entry["score"] >= 70 else "Speculative")
         row["conviction_band"] = band
         row["conviction_why"] = f"Ranked {entry['rank']} of the stocks that passed every gate."

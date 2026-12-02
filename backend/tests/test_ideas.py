@@ -186,3 +186,95 @@ def test_every_list_served_has_a_staleness_limit_and_an_unknown_one_says_what_th
     assert [ideas.PICK_STALE_DAYS[k] for k in leaders.ORDER] == [5, 3, 14]
     with pytest.raises(ValueError, match="month, results, long"):
         ideas.select(payload([]), horizon="fortnight")
+
+
+# --- story, honest cautions, policy, upcoming results & confluence ----------
+
+def test_fundamental_lists_carry_story_and_cautions_without_reordering(monkeypatch):
+    import json
+    from test_leaders import market, scan_payload
+    import leaders
+    monkeypatch.setattr(ideas, "sector_outlook", lambda: {})
+    monkeypatch.setattr(ideas, "market_regime", lambda: None)
+    monkeypatch.setattr(ideas, "_news_index", lambda hours: ({}, []))
+    monkeypatch.setattr(ideas, "_filing_for", lambda sym, hours, cats: None)
+    monkeypatch.setattr(ideas, "tracker", None)
+    cands, sectors, snaps = market(120, 10)
+    p = scan_payload(leaders.rank(cands, sectors=sectors, snapshot=snaps))
+
+    base = ideas.select(p, horizon="long", limit=15)
+    assert len(base["rows"]) >= 3
+    last_sym = base["rows"][-1]["symbol"]
+    first_sym = base["rows"][0]["symbol"]
+
+    monkeypatch.setattr(ideas, "_order_for",
+                        lambda sym: {"value_cr": 320.0, "pct_of_market_cap": 4.8, "date": "2026-12-01"}
+                        if sym == last_sym else None)
+    monkeypatch.setattr(ideas, "_policy_for",
+                        lambda sym: {"source": "DGFT", "direction": "helped", "reason": "Export duty cut",
+                                     "title": "DGFT Circular", "link": "https://dgft.gov.in"}
+                        if sym == first_sym else None)
+    monkeypatch.setattr(ideas, "_upcoming_results_index",
+                        lambda: {first_sym: {"date": "2026-12-04", "days_away": 2,
+                                             "status": "scheduled", "purpose": "Financial Results"}})
+    monkeypatch.setattr(ideas, "_deals_index",
+                        lambda: {last_sym: {"side": "SELL", "net_cr": 18.5, "block": True,
+                                            "client": "Fund X", "institutional": True, "reading": "Net sold"}})
+
+    enriched = ideas.select(p, horizon="long", limit=15)
+    # Tested order of fundamental lists is NEVER altered by live catalysts.
+    assert [r["symbol"] for r in enriched["rows"]] == [r["symbol"] for r in base["rows"]]
+    by = {r["symbol"]: r for r in enriched["rows"]}
+    assert by[last_sym]["story"]["tag"] == "Order win"
+    assert "320" in by[last_sym]["story"]["text"]
+    assert by[last_sym]["catalysts"] is not None
+    assert any(c["code"] == "bulk_sell" for c in by[last_sym]["cautions"])
+    assert by[first_sym]["story"]["tag"] == "DGFT tailwind"
+    assert any(c["code"] == "results_soon" for c in by[first_sym]["cautions"])
+    json.dumps(enriched)
+
+
+def test_cautions_catch_incomplete_filings_and_recent_split_bonus():
+    row = {"sector_tailwind": {"tier": "bottom", "line": "Bottom quarter on money flow."},
+           "filing": {"category": "Bonus / Split"}}
+    block = {"fundamentals": {"is_financial": False, "roce_pct": 18.0, "cfo_to_pat": None,
+                              "debt_equity_x": None, "f_score": None, "pe": 25.0},
+             "facts": {"volatility_pct": 30.0}}
+    cautions = ideas._row_cautions("long", row, block)
+    codes = {c["code"] for c in cautions}
+    assert "incomplete_filings" in codes
+    assert len(cautions) <= 2
+
+    upcoming = ideas._upcoming_results_for(
+        "ACME", {}, {"category": "Board meeting", "headline": "Board meeting for quarterly financial results"})
+    assert upcoming is not None and upcoming["status"] == "scheduled"
+
+
+def test_confluence_finds_multi_desk_overlap_and_live_alert_confirmation(monkeypatch):
+    import json
+    from test_leaders import market, scan_payload
+    import leaders
+    monkeypatch.setattr(ideas, "_filing_for", lambda sym, hours, cats: None)
+    monkeypatch.setattr(ideas, "_order_for", lambda sym: None)
+    monkeypatch.setattr(ideas, "_policy_for", lambda sym: None)
+    monkeypatch.setattr(ideas, "_upcoming_results_index", lambda: {})
+    monkeypatch.setattr(ideas, "_deals_index", lambda: {})
+    monkeypatch.setattr(ideas, "concalls", None)
+    monkeypatch.setattr(ideas, "_confluence_cache", {"key": None, "at": 0.0, "value": None})
+
+    cands, sectors, snaps = market(120, 10)
+    p = scan_payload(leaders.rank(cands, sectors=sectors, snapshot=snaps))
+    long_picks = ideas.select(p, horizon="long", limit=15)["rows"]
+    assert long_picks
+    sym = long_picks[0]["symbol"]
+
+    out = ideas.confluence(p, live_alerts=[
+        {"symbol": sym, "direction": "UP", "engine": "select", "setup": "Base breakout", "time": "10:15", "entry": 100.0},
+        {"symbol": "DOWNONLY", "direction": "DOWN", "engine": "select", "setup": "Breakdown"},
+    ])
+    assert out["available"] is True
+    assert out["pulse"]["lists_populated"] >= 1
+    assert out["rows"][0]["symbol"] == sym
+    assert out["rows"][0]["live_alert"]["lane"] == "select"
+    assert "intraday" in out["rows"][0]["pillars"]
+    json.dumps(out)

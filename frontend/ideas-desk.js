@@ -208,6 +208,9 @@
     asked: {},          // key → a request is out
     quotes: {},         // symbol → /watchlist/quotes row
     quoteAsked: {},     // symbol → asked at (ms)
+    confluence: null,   // /ideas/confluence answer
+    confluenceAsked: false,
+    peek: null,         // symbol currently expanded in-place on the chosen list
     alerts: null,       // { d, b, at } from the last good read
     alertsTried: false, // a read has finished, good or not
     alertsBusy: false,
@@ -218,6 +221,29 @@
     ownerMsg: '',       // the last owner action's answer, kept until the next
     ownerBusy: ''       // the owner button waiting on the server
   };
+
+  /* Saved portfolio symbols from localStorage (portfolio.js), for an instant
+     "Owned" badge without adding any network call. */
+  function portfolioSet() {
+    var owned = {};
+    try {
+      var saved = JSON.parse(localStorage.getItem('altaha-portfolios') || '{}');
+      Object.keys(saved || {}).forEach(function (k) {
+        var rows = (saved[k] && (saved[k].holdings || saved[k].rows)) || (Array.isArray(saved[k]) ? saved[k] : []);
+        rows.forEach(function (h) {
+          var s = String((h && (h.symbol || h.ticker)) || '').trim().toUpperCase().replace(/\.(NS|BO)$/, '');
+          if (s) owned[s] = true;
+        });
+      });
+      var draft = JSON.parse(localStorage.getItem('altaha-portfolio-draft-v1') || 'null');
+      var drows = (draft && (draft.holdings || draft.rows)) || (Array.isArray(draft) ? draft : []);
+      drows.forEach(function (h) {
+        var s = String((h && (h.symbol || h.ticker)) || '').trim().toUpperCase().replace(/\.(NS|BO)$/, '');
+        if (s) owned[s] = true;
+      });
+    } catch (e) {}
+    return owned;
+  }
 
   /* ── Addresses ────────────────────────────────────────────────────────── */
 
@@ -354,6 +380,7 @@
           : st.stopped_early ? (st.stopped_reason || 'The scan stopped before the end.') : 'Scan finished. The lists are fresh.';
         // Every list is ranked by the scan: ask for each again, past the cache.
         PILLARS.forEach(function (p) { p.lists.forEach(function (k) { loadList(k, true, true); }); });
+        loadConfluence(true);
         paintScan();
       });
     }, 3000);
@@ -399,7 +426,7 @@
     }
     return '<a class="idk-tg" href="' + esc(url) + '" target="_blank" rel="noopener">' +
       '<span class="idk-tg-ic">' + TG + '</span>' +
-      '<span class="idk-tg-t"><b>Get every call on Telegram</b><small>Free. ★ Select and Classic calls the moment they fire. Opens Telegram, then tap Join.</small></span>' +
+      '<span class="idk-tg-t"><b>Get every call on Telegram</b><small>Free. ★ Select, 📈 Swing and Classic calls the moment they fire. Opens Telegram, then tap Join.</small></span>' +
       '<span class="idk-tg-go">Join channel ' + ARROW + '</span>' +
     '</a>';
   }
@@ -413,12 +440,74 @@
         '<h1 class="idk-title">Where do you want to look today?</h1>' +
         '<p class="idk-lede">Three desks. Lists are ranked after every close; alerts fire live through the session.</p>' +
       '</header>' +
+      '<div id="idk-spot"></div>' +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
       toolsHTML() +
       '<p class="idk-disc">Lists and alerts are measurements, not recommendations. The past does not promise the future. ' +
         '<button type="button" class="idk-ownerlink" data-own="owner">Owner</button></p>' +
     '</div>';
+  }
+
+  /* ── Top Agreement Spotlight (multiple desks agreeing today) ──────────── */
+
+  function spotHTML() {
+    var c = S.confluence;
+    if (!c || !c.available || !(c.rows || []).length) return '';
+    var guest = signedOut();
+    var owned = portfolioSet();
+    /* Signed-out readers never see active live intraday alerts; keep only
+       stocks that already agree across two or more public Ideas lists. */
+    var rows = (c.rows || []).filter(function (r) {
+      var listN = (r.lists || []).length;
+      return guest ? listN >= 2 : (listN + (r.live_alert ? 1 : 0)) >= 2;
+    }).slice(0, 4);
+    if (!rows.length) return '';
+    var p = c.pulse || {};
+    var meta = [];
+    if (finite(p.multi_desk) && p.multi_desk > 0) meta.push(plural(p.multi_desk, 'stock', 'stocks') + ' on 2+ desks');
+    if (finite(p.breakout_watch) && p.breakout_watch > 0) meta.push(p.breakout_watch + ' bases near breakout');
+    return '<section class="idk-spot" aria-labelledby="idk-spot-t">' +
+      '<header class="idk-spot-h">' +
+        '<div><p class="idk-kicker">Top agreement today</p>' +
+        '<h2 class="idk-spot-title" id="idk-spot-t">Where multiple desks agree</h2></div>' +
+        (meta.length ? '<p class="idk-spot-meta">' + esc(meta.join(' · ')) + '</p>' : '') +
+      '</header>' +
+      '<div class="idk-spot-grid">' + rows.map(function (r) {
+        var sym = String(r.symbol || '').toUpperCase();
+        var q = S.quotes[sym] || null;
+        var price = q && finite(q.ltp) ? q.ltp : r.price;
+        var chg = q && finite(q.change_pct) ? q.change_pct : null;
+        var tags = (r.lists || []).slice(0, 3).map(function (l) {
+          return '<span class="idk-spot-tag' + (l.pillar === 'fundamentals' ? ' is-fund' : '') + '">' +
+            esc(l.label) + ' <i>#' + l.rank + '</i></span>';
+        });
+        if (!guest && r.live_alert) {
+          tags.push('<span class="idk-spot-tag is-live">' + esc(r.live_alert.label || '★ Live Alert') + '</span>');
+        }
+        var hook = r.story
+          ? '<p class="idk-spot-story is-' + esc(r.story.tone || 'info') + '"><b>' + esc(r.story.tag) + '</b> ' + esc(r.story.text) + '</p>'
+          : '';
+        var warn = (r.cautions && r.cautions[0])
+          ? '<p class="idk-spot-warn" title="' + esc(r.cautions[0].detail || '') + '">⚠ ' + esc(r.cautions[0].label) + '</p>'
+          : '';
+        return '<a class="idk-spot-card" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
+          '<div class="idk-spot-top">' +
+            '<span class="idk-spot-id"><span class="idk-spot-sym">' + esc(r.symbol) + '</span>' +
+              (owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') +
+              '<span class="idk-spot-name">' + esc(r.name || r.symbol) + '</span></span>' +
+            '<span class="idk-spot-px"><b>' + px(price) + '</b>' +
+              (chg !== null ? '<small class="' + tone(chg) + '">' + arrowed(chg) + '</small>' : '') + '</span>' +
+          '</div>' +
+          '<div class="idk-spot-tags">' + tags.join('') + '</div>' +
+          hook + warn +
+        '</a>';
+      }).join('') + '</div></section>';
+  }
+
+  function paintSpot() {
+    var box = $('idk-spot');
+    if (box) box.innerHTML = spotHTML();
   }
 
   function toolsHTML() {
@@ -563,32 +652,202 @@
 
   /* ── The ranked picks under the cards ─────────────────────────────────── */
 
-  function rowHTML(r, i) {
-    var q = S.quotes[String(r.symbol || '').toUpperCase()] || null;
+  /* Freshness & live progress since the scan first listed this stock. */
+  function callAgeHTML(r) {
+    var c = r && r.call;
+    if (!c) return '';
+    if (c.is_new || c.scans_seen === 1 || c.days === 0) {
+      return '<span class="idk-fresh is-new" title="First appeared in this scan">NEW</span>';
+    }
+    var parts = [];
+    if (finite(c.days)) parts.push('Day ' + Math.max(1, Number(c.days)));
+    if (finite(c.move_pct)) parts.push(signed(c.move_pct));
+    if (!parts.length) return '';
+    var cls = finite(c.move_pct) ? (Number(c.move_pct) > 0 ? ' is-up' : Number(c.move_pct) < 0 ? ' is-dn' : '') : '';
+    var tip = c.called && c.called.date ? 'First listed ' + c.called.date + (finite(c.called_price) ? ' at ' + px(c.called_price) : '') : '';
+    return '<span class="idk-fresh' + cls + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(parts.join(' · ')) + '</span>';
+  }
+
+  /* Visual Exit → Called → Current → Target rail inside the Quick-Peek drawer. */
+  function pickRailHTML(r, price) {
+    var p = r && r.plan;
+    if (!p || p.style !== 'hold' || !finite(p.stop) || !finite(p.aim)) return '';
+    var sl = Number(p.stop), tg = Number(p.aim);
+    var entry = finite(p.entry) ? Number(p.entry) : (r.call && finite(r.call.called_price) ? Number(r.call.called_price) : Number(r.price));
+    if (!finite(entry) || tg <= sl) return '';
+    var at = function (v) { return Math.round(Math.max(0, Math.min(1, (v - sl) / (tg - sl))) * 1000) / 10; };
+    var ePos = at(entry), nowPos = finite(price) ? at(Number(price)) : ePos;
+    var up = Number(price || entry) >= entry;
+    var fill = '<span class="idk-rail-fill ' + (up ? 'up' : 'dn') + '" style="left:' + Math.min(ePos, nowPos) + '%;width:' + Math.abs(nowPos - ePos).toFixed(1) + '%"></span>';
+    return '<div class="idk-peek-rail">' +
+      '<div class="idk-rail" role="img" aria-label="Exit ' + esc(px(sl)) + ', called ' + esc(px(entry)) + ', now ' + esc(px(price)) + ', target ' + esc(px(tg)) + '">' +
+        '<span class="idk-rail-track"></span>' + fill +
+        '<span class="idk-rail-tick is-sl" style="left:0%"></span>' +
+        '<span class="idk-rail-tick" style="left:' + ePos + '%"></span>' +
+        '<span class="idk-rail-tick is-tg" style="left:100%"></span>' +
+        '<span class="idk-rail-now ' + (up ? 'up' : 'dn') + '" style="left:' + nowPos + '%"></span>' +
+      '</div>' +
+      '<div class="idk-rail-l" aria-hidden="true">' +
+        '<span style="left:0%"><b>Exit</b>' + px(sl) + '</span>' +
+        '<span style="left:' + ePos + '%"><b>Called</b>' + px(entry) + '</span>' +
+        '<span style="left:100%"><b>Target</b>' + px(tg) + '</span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  /* Inline Quick-Peek drawer: story, reasons, score drivers, and honest risks
+     without jumping away from the Ideas desk. */
+  function peekHTML(r, price) {
+    var whys = (r.why || []).filter(function (w) { return !(r.pattern && w === r.pattern); });
+    var evs = (r.evidence || []).slice(0, 4).map(function (e) {
+      var lbl = e.factor || e.key || '';
+      var pts = finite(e.points) && finite(e.of) && Number(e.of) > 1
+        ? ' <b>' + Number(e.points).toFixed(0) + '/' + Number(e.of).toFixed(0) + '</b>' : '';
+      return '<li><span>' + esc(lbl) + pts + '</span>' + (e.detail ? '<small>' + esc(e.detail) + '</small>' : '') + '</li>';
+    }).join('');
+    var stories = [];
+    if (r.order && finite(r.order.value_cr)) {
+      stories.push('<p class="idk-peek-fact"><b>Order win</b> ₹' + Number(r.order.value_cr).toLocaleString('en-IN', { maximumFractionDigits: 0 }) +
+        ' Cr' + (finite(r.order.pct_of_market_cap) ? ' (' + Number(r.order.pct_of_market_cap).toFixed(1) + '% of market value)' : '') +
+        (r.order.date ? ' · ' + esc(r.order.date) : '') + '</p>');
+    }
+    var cc = r.catalysts && r.catalysts.concall;
+    if (cc && (cc.headline || cc.said)) {
+      stories.push('<p class="idk-peek-fact"><b>Earnings call' + (cc.quarter ? ' (' + esc(cc.quarter) + ')' : '') + '</b> ' +
+        esc(cc.headline || '') + (cc.said ? ' — “' + esc(cc.said) + '”' : '') + '</p>');
+    }
+    if (r.policy && (r.policy.reason || r.policy.title)) {
+      var pdir = r.policy.direction === 'hurt' ? 'Policy headwind' : 'Policy tailwind';
+      stories.push('<p class="idk-peek-fact"><b>' + esc(pdir + (r.policy.source ? ' · ' + r.policy.source : '')) + '</b> ' +
+        esc(r.policy.reason || r.policy.title) +
+        (r.policy.link ? ' <a href="' + esc(r.policy.link) + '" target="_blank" rel="noopener">Circular ↗</a>' : '') + '</p>');
+    }
+    if (r.deal && finite(r.deal.net_cr)) {
+      var dkind = (r.deal.block ? 'Block ' : 'Bulk ') + (r.deal.side === 'SELL' ? 'outflow' : 'inflow');
+      stories.push('<p class="idk-peek-fact"><b>' + esc(dkind) + '</b> ₹' + Number(r.deal.net_cr).toFixed(1) + ' Cr net' +
+        (r.deal.client ? ' · ' + esc(r.deal.client) : '') + '</p>');
+    }
+    if (r.results && finite(r.results.move_pct)) {
+      stories.push('<p class="idk-peek-fact"><b>Latest results</b> ' + signed(r.results.move_pct) + ' on results day' +
+        (finite(r.results.pat_yoy_pct) && Math.abs(r.results.pat_yoy_pct) < 1000
+          ? ' · profit ' + signed(r.results.pat_yoy_pct, 0) + ' YoY' : '') + '</p>');
+    }
+    var cautions = (r.cautions || []).map(function (c) {
+      return '<p class="idk-peek-warn is-' + esc(c.tone || 'warn') + '"><b>⚠ ' + esc(c.label) + '</b> ' + esc(c.detail || '') + '</p>';
+    }).join('');
+    var f = r.leader && r.leader.fundamentals;
+    var stats = [];
+    if (f) {
+      if (finite(f.roce_pct) && !f.is_financial) stats.push('ROCE ' + Number(f.roce_pct).toFixed(0) + '%');
+      if (finite(f.roe_pct) && f.is_financial) stats.push('ROE ' + Number(f.roe_pct).toFixed(0) + '%');
+      if (finite(f.revenue_yoy_pct) && Math.abs(f.revenue_yoy_pct) < 1000) stats.push('Sales ' + signed(f.revenue_yoy_pct, 0) + ' YoY');
+      if (finite(f.pe) && Number(f.pe) > 0) stats.push('P/E ' + Number(f.pe).toFixed(0));
+      if (finite(f.f_score)) stats.push('F-score ' + Number(f.f_score).toFixed(0) + '/9');
+    }
+    return '<div class="idk-peek">' +
+      pickRailHTML(r, price) +
+      (stats.length ? '<div class="idk-peek-stats">' + stats.map(function (st) { return '<span>' + esc(st) + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="idk-peek-cols">' +
+        '<div><p class="idk-peek-h">Why it is on this list</p>' +
+          (whys.length ? '<div class="idk-peek-chips">' + whys.map(function (w) { return '<span>' + esc(w) + '</span>'; }).join('') + '</div>' : '') +
+          (evs ? '<ul class="idk-peek-ev">' + evs + '</ul>' : '') +
+        '</div>' +
+        '<div><p class="idk-peek-h">Story &amp; what to watch</p>' +
+          (stories.length ? stories.join('') : '<p class="idk-peek-quiet">No fresh order, concall, policy circular, or large deal in the window.</p>') +
+          cautions +
+        '</div>' +
+      '</div>' +
+      '<footer class="idk-peek-f">' +
+        '<a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">Open full stock analysis ' + ARROW + '</a>' +
+        (r.call && r.call.called && r.call.called.date ? '<span class="idk-note">First listed ' + esc(r.call.called.date) + (finite(r.call.called_price) ? ' at ' + px(r.call.called_price) : '') + '</span>' : '') +
+      '</footer>' +
+    '</div>';
+  }
+
+  function rowHTML(r, i, owned) {
+    var sym = String(r.symbol || '').toUpperCase();
+    var q = S.quotes[sym] || null;
     var plan = r.plan || {}, held = plan.style === 'hold';
     var price = q && finite(q.ltp) ? q.ltp : r.price;
     var chg = q && finite(q.change_pct) ? q.change_pct : null;
     var why = (r.why || []).filter(function (w) { return !(r.pattern && w === r.pattern); })[0] || '';
     var score = finite(r.conviction) ? Math.round(r.conviction) : null;
-    return '<li><a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
-      '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
-      '<span class="idk-row-id"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' +
-        '<span class="idk-row-name">' + esc(r.name || r.symbol) + '</span></span>' +
-      '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
-        (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
-        (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') + '</span>' +
-      '<span class="idk-row-px"><b>' + px(price) + '</b>' +
-        '<small class="' + tone(chg) + '">' + (chg === null ? (q ? '—' : 'at the scan') : arrowed(chg) + ' today') + '</small></span>' +
-      '<span class="idk-row-score" title="Altaha Score on this list, out of 100">' + (score === null ? '—' : score) + '<small>Score</small></span>' +
-      '<span class="idk-row-plan">' +
-        (held && finite(plan.aim) ? '<span class="idk-badge is-aim">Target ' + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
-        (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
-      '</span>' +
-    '</a></li>';
+    var isOpen = S.peek === sym;
+    var story = r.story
+      ? '<span class="idk-story is-' + esc(r.story.tone || 'info') + '" title="' + esc(r.story.tag + ': ' + r.story.text) + '"><b>' + esc(r.story.tag) + '</b> ' + esc(r.story.text) + '</span>'
+      : '';
+    var caution = (r.cautions && r.cautions[0])
+      ? '<span class="idk-caution is-' + esc(r.cautions[0].tone || 'warn') + '" title="' + esc(r.cautions[0].detail || '') + '">⚠ ' + esc(r.cautions[0].label) + '</span>'
+      : '';
+    return '<li class="idk-item' + (isOpen ? ' is-open' : '') + '">' +
+      '<div class="idk-row-wrap">' +
+        '<a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
+          '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
+          '<span class="idk-row-id">' +
+            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' + callAgeHTML(r) +
+              (owned && owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') + '</span>' +
+            '<span class="idk-row-name">' + esc(r.name || r.symbol) + '</span>' +
+          '</span>' +
+          '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
+            (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
+            (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') +
+            story + caution +
+          '</span>' +
+          '<span class="idk-row-px"><b>' + px(price) + '</b>' +
+            '<small class="' + tone(chg) + '">' + (chg === null ? (q ? '—' : 'at the scan') : arrowed(chg) + ' today') + '</small></span>' +
+          '<span class="idk-row-score" title="Altaha Score on this list, out of 100">' + (score === null ? '—' : score) + '<small>Score</small></span>' +
+          '<span class="idk-row-plan">' +
+            (held && finite(plan.aim) ? '<span class="idk-badge is-aim">Target ' + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
+            (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
+          '</span>' +
+        '</a>' +
+        '<button type="button" class="idk-peek-btn' + (isOpen ? ' on' : '') + '" data-peek="' + esc(sym) + '" aria-expanded="' + isOpen + '" title="Quick peek at levels, story &amp; risks">' +
+          (isOpen ? 'Hide' : 'Peek') + '<i>▾</i></button>' +
+      '</div>' +
+      (isOpen ? peekHTML(r, price) : '') +
+    '</li>';
+  }
+
+  /* Live scoreboard printed under the rows once this recipe has logged calls. */
+  function liveStripHTML(d) {
+    var l = d && d.live;
+    if (!l || d.study_current === false || d.recipe_current === false || !finite(l.calls) || Number(l.calls) < 1) return '';
+    var bits = [];
+    if (finite(l.open) && Number(l.open) > 0) {
+      bits.push(l.open_up + '/' + l.open + ' active picks up' + (finite(l.open_avg_pct) ? ' (' + signed(l.open_avg_pct) + ' avg)' : ''));
+    }
+    if (finite(l.closed) && Number(l.closed) > 0) {
+      bits.push(l.closed_up + '/' + l.closed + ' closed up' + (finite(l.closed_avg_pct) ? ' (' + signed(l.closed_avg_pct) + ' avg)' : ''));
+    }
+    if (l.best_open && l.best_open.symbol && finite(l.best_open.move_pct)) {
+      bits.push('top active: ' + l.best_open.symbol + ' ' + signed(l.best_open.move_pct));
+    }
+    if (!bits.length) return '';
+    return '<p class="idk-live-strip"><span class="idk-live-tag">Live record</span>' +
+      (l.since ? 'Since ' + esc(l.since) + ' · ' : '') + esc(bits.join(' · ')) + '</p>';
+  }
+
+  /* Under Breakouts: tight bases sitting just below their breakout level. */
+  function watchStripHTML(key, d) {
+    if (key !== 'breakout') return '';
+    var rows = (d && d.watch) || [];
+    if (!rows.length) return '';
+    return '<div class="idk-watch">' +
+      '<div class="idk-watch-h"><p class="idk-kicker">Watch closely · almost there</p>' +
+      '<span class="idk-note">' + plural(rows.length, 'tight base', 'tight bases') + ' within 3% of breaking out</span></div>' +
+      '<div class="idk-watch-grid">' + rows.slice(0, 6).map(function (w) {
+        return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
+          '<span class="idk-watch-top"><b>' + esc(w.symbol) + '</b>' +
+            (finite(w.to_top_pct) ? '<span class="idk-watch-away">' + Number(w.to_top_pct).toFixed(1) + '% away</span>' : '') + '</span>' +
+          '<span class="idk-watch-sub">' + (w.pattern ? esc(w.pattern) + ' · ' : '') + 'Top ' + px(w.top) +
+            (finite(w.width_pct) ? ' · ' + Number(w.width_pct).toFixed(0) + '% box' : '') + '</span>' +
+          (w.catalyst ? '<span class="idk-watch-cat">' + esc(w.catalyst) + '</span>' : '') +
+        '</a>';
+      }).join('') + '</div></div>';
   }
 
   function picksHTML(key) {
-    var s = STRATS[key], d = S.lists[key], P = picks();
+    var s = STRATS[key], d = S.lists[key], P = picks(), owned = portfolioSet();
     var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
       '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
       '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' +
@@ -605,15 +864,16 @@
       body = '<p class="idk-quiet">' + esc(d.empty_text || 'Nothing passed every test in this scan.') + '</p>';
     } else {
       body = (d.staleness && d.staleness.warn ? '<p class="idk-stale">' + esc(d.staleness.text || 'This list is old.') + '</p>' : '') +
-        '<ol class="idk-rows">' + (S.expanded[key] ? d.rows : d.rows.slice(0, 5)).map(rowHTML).join('') + '</ol>';
+        '<ol class="idk-rows">' + (S.expanded[key] ? d.rows : d.rows.slice(0, 5)).map(function (r, i) { return rowHTML(r, i, owned); }).join('') + '</ol>' +
+        liveStripHTML(d);
     }
     var n = d && d.rows ? d.rows.length : 0, open = !!S.expanded[key];
-    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body +
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body + watchStripHTML(key, d) +
       (n ? '<footer class="idk-picks-f">' +
         (n > 5 ? '<button type="button" class="idk-seeall" data-see="' + key + '" aria-expanded="' + open + '">' +
           (open ? 'Show the top 5' : 'See all ' + n + ' picks') + ' <span class="idk-chev' + (open ? ' up' : '') + '" aria-hidden="true">' + CHEV + '</span></button>'
           : '<span class="idk-note">All ' + plural(n, 'pick', 'picks') + ' on this list.</span>') +
-        '<span class="idk-note">Target marks a good result; the exit is the price that ends the idea.</span></footer>' : '') +
+        '<span class="idk-note">Target marks a good result; tap Peek for levels, story &amp; risks.</span></footer>' : '') +
     '</section>';
   }
 
@@ -784,6 +1044,43 @@
       '</div><p class="idk-lane-cap">' + esc(cap) + '</p></div>';
   }
 
+  /* Intraday radar: stocks testing a level right now (live), or closest to a
+     level for the next session (closed). Signed-in readers only. */
+  function radarStripHTML(b, c, guest) {
+    if (guest || !b) return '';
+    var L = logic();
+    var waiting = (L && L.radarSort ? L.radarSort(b.waiting || []) : (b.waiting || []));
+    if (waiting.length) {
+      return '<section class="idk-watch idk-radar">' +
+        '<div class="idk-watch-h"><p class="idk-kicker">Testing a level right now</p>' +
+        '<span class="idk-note">' + plural(waiting.length, 'stock', 'stocks') + ' knocking on a breakout level</span></div>' +
+        '<div class="idk-watch-grid">' + waiting.slice(0, 6).map(function (w) {
+          var dn = w.dir === 'DOWN';
+          return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
+            '<span class="idk-watch-top"><b>' + esc(w.symbol) + '</b>' +
+              '<span class="idk-watch-away ' + (dn ? 'dn' : 'up') + '">' + (dn ? '▼ ' : '▲ ') + px(w.price) + '</span></span>' +
+            '<span class="idk-watch-sub">' + esc(w.setup || 'Level') + ' ' + px(w.level) + '</span>' +
+            (w.why ? '<span class="idk-watch-cat">' + esc(w.why) + '</span>' : '') +
+          '</a>';
+        }).join('') + '</div></section>';
+    }
+    var near = b.near || [];
+    if (!c.open && near.length) {
+      return '<section class="idk-watch idk-radar">' +
+        '<div class="idk-watch-h"><p class="idk-kicker">Closest to a level · next session</p>' +
+        '<span class="idk-note">' + plural(near.length, 'stock', 'stocks') + ' sitting within 3% of a breakout</span></div>' +
+        '<div class="idk-watch-grid">' + near.slice(0, 6).map(function (w) {
+          var dn = w.dir === 'DOWN';
+          return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
+            '<span class="idk-watch-top"><b>' + esc(w.symbol) + '</b>' +
+              (finite(w.away_pct) ? '<span class="idk-watch-away">' + Number(w.away_pct).toFixed(1) + '% away</span>' : '') + '</span>' +
+            '<span class="idk-watch-sub">' + (dn ? '▼ ' : '▲ ') + esc(w.label || w.kind || 'Level') + ' ' + px(w.level) + '</span>' +
+          '</a>';
+        }).join('') + '</div></section>';
+    }
+    return '';
+  }
+
   function intradayPanel() {
     var L = logic(), a = S.alerts;
     if (!L || !a) {
@@ -811,6 +1108,7 @@
       out += '<div class="idk-call-grid">' + items.map(function (it) { return callHTML(it, false); }).join('') + '</div>';
     }
     out += '</div>';
+    out += radarStripHTML(a.b, c, guest);
     out += '<p class="idk-full"><button type="button" class="idk-seeall" data-goto="research/live">Open the full alerts desk ' + ARROW + '</button>' +
       '<span class="idk-note">The record, the stocks testing a level right now, and Telegram alerts.</span></p>';
     return out;
@@ -833,8 +1131,8 @@
         fake + fake +
       '</div>' +
       '<div class="idk-unlock" role="region" aria-labelledby="idk-unlock-t">' +
-        '<div><p class="idk-unlock-t" id="idk-unlock-t">Sign in to unlock live ★ Select &amp; Classic calls, stop/target rails &amp; Telegram alerts</p>' +
-        '<p class="idk-note">' + c.select + ' Select and ' + c.classic + ' Classic calls today. No password: we email you a six-digit code. It is free.</p></div>' +
+        '<div><p class="idk-unlock-t" id="idk-unlock-t">Sign in to unlock live ★ Select, 📈 Swing &amp; Classic calls, stop/target rails &amp; Telegram alerts</p>' +
+        '<p class="idk-note">' + c.select + ' Select, ' + c.swing + ' Swing and ' + c.classic + ' Classic calls today. No password: we email you a six-digit code. It is free.</p></div>' +
         '<a class="idk-signin" href="' + esc(signinHref()) + '">Sign in</a>' +
       '</div>';
   }
@@ -872,9 +1170,33 @@
     host.innerHTML = picksHTML(S.chosen[S.pillar]);
   }
 
-  function paintAll(animate) { paintDoors(); paintPanel(animate); }
+  function paintAll(animate) { paintSpot(); paintDoors(); paintPanel(animate); }
 
   /* ── Data ─────────────────────────────────────────────────────────────── */
+
+  function loadConfluence(force) {
+    if (S.confluenceAsked && !force) return;
+    S.confluenceAsked = true;
+    getJSON('/ideas/confluence?limit=6', 25000).then(function (d) {
+      if (!d) { S.confluenceAsked = false; return; }
+      S.confluence = d;
+      paintSpot();
+      var syms = (d.rows || []).slice(0, 4).map(function (r) { return String(r.symbol || '').toUpperCase(); }).filter(Boolean);
+      loadQuotesList(syms);
+    });
+  }
+
+  function loadQuotesList(syms) {
+    var now = Date.now();
+    var want = (syms || []).filter(function (s) { return s && !(S.quoteAsked[s] && now - S.quoteAsked[s] < 60000); });
+    if (!want.length) return;
+    want.forEach(function (s) { S.quoteAsked[s] = now; });
+    getJSON('/watchlist/quotes?symbols=' + encodeURIComponent(want.join(',')), 30000).then(function (q) {
+      ((q && q.rows) || []).forEach(function (r) { if (r && r.symbol) S.quotes[String(r.symbol).toUpperCase()] = r; });
+      paintSpot();
+      paintPicks();
+    });
+  }
 
   function loadList(key, force, fresh) {
     var P = picks();
@@ -956,6 +1278,7 @@
     if (IDS.indexOf(id) < 0) return;
     var changed = id !== S.pillar;
     S.pillar = id;
+    if (changed) S.peek = null;
     paintAll(changed);
     if (focusTab) { var t = $('idk-tab-' + id); if (t) t.focus(); }
     if (id === 'intraday') { if (!S.alerts || Date.now() - S.alerts.at > 15000) loadAlerts().then(schedule); else schedule(); }
@@ -969,6 +1292,7 @@
     var p = pillar(S.pillar);
     if (p.lists.indexOf(key) < 0) return;
     S.chosen[p.id] = key;
+    S.peek = null;
     S.host.querySelectorAll('.idk-strat').forEach(function (b) {
       var on = b.dataset.list === key;
       b.classList.toggle('on', on);
@@ -1014,6 +1338,13 @@
         else { S.lists[k] = null; paintPicks(); loadList(k, true); }
         return;
       }
+      var peek = t.closest('[data-peek]');
+      if (peek) {
+        var sym = String(peek.dataset.peek || '').toUpperCase();
+        S.peek = S.peek === sym ? null : sym;
+        paintPicks();
+        return;
+      }
       var see = t.closest('[data-see]');
       if (see) {
         var sk = see.dataset.see;
@@ -1026,7 +1357,7 @@
         if (!S.expanded[sk]) { var top = $('idk-picks'); if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start' }); }
         return;
       }
-      var row = t.closest('.idk-row');
+      var row = t.closest('.idk-row, .idk-spot-card, .idk-watch-chip, .idk-peek-open');
       if (row && window.AltahaOpenStock && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
         e.preventDefault();
         window.AltahaOpenStock(row.dataset.t, 'ideas-desk');
@@ -1104,6 +1435,7 @@
     S.on = host.style.display !== 'none';
     // The door opened first fills first; the others follow, so every door's
     // count is there by the time a reader looks across.
+    loadConfluence();
     loadPillar(S.pillar);
     loadQuotes(S.chosen[S.pillar]);
     var later = function () { PILLARS.forEach(function (p) { if (p.lists.length) loadPillar(p.id); }); };
@@ -1119,7 +1451,7 @@
   }
 
   window.addEventListener('altaha:navigate', onNavigate);
-  window.addEventListener('altaha-auth', function () { if (S.host && S.pillar === 'intraday') paintPanel(false); });
+  window.addEventListener('altaha-auth', function () { if (S.host) { paintSpot(); if (S.pillar === 'intraday') paintPanel(false); } });
   document.addEventListener('visibilitychange', function () { if (S.on && !document.hidden) tick(); });
 
   window.AltahaIdeasDesk = {
