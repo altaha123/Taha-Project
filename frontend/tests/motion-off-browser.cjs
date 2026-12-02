@@ -83,7 +83,7 @@ const SETTINGS = [
       // opening screen must not depend on the engine answering.
       await context.route('**/*', r =>
         r.request().url().includes('127.0.0.1') ? r.continue() : r.abort());
-      await page.goto('http://127.0.0.1:8767/', { waitUntil: 'domcontentloaded' });
+      await page.goto('http://127.0.0.1:8767/#discover/today', { waitUntil: 'domcontentloaded' });
       await page.locator('#view-today .dr-title').waitFor();
       // Past the played() timer, which is the last thing that can rescue a
       // reveal somebody else has frozen.

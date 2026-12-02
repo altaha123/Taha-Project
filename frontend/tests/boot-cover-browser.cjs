@@ -77,7 +77,7 @@ function probe(){
     return {context,page,errors};
   }
   try{
-    for(const [url,view] of [['/','view-today'],['/#portfolio','view-portfolio'],['/?go=filings','view-filings']]){
+    for(const [url,view] of [['/','view-ideahub'],['/#discover','view-today'],['/#portfolio','view-portfolio'],['/?go=filings','view-filings']]){
       const {context,page,errors}=await open(url);
       await page.waitForFunction(()=>!document.getElementById('sh-bootcover'),null,{timeout:8000});
       await page.waitForTimeout(700);

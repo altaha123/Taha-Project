@@ -240,30 +240,8 @@
 
   var DOORS = [
     {
-      id: 'discover', label: 'Market', question: 'What is happening today?',
-      lead: 'Prices, sectors, flows and everything that happened today.',
-      mark: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-      groups: [
-        { id: 'live', title: 'Live market' },
-        { id: 'flow', title: 'Money flow' },
-        { id: 'news', title: 'Company news' }
-      ],
-      items: [
-        { tab: 'today', label: 'Overview', icon: 'pulse', hint: 'The market at a glance, live', kw: 'home market nifty sensex index sectors heatmap fii dii' },
-        { tab: 'live', g: 'live', label: 'Alerts', icon: 'bell', hint: 'Live intraday calls and consolidation breakouts', kw: 'live scanner intraday volume breakout consolidation 52 week high telegram alert' },
-        { tab: 'deals', g: 'flow', label: 'Big trades', icon: 'exchange', hint: 'Bulk and block deals, and who made them', kw: 'bulk block deals' },
-        { tab: 'wow', g: 'news', label: 'Order wins', icon: 'flag', hint: 'New orders measured against company size', kw: 'wow orders contract' },
-        { tab: 'flows', g: 'flow', label: 'Money flow', icon: 'flows', hint: 'Where FPI, FII and DII money is moving, sector by sector', kw: 'money flow fpi fii dii institutional nsdl sector rotation rrg relative strength accumulation' },
-        { tab: 'special', g: 'flow', label: 'Delivery trends', icon: 'bars', hint: 'Where delivery is running above normal', kw: 'delivery special accumulation spike demat bhavcopy' },
-        { tab: 'results', g: 'news', label: 'Results calendar', icon: 'calendar', hint: 'Who reports yesterday, today and this week', kw: 'results earnings quarterly calendar' },
-        { tab: 'filings', g: 'news', label: 'Filings & news', icon: 'document', hint: 'Company announcements as they are filed', kw: 'news announcements filings exchange' },
-        { tab: 'options', g: 'live', label: 'Options', icon: 'layers', hint: 'Option prices and open interest', kw: 'options open interest oi derivatives fno chain' },
-        { tab: 'screener', label: 'Market board', icon: 'bars', hint: 'The market board and a stock search box', kw: 'analysis board movers', quiet: true }
-      ]
-    },
-    {
       id: 'research', label: 'Ideas', question: 'What should I look at?',
-      lead: 'Our stock picks first, then every other way to find a stock.',
+      lead: 'Fundamentals, chart setups and today’s intraday alerts, then every other way to find a stock.',
       mark: '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.3 5-5 2.2 2.3-5Z"/>',
       groups: [
         { id: 'find', title: 'Find stocks' },
@@ -277,7 +255,15 @@
         { id: 'proof', title: 'Our record', stack: true }
       ],
       items: [
-        { tab: 'ideahub', label: 'Overview', icon: 'bulb', hint: 'Our stock picks, and every other way to find a stock', kw: 'ideas find discover picks' },
+        { tab: 'ideahub', label: 'Overview', icon: 'bulb', hint: 'Fundamentals, Technicals & Charts and Intraday Alerts', kw: 'ideas find discover picks home fundamentals technicals charts' },
+        /* Alerts moved here from Market: the calls are the Intraday door on
+           Ideas' own page, which section 'discover' with tab 'live' opens
+           (nav.js sends every old way of asking for Alerts there). The full
+           Alerts page, with the record and the radar, is the Alerts desk. */
+        { tab: 'live', section: 'discover', g: 'find', label: 'Intraday alerts', icon: 'bell', hint: '★ Select and Classic calls as they fire',
+          tip: 'Today’s ★ Select and Classic calls', kw: 'alerts live scanner intraday volume breakout consolidation telegram alert select classic calls' },
+        { tab: 'live', g: 'proof', label: 'Alerts desk', icon: 'bell', hint: 'Every intraday call, the record and the stocks testing a level',
+          tip: 'The full alerts page and its record', kw: 'alerts desk record hit rate radar testing level 52 week high telegram owner' },
         /* quiet: the full pick lists are what Ideas' own page leads with and
            its "See all" opens, so listing them beside it in the menu was the
            same thing twice. Search still finds them by name. */
@@ -307,6 +293,27 @@
         { tab: 'charts', g: 'dig', label: 'Charts', icon: 'candles', hint: 'Price charts, drawings, levels and indicators', kw: 'chart technicals rsi macd fibonacci' },
         { tab: 'strategies', g: 'dig', label: 'Strategy lab', icon: 'flask', hint: 'Would a trading rule have beaten holding this stock?', kw: 'strategy strategies backtest back test rules trading system sharpe cagr drawdown golden cross rsi macd bollinger breakout kelly position sizing quants' },
         { tab: 'concalls', g: 'dig', label: 'Concalls', icon: 'chat', hint: 'Earnings calls summarised, key calls first', kw: 'concall earnings call transcript' }
+      ]
+    },
+    {
+      id: 'discover', label: 'Market', question: 'What is happening today?',
+      lead: 'Prices, sectors, flows and everything that happened today.',
+      mark: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+      groups: [
+        { id: 'live', title: 'Live market' },
+        { id: 'flow', title: 'Money flow' },
+        { id: 'news', title: 'Company news' }
+      ],
+      items: [
+        { tab: 'today', label: 'Overview', icon: 'pulse', hint: 'The market at a glance, live', kw: 'home market nifty sensex index sectors heatmap fii dii' },
+        { tab: 'deals', g: 'flow', label: 'Big trades', icon: 'exchange', hint: 'Bulk and block deals, and who made them', kw: 'bulk block deals' },
+        { tab: 'wow', g: 'news', label: 'Order wins', icon: 'flag', hint: 'New orders measured against company size', kw: 'wow orders contract' },
+        { tab: 'flows', g: 'flow', label: 'Money flow', icon: 'flows', hint: 'Where FPI, FII and DII money is moving, sector by sector', kw: 'money flow fpi fii dii institutional nsdl sector rotation rrg relative strength accumulation' },
+        { tab: 'special', g: 'flow', label: 'Delivery trends', icon: 'bars', hint: 'Where delivery is running above normal', kw: 'delivery special accumulation spike demat bhavcopy' },
+        { tab: 'results', g: 'news', label: 'Results calendar', icon: 'calendar', hint: 'Who reports yesterday, today and this week', kw: 'results earnings quarterly calendar' },
+        { tab: 'filings', g: 'news', label: 'Filings & news', icon: 'document', hint: 'Company announcements as they are filed', kw: 'news announcements filings exchange' },
+        { tab: 'options', g: 'live', label: 'Options', icon: 'layers', hint: 'Option prices and open interest', kw: 'options open interest oi derivatives fno chain' },
+        { tab: 'screener', label: 'Market board', icon: 'bars', hint: 'The market board and a stock search box', kw: 'analysis board movers', quiet: true }
       ]
     },
     {
@@ -344,7 +351,7 @@
     var out = [];
     DOORS.forEach(function (d) {
       d.items.forEach(function (it) {
-        out.push({ section: d.id, door: d.label, tab: it.tab, href: it.href, label: it.tab && /^(today|ideahub|money)$/.test(it.tab) ? d.label : it.label,
+        out.push({ section: it.section || d.id, door: d.label, tab: it.tab, href: it.href, label: it.tab && /^(today|ideahub|money)$/.test(it.tab) ? d.label : it.label,
                    hint: it.hint, icon: it.icon, kw: it.kw || '' });
       });
     });
@@ -487,6 +494,10 @@
     ticker.innerHTML =
       '<span class="sh-livetag" id="sh-livetag"><i class="sh-dot"></i><span id="sh-livetag-t"></span></span>' +
       '<div class="sh-railbox"><div class="sh-rail" id="sh-rail"></div></div>' +
+      /* Ideas is the home page, so the whole market is one tap from the tape.
+         On the main page nav.js takes the click (data-goto); anywhere else the
+         address does the work. */
+      '<a class="sh-fullmkt" href="./#discover/today" data-goto="discover/today">Full Market<span aria-hidden="true"> →</span></a>' +
       '<span class="sh-ribbon-clock" id="sh-clock"></span>';
 
     var bar = el('div', 'sh-bar');

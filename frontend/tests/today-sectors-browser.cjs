@@ -81,7 +81,7 @@ const server = http.createServer((req, res) => {
       return route.fulfill({ json: { available: false, rows: [], rankings: [], sectors: [], items: [], status: 'idle' } });
     });
 
-    await page.goto('http://127.0.0.1:8791/', { waitUntil: 'domcontentloaded' });
+    await page.goto('http://127.0.0.1:8791/#discover/today', { waitUntil: 'domcontentloaded' });
     /* The page sets scroll-behavior: smooth, and the scroll Playwright makes
        to put a tile under the finger obeys it. While the page is still
        arriving Playwright retries that scroll with a different alignment, and

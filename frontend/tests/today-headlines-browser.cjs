@@ -67,7 +67,7 @@ const server = http.createServer((req, res) => {
     const page = await context.newPage();
     page.on('pageerror', e => errors.push(String(e.stack)));
 
-    await page.goto('http://127.0.0.1:8795/', { waitUntil: 'domcontentloaded' });
+    await page.goto('http://127.0.0.1:8795/#discover/today', { waitUntil: 'domcontentloaded' });
     const list = page.locator('#drt-heads .dr-hlist');
     await list.locator('li').first().waitFor();
     assert.equal(await list.locator('li').count(), 5, `${width}: every story in the feed is listed`);

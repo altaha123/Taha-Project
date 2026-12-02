@@ -102,12 +102,12 @@ async function viewText(page, id) {
   await page.goto('http://127.0.0.1:8781/', { waitUntil: 'load' });
   await page.waitForTimeout(1200);
 
-  // The Ideas door: its page has a card for the styles, and its menu
+  // The Ideas door: its page has the styles in its row of research tools, and its menu
   // carries them as one tool. Convergence was a second entry for the same
   // idea and is a section of the styles page now.
   await page.locator('.sh-door[data-sec="research"]').click();
-  await page.locator('#view-ideahub .dr-tool[data-goto="research/lenses"]').waitFor({ state: 'visible' });
-  assert.match(await page.locator('#view-ideahub .dr-tool[data-goto="research/lenses"]').innerText(), /Investor styles/);
+  await page.locator('#view-ideahub .idk-tool[data-goto="research/lenses"]').waitFor({ state: 'visible' });
+  assert.match(await page.locator('#view-ideahub .idk-tool[data-goto="research/lenses"]').innerText(), /Investor styles/);
   await page.mouse.move(720, 860);
   await page.locator('.sh-doorwrap[data-sec="research"]').hover();
   const bar = page.locator('#sh-mega-research');

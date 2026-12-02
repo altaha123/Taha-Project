@@ -212,17 +212,24 @@
 
   window.addEventListener('storage', e => { if (e.key === KEY || e.key === null) { saved = read(); sync(); } });
   function go(section) {
+    // Alerts is a door on Ideas' page: the Intraday one (ideas-desk.js).
+    if (section === 'alerts') {
+      if (window.AltahaNav) window.AltahaNav.go('research', 'ideahub', true, 'intraday');
+      else location.href = './#ideas/intraday';
+      return;
+    }
     if (window.AltahaNav) window.AltahaNav.go(section, null, true);
     else location.href = './#' + section;
   }
-  /* The phone bar: the three doors, search in the middle where a thumb
-     rests, and Me. It names exactly what the desktop header names, so a
-     reader who learns one has learned the other. The watchlist lives in Me
-     and behind Portfolio; the Watchlist button below stays in the Me menu on a
-     desktop, where it always was. */
+  /* The phone bar: Ideas (the home page), Alerts (Ideas with its Intraday
+     door open), search in the middle where a thumb rests, Market and
+     Portfolio. Me is the round button in the header, on every page. The
+     watchlist lives in Me and behind Portfolio; the Watchlist button below
+     stays in the Me menu on a desktop, where it always was. */
   const DOORS = [
-    ['discover',  'Market',   '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
     ['research',  'Ideas',    '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.3 5-5 2.2 2.3-5Z"/>'],
+    ['alerts',    'Alerts',   '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'],
+    ['discover',  'Market',   '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
     ['portfolio', 'Portfolio', '<circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/>']
   ];
   const icon = d => '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' +
@@ -237,9 +244,7 @@
   const searchButton = barButton('Search', '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/>',
     () => (window.AltahaShell && window.AltahaShell.focusSearch ? window.AltahaShell.focusSearch() : document.getElementById('sh-q')?.focus()),
     'ux-tab ux-fab');
-  const meButton = barButton('Me', '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
-    () => (window.AltahaShell && window.AltahaShell.openMe ? window.AltahaShell.openMe() : document.getElementById('sh-me')?.click()));
-  bar.append(ind, doorButtons[0], doorButtons[1], searchButton, doorButtons[2], meButton); document.body.append(bar);
+  bar.append(ind, doorButtons[0], doorButtons[1], searchButton, doorButtons[2], doorButtons[3]); document.body.append(bar);
   const desktopSave = button('Watchlist', () => open(watch), 'ux-button ux-desktop-save');
   document.querySelector('.sh-right')?.prepend(desktopSave);
   // One way in for the Me menu, the phone sheet and the Portfolio door. On the
@@ -257,14 +262,17 @@
     all.href = './?go=watchlists';
     watch.append(all);
   }
-  const SLOT = { discover: 0, research: 1, portfolio: 3, me: 4 };
+  const SLOT = { research: 0, alerts: 1, discover: 3, portfolio: 4 };
+  /* Ideas with its Intraday door open is the Alerts button's, not Ideas'. */
+  let lastSection = '', intraday = false;
   function active(section) {
+    lastSection = section;
+    const which = section === 'research' && intraday ? 'alerts' : section;
     doorButtons.forEach((b, i) => {
-      if (section === DOORS[i][0]) b.setAttribute('aria-current', 'page');
+      if (which === DOORS[i][0]) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-    if (section === 'me') meButton.setAttribute('aria-current', 'page'); else meButton.removeAttribute('aria-current');
-    const slot = SLOT[section];
+    const slot = SLOT[which];
     ind.style.opacity = slot === undefined ? '0' : '1';
     if (slot !== undefined) ind.style.transform = 'translateX(' + (slot * 100) + '%)';
   }
@@ -272,13 +280,20 @@
      those to the door that now owns them; reading it here beats keeping a
      second copy that can drift. */
   function product(raw) {
-    if (!raw) return 'discover';
+    if (!raw) return 'research';
     const aliases = (window.AltahaNav && window.AltahaNav.aliases) || {};
     const owner = window.AltahaNav && window.AltahaNav.ownerOf ? window.AltahaNav.ownerOf(raw) : null;
     return aliases[raw] || owner || raw;
   }
+  intraday = /^#ideas\/intraday/.test(location.hash) || /^#(discover\/)?live$/.test(location.hash);
   active(/\/stock(\.html|-[^\/]+)?$/.test(location.pathname) ? '' : product(location.hash.slice(1).split('/')[0]));
-  window.addEventListener('altaha:navigate', e => active(e.detail.section));
+  window.addEventListener('altaha:navigate', e => {
+    const d = e.detail || {};
+    if (d.tab !== 'ideahub') intraday = false;
+    else if (d.sub) intraday = String(d.sub).split('/')[0] === 'intraday';
+    active(d.section);
+  });
+  window.addEventListener('altaha:pillar', e => { intraday = !!(e.detail && e.detail.pillar === 'intraday'); if (lastSection === 'research') active('research'); });
 
   const ticker = window.AltahaPageTicker ? window.AltahaPageTicker()
     : new URLSearchParams(location.search).get('ticker');

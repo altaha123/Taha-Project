@@ -1,5 +1,20 @@
 /* Altaha — Navigation
 
+   IDEAS IS THE HOME PAGE (December 2026)
+   The site opens on Ideas, drawn by ideas-desk.js: three doors of its own,
+   Fundamentals, Technicals & Charts and Intraday Alerts. Alerts moved out
+   of Market and into Ideas as its third door, so nobody has to hunt for
+   them. The header reads Ideas · Market · Portfolio. The full Alerts page
+   (the record, the radar, the owner's controls) is still a tool, now behind
+   Ideas at #research/live, one link from the Intraday door.
+
+   Addresses for the doors, which ideas-desk.js keeps current:
+     #ideas/fundamentals[/month|results|long]
+     #ideas/technicals[/breakout|technical|quick|flow|emerging]
+     #ideas/intraday[/select|classic]
+   Every address that used to open Alerts (#discover/live, #live, ?go=live,
+   go('discover', 'live')) opens the Intraday door instead.
+
    THREE DOORS, ONE QUESTION EACH
    The site used to show four menus, seven header buttons and two strips, and
    a phone got one list of all twenty-five destinations. Everything was on
@@ -53,32 +68,12 @@
 
   var SECTIONS = [
     {
-      id: 'discover', label: 'Market',
-      question: 'What is happening today?',
-      blurb: 'What is happening today? Prices, sectors, flows, and everything that happened today',
-      icon: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
-      tabs: [
-        { id: 'today',    label: 'Overview',          hint: 'The market at a glance, live' },
-        { id: 'live',     label: 'Alerts',            hint: 'Intraday signals as they fire' },
-        { id: 'deals',    label: 'Big trades',        hint: 'Bulk and block deals, and who made them' },
-        { id: 'wow',      label: 'Order wins',        hint: 'New orders measured against company size' },
-        { id: 'flows',    label: 'Money flow',        hint: 'Where FPI, FII and DII money is moving, sector by sector' },
-        { id: 'special',  label: 'Delivery trends',   hint: 'Where delivery is running above normal' },
-        { id: 'results',  label: 'Results calendar',  hint: 'Who reports yesterday, today and this week' },
-        { id: 'filings',  label: 'Filings & news',    hint: 'Company announcements as they are filed' },
-        { id: 'options',  label: 'Options',           hint: 'Option prices and open interest' }
-      ],
-      extras: [
-        { id: 'screener', label: 'Market board',      hint: 'The market board and a stock search box' }
-      ]
-    },
-    {
       id: 'research', label: 'Ideas',
       question: 'What should I look at?',
-      blurb: 'What should I look at? The ranked universe, your own screens, and what great investors hold',
+      blurb: 'What should I look at? Fundamentals, chart setups and today\'s intraday alerts, then every other way to find a stock',
       icon: '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.3 5-5 2.2 2.3-5Z"/>',
       tabs: [
-        { id: 'ideahub',     label: 'Overview',        hint: 'Our stock picks, and every other way to find a stock' },
+        { id: 'ideahub',     label: 'Overview',        hint: 'Fundamentals, Technicals & Charts and Intraday Alerts, in three doors' },
         { id: 'calls',       label: 'Track record',    hint: 'Every idea, the day it was made, and its return since' },
         { id: 'query',       label: 'Screener',        hint: 'Pick what you want in a company, or write your own query' },
         { id: 'priceaction', label: 'Price action',    hint: 'Stocks at support or resistance right now, and what the candle there says' },
@@ -93,7 +88,30 @@
          top five of each list) and its "See all" opens this, so a "Stock
          picks" entry beside "Ideas" in the menu was the same thing twice. */
       extras: [
-        { id: 'ideas',       label: 'Stock picks',     hint: 'Picks by holding period and by setup: breakouts, technicals, money flow' }
+        { id: 'ideas',       label: 'Stock picks',     hint: 'Picks by holding period and by setup: breakouts, trend pullbacks, money flow' },
+        /* The full Alerts page: the record, the stocks testing a level and
+           Telegram. The calls themselves are the Intraday door on Ideas'
+           own page; this is where its "full alerts desk" link goes. */
+        { id: 'live',        label: 'Alerts desk',     hint: 'Every intraday call, the record and the stocks testing a level' }
+      ]
+    },
+    {
+      id: 'discover', label: 'Market',
+      question: 'What is happening today?',
+      blurb: 'What is happening today? Prices, sectors, flows, and everything that happened today',
+      icon: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+      tabs: [
+        { id: 'today',    label: 'Overview',          hint: 'The market at a glance, live' },
+        { id: 'deals',    label: 'Big trades',        hint: 'Bulk and block deals, and who made them' },
+        { id: 'wow',      label: 'Order wins',        hint: 'New orders measured against company size' },
+        { id: 'flows',    label: 'Money flow',        hint: 'Where FPI, FII and DII money is moving, sector by sector' },
+        { id: 'special',  label: 'Delivery trends',   hint: 'Where delivery is running above normal' },
+        { id: 'results',  label: 'Results calendar',  hint: 'Who reports yesterday, today and this week' },
+        { id: 'filings',  label: 'Filings & news',    hint: 'Company announcements as they are filed' },
+        { id: 'options',  label: 'Options',           hint: 'Option prices and open interest' }
+      ],
+      extras: [
+        { id: 'screener', label: 'Market board',      hint: 'The market board and a stock search box' }
       ]
     },
     {
@@ -126,7 +144,10 @@
 
   /* The three doors the header and the phone bar show. Me is reached from
      its own button, not as a fourth door. */
-  var DOORS = ['discover', 'research', 'portfolio'];
+  var DOORS = ['research', 'discover', 'portfolio'];
+
+  /* Ideas' own three doors (ideas-desk.js), by the names their addresses use. */
+  var PILLARS = ['fundamentals', 'technicals', 'intraday'];
 
   /* A tool that became part of another tool's page. Convergence (the stocks
      several investor styles agree on) is a section of the Investor styles
@@ -174,10 +195,10 @@
     return n;
   }
 
-  /* The first screen is Market: the market, live, with every tool behind the
-     door one tap away. Looking up one company is the header search, which is
-     on every page, so it no longer needs the landing view to itself. */
-  var HOME = { section: 'discover', tab: 'today' };
+  /* The first screen is Ideas: what to look at, in three doors, with the
+     first list's picks already showing. The market itself is one tap away
+     (Market in the header, and "Full Market" on the ticker). */
+  var HOME = { section: 'research', tab: 'ideahub' };
   var current = { section: HOME.section, tab: HOME.tab };
   var booting = true;
 
@@ -308,7 +329,16 @@
     }
   }
 
-  function go(sectionId, tabId, userInitiated) {
+  /* Alerts are the Intraday door on Ideas' page. Whatever still asks for
+     them the old way (go('discover', 'live'), a lone 'live') lands there; only
+     an explicit ('research', 'live') opens the full Alerts page. */
+  function isOldAlerts(sectionId, tabId) {
+    return (tabId === 'live' && sectionId !== 'research') || (!tabId && sectionId === 'live');
+  }
+
+  function go(sectionId, tabId, userInitiated, pillar) {
+    if (isOldAlerts(sectionId, tabId)) { sectionId = 'research'; tabId = 'ideahub'; pillar = pillar || 'intraday'; }
+    if (pillar && (tabId !== 'ideahub' || PILLARS.indexOf(String(pillar).split('/')[0]) < 0)) pillar = null;
     /* A tab id is more specific than the section id it arrived with, so it
        wins. Old links carry pairs like ('screener', 'funds') that no longer
        agree with each other; the destination is the thing to honour.
@@ -337,8 +367,8 @@
        in that interval, wait for its files and then go: a view opened ahead
        of the script that fills it would stay empty. */
     var boot = window.AltahaBoot;
-    if (boot && boot.ready === false && typeof boot.then === 'function' && target !== HOME.tab) {
-      boot.then(function () { go(askedSection, askedTab, userInitiated); });
+    if (boot && boot.ready === false && typeof boot.then === 'function' && target !== HOME.tab && target !== 'today') {
+      boot.then(function () { go(askedSection, askedTab, userInitiated, pillar); });
       return;
     }
 
@@ -382,8 +412,12 @@
     if (target) clickLegacy(target, 0);
 
     current = { section: s.id, tab: target };
-    paint(s, target, sub);
-    if (userInitiated) { setHash(s.id, sub ? target + '/' + sub : target); if (!sub) scrollToContent(); }
+    paint(s, target, sub || pillar);
+    if (userInitiated) {
+      if (pillar) setHash('ideas', pillar);
+      else setHash(s.id, sub ? target + '/' + sub : target);
+      if (!sub) scrollToContent();
+    }
   }
 
   function paint(section, tabId, sub) {
@@ -461,6 +495,13 @@
     var tabId = raw[1] || null;
     if (!sectionId) return { section: HOME.section, tab: HOME.tab };
 
+    /* One of Ideas' own doors: #ideas/intraday/select and the like. */
+    if (sectionId === 'ideas' && PILLARS.indexOf(tabId) >= 0) {
+      return { section: 'research', tab: 'ideahub', sub: raw.slice(1).join('/') };
+    }
+    /* Where Alerts used to be. */
+    if (isOldAlerts(sectionId, tabId)) return { section: 'research', tab: 'ideahub', sub: 'intraday' };
+
     /* #funds and #screener/funds both mean the same destination. An explicit
        tab slot is the most specific thing in the address, so it is read first
        — the section beside it may be a name this site stopped using. Failing
@@ -498,7 +539,7 @@
     var r = readHash();
     if (r) {
       lastWritten = location.hash;
-      go(r.section, r.tab, false);
+      go(r.section, r.tab, false, r.sub);
     }
   });
 
@@ -553,7 +594,8 @@
        there is no hash at all, so it is asked only when there is one). */
     var hasHash = !!(location.hash || '').replace(/^#/, '');
     if (qCharts != null) go('research', 'charts', false);
-    else if (hasHash && r) go(r.section, r.tab, false);
+    else if (hasHash && r) go(r.section, r.tab, false, r.sub);
+    else if (qGo === 'live') go(null, 'live', false);
     else if (qGo && ownerOf(qGo)) go(ownerOf(qGo).id, qGo, false);
     else if (qGo && MOVED[qGo]) go(null, qGo, false);
     else if (qGo && (rawSection(qGo) || ALIASES[qGo])) go(qGo, null, false);
@@ -624,7 +666,7 @@
   }
 
   window.AltahaNav = {
-    go: go, sections: SECTIONS, aliases: ALIASES, doors: DOORS,
+    go: go, sections: SECTIONS, aliases: ALIASES, doors: DOORS, pillars: PILLARS, home: HOME,
     current: function () { return { section: current.section, tab: current.tab }; },
     ownerOf: function (tabId) { var o = ownerOf(tabId); return o ? o.id : null; }
   };

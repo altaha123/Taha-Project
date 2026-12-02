@@ -86,7 +86,7 @@ async function open(browser, opts) {
     if (u.pathname === '/market') return route.fulfill({ json: { indices: [], status: 'closed' } });
     return route.fulfill({ json: { available: false, rows: [], items: [], sectors: [] } });
   });
-  await page.goto('http://127.0.0.1:' + server.address().port + '/', { waitUntil: 'domcontentloaded' });
+  await page.goto('http://127.0.0.1:' + server.address().port + '/#discover/today', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.AltahaNav);
   await page.waitForLoadState('load');
   await page.waitForTimeout(600);

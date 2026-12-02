@@ -7,8 +7,10 @@
    shows up in a syntax check.
 
    What this asserts:
-     · the site opens on Market, and the doors are exactly Market, Ideas and
-       Portfolio, with Me beside them; header and phone bar agree
+     · the site opens on Ideas (December 2026), and the doors are exactly
+       Ideas, Market and Portfolio, with Me beside them; the phone bar is
+       Ideas, Alerts, Search, Market and Portfolio
+     · every old way to Alerts opens Ideas' Intraday door
      · each door's menu opens on a hover, on its arrow and from the keyboard,
        lists every tool behind the door in its groups, and gets out of the way
      · every destination has exactly one owner, and every one is reachable
@@ -49,7 +51,7 @@ const server = http.createServer((req, res) => {
   } catch (_) { res.writeHead(404).end(); }
 });
 
-const DOORS = ['Market', 'Ideas', 'Portfolio'];
+const DOORS = ['Ideas', 'Market', 'Portfolio'];
 
 (async () => {
   await new Promise(resolve => server.listen(8768, '127.0.0.1', resolve));
@@ -106,10 +108,11 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   }
   const menuTabs = sec => page.locator(`#sh-mega-${sec} .sh-item`).evaluateAll(ns => ns.map(n => n.dataset.tab || n.getAttribute('href')));
 
-  /* ── 0 · The site opens on Market, not on a banner ──────────────────────── */
+  /* ── 0 · The site opens on Ideas, not on a banner ───────────────────────── */
 
-  await page.locator('#view-today .dr-title').waitFor();
-  assert.equal((await page.locator('#view-today .dr-title').innerText()).trim(), 'Market');
+  await page.locator('#view-ideahub .idk-title').waitFor();
+  assert.equal((await page.locator('#view-ideahub .idk-title').innerText()).trim(), 'Where do you want to look today?');
+  assert.equal(await page.locator('#view-today').isVisible(), false, 'Market is not the landing view any more');
   assert.equal(await page.locator('header.wrap').isVisible(), false, 'the old landing banner is gone');
   /* ?go= opens the tool it names, every time. index.html clicks the named tab
      on a timer of its own and the router opens the landing view as it
@@ -118,7 +121,8 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
      slowed down here so it always comes second. */
   await page.route('**/nav.js*', async r => { await new Promise(res => setTimeout(res, 600)); await r.continue(); });
   for (const [go, view] of [['portfolio', 'view-portfolio'], ['discover', 'view-today'],
-                            ['allocate', 'view-allocate'], ['research', 'view-ideahub'], ['ideas', 'view-ideas']]) {
+                            ['allocate', 'view-allocate'], ['research', 'view-ideahub'], ['ideas', 'view-ideas'],
+                            ['live', 'view-ideahub']]) {
     await page.goto('http://127.0.0.1:8768/?go=' + go, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.AltahaNav);
     await page.waitForTimeout(400);
@@ -126,6 +130,10 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
     assert.ok(await page.locator('#' + view).isVisible(), `?go=${go} did not open #${view}`);
   }
   await page.unroute('**/nav.js*');
+  // ?go=live is the Intraday door on Ideas now, not the old Alerts page.
+  await page.goto('http://127.0.0.1:8768/?go=live', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.AltahaIdeasDesk && window.AltahaIdeasDesk.state().pillar === 'intraday');
+  assert.equal(await page.locator('#view-live').isVisible(), false, '?go=live opened the old Alerts page');
   await page.goto('http://127.0.0.1:8768/', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => !!window.AltahaNav);
 
@@ -135,8 +143,8 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
     id: s.id, label: s.label, question: s.question,
     tabs: s.tabs.map(t => t.id), extras: (s.extras || []).map(t => t.id)
   })));
-  assert.deepEqual(sections.map(s => s.label), DOORS.concat(['Me']), 'the doors are not Market, Ideas, Portfolio and Me');
-  assert.deepEqual(await page.evaluate(() => window.AltahaNav.doors), ['discover', 'research', 'portfolio']);
+  assert.deepEqual(sections.map(s => s.label), DOORS.concat(['Me']), 'the doors are not Ideas, Market, Portfolio and Me');
+  assert.deepEqual(await page.evaluate(() => window.AltahaNav.doors), ['research', 'discover', 'portfolio']);
   sections.slice(0, 3).forEach(s => assert.ok(s.question && s.question.endsWith('?'),
     `${s.label} does not state the question it answers`));
 
@@ -144,11 +152,11 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   assert.deepEqual(await page.locator('.sh-door').allInnerTexts().then(x => x.map(t => t.trim())),
                    DOORS, 'the header does not show the three doors');
   assert.deepEqual(await page.locator('.ux-bottom button').evaluateAll(ns => ns.map(n => n.getAttribute('aria-label'))),
-                   ['Market', 'Ideas', 'Search', 'Portfolio', 'Me'], 'the phone bar does not match the doors');
-  // Market is lit in the header. On a door's own page there is no bar under
+                   ['Ideas', 'Alerts', 'Search', 'Market', 'Portfolio'], 'the phone bar does not match the doors');
+  // Ideas is lit in the header. On a door's own page there is no bar under
   // the header: it would only repeat the page's heading.
   await page.waitForFunction(() => document.querySelector('.sh-door.on'));
-  assert.equal((await page.locator('.sh-door.on').innerText()).trim(), 'Market');
+  assert.equal((await page.locator('.sh-door.on').innerText()).trim(), 'Ideas');
   assert.equal(await page.locator('#sh-doorbar').isVisible(), false, 'the bar under the header is shown on a door’s own page');
 
   /* ── 1b · Built for the first visit ──────────────────────────────────────
@@ -156,6 +164,9 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
      now says what the site does and offers three tasks; the door bar shows
      a short row with the rest under More. */
 
+  // The rest of this part, and the menus after it, are read on Market's page.
+  await page.goto('http://127.0.0.1:8768/#discover/today', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.AltahaNav);
   const start = page.locator('#view-today #dr-start');
   await start.waitFor({ state: 'visible' });
   assert.match(await start.innerText(), /0 to 100/, 'Start here does not say what the site does');
@@ -173,7 +184,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await openMenu('discover');
   assert.deepEqual(await page.locator('#sh-mega-discover .sh-mega-col h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news'], 'Market’s menu groups changed');
-  assert.deepEqual(await menuTabs('discover'), ['live', 'options', 'deals', 'flows', 'special', 'wow', 'results', 'filings'],
+  assert.deepEqual(await menuTabs('discover'), ['options', 'deals', 'flows', 'special', 'wow', 'results', 'filings'],
                    'Market’s menu does not list every tool behind the door');
   assert.match(await page.locator('#sh-mega-discover .sh-item[data-tab="options"]').innerText(), /open interest/i,
                'a tool in the menu lost its hint');
@@ -194,7 +205,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await page.locator('#sh-mega-research').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#sh-mega-discover').isVisible(), false, 'two menus are open at once');
   assert.deepEqual(await menuTabs('research'),
-                   ['query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'calls']);
+                   ['live', 'query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'live', 'calls']);
   assert.match(await page.locator('#sh-mega-research .sh-mega-lead').innerText(), /Open Ideas/);
   await page.screenshot({ path: path.join(output, '1280-menu-ideas.png') });
   await page.locator('.sh-doorwrap[data-sec="portfolio"]').hover();
@@ -258,7 +269,8 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await page.locator('#sh-mega-research').waitFor({ state: 'visible' });
   assert.ok(await page.evaluate(() => document.activeElement.classList.contains('sh-mega-lead')), 'the keyboard did not land in the menu');
   await page.keyboard.press('ArrowDown');
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'query');
+  // Intraday alerts leads Ideas' first column, now that Alerts live behind Ideas.
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'live');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#sh-megawrap.open').count(), 0);
   assert.ok(await page.evaluate(() => document.activeElement.matches('.sh-doorcv[data-sec="research"]')),
@@ -313,7 +325,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   assert.deepEqual(await sheet.locator('.sh-sheet-tab[aria-selected="true"]').allInnerTexts().then(t => t.map(x => x.trim())), ['Market'],
                    'the sheet did not open on the door the reader is in');
   // The same tools, in the same order and groups, as the menu on a wide screen.
-  assert.deepEqual(await sheetTabs('discover'), ['live', 'options', 'deals', 'flows', 'special', 'wow', 'results', 'filings']);
+  assert.deepEqual(await sheetTabs('discover'), ['options', 'deals', 'flows', 'special', 'wow', 'results', 'filings']);
   assert.deepEqual(await page.locator('#sh-sheet-discover h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news']);
   assert.match(await page.locator('#sh-sheet-discover .sh-item[data-tab="options"]').innerText(), /open interest/i,
@@ -331,8 +343,11 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await page.locator('#sh-sheet-research').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#sh-sheet-discover').isVisible(), false, 'two doors are showing at once');
   assert.deepEqual(await sheetTabs('research'),
-                   ['query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'calls']);
+                   ['live', 'query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'live', 'calls']);
+  // The doors run Ideas, Market, Portfolio: the arrow keys walk them in that order.
   await sheet.locator('.sh-sheet-tab[data-sec="research"]').press('ArrowRight');
+  await page.locator('#sh-sheet-discover').waitFor({ state: 'visible' });
+  await sheet.locator('.sh-sheet-tab[data-sec="discover"]').press('ArrowRight');
   await page.locator('#sh-sheet-portfolio').waitFor({ state: 'visible' });
   assert.deepEqual(await sheetTabs('portfolio'), ['portfolio', 'watchlists', 'broker.html', 'allocate', 'planner', 'advisors.html', 'wealth.html']);
   await page.screenshot({ path: path.join(output, '900-sheet-portfolio.png') });
@@ -433,12 +448,13 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
 
   /* Each door opens on its own page, and the tools land where their
      question is answered. */
-  assert.equal(sections[0].tabs[0], 'today');
-  assert.equal(sections[1].tabs[0], 'ideahub');
+  assert.equal(sections[0].tabs[0], 'ideahub');
+  assert.equal(sections[1].tabs[0], 'today');
   assert.equal(sections[2].tabs[0], 'money');
-  ['live', 'deals', 'flows', 'wow', 'special', 'results', 'filings', 'options', 'screener'].forEach(t =>
+  ['deals', 'flows', 'wow', 'special', 'results', 'filings', 'options', 'screener'].forEach(t =>
     assert.equal(owners[t], 'discover', `${t} belongs behind Market`));
-  ['ideas', 'query', 'lenses', 'priceaction', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
+  // Alerts moved to Ideas: the calls are its Intraday door, and the full page is its Alerts desk.
+  ['ideas', 'live', 'query', 'lenses', 'priceaction', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
     assert.equal(owners[t], 'research', `${t} belongs behind Ideas`));
   ['portfolio', 'allocate', 'planner'].forEach(t => assert.equal(owners[t], 'portfolio', `${t} belongs behind Portfolio`));
   /* Setups ("Opportunities now") was removed as a tool: Market's own page
@@ -555,6 +571,11 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   await shows('#portfolio', 'view-portfolio');
   await shows('#portfolio/money', 'view-money');
   await shows('#discover/today', 'view-today');
+  // Every address Alerts ever had opens Ideas' Intraday door.
+  await shows('#discover/live', 'view-ideahub');
+  await shows('#live', 'view-ideahub');
+  await shows('#ideas/intraday', 'view-ideahub');
+  await shows('#ideas/technicals/flow', 'view-ideahub');
   await shows('#today', 'view-today');
   // Addresses that used to open the removed Setups hub. A link somebody
   // saved or shared has to land on Market, not on a blank page.
@@ -591,12 +612,16 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
   assert.equal(await page.locator('#view-today .dr-tool').count(), 8, 'Market’s tool cards changed');
   assert.equal(await page.locator('#view-today .dr-tool', { hasText: 'Setups' }).count(), 0,
                'the removed Setups tool still has a card on Market');
-  // A card is a door to its tool.
+  // A card is a door to its tool. Market's Alerts card opens the calls,
+  // which are Ideas' Intraday door now.
   await page.locator('#view-today .dr-tool[data-goto="discover/live"]').click();
-  await page.locator('#view-live').waitFor({ state: 'visible' });
+  await page.locator('#view-ideahub #idk-tab-intraday[aria-selected="true"]').waitFor({ state: 'visible' });
+  assert.match(page.url(), /#ideas\/intraday$/);
+  // Ideas' own page is the desk: three doors, and the other tools in a row under them.
   await page.evaluate(() => window.AltahaNav.go('research', null, true));
-  await page.locator('#view-ideahub .dr-universe').waitFor({ state: 'visible' });
-  assert.ok(await page.locator('#view-ideahub .dr-tool').count() >= 4);
+  await page.locator('#view-ideahub .idk-door').first().waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#view-ideahub .idk-door').count(), 3);
+  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 11);
   await page.evaluate(() => window.AltahaNav.go('portfolio', null, true));
   await page.locator('#view-money .dr-pfhero').waitFor({ state: 'visible' });
   assert.match(page.url(), /#portfolio\/money$/);
@@ -623,7 +648,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
      to when it could not find a page of its own. (The Tracker's own view has
      since merged into the dated record; its id opens that page.) */
   await page.evaluate(() => window.AltahaNav.go('research', 'factors', true));
-  await page.locator('#view-ideahub .dr-universe').waitFor({ state: 'visible' });
+  await page.locator('#view-ideahub .idk-door').first().waitFor({ state: 'visible' });
   assert.match(page.url(), /#research\/ideahub$/);
   await page.evaluate(() => window.AltahaNav.go(null, 'tracker', true));
   await page.locator('#view-calls').waitFor({ state: 'visible' });
@@ -636,7 +661,7 @@ const DOORS = ['Market', 'Ideas', 'Portfolio'];
 
   // Neither removed tool is offered anywhere: door menus, door bar, footer, hub cards, legacy tabs.
   await page.evaluate(() => window.AltahaNav.go('research', null, true));
-  await page.locator('#view-ideahub .dr-universe').waitFor({ state: 'visible' });
+  await page.locator('#view-ideahub .idk-door').first().waitFor({ state: 'visible' });
   for (const gone of ['discover', 'factors']) {
     const left = await page.locator(`[data-tab="${gone}"], [data-foot-tab="${gone}"], [data-goto="${gone}"], [data-goto$="/${gone}"], #tab-${gone}, #view-${gone}`)
       .evaluateAll(ns => ns.map(n => n.outerHTML.slice(0, 90)));

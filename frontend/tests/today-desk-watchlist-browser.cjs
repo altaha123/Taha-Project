@@ -69,7 +69,7 @@ const server = http.createServer((req, res) => {
       return route.fulfill({ json: { available: false, rows: [], rankings: [], sectors: [], items: [], status: 'idle' } });
     });
 
-    await page.goto('http://127.0.0.1:8793/', { waitUntil: 'domcontentloaded' });
+    await page.goto('http://127.0.0.1:8793/#discover/today', { waitUntil: 'domcontentloaded' });
     const row = sym => page.locator('#dr-desk-watch a[href="stock.html?ticker=' + sym + '"]');
     await row('EMCURE').locator('.dr-wchg b').waitFor();
 
