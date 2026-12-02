@@ -421,7 +421,6 @@
      keeps working and nothing new needs wiring. */
   var MOB = [
     ['tab-screener',  'Screener',  'screener'],
-    ['tab-ideas',     'Ideas',     'ideas'],
     ['tab-live',      'Live',      'live'],
     ['tab-portfolio', 'Portfolio', 'portfolio'],
     ['tab-more',      'More',      'more']

@@ -299,50 +299,6 @@
     : new URLSearchParams(location.search).get('ticker');
   if (ticker && valid(normalise(ticker))) document.querySelector('.stk-id')?.append(saveButton(ticker));
 
-  // Filter only the rows already returned by the active shortlist/horizon.
-  const rows = document.getElementById('idearows');
-  if (rows) {
-    const controls = node('div', 'ux-filterbar');
-    const filters = dialog('Filter this shortlist');
-    const queryLabel = node('label', 'ux-field', 'Company or symbol');
-    const query = node('input'); query.type = 'search'; query.placeholder = 'Search this shortlist'; queryLabel.append(query);
-    const scoreLabel = node('label', 'ux-field', 'Minimum conviction score');
-    const score = node('select');
-    [0, 50, 60, 70, 80, 90].forEach(v => { const opt = node('option', '', v ? v + '+' : 'Any score'); opt.value = v; score.append(opt); });
-    scoreLabel.append(score);
-    const count = node('p', 'ux-note'); count.setAttribute('role', 'status');
-    const chips = node('div', 'ux-chips');
-    const empty = node('div', 'ux-empty'); empty.hidden = true;
-    empty.append(node('h3', '', 'No stocks match these filters'), node('p', 'ux-note', 'Try a lower score or clear your search.'), button('Clear filters', reset));
-    const show = button('Show results', () => filters.close());
-    const foot = node('div', 'ux-dialog-foot'); foot.append(button('Clear filters', reset), show);
-    filters.append(queryLabel, scoreLabel, node('p', 'ux-note', 'Filters apply to the currently loaded shortlist. CSV export includes the full shortlist.'), count, foot);
-    controls.append(button('Filters', () => open(filters)), chips);
-    rows.before(controls); rows.after(empty);
-    function reset() { query.value = ''; score.value = '0'; apply(); }
-    function apply() {
-      let visible = 0; const cards = rows.querySelectorAll('.idea');
-      cards.forEach(card => {
-        card.hidden = !matches({ symbol: card.dataset.t || '', name: card.dataset.name || '', score: card.dataset.score ?? '' }, query.value, Number(score.value));
-        if (!card.hidden) visible++;
-      });
-      count.textContent = visible + ' of ' + cards.length + ' stocks';
-      show.textContent = 'Show ' + visible + ' results'; empty.hidden = !cards.length || visible > 0;
-      chips.replaceChildren();
-      if (query.value.trim()) chips.append(button('Search: ' + query.value.trim() + ' ×', () => { query.value = ''; apply(); }));
-      if (Number(score.value)) chips.append(button('Score: ' + score.value + '+ ×', () => { score.value = '0'; apply(); }));
-    }
-    function enhance() {
-      rows.querySelectorAll('.idea').forEach(card => {
-        if (!card.querySelector('[data-save-stock]') && valid(normalise(card.dataset.t)))
-          card.querySelector('.idearow-actions')?.prepend(saveButton(card.dataset.t));
-      });
-      apply(); sync();
-    }
-    query.addEventListener('input', apply); score.addEventListener('change', apply);
-    // Observe only list replacement, not the text/controls added by this module.
-    new MutationObserver(enhance).observe(rows, { childList: true }); enhance();
-  }
 
   // A compact first-visit guide below search; never blocks research.
   const host = document.getElementById('view-screener');

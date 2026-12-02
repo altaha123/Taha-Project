@@ -10,7 +10,7 @@
      Market     #view-today     the market, live: Nifty, the other indices, a
                                three-month chart, FII/DII flows, every sector,
                                the movers, and a card per Market tool
-     Ideas     #view-ideahub   the ranked universe and every way to find a stock
+     Ideas     #view-ideahub   the home page, drawn by ideas-desk.js (this file only opens it)
      Portfolio #view-money     your saved portfolio, watchlist and plans
 
    IT OWNS NO DATA, AND INVENTS NONE
@@ -313,7 +313,7 @@
       '</div>' +
       '<div class="dr-tasks">' +
         task('data-start="search"', 'search', 'Check a stock', 'Its score, and why.') +
-        task('data-goto="research/ideas"', 'converge', 'Get stock picks', 'For a few weeks, a few months or a year.') +
+        task('data-goto="research/ideahub"', 'converge', 'Get stock picks', 'For a few weeks, a few months or a year.') +
         task('data-goto="portfolio/portfolio"', 'review', 'Check my portfolio', 'A clear call on each holding.') +
       '</div>' +
       '<p class="dr-start-try"><span>Try one:</span>' +
@@ -935,110 +935,11 @@
      IDEAS
      ════════════════════════════════════════════════════════════════════════ */
 
-  var I = { built: false };
-
-  function ideasShell() {
-    var universe = universeCount();
-    var cards = [
-      '<button type="button" class="dr-card dr-tool dr-rise" style="--i:2" data-goto="research/query">' +
-        '<span class="dr-sheen" aria-hidden="true"></span>' +
-        '<span class="dr-tool-top"><span class="dr-tool-ic">' + svg('query') + '</span></span>' +
-        '<span class="dr-tool-name">Screener</span>' +
-        '<span class="dr-tool-line">Pick what you want in a company, or write your own query.</span>' +
-        '<span class="dr-tool-chips">' + ['Makes good money', 'Owes little', 'Not too pricey', 'Growing fast'].map(function (n, k) {
-          return '<span class="dr-chip dr-pop" style="--i:' + k + '">' + esc(n) + '</span>';
-        }).join('') + '</span></button>',
-      '<button type="button" class="dr-card dr-tool dr-rise" style="--i:3" data-goto="research/lenses">' +
-        '<span class="dr-sheen" aria-hidden="true"></span>' +
-        '<span class="dr-tool-top"><span class="dr-tool-ic">' + svg('lenses') + '</span></span>' +
-        '<span class="dr-tool-name">Investor styles</span>' +
-        '<span class="dr-tool-count"><b class="dr-n" data-count-to="' + LENSES.length + '">' + LENSES.length + '</b><small>ways great investors pick stocks</small></span>' +
-        '<span class="dr-tool-chips">' + LENSES.slice(0, 6).map(function (n, k) {
-          return '<span class="dr-chip dr-pop" style="--i:' + k + '">' + esc(n) + '</span>';
-        }).join('') + '</span></button>',
-      '<button type="button" class="dr-card dr-tool dr-rise" style="--i:4" data-goto="research/investors" id="dri-owners">' +
-        '<span class="dr-sheen" aria-hidden="true"></span>' +
-        '<span class="dr-tool-top"><span class="dr-tool-ic">' + svg('owners') + '</span></span>' +
-        '<span class="dr-tool-name">Who owns what</span>' +
-        '<span class="dr-tool-count"><b class="dr-n" data-count>—</b><small>well-known investors tracked</small></span>' +
-        '<span class="dr-tool-line" data-line>What well-known investors hold.</span>' +
-        '<span class="dr-tool-chips" data-chips></span></button>',
-      '<button type="button" class="dr-card dr-tool dr-rise dr-record" style="--i:5" data-goto="research/calls">' +
-        '<span class="dr-sheen" aria-hidden="true"></span>' +
-        '<span class="dr-record-row"><span>' +
-          '<span class="dr-tool-top"><span class="dr-tool-ic">' + svg('record') + '</span></span>' +
-          '<span class="dr-tool-name">Track record</span>' +
-          '<span class="dr-tool-line">Every pick, dated, and its return since.</span></span>' +
-          '<img src="research-illustration.webp" alt="" width="132" height="88" loading="lazy"></span></button>'
-    ].join('');
-    var more = [
-      ['research/funds', 'funds', 'Fund houses', 'What mutual funds hold'],
-      ['research/priceaction', 'pulse', 'Price action', 'Setups forming on the live bars'],
-      ['research/charts', 'charts', 'Charts', 'Chart any stock'],
-      ['research/strategies', 'flask', 'Strategy lab', 'Trading rules, tested on any stock'],
-      ['research/concalls', 'concalls', 'Concalls', 'Earnings calls, summarised'],
-      // A page of its own, so a link rather than a tab.
-      ['forum.html', 'adviser', 'Forum', 'Discuss stocks with other investors']
-    ].map(function (m, k) {
-      var inner = '<span class="dr-tool-ic">' + svg(m[1]) + '</span><span><b>' + esc(m[2]) + '</b><small>' + esc(m[3]) + '</small></span>' +
-        '<span class="dr-row-go">' + svg('arrow', 16) + '</span>';
-      if (/\.html$/.test(m[0])) {
-        return '<a class="dr-card dr-row dr-rise" style="--i:' + (6 + k) + '" href="' + m[0] + '">' + inner + '</a>';
-      }
-      return '<button type="button" class="dr-card dr-row dr-rise" style="--i:' + (6 + k) + '" data-goto="' + m[0] + '">' + inner + '</button>';
-    }).join('');
-
-    return '<div class="dr dr-ideas">' +
-      head('Ideas', 'What should I look at?') +
-      /* The door answers its own question first: the pick lists, three by
-         holding time and five by chart setup (picks.js). It used to open on
-         a picture of a planet and a button, and a reader had to open a tool
-         and scroll past the planet again before seeing a single stock. */
-      '<section class="pk-panel dr-rise" id="dri-picks" style="--i:1" aria-label="Stock picks"></section>' +
-      '<button type="button" class="dr-universe dr-rise" style="--i:2" data-goto="research/ideas">' +
-        '<span class="dr-orbits" aria-hidden="true">' +
-          '<span class="dr-ring r1"></span><span class="dr-ring r2"></span>' +
-          '<span class="dr-orbit o1"><span class="dr-planet p-a"></span></span>' +
-          '<span class="dr-orbit o2"><span class="dr-planet p-b"></span></span>' +
-          '<span class="dr-planet p-c dr-earth"></span>' +
-        '</span>' +
-        '<span class="dr-universe-t">' +
-          '<span class="dr-label gold">Universe scan</span>' +
-          '<span class="dr-universe-h">Scan the whole NSE</span>' +
-          '<span class="dr-universe-p">Every listed company, scored and ranked.</span>' +
-          (universe ? '<span class="dr-universe-n"><b class="dr-n" data-count-to="' + universe + '">' + inr(universe, 0) + '</b> companies on NSE today</span>' : '') +
-          '<span class="dr-cta">Open the scan ' + svg('arrow', 16) + '</span>' +
-        '</span>' +
-      '</button>' +
-      '<div class="dr-cards wide">' + cards + '</div>' +
-      '<div class="dr-rows">' + more + '</div>' +
-    '</div>';
-  }
-
-  function universeCount() {
-    var o = readJSON(UNI_KEY, null);
-    return o && Array.isArray(o.rows) ? o.rows.length : 0;
-  }
-
+  /* Ideas is the home page, and the Ideas desk (ideas-desk.js) draws it:
+     three doors, Fundamentals, Technicals & Charts and Intraday Alerts. */
   function openIdeas() {
     var v = $('view-ideahub');
-    if (!v) return;
-    /* Ideas is the home page now, and the Ideas desk (ideas-desk.js) draws
-       it: three doors, Fundamentals, Technicals & Charts and Intraday Alerts.
-       The page below is what it replaced, kept for a browser that has not
-       got that file. */
-    if (window.AltahaIdeasDesk) { window.AltahaIdeasDesk.mount(v); return; }
-    if (!I.built) {
-      v.innerHTML = ideasShell();
-      I.built = true;
-      if (window.AltahaPicks) window.AltahaPicks.mount($('dri-picks'));
-      v.querySelectorAll('[data-count-to]').forEach(function (n) { countUp(n, n.dataset.countTo); });
-      get('/investors', 15000).then(function (d) {
-        var list = (d && (d.investors || d.rows || d.directory)) || [];
-        fillTool('dri-owners', list.length || null, null,
-          list.slice(0, 3).map(function (x) { return { text: x.name || x.investor || '' }; }).filter(function (c) { return c.text; }));
-      });
-    }
+    if (v && window.AltahaIdeasDesk) window.AltahaIdeasDesk.mount(v);
   }
 
   /* ════════════════════════════════════════════════════════════════════════

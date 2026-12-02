@@ -79,8 +79,7 @@ html[data-theme="dark"] textarea {
   background: var(--surface); color: var(--text-primary); border-color: var(--border);
 }
 html[data-theme="dark"] .act.solid,
-html[data-theme="dark"] #genbtn,
-html[data-theme="dark"] #genbtn2 {
+html[data-theme="dark"] #genbtn {
   background: var(--border-strong); color: var(--on-accent); border-color: var(--border-strong);
 }
 /* Chart containers are left alone — the canvas library paints its own

@@ -15,6 +15,14 @@
    Every address that used to open Alerts (#discover/live, #live, ?go=live,
    go('discover', 'live')) opens the Intraday door instead.
 
+   THE STOCK PICKS PAGE IS GONE
+   The lists had a page of their own (tab 'ideas', with the universe-scan
+   animation). The home page shows every list now, so that page was removed.
+   Its addresses still resolve: #research/ideas, #ideas, ?go=ideas and
+   go(x, 'ideas') open Ideas, and one that names a list (#ideas/long,
+   #research/ideas/week) opens that list, or the one that replaced it,
+   behind its door (picks.js knows which).
+
    THREE DOORS, ONE QUESTION EACH
    The site used to show four menus, seven header buttons and two strips, and
    a phone got one list of all twenty-five destinations. Everything was on
@@ -84,11 +92,10 @@
         { id: 'strategies',  label: 'Strategy lab',    hint: 'Would a trading rule have beaten holding this stock?' },
         { id: 'concalls',    label: 'Concalls',        hint: 'Earnings calls summarised, key calls first' }
       ],
-      /* The full pick lists. Ideas' own page leads with the same picks (the
-         top five of each list) and its "See all" opens this, so a "Stock
-         picks" entry beside "Ideas" in the menu was the same thing twice. */
+      /* There is no Stock picks page any more: Ideas' own page shows every
+         list, and its "See all" opens the whole list in place. Whatever
+         still asks for the old page ('ideas') gets Ideas' page (see go()). */
       extras: [
-        { id: 'ideas',       label: 'Stock picks',     hint: 'Picks by holding period and by setup: breakouts, trend pullbacks, money flow' },
         /* The full Alerts page: the record, the stocks testing a level and
            Telegram. The calls themselves are the Intraday door on Ideas'
            own page; this is where its "full alerts desk" link goes. */
@@ -336,8 +343,18 @@
     return (tabId === 'live' && sectionId !== 'research') || (!tabId && sectionId === 'live');
   }
 
+  /* A list's place on Ideas' page, as "door/list" ("fundamentals/long"), from
+     a name an old address used; null when it names no list. */
+  function listDoor(name) {
+    var P = window.AltahaPicks;
+    var door = name && P && P.pillarOf ? P.pillarOf(name) : null;
+    return door ? door + '/' + P.resolve(name) : null;
+  }
+
   function go(sectionId, tabId, userInitiated, pillar) {
     if (isOldAlerts(sectionId, tabId)) { sectionId = 'research'; tabId = 'ideahub'; pillar = pillar || 'intraday'; }
+    // The removed Stock picks page: Ideas' own page stands in for it.
+    if (tabId === 'ideas') { sectionId = 'research'; tabId = 'ideahub'; }
     if (pillar && (tabId !== 'ideahub' || PILLARS.indexOf(String(pillar).split('/')[0]) < 0)) pillar = null;
     /* A tab id is more specific than the section id it arrived with, so it
        wins. Old links carry pairs like ('screener', 'funds') that no longer
@@ -506,9 +523,12 @@
        tab slot is the most specific thing in the address, so it is read first
        — the section beside it may be a name this site stopped using. Failing
        that, a bare tab id sitting in the section slot resolves to its owner. */
-    /* #ideas/<list> names a stock-picks list, not a tool: "results" is
-       both the After results list and the Results calendar. */
-    if (sectionId === 'ideas' && tabId && ownerOf('ideas')) return { section: ownerOf('ideas').id, tab: 'ideas' };
+    /* #ideas/<list> and #research/ideas/<list> named a list on the removed
+       Stock picks page: the list opens on Ideas' page, behind its door.
+       (Read before the tools: "results" is both the After results list and
+       the Results calendar.) */
+    if (sectionId === 'ideas' && tabId) return { section: 'research', tab: 'ideahub', sub: listDoor(tabId) };
+    if (tabId === 'ideas') return { section: 'research', tab: 'ideahub', sub: listDoor(raw[2]) };
     if (tabId) {
       var tabOwner = ownerOf(tabId) || ownerOf(MOVED[tabId]);
       if (tabOwner) return { section: tabOwner.id, tab: tabId };

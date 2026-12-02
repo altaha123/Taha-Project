@@ -42,7 +42,7 @@
 
 /* ── press feedback ────────────────────────────────────────────────────────
    A tap on a phone has no hover state to confirm it landed. */
-.act:active,.trackbtn:active,.tkrm:active,.hz:active,#go:active,#genbtn2:active{
+.act:active,.trackbtn:active,.tkrm:active,.hz:active,#go:active{
   transform:translateY(0) scale(.972)}
 .act,.trackbtn,.tkrm{will-change:transform}
 

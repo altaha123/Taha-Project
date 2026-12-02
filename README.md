@@ -69,8 +69,10 @@ Their ids were always `discover` and `portfolio`, so no address changed.
 **One entry for one idea.** Two pairs in the Ideas menu were the same thing
 listed twice, and each is one entry now:
 - *Stock picks* was listed beside *Ideas*, whose own page leads with those
-  picks. The full lists are still at `#research/ideas`, reached from the Ideas
-  page's "See all" and from search; they are no longer a menu entry.
+  picks. The separate Stock picks page (and the universe-scan animation above
+  it) was removed in December 2026: the Ideas home page shows every list, and
+  "See all" opens the whole list in place. `#research/ideas` and `#ideas/<list>`
+  still resolve, to the same list on the home page.
 - *Convergence* (the companies several investor styles agree on) was listed
   beside *Investor styles*. It is a section of that page now, under the
   cards, at `#research/lenses/convergence`. The old `#research/convergence`
@@ -125,7 +127,7 @@ is ever left invisible.
 
 ## Stock picks — five lists, tested
 
-`#research` and `#research/ideas` (`backend/leaders.py`, `frontend/picks.js`).
+`#research`, the home page (`backend/leaders.py`, `frontend/picks.js`, `frontend/ideas-desk.js`).
 The Ideas door opens on five tabs, with five setup tabs under them (see below): **This week**, **This month**, **After
 results**, **Momentum** and **Long term**. Each shows what the list is in one
 line, how it tested in three numbers, and the picks, each with up to four

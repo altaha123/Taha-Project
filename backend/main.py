@@ -2222,7 +2222,9 @@ def share_idea(ticker: str, horizon: str = "short"):
         f"{name} ({sym}) | conviction {row.get('conviction') if row else '—'}/100",
         desc,
         f"{SHARE_ORIGIN}/og/idea.png?ticker={sym}&horizon={h}",
-        f"{SITE_URL}/?q={sym}&go=ideas"),
+        # The Ideas home page. (It was ?go=ideas, the Stock picks page, which
+        # was removed; links already shared with that still open Ideas.)
+        f"{SITE_URL}/?q={sym}&go=ideahub"),
         media_type="text/html")
 
 
