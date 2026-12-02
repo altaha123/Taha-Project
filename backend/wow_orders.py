@@ -1342,6 +1342,25 @@ def history(start: dt.date, end: dt.date):
         return []
 
 
+def history_rows(start: dt.date, end: dt.date, limit: int = 2000):
+    """
+    Every order the ledger holds whose filing date falls in [start, end], as
+    the page's rows, in the page's order. This is what lets the Order wins
+    page be filtered by a date further back than the week the live feed
+    reads: the feed forgets after a few days, the ledger does not. Nothing is
+    fetched from the exchange.
+    """
+    try:
+        with _db() as conn:
+            recs = [dict(r) for r in conn.execute(
+                "SELECT * FROM orders WHERE date >= ? AND date <= ?"
+                " ORDER BY date DESC, at DESC LIMIT ?",
+                (start.isoformat(), end.isoformat(), int(limit))).fetchall()]
+    except Exception:
+        return []
+    return _order([_from_ledger(r) for r in recs])
+
+
 def mark_covered(days):
     """Write down which days were actually fetched."""
     if not days:

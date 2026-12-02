@@ -189,7 +189,7 @@
 </template>
 <template id="later-2">
 <link rel="stylesheet" href="patterns.css">
-<link rel="stylesheet" href="portfolio.css?v=20261123-logos">
+<link rel="stylesheet" href="portfolio.css?v=20261202-table">
 <link rel="stylesheet" href="portfolio-intelligence.css">
 <link rel="stylesheet" href="portfolio-story.css">
 <link rel="stylesheet" href="portfolio-plan.css">
@@ -207,7 +207,7 @@
 <link rel="stylesheet" href="money-flow.css">
 </template>
 <template id="later-5">
-<link rel="stylesheet" href="filings-views.css?v=20261121-type">
+<link rel="stylesheet" href="filings-views.css?v=20261202-funds">
 </template>
 <template id="later-6">
 <link rel="stylesheet" href="alerts.css?v=20261202-swing">
@@ -227,7 +227,7 @@
 <script src="portfolio-intelligence.js" defer></script>
 <script src="portfolio-story.js" defer></script>
 <script src="portfolio-plan.js" defer></script>
-<script src="portfolio.js?v=20261123-accounts" defer></script>
+<script src="portfolio.js?v=20261202-table" defer></script>
 </template>
 <template id="later-10">
 <script src="scoring.js" defer></script>
@@ -245,11 +245,11 @@
 <script src="special.js" defer></script>
 <script src="delivery-trends.js" defer></script>
 <script src="money-flow.js" defer></script>
-<script src="wow.js" defer></script>
+<script src="wow.js?v=20261202-filters" defer></script>
 <script src="concalls.js" defer></script>
 <script src="investor-pictures.js?v=20261119" defer></script>
 <script src="investors.js?v=20261121-type" defer></script>
-<script src="funds.js" defer></script>
+<script src="funds.js?v=20261202-funds" defer></script>
 <script src="lenses.js?v=20261120-market" defer></script>
 <script src="screens.js?v=20261127-units" defer></script>
 <script src="query.js?v=20261121-type" defer></script>
@@ -1303,7 +1303,7 @@
 <link rel="stylesheet" href="premium-plus.css?v=20261124-logos">
 <link rel="stylesheet" href="altaha-polish.css">
 <link rel="stylesheet" href="altaha-skin.css">
-<link rel="stylesheet" href="shell.css?v=20261202-desk">
+<link rel="stylesheet" href="shell.css?v=20261202-menu">
 <link rel="stylesheet" href="home.css">
 <script>AltahaBoot.late(4)</script>
 <link rel="stylesheet" href="experience.css?v=20261015-doors">
@@ -1952,7 +1952,7 @@
       <!-- What the holdings are worth now, the profit, today's move and how
            the money is split (portfolio.js, paintSummary). -->
       <div id="pf_board" class="pf-board" hidden></div>
-      <div class="pfhead" aria-hidden="true"><span></span><span>Stock</span><span>Qty</span><span>Avg cost</span><span>Price</span><span>Value &middot; P&amp;L</span><span class="h-trend">30 days</span><span class="h-date">Bought</span><span></span></div>
+      <div class="pfhead" aria-hidden="true"><span></span><span>Stock</span><span>Qty</span><span>Avg cost</span><span>Price</span><span class="h-val">Value</span><span class="h-pl">P&amp;L</span><span class="h-trend">30 days</span><span></span></div>
       <div id="pf_rows"></div>
       <div class="brun" style="margin-top:18px">
         <button id="pf_go" type="button">Analyse portfolio</button>
@@ -4837,7 +4837,7 @@ if(fcSymParam){
 <script>AltahaBoot.late(10)</script>
 <script src="motion.js" defer></script>
 <script>AltahaBoot.late(11)</script>
-<script src="shell.js?v=20261202-desk" defer></script>
+<script src="shell.js?v=20261202-menu" defer></script>
 <script src="home.js" defer></script>
 <script>AltahaBoot.late(12)</script>
 <!-- The desk that draws Ideas, the home page, from picks.js and

@@ -607,13 +607,31 @@
 #view-portfolio .pfhead,
 #view-portfolio .pfrow{
   display:grid; align-items:center; column-gap:12px;
-  grid-template-columns:40px minmax(150px,1.7fr) minmax(64px,.6fr) minmax(84px,.8fr) minmax(104px,.95fr) minmax(128px,1.15fr) 96px 128px 34px;
-  grid-template-areas:"av sym qty buy price val trend date del";
+  grid-template-columns:40px minmax(160px,1.8fr) minmax(56px,.5fr) minmax(84px,.75fr) minmax(108px,.9fr) minmax(104px,.9fr) minmax(112px,.95fr) 88px 34px;
+  grid-template-areas:"av sym qty buy price val pl trend del";
+  column-gap:16px;
 }
+/* Profit and loss has its own column here; the copy under the value is for
+   the narrow layouts below. The buy date is not a column: it opens as a
+   second line under a row that has one, or is being edited. */
+#view-portfolio .pf-plc{ grid-area:pl }
+#view-portfolio .pf-val .pf-pl{ display:none }
+#view-portfolio .pfrow .pf-field-date{ display:none }
+#view-portfolio .pfrow:focus-within, #view-portfolio .pfrow.is-open, #view-portfolio .pfrow.has-date{
+  grid-template-areas:"av sym qty buy price val pl trend del" ". date date date . . . . ."; row-gap:2px }
+#view-portfolio .pfrow:focus-within .pf-field-date, #view-portfolio .pfrow.is-open .pf-field-date, #view-portfolio .pfrow.has-date .pf-field-date{
+  display:flex; align-items:center; gap:8px; padding-left:8px }
+#view-portfolio .pfrow:focus-within .pf-field-date .pf-lbl, #view-portfolio .pfrow.is-open .pf-field-date .pf-lbl, #view-portfolio .pfrow.has-date .pf-field-date .pf-lbl{
+  display:inline; font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--pf-editor-muted) }
+#view-portfolio .pfrow .pf_date{ width:auto; height:30px }
+/* Numbers line up on the right, under their headings. */
+#view-portfolio .pfrow .pf_qty, #view-portfolio .pfrow .pf_buy{ text-align:right }
+#view-portfolio .pf-live b.up{ color:var(--pf-up) } #view-portfolio .pf-live b.dn{ color:var(--pf-dn) }
+#view-portfolio .pf-wbar{ display:none }
 #view-portfolio .pfhead{ min-height:40px; padding:0 12px; margin:0; border-bottom:1px solid var(--border); border-radius:var(--r-control) var(--r-control) 0 0; background:var(--surface-raised);
   font:500 var(--fs-label)/var(--lh-h3) var(--font-sans); letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted) }
 #view-portfolio .pfhead span:nth-child(2){ grid-column:2 }
-#view-portfolio .pfhead span:nth-child(5), #view-portfolio .pfhead span:nth-child(6){ text-align:right }
+#view-portfolio .pfhead span:nth-child(n+3):nth-child(-n+7){ text-align:right }
 
 #view-portfolio #pf_rows{ display:block; margin:0 }
 #view-portfolio .pfrow{ position:relative; min-height:var(--pf-row-h); margin:0; padding:8px 12px; border-bottom:1px solid var(--border);
@@ -713,12 +731,17 @@ html[data-motion="off"] #view-portfolio .pf-av img{ animation:none }
 /* Narrower editor: the 30-day line and the date column go first. */
 @container pfed (max-width: 929px){
   #view-portfolio .pfhead, #view-portfolio .pfrow{
-    grid-template-columns:40px minmax(120px,1.5fr) minmax(68px,.65fr) minmax(88px,.85fr) minmax(100px,.95fr) minmax(124px,1.15fr) 34px;
+    grid-template-columns:40px minmax(120px,1.5fr) minmax(56px,.55fr) minmax(84px,.8fr) minmax(100px,.95fr) minmax(124px,1.15fr) 34px;
     grid-template-areas:"av sym qty buy price val del";
   }
-  #view-portfolio .pfhead .h-trend, #view-portfolio .pfhead .h-date, #view-portfolio .pf-trend{ display:none }
+  #view-portfolio .pfhead .h-trend, #view-portfolio .pfhead .h-pl, #view-portfolio .pf-trend, #view-portfolio .pf-plc{ display:none }
+  #view-portfolio .pf-val .pf-pl{ display:block }
+  /* Narrow columns: a figure wraps onto a second line rather than being cut off. */
+  #view-portfolio .pf-live small{ white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere }
+  #view-portfolio .pf-sep{ display:none }
   #view-portfolio .pf-field-date{ display:none }
   #view-portfolio .pfrow:focus-within, #view-portfolio .pfrow.is-open, #view-portfolio .pfrow.has-date{ grid-template-areas:"av sym qty buy price val del" ". date date date . . ."; row-gap:4px }
+  #view-portfolio .pfhead span:nth-child(6){ text-align:right }
   #view-portfolio .pfrow:focus-within .pf-field-date, #view-portfolio .pfrow.is-open .pf-field-date, #view-portfolio .pfrow.has-date .pf-field-date{ display:flex; align-items:center; gap:8px }
   #view-portfolio .pfrow:focus-within .pf-field-date .pf-lbl, #view-portfolio .pfrow.is-open .pf-field-date .pf-lbl, #view-portfolio .pfrow.has-date .pf-field-date .pf-lbl{ display:inline; font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--pf-editor-muted) }
   #view-portfolio .pfrow .pf_date{ width:auto; height:32px }

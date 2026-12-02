@@ -4196,6 +4196,34 @@ def wow_orders_feed(days: int = 7, refresh: bool = False):
         raise HTTPException(503, f"Could not read the orders: {str(e)[:110]}")
 
 
+@app.get("/wow-orders/history")
+def wow_orders_history(start: str = "", end: str = "", days: int = 30):
+    """
+    Order wins from the ledger for a date range, for the Order wins page's
+    date filter when it reaches past the week the live feed holds. Either
+    `start` and `end` (YYYY-MM-DD, at most a year apart) or the last `days`.
+    Only what has already been read; nothing is fetched.
+    """
+    if wow_orders is None:
+        return {"available": False, "message": "The orders reader is not available."}
+    D, TD = _dt_mod.date, _dt_mod.timedelta
+    today = _dt_mod.datetime.now(IST).date()
+    try:
+        hi = D.fromisoformat(end[:10]) if end else today
+        lo = D.fromisoformat(start[:10]) if start else hi - TD(days=max(1, min(int(days), 366)) - 1)
+    except ValueError:
+        raise HTTPException(400, "Dates must be YYYY-MM-DD.")
+    if lo > hi:
+        lo, hi = hi, lo
+    if (hi - lo).days > 366:
+        lo = hi - TD(days=366)
+    rows = wow_orders.history_rows(lo, hi)
+    return to_native({"available": True, "threshold_pct": wow_orders.WOW_MIN_PCT,
+                      "start": lo.isoformat(), "end": hi.isoformat(),
+                      "recording_since": wow_orders.recording_since(),
+                      "rows": rows})
+
+
 @app.post("/jobs/wow-backfill")
 def wow_backfill(days: int = 45, key: str = ""):
     """
