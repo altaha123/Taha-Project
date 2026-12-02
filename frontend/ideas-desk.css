@@ -84,43 +84,41 @@
 @keyframes idk-rise{ from{ opacity:0; transform:translateY(8px) } to{ opacity:1; transform:none } }
 
 /* ── Strategy cards ───────────────────────────────────────────────────── */
-.idk-strats{ display:grid; gap:var(--sp-3) }
+.idk-strats{ display:grid; gap:var(--sp-2) }
 .idk-strats.is-three{ grid-template-columns:repeat(3, minmax(0, 1fr)) }
+/* Five setups: three over two, so every name has room. */
 .idk-strats.is-five{ grid-template-columns:repeat(6, minmax(0, 1fr)) }
 .idk-strats.is-five .idk-strat{ grid-column:span 2 }
 .idk-strats.is-five .idk-strat:nth-child(n+4){ grid-column:span 3 }
+/* A tile is two short lines: the list and its hold, then its count and record. */
 .idk-strat{
   all:unset; box-sizing:border-box; cursor:pointer; min-width:0;
-  display:grid; gap:var(--sp-2); align-content:start;
-  padding:var(--sp-4); border-radius:var(--r-card);
+  display:flex; align-items:center; gap:var(--sp-3);
+  padding:var(--sp-3) var(--sp-4); border-radius:var(--r-card);
   background:var(--surface); border:1px solid var(--border);
   font-family:var(--font-sans); color:var(--text-primary);
   transition:border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease)
 }
-.idk-strat:hover{ border-color:var(--border-strong); box-shadow:var(--shadow-raised) }
+.idk-strat:hover{ border-color:var(--border-strong) }
 .idk-strat:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
 .idk-strat.on{ border-color:var(--highlight); box-shadow:inset 0 0 0 1px var(--highlight); background:color-mix(in srgb, var(--highlight-subtle) 55%, var(--surface)) }
-.idk-strat-top{ display:flex; justify-content:space-between; align-items:center; gap:var(--sp-2) }
+.idk-strat-main{ display:grid; gap:2px; min-width:0; flex:1 }
+.idk-strat-row{ display:flex; align-items:baseline; justify-content:space-between; gap:var(--sp-2); min-width:0 }
+.idk-strat-name{ font-weight:600; font-size:var(--fs-body); line-height:var(--lh-small); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.idk-strat.on .idk-strat-name{ color:var(--highlight-text) }
 .idk-hold{
-  font-size:var(--fs-label); line-height:var(--lh-label); font-weight:600; letter-spacing:.02em;
-  padding:2px var(--sp-2); border-radius:var(--r-pill); background:var(--highlight-subtle); color:var(--highlight-text)
+  flex:none; font-size:var(--fs-label); line-height:var(--lh-label); font-weight:500; white-space:nowrap; color:var(--text-muted)
 }
-.idk-count{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-muted) }
-.idk-strat-name{ font-family:var(--font-display); font-weight:500; font-size:var(--fs-h2); line-height:var(--lh-h2); letter-spacing:var(--ls-heading) }
-.idk-strat-line{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
-.idk-proof{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary); font-variant-numeric:tabular-nums }
+.idk-strat-meta{ display:flex; flex-wrap:wrap; align-items:baseline; gap:2px var(--sp-2); font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-muted) }
+.idk-count{ color:var(--text-secondary); display:inline-flex; align-items:center; gap:4px }
+.idk-strat-meta .idk-proof::before{ content:"·"; margin-right:var(--sp-2); color:var(--text-muted); font-style:normal }
+.idk-proof{ font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-secondary); font-variant-numeric:tabular-nums }
 .idk-proof b{ font-weight:600; color:var(--text-primary) }
 .idk-proof b.up{ color:var(--gain) } .idk-proof b.dn{ color:var(--loss) }
-.idk-proof.is-quiet{ color:var(--text-muted); font-style:italic }
-.idk-ticks{ display:flex; flex-wrap:wrap; gap:6px; min-height:24px }
-.idk-tick{
-  font-family:var(--font-mono); font-size:var(--fs-label); line-height:var(--lh-label); font-weight:500;
-  padding:3px var(--sp-2); border-radius:var(--r-control); background:var(--wash); color:var(--text-primary)
-}
-.idk-tick-none{ font-size:var(--fs-small); color:var(--text-muted) }
+.idk-proof.is-quiet{ color:var(--text-muted) }
 
 /* The chart-setup sketches. Coloured from the theme, so they read in both. */
-.idk-sketch{ width:88px; height:55px; overflow:visible }
+.idk-sketch{ flex:none; width:44px; height:28px; overflow:visible }
 .idk-sketch path, .idk-sketch rect.k-box{ fill:none; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round }
 .idk-sketch .k-gain{ stroke:var(--gain) }
 .idk-sketch .k-loss{ stroke:var(--loss) }
@@ -194,6 +192,7 @@
 .idk-tape{ background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card); padding:var(--sp-4) var(--sp-5) var(--sp-3); display:grid; gap:var(--sp-3) }
 .idk-tape-h{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--sp-2) var(--sp-4) }
 .idk-tape-t, .idk-tape-c{ margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px var(--sp-2); font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
+.idk-tape-c{ display:block }
 .idk-tape-t b{ font-family:var(--font-display); font-weight:500; font-size:var(--fs-h3); color:var(--text-primary) }
 .idk-tape-c b{ font-weight:600; color:var(--text-primary) }
 .idk-tl{ display:grid; gap:6px }
@@ -310,6 +309,53 @@
 .idk-tool:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
 .idk-disc{ margin:0; font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-muted) }
 
+/* ── When the lists were ranked, and running things (the owner) ──────── */
+.idk-scanbar{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-2) var(--sp-4); margin-bottom:calc(var(--sp-2) * -1) }
+.idk-scan-when{ margin:0; font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-muted) }
+.idk-owner-tools{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2) var(--sp-3) }
+.idk-owner{
+  display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2) var(--sp-3);
+  padding:var(--sp-2) var(--sp-3); border-radius:var(--r-card); border:1px dashed var(--border-strong); background:var(--surface-raised)
+}
+.idk-owner-tag{ font-size:var(--fs-label); line-height:var(--lh-label); font-weight:600; letter-spacing:var(--ls-label); text-transform:uppercase;
+  padding:2px var(--sp-2); border-radius:var(--r-xs); background:var(--accent); color:var(--on-accent) }
+.idk-owner-state{ display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-small); color:var(--text-secondary) }
+.idk-owner-msg{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
+.idk-ownbtn{
+  all:unset; box-sizing:border-box; cursor:pointer; display:inline-flex; align-items:center; gap:6px;
+  min-height:32px; padding:0 var(--sp-3); border-radius:var(--r-pill);
+  background:var(--accent); color:var(--on-accent); font-family:var(--font-sans); font-size:var(--fs-small); font-weight:600; white-space:nowrap
+}
+.idk-ownbtn:hover{ background:var(--accent-hover) }
+.idk-ownbtn.is-quiet{ background:var(--surface); color:var(--text-primary); border:1px solid var(--border-strong) }
+.idk-ownbtn.is-quiet:hover{ border-color:var(--highlight) }
+.idk-ownbtn:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+.idk-ownbtn[disabled]{ opacity:.55; cursor:progress }
+.idk-run{ width:12px; height:12px; fill:currentColor }
+.idk-scan-prog{ position:relative; display:inline-block; width:120px; height:6px; border-radius:3px; background:var(--wash-strong); overflow:hidden }
+.idk-scan-prog i{ position:absolute; inset:0 auto 0 0; border-radius:3px; background:var(--highlight); transition:width var(--t) var(--ease) }
+.idk-ownerlink{ all:unset; cursor:pointer; margin-left:var(--sp-2); text-decoration:underline; text-underline-offset:2px; color:var(--text-muted) }
+.idk-ownerlink:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+.idk-picks-idea{ margin:2px 0 0; font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary); max-width:62ch }
+
+/* ── Telegram: a channel to join ──────────────────────────────────────── */
+.idk-tg{
+  display:flex; align-items:center; gap:var(--sp-4); padding:var(--sp-3) var(--sp-4);
+  border-radius:var(--r-card); text-decoration:none; color:var(--text-primary);
+  background:color-mix(in srgb, var(--info) 9%, var(--surface)); border:1px solid color-mix(in srgb, var(--info) 35%, var(--border));
+  transition:border-color var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease)
+}
+.idk-tg:hover{ border-color:var(--info); background:color-mix(in srgb, var(--info) 14%, var(--surface)) }
+.idk-tg:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+.idk-tg-ic{ flex:none; width:44px; height:44px; border-radius:50%; display:grid; place-items:center; background:var(--info); color:var(--surface) }
+.idk-tg-ic svg{ width:22px; height:22px; fill:currentColor; margin-left:-2px }
+.idk-tg-t{ display:grid; gap:2px; min-width:0; flex:1 }
+.idk-tg-t b{ font-family:var(--font-display); font-weight:500; font-size:var(--fs-h3); line-height:var(--lh-h3) }
+.idk-tg-t small{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
+.idk-tg-go{ flex:none; display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 var(--sp-4); border-radius:var(--r-pill);
+  background:var(--info); color:var(--surface); font-weight:600; font-size:var(--fs-small); white-space:nowrap }
+.idk-tg-missing{ margin:0 }
+
 /* ── A narrower desktop ───────────────────────────────────────────────── */
 @media (max-width:1180px){
   .idk-row{ grid-template-columns:28px minmax(130px, 1fr) minmax(0, 1.6fr) 104px 52px; }
@@ -349,20 +395,8 @@
 
   .idk-strats.is-three, .idk-strats.is-five{ grid-template-columns:minmax(0, 1fr) }
   .idk-strats.is-five .idk-strat, .idk-strats.is-five .idk-strat:nth-child(n+4){ grid-column:auto }
-  /* A list is three short lines on a phone, its sketch on the right, so the
-     chosen list's picks still reach the first screen. Its top tickers are
-     the picks just below, so only the chosen card repeats them. */
-  .idk-strat{
-    grid-template-columns:minmax(0, 1fr) auto; grid-template-areas:"name side" "meta side" "proof side" "ticks ticks";
-    column-gap:var(--sp-3); row-gap:2px; padding:var(--sp-3) var(--sp-4)
-  }
-  .idk-strat-name{ grid-area:name; font-size:var(--fs-h3); line-height:var(--lh-h3) }
-  .idk-strat-top{ grid-area:meta; justify-content:flex-start }
-  .idk-strat .idk-proof{ grid-area:proof }
-  .idk-strat .idk-sketch{ grid-area:side; align-self:center; width:64px; height:40px }
-  .idk-strat .idk-ticks{ grid-area:ticks; min-height:0; margin-top:var(--sp-1) }
-  .idk-strat:not(.on) .idk-ticks{ display:none }
-  .idk-strat-line{ display:none }
+  .idk-strat{ padding:var(--sp-2) var(--sp-3) }
+  .idk-strat .idk-sketch{ order:2 }
 
   .idk-picks{ padding:var(--sp-4) var(--sp-3) var(--sp-3) }
   .idk-row{ grid-template-columns:22px minmax(0, 1fr) auto; gap:4px var(--sp-3); padding:var(--sp-3) var(--sp-1); margin:0 }
@@ -372,6 +406,10 @@
   .idk-row-why .idk-thesis{ width:100% }
 
   .idk-tape{ padding:var(--sp-3) }
+  .idk-tg{ flex-wrap:wrap; gap:var(--sp-3) }
+  .idk-tg-ic{ width:38px; height:38px }
+  .idk-tg-go{ width:100%; justify-content:center }
+  .idk-scan-prog{ width:90px }
   .idk-tl-track, .idk-tl-hours{ grid-template-columns:52px minmax(0, 1fr); gap:var(--sp-2) }
   .idk-tl-hours .idk-tl-line span.is-minor{ display:none }
   .idk-lanes{ display:grid }

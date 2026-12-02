@@ -71,6 +71,7 @@ function intraday() {
       if (['script', 'font', 'stylesheet', 'image'].includes(route.request().resourceType())) return route.abort();
       if (u.pathname === '/auth/me') return route.fulfill({ json: { email: 'reader@example.com' } });
       if (u.pathname === '/intraday/status') return route.fulfill({ json: intraday() });
+      if (u.pathname === '/breakouts/status') return route.fulfill({ json: { usable: true, stocks: 400, telegram: { join_url: 'https://t.me/altahaalerts' } } });
       return route.fulfill({ json: { available: false, rows: [], symbols: [], book: [], items: [],
                                      sectors: [], rankings: [], status: 'idle' } });
     });
@@ -131,6 +132,10 @@ function intraday() {
     await page.locator('#idk-tab-intraday[aria-selected="true"]').waitFor({ state: 'visible' });
     await page.locator('#view-ideahub .idk-call').first().waitFor({ state: 'visible' });
     assert.equal(await shown(page, '#altaha-gate'), false, 'the Intraday door is not a sign-in card');
+    // The Telegram channel is open to everybody, signed in or not.
+    assert.equal(await page.locator('#view-ideahub a.idk-tg').getAttribute('href'), 'https://t.me/altahaalerts');
+    // Running the scanner is the owner's: no admin key, no buttons.
+    assert.equal(await page.locator('#view-ideahub .idk-ownbtn').count(), 0, 'run buttons shown without the admin key');
     const html = await page.locator('#view-ideahub').innerHTML();
     if (signedIn) {
       assert.match(html, /LIVECO/, 'signed in, the call in play is shown');
