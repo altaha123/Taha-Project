@@ -385,14 +385,15 @@ def test_index_closes_are_read_once_a_day(app_with_scan, monkeypatch):
 
 # --- the lists folded into the fundamental ones (December 2026) ---------------
 
-def test_the_lists_logged_are_month_and_long_and_the_replaced_ones_keep_their_labels(log):
-    assert log.PICK_HORIZONS == ("month", "long")
+def test_the_lists_logged_are_all_eight_active_lists_and_replaced_ones_keep_their_labels(log):
+    assert log.PICK_HORIZONS == ("month", "results", "long", "breakout", "technical", "quick", "flow", "emerging")
     assert {"week", "momentum", "short", "medium"} <= set(log.HORIZONS)
     # The listing names each horizon it holds from this table, so one missing
     # here would take the whole record down.
     assert set(log.HORIZON_LABEL) == set(log.HORIZONS)
     assert (log.HORIZON_LABEL["week"], log.HORIZON_LABEL["momentum"]) == ("This week", "Momentum")
     assert (log.HORIZON_LABEL["month"], log.HORIZON_LABEL["long"]) == ("Swing / This month", "Long-term compounders")
+    assert (log.HORIZON_LABEL["results"], log.HORIZON_LABEL["flow"]) == ("After results", "Money flow")
     log.record("momentum", [idea("ABB", setup_key="pick_momentum")], SCAN1, {})
     out = log.listing(now=NOW)
     assert out["horizons"] == [{"key": "momentum", "label": "Momentum"}]
