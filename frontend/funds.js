@@ -22,8 +22,9 @@
    PERCENTAGES ARE NOT ADDED
    A company held by twenty-two schemes has twenty-two weights, each a share of
    a different portfolio. Adding them produces a number that means nothing, so
-   the headline is the rupee value across the house and the scheme weights sit
-   underneath, unsummed.
+   scheme weights are not shown at all. What is shown is each holding's rupee
+   value across the house and its share of the house's listed equity: one
+   share of one total.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 (function () {
@@ -94,37 +95,78 @@
     });
   }
 
-  /* ── One fund house ────────────────────────────────────────────────────── */
+  /* ── One fund house ────────────────────────────────────────────────────
+     Two plain views of the same book, each one click to fold: where the
+     money sits by sector, and stock by stock. No scheme names and no
+     per-scheme weights: a reader wants to know what the fund house owns,
+     not which of its hundred schemes owns it.
 
-  function schemeList(schemes) {
-    if (!schemes || schemes.length < 1) return '';
-    return '<ul class="iv-parts">' + schemes.map(function (s) {
-      return '<li>' +
-        '<span class="nm">' + esc(s.scheme) + '</span>' +
-        '<span class="rel">' + esc(cr((s.value_lakh || 0) / 100)) + '</span>' +
-        '<span class="vv">' + pct(s.pct_nav) + '</span>' +
-        '</li>';
-    }).join('') + '</ul>';
+     THE ONE PERCENTAGE SHOWN
+     "% of equity" is a position's rupee value over the rupee value of every
+     listed company the house holds. That is one share of one total, so it
+     adds up. The scheme weights (each a share of a different scheme) are
+     never added and are no longer shown here. */
+
+  var STOCKS_FIRST = 25, SECTORS_FIRST = 12;
+
+  function share(v, total) {
+    var n = total ? 100 * v / total : 0;
+    return n >= 10 ? n.toFixed(1) + '%' : n >= 0.01 ? n.toFixed(2) + '%' : '<0.01%';
+  }
+  function symLink(p) {
+    return p.symbol
+      ? '<a class="fh-sym" href="stock.html?ticker=' + encodeURIComponent(p.symbol) + '">' + esc(p.symbol) + '</a>'
+      : '<span class="fh-sym">' + esc(p.isin) + '</span>';
+  }
+  function barCell(v, top) {
+    var w = top ? Math.max(1, Math.min(100, 100 * v / top)) : 0;
+    return '<span class="fh-bar" aria-hidden="true"><i style="width:' + w.toFixed(1) + '%"></i></span>';
   }
 
-  function positionRow(p) {
-    var many = p.scheme_count > 1;
-    return '<li class="iv-pos">' +
-      '<div class="iv-pos-head">' +
-        (p.symbol
-          ? '<a class="sym" href="stock.html?ticker=' +
-            encodeURIComponent(p.symbol) + '">' + esc(p.symbol) + '</a>'
-          : '<span class="sym">' + esc(p.isin) + '</span>') +
-        '<span class="fu-co">' + esc(p.name) + '</span>' +
-        '<span class="vv">' + esc(cr(p.value_cr)) + '</span>' +
-        '<span class="mv">' + esc(String(p.scheme_count)) + ' scheme' +
-          (many ? 's' : '') +
-          (p.industry ? ' · ' + esc(p.industry) : '') + '</span>' +
-      '</div>' +
-      /* Scheme weights, never summed — each is a share of a different
-         portfolio and adding them would produce a meaningless number. */
-      (many ? schemeList(p.schemes.slice(0, 8)) : schemeList(p.schemes)) +
-      '</li>';
+  function sectorsOf(positions) {
+    var by = {};
+    positions.forEach(function (p) {
+      var k = p.industry || 'Other';
+      if (!by[k]) by[k] = { name: k, value: 0, stocks: [] };
+      by[k].value += Number(p.value_cr) || 0;
+      by[k].stocks.push(p);
+    });
+    return Object.keys(by).map(function (k) { return by[k]; })
+      .sort(function (a, b) { return b.value - a.value; });
+  }
+
+  function sectorRows(sectors, total, from, to) {
+    var top = sectors.length ? sectors[0].value : 0;
+    return sectors.slice(from, to).map(function (g) {
+      var n = g.stocks.length;
+      return '<details class="fh-sec">' +
+        '<summary>' +
+          '<span class="fh-nm">' + esc(g.name) + '</span>' +
+          '<span class="fh-n">' + n + (n === 1 ? ' stock' : ' stocks') + '</span>' +
+          '<span class="fh-v tnum">' + esc(cr(g.value)) + '</span>' +
+          '<span class="fh-p tnum">' + share(g.value, total) + '</span>' +
+          barCell(g.value, top) +
+        '</summary>' +
+        '<ol class="fh-sub">' + g.stocks.map(function (p) {
+          return '<li><span class="fh-st">' + symLink(p) + '<span class="fh-co">' + esc(p.name) + '</span></span>' +
+            '<span class="fh-v tnum">' + esc(cr(p.value_cr)) + '</span>' +
+            '<span class="fh-p tnum">' + share(p.value_cr, total) + '</span><span></span></li>';
+        }).join('') + '</ol>' +
+        '</details>';
+    }).join('');
+  }
+
+  function stockRows(list, total, top, from) {
+    return list.map(function (p, i) {
+      return '<tr>' +
+        '<td class="fh-rk tnum">' + (from + i + 1) + '</td>' +
+        '<td>' + symLink(p) + '<span class="fh-co">' + esc(p.name) + '</span></td>' +
+        '<td class="fh-ind">' + esc(p.industry || '') + '</td>' +
+        '<td class="fh-v tnum">' + esc(cr(p.value_cr)) + '</td>' +
+        '<td class="fh-p tnum">' + share(p.value_cr, total) + '</td>' +
+        '<td class="fh-bc">' + barCell(p.value_cr, top) + '</td>' +
+        '</tr>';
+    }).join('');
   }
 
   function paintFund(d) {
@@ -141,43 +183,71 @@
       return;
     }
 
+    var pos = (d.positions || []).slice().sort(function (a, b) { return (b.value_cr || 0) - (a.value_cr || 0); });
+    var total = pos.reduce(function (t, p) { return t + (Number(p.value_cr) || 0); }, 0);
+    var sectors = sectorsOf(pos);
+    var topStock = pos.length ? pos[0].value_cr : 0;
+    var others = d.not_on_nse || [];
+    var otherVal = others.reduce(function (t, p) { return t + (Number(p.value_cr) || 0); }, 0);
+
     var head =
       '<h3 class="iv-name">' + esc(d.name || d.amc_id) + '</h3>' +
-      '<p class="iv-asof"><b>' + esc(monthName(d.month)) + '</b> · ' +
-        esc(String(d.count)) + ' listed compan' + (d.count === 1 ? 'y' : 'ies') +
-        ' across ' + esc(String(d.schemes || 0)) + ' schemes · about six weeks old' +
-        (d.source ? ' · <a href="' + esc(d.source) + '" target="_blank" ' +
-          'rel="noopener">Source</a>' : '') +
+      '<p class="iv-asof"><b>' + esc(cr(total)) + '</b> in ' + esc(String(pos.length)) +
+        ' listed compan' + (pos.length === 1 ? 'y' : 'ies') + ' · ' + esc(String(sectors.length)) + ' sectors · ' +
+        esc(monthName(d.month)) + ', about six weeks old' +
+        (d.source ? ' · <a href="' + esc(d.source) + '" target="_blank" rel="noopener">Source</a>' : '') +
       '</p>';
 
-    var list = d.positions.length
-      ? '<ul class="iv-list">' + d.positions.map(positionRow).join('') + '</ul>'
-      : '<div class="iv-empty">No listed equity in this pack.</div>';
+    if (!pos.length) {
+      box.innerHTML = back + head + '<div class="iv-empty">No listed equity in this pack.</div>';
+      wireBack();
+      return;
+    }
 
-    /* Shown rather than dropped, so the weights on screen reconcile against
-       the fund's real book. */
-    var other = (d.not_on_nse || []).length
-      ? '<h4 class="iv-h4">Not on NSE&rsquo;s equity list</h4>' +
-        '<p class="iv-sub">Held but not a listed NSE company. Shown so the ' +
-        'totals reconcile.</p>' +
-        '<ul class="iv-list is-gone">' +
-          d.not_on_nse.map(function (p) {
-            return '<li class="iv-pos"><div class="iv-pos-head">' +
-              '<span class="sym">' + esc(p.isin) + '</span>' +
-              '<span class="fu-co">' + esc(p.name) + '</span>' +
-              '<span class="vv was">' + esc(cr(p.value_cr)) + '</span>' +
-              '</div></li>';
-          }).join('') + '</ul>'
-      : '';
+    var sectorBlock =
+      '<details class="fh-block" open><summary class="fh-bh">By sector <span>' + sectors.length + '</span></summary>' +
+        '<div class="fh-head fh-sechead"><span>Sector</span><span>Stocks</span><span>Value</span><span>% of equity</span><span></span></div>' +
+        '<div class="fh-secs" id="fh-secs">' + sectorRows(sectors, total, 0, SECTORS_FIRST) + '</div>' +
+        (sectors.length > SECTORS_FIRST
+          ? '<button type="button" class="fh-more" id="fh-secmore">Show all ' + sectors.length + ' sectors</button>' : '') +
+      '</details>';
 
-    var notes = (d.notes || []).length
-      ? '<div class="iv-notes">' + d.notes.map(function (n) {
-          return '<p>' + esc(n) + '</p>';
-        }).join('') + '</div>'
-      : '';
+    var stockBlock =
+      '<details class="fh-block" open><summary class="fh-bh">By stock <span>' + pos.length + '</span></summary>' +
+        '<input type="search" class="fh-find" id="fh-find" placeholder="Find a stock or sector" aria-label="Find a stock or sector">' +
+        '<table class="fh-tbl"><thead><tr><th class="fh-rk">#</th><th>Stock</th><th class="fh-ind">Sector</th>' +
+          '<th class="fh-v">Value</th><th class="fh-p">% of equity</th><th class="fh-bc"></th></tr></thead>' +
+          '<tbody id="fh-rows">' + stockRows(pos.slice(0, STOCKS_FIRST), total, topStock, 0) + '</tbody></table>' +
+        (pos.length > STOCKS_FIRST
+          ? '<button type="button" class="fh-more" id="fh-stockmore">Show all ' + pos.length + ' stocks</button>' : '') +
+      '</details>';
 
-    box.innerHTML = back + head + list + other + notes;
+    var foot = (others.length
+        ? '<p class="fh-note">Also held: ' + esc(cr(otherVal)) + ' in ' + others.length +
+          ' holdings that are not NSE-listed shares, such as fund units. Not counted above.</p>' : '') +
+      '<p class="fh-note">Values are from the fund house’s monthly disclosure, all schemes together.</p>';
+
+    box.innerHTML = back + head + sectorBlock + stockBlock + foot;
     wireBack();
+
+    var secMore = $('fh-secmore');
+    if (secMore) secMore.addEventListener('click', function () {
+      $('fh-secs').insertAdjacentHTML('beforeend', sectorRows(sectors, total, SECTORS_FIRST, sectors.length));
+      secMore.remove();
+    });
+    var stockMore = $('fh-stockmore'), find = $('fh-find'), body = $('fh-rows');
+    var all = false;
+    function draw() {
+      var q = (find.value || '').trim().toLowerCase();
+      var list = q ? pos.filter(function (p) {
+        return [p.symbol, p.name, p.industry].join(' ').toLowerCase().indexOf(q) > -1;
+      }) : (all ? pos : pos.slice(0, STOCKS_FIRST));
+      body.innerHTML = list.length ? stockRows(list, total, topStock, 0)
+        : '<tr><td colspan="6" class="fh-none">No holding matches “' + esc(q) + '”.</td></tr>';
+      if (stockMore) stockMore.hidden = !!q || all;
+    }
+    if (stockMore) stockMore.addEventListener('click', function () { all = true; draw(); });
+    if (find) find.addEventListener('input', draw);
   }
 
   function wireBack() {
