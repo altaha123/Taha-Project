@@ -103,9 +103,11 @@ KIND_LABEL = {
     "BO_VWAP": "VWAP pullback reclaim", "BO_VWAP_DN": "VWAP pullback breakdown",
 }
 
-# The one line a ★ Select call carries under its title, private and public
-# alike. No number in it: it says which lane, not how good on a scale.
+# The one line a ★ Select or 📈 Swing call carries under its title.
+# No number in it: it says which lane, not how good on a scale.
 SELECT_LINE = "★ <b>Select</b> · one of today's strongest setups"
+SWING_LINE = "📈 <b>Swing · 5–15 days</b> · positional breakout"
+SWING_PUBLIC_LINE = "📈 <b>Swing watch</b> · multi-day breakout"
 
 # Delivery memory, read by health() and by the Live view.
 _LAST = {"ok": None, "at": None, "detail": "no send attempted yet",
@@ -255,10 +257,12 @@ def format_alert(a, seq=None, repeat=False):
     return "\n".join(parts)
 
 
-CALL_LABEL = {"INTRADAY": "Intraday call", "CONSOLIDATION": "Consolidation breakout"}
+CALL_LABEL = {"INTRADAY": "Intraday call", "CONSOLIDATION": "Consolidation breakout",
+              "SWING": "Swing breakout"}
 # The badge each kind of call wears, up and down.
 CALL_ICON = {("CONSOLIDATION", True): "🚀", ("CONSOLIDATION", False): "💥",
-             ("INTRADAY", True): "⚡", ("INTRADAY", False): "⚡"}
+             ("INTRADAY", True): "⚡", ("INTRADAY", False): "⚡",
+             ("SWING", True): "📈", ("SWING", False): "📉"}
 RULE = "━━━━━━━━━━━━━━━"
 
 
@@ -303,6 +307,65 @@ def _is_select(a):
     return (a.get("engine") or "classic") == "select"
 
 
+def _is_swing(a):
+    """Multi-day positional breakout call."""
+    return (a.get("engine") == "swing" or a.get("horizon") == "swing"
+            or a.get("call") == "SWING")
+
+
+def _brief_context_lines(a):
+    """Plain-English strength clues from the daily chart, delivery, and sector.
+    Emits nothing when those fields are absent, keeping legacy cards identical.
+    Zero jargon: no score, VWAP, index, RSI, 1:2, or R."""
+    up = a.get("direction", "UP") == "UP"
+    out = []
+    bits1 = []
+    tr = a.get("daily_trend")
+    if up:
+        if tr == "strong_up":
+            bits1.append("Strong daily uptrend")
+        elif tr == "up":
+            bits1.append("Daily uptrend")
+    else:
+        if tr == "strong_down":
+            bits1.append("Strong daily downtrend")
+        elif tr == "down":
+            bits1.append("Daily downtrend")
+    coil = a.get("coil_ratio")
+    try:
+        if coil is not None and float(coil) <= 0.78:
+            bits1.append("tight coil before break" if bits1 else "Tight coil before break")
+    except (TypeError, ValueError):
+        pass
+    if bits1:
+        out.append("📊 " + _e(" · ".join(bits1)))
+
+    bits2 = []
+    lead = a.get("leader_score")
+    try:
+        if up and lead is not None and float(lead) >= 70:
+            bits2.append("Market leader")
+    except (TypeError, ValueError):
+        pass
+    dp, dm = a.get("deliv_pct"), a.get("deliv_mult")
+    try:
+        if up and dp is not None and dm is not None and float(dm) >= 1.5 and float(dp) >= 45:
+            lbl = f"high delivery ({int(round(float(dp)))}%)"
+            bits2.append(lbl if bits2 else lbl[:1].upper() + lbl[1:])
+    except (TypeError, ValueError):
+        pass
+    sp, sec = a.get("sector_pct"), a.get("sector_short")
+    try:
+        if sec and sp is not None and ((up and float(sp) >= 0.4) or (not up and float(sp) <= -0.4)):
+            sign = "+" if float(sp) >= 0 else "−"
+            bits2.append(f"{sec} sector with it ({sign}{abs(float(sp)):.1f}%)")
+    except (TypeError, ValueError):
+        pass
+    if bits2:
+        out.append("🏅 " + _e(" · ".join(bits2)))
+    return out
+
+
 def _event_lines(a):
     """The lines both cards share: what was crossed, what it is, on what
     volume, and how the stock stands on the day."""
@@ -310,7 +373,7 @@ def _event_lines(a):
     lines = [("📈 Crossed above " if up else "📉 Fell below ") + f"<b>{_e(_rupee(a.get('level')))}</b>"]
     name = _level_name(a)
     if name:
-        lines.append(("🧱 " if a.get("call") == "CONSOLIDATION" else "📍 ") + _e(name))
+        lines.append(("🧱 " if a.get("call") in ("CONSOLIDATION", "SWING") else "📍 ") + _e(name))
     if a.get("rvol"):
         lines.append(f"🔊 Volume <b>{a['rvol']}×</b> normal")
     return lines
@@ -318,7 +381,7 @@ def _event_lines(a):
 
 def _head(a, label_side):
     up = a.get("direction", "UP") == "UP"
-    call = a.get("call") or "INTRADAY"
+    call = "SWING" if _is_swing(a) else (a.get("call") or "INTRADAY")
     icon = CALL_ICON.get((call, up), "⚡")
     side = ("🟢 BUY " if up else "🔴 SELL ") if label_side else ""
     mv = a.get("move_pct")
@@ -339,18 +402,27 @@ def format_call(a):
     glance on a phone lock screen.
     """
     up = a.get("direction", "UP") == "UP"
+    swing = _is_swing(a)
+    ctx = _brief_context_lines(a)
     title, kind = _head(a, label_side=True)
-    parts = [title] + ([SELECT_LINE] if _is_select(a) else []) + [
-             kind, RULE,
-             f"{'💰 Buy at' if up else '💰 Sell at'}  <b>{_e(_rupee(a.get('entry')))}</b>",
-             f"🛑 Stop loss  <b>{_e(_rupee(a.get('stop')))}</b>",
-             f"🎯 Target  <b>{_e(_rupee(a.get('target')))}</b>",
-             RULE]
+    banner = [SWING_LINE] if swing else ([SELECT_LINE] if _is_select(a) else [])
+    nums = [f"{'💰 Buy at' if up else '💰 Sell at'}  <b>{_e(_rupee(a.get('entry')))}</b>",
+            f"🛑 Stop loss  <b>{_e(_rupee(a.get('stop')))}</b>"]
+    if a.get("t1") is not None and (swing or (_is_select(a) and ctx)):
+        nums.append(f"✅ Half-book  <b>{_e(_rupee(a.get('t1')))}</b> (move stop to cost)")
+    nums.append(f"🎯 Target  <b>{_e(_rupee(a.get('target')))}</b>")
+    parts = [title] + banner + [kind, RULE] + nums + [RULE]
     parts += _event_lines(a)
-    parts.append("⏰ Exit by 3:15 pm")
+    parts += ctx
+    if swing:
+        hold = int(a.get("hold_days") or 15)
+        parts.append(f"📅 Hold 5–{hold} days · exit on daily close {'below' if up else 'above'} stop")
+    else:
+        parts.append("⏰ Exit by 3:15 pm")
     f = a.get("filing")
     if f:
-        parts.append("📎 " + _e(f"{f.get('line', '')}"))
+        prefix = "⚠️ Caution: " if f.get("caution") else "📎 "
+        parts.append(prefix + _e(f"{f.get('line', '')}"))
     tag = _hashtag(a["symbol"])
     if tag:
         parts += ["", _e(tag)]
@@ -396,7 +468,8 @@ def format_update(a, event):
     """
     up = a.get("direction", "UP") == "UP"
     side = "BUY" if up else "SELL"
-    who = ("★ " if _is_select(a) else "") + f"<b>{_e(a.get('symbol', ''))}</b> {side}"
+    badge = "📈 " if _is_swing(a) else ("★ " if _is_select(a) else "")
+    who = badge + f"<b>{_e(a.get('symbol', ''))}</b> {side}"
     if event == "t1":
         x = a.get("t1")
         if x is None or a.get("entry") is None:
@@ -466,16 +539,17 @@ def format_public(a):
     if a.get("level") is not None:
         # A breakout call: what crossed what, on what volume, and the price.
         # No buy or sell, no levels to trade, no exit time.
+        swing = _is_swing(a)
         title, kind = _head(a, label_side=False)
-        lines = [title] + ([SELECT_LINE] if _is_select(a) else []) + [kind, RULE] + _event_lines(a)
+        banner = [SWING_PUBLIC_LINE] if swing else ([SELECT_LINE] if _is_select(a) else [])
+        lines = [title] + banner + [kind, RULE] + _event_lines(a) + _brief_context_lines(a)
         lines.append(f"💹 Now <b>{_e(_rupee(a.get('price')))}</b>")
         f = a.get("filing")
         if f:
             lines.append("📎 " + _e(f.get("line", "")))
         lines.append(RULE)
-        tags = " ".join(t for t in (_hashtag(a["symbol"]),
-                                    "#Breakout" if a.get("call") == "CONSOLIDATION" else "#Intraday",
-                                    "#NSE") if t)
+        lane_tag = "#Swing" if swing else ("#Breakout" if a.get("call") == "CONSOLIDATION" else "#Intraday")
+        tags = " ".join(t for t in (_hashtag(a["symbol"]), lane_tag, "#NSE") if t)
         lines += [_e(tags), "<i>Altaha Screener · a market observation, not a recommendation.</i>"]
         return "\n".join(lines)
     else:
@@ -500,10 +574,11 @@ def _clock_or(v, default):
     return v
 
 
-def format_day_open(stocks, levels_asof, index_pct, poll_seconds=20, select=None, window=None):
+def format_day_open(stocks, levels_asof, index_pct, poll_seconds=20, select=None,
+                    window=None, swing=None):
     """Sent once, just after the open. Its only job is to make a dead scanner
-    distinguishable from a quiet market. With the ★ Select lane on, one more
-    line says how many of its calls the day can bring, and when.
+    distinguishable from a quiet market. With the ★ Select or 📈 Swing lane on,
+    extra lines say how many calls the day can bring, and when.
     `select` may be a dict {"cap_day", "from", "to"}; any truthy value uses
     the defaults. `window` is when the Classic calls come, "09:30–15:00";
     without one the sentence is what it always was."""
@@ -521,6 +596,13 @@ def format_day_open(stocks, levels_asof, index_pct, poll_seconds=20, select=None
         text += "\n" + _e(f"★ Select: up to {cap} high-conviction calls, "
                           f"{_clock_or(s.get('from'), '9:25 am')} to "
                           f"{_clock_or(s.get('to'), '2:45 pm')}.")
+    if swing:
+        sw = swing if isinstance(swing, dict) else {}
+        cap = sw.get("cap_day") or 3
+        hold = sw.get("hold_days") or 15
+        text += "\n" + _e(f"📈 Swing: up to {cap} positional breakouts (hold 5–{hold} days), "
+                          f"{_clock_or(sw.get('from'), '9:45 am')} to "
+                          f"{_clock_or(sw.get('to'), '3:10 pm')}.")
     return text
 
 
@@ -579,6 +661,24 @@ def _result_lines(alerts, label=""):
     return lines
 
 
+def _swing_result_lines(alerts):
+    """Positional Swing calls started today: most stay open across days."""
+    n = len(alerts)
+    lines = [_e(f"📈 Swing: {n} positional call" + ("s" if n != 1 else "") + " started today")]
+    rows = []
+    for a in alerts[:10]:
+        side = "BUY " if a.get("direction", "UP") == "UP" else "SELL"
+        val = a.get("pnl_pct") if a.get("pnl_pct") is not None else a.get("unrealized_pct")
+        if val is None:
+            val = a.get("live_pnl_pct")
+        pct = f"{val:+.1f}%" if val is not None else "  open"
+        tag = (" ✓" if a.get("outcome") == "TARGET"
+               else " ✕" if a.get("outcome") == "STOP" else " (open)")
+        rows.append(f"{side} {a['symbol'][:11]:<11} {pct:>6}{tag}")
+    lines.append("<code>" + _e("\n".join(rows)) + "</code>")
+    return lines
+
+
 def format_day_result(day, alerts):
     """
     Sent once after the close, when every call has been checked against what
@@ -586,19 +686,22 @@ def format_day_result(day, alerts):
     the stop loss, and each call's profit or loss in percent.
 
     Classic calls (and old rows, which carry no lane) come first, worded
-    exactly as before; ★ Select calls follow on their own line, so the two
-    records are never added together.
+    exactly as before; ★ Select and 📈 Swing calls follow on their own lines,
+    so the records are never added together.
     """
-    classic = [a for a in alerts if not _is_select(a)]
+    classic = [a for a in alerts if not _is_select(a) and not _is_swing(a)]
     select = [a for a in alerts if _is_select(a)]
+    swing = [a for a in alerts if _is_swing(a)]
     lines = [f"<b>ALTAHA · today's calls</b> · {_e(day)}"]
-    if not classic and not select:
+    if not classic and not select and not swing:
         lines.append("No call today. No stock broke out strongly enough.")
         return "\n".join(lines)
     if classic:
         lines += _result_lines(classic)
     if select:
         lines += _result_lines(select, label="★ Select: ")
+    if swing:
+        lines += _swing_result_lines(swing)
     return "\n".join(lines)
 
 
