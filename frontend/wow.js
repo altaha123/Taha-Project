@@ -55,6 +55,18 @@
   })();
   var pinned = null, last = null, arrived = false;
 
+  /* ── The filters ─────────────────────────────────────────────────────────
+     A row of plain dropdowns above the list: when it was filed, how big the
+     order is in rupees, how big against the company, which kind, the order
+     of the list, and a search box. They work on what the page already has;
+     a date range reaching past the week the live feed reads is asked of the
+     ledger (/wow-orders/history), which keeps every order once read. */
+  var DEFAULTS = { period: '7', from: '', to: '', minVal: '0', minPct: '0', show: 'all', sort: 'pct', q: '' };
+  var F = {};
+  Object.keys(DEFAULTS).forEach(function (k) { F[k] = DEFAULTS[k]; });
+  var LIVE_DAYS = 7;
+  var hist = { key: '', rows: null, loading: false, failed: false, since: null };
+
   function $(id) { return document.getElementById(id); }
   function esc(s) {
     return String(s == null ? '' : s)
@@ -90,6 +102,205 @@
     return !!view && view.style.display !== 'none';
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  /* Dates as YYYY-MM-DD, in India's day, since that is the day a filing is dated. */
+  function todayIST() {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
+  function addDays(iso, n) {
+    var d = new Date(iso + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function rowDate(r) { return String(r.date || r.at || '').slice(0, 10); }
+  function shortDay(iso) {
+    try {
+      return new Date(iso + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    } catch (e) { return iso; }
+  }
+
+  function range() {
+    var t = todayIST();
+    if (F.period === 'custom') {
+      var a = F.from || addDays(t, -(LIVE_DAYS - 1)), b = F.to || t;
+      return a <= b ? [a, b] : [b, a];
+    }
+    return [addDays(t, -(Number(F.period) - 1)), t];
+  }
+  /* Whether the range reaches past what the live feed holds. */
+  function needHistory() { return range()[0] < addDays(todayIST(), -(LIVE_DAYS - 1)); }
+
+  function periodLabel() {
+    if (F.period === 'custom') {
+      var r = range();
+      return r[0] === r[1] ? 'on ' + shortDay(r[0]) : 'from ' + shortDay(r[0]) + ' to ' + shortDay(r[1]);
+    }
+    return { '1': 'today', '3': 'in the last 3 days', '7': 'this week', '30': 'in the last 30 days',
+             '90': 'in the last 90 days', '365': 'in the last year' }[F.period] || 'this week';
+  }
+
+  function filtersOn() {
+    return Object.keys(DEFAULTS).some(function (k) { return F[k] !== DEFAULTS[k]; });
+  }
+
+  function loadHistory() {
+    var r = range(), key = r.join('|');
+    if (hist.key === key && (hist.rows || hist.loading)) return;
+    hist.key = key; hist.rows = null; hist.loading = true; hist.failed = false;
+    fetch(API + '/wow-orders/history?start=' + r[0] + '&end=' + r[1])
+      .then(function (res) { if (!res.ok) throw new Error('down'); return res.json(); })
+      .then(function (h) {
+        if (hist.key !== key) return;
+        hist.rows = (h && h.rows) || [];
+        hist.since = (h && h.recording_since) || null;
+      })
+      .catch(function () { if (hist.key === key) { hist.failed = true; hist.rows = []; } })
+      .then(function () {
+        if (hist.key !== key) return;
+        hist.loading = false;
+        repaint();
+      });
+  }
+
+  /* The rows the filters start from: the live week, and the ledger when the
+     range reaches further back, each order once. */
+  function sourceRows(d) {
+    var live = (d && d.rows) || [], all = live;
+    if (needHistory()) {
+      var seen = {};
+      all = [];
+      live.concat(hist.rows || []).forEach(function (r) {
+        var k = r.pdf || r.key || (r.symbol + '|' + r.at);
+        if (seen[k]) return;
+        seen[k] = true;
+        all.push(r);
+      });
+    }
+    var rg = range();
+    return all.filter(function (r) { var x = rowDate(r); return x >= rg[0] && x <= rg[1]; });
+  }
+
+  function applyFilters(rows) {
+    var minVal = Number(F.minVal) || 0, minPct = Number(F.minPct) || 0;
+    var q = F.q.trim().toLowerCase();
+    return rows.filter(function (r) {
+      var firm = (r.stage || 'order') === 'order';
+      if (minVal > 0 && !(r.value_cr != null && r.value_cr >= minVal)) return false;
+      if (minPct > 0 && !(r.pct_of_market_cap != null && r.pct_of_market_cap >= minPct)) return false;
+      if (F.show === 'wow' && !r.wow) return false;
+      if (F.show === 'firm' && !firm) return false;
+      if (F.show === 'valued' && r.value_cr == null) return false;
+      if (q) {
+        var hay = [r.company, r.symbol, r.customer, r.nature, r.kind].join(' ').toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  function sortRows(rows) {
+    var at = function (r) { return String(r.at || r.date || ''); };
+    var num = function (v) { return v == null ? -Infinity : Number(v); };
+    var by = {
+      pct: function (a, b) {
+        return (num(b.pct_of_market_cap) - num(a.pct_of_market_cap)) ||
+          (num(b.value_cr) - num(a.value_cr)) || (at(b) < at(a) ? -1 : at(b) > at(a) ? 1 : 0);
+      },
+      value: function (a, b) {
+        return (num(b.value_cr) - num(a.value_cr)) || (num(b.pct_of_market_cap) - num(a.pct_of_market_cap));
+      },
+      'new': function (a, b) { return at(b) < at(a) ? -1 : at(b) > at(a) ? 1 : 0; },
+      old: function (a, b) { return at(a) < at(b) ? -1 : at(a) > at(b) ? 1 : 0; }
+    }[F.sort] || null;
+    var out = rows.slice();
+    if (by) out.sort(function (a, b) { var x = by(a, b); return isNaN(x) ? 0 : x; });
+    return out;
+  }
+
+  function sortNote() {
+    return { pct: 'Largest against its company first.', value: 'Largest in rupees first.',
+             'new': 'Newest filing first.', old: 'Oldest filing first.' }[F.sort] || '';
+  }
+
+  function tally(rows) {
+    var c = { orders: rows.length, with_value: 0, value_not_disclosed: 0, unread: 0, wow: 0 };
+    rows.forEach(function (r) {
+      if (r.wow) c.wow++;
+      if (r.value_cr != null) c.with_value++;
+      else if (r.value_state === 'unread') c.unread++;
+      else c.value_not_disclosed++;
+    });
+    return c;
+  }
+
+  function opt(v, label, cur) {
+    return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(label) + '</option>';
+  }
+  function sel(key, label, opts) {
+    return '<label class="wf"><span>' + label + '</span><select data-f="' + key + '">' +
+      opts.map(function (o) { return opt(o[0], o[1], F[key]); }).join('') + '</select></label>';
+  }
+
+  function filterBar() {
+    var t = todayIST();
+    return sel('period', 'Filed', [['1', 'Today'], ['3', 'Last 3 days'], ['7', 'Last 7 days'], ['30', 'Last 30 days'],
+        ['90', 'Last 90 days'], ['365', 'Last year'], ['custom', 'Pick dates…']]) +
+      '<span class="wf-dates"' + (F.period === 'custom' ? '' : ' hidden') + '>' +
+        '<label class="wf"><span>From</span><input type="date" data-f="from" max="' + t + '" value="' + esc(F.from) + '"></label>' +
+        '<label class="wf"><span>To</span><input type="date" data-f="to" max="' + t + '" value="' + esc(F.to) + '"></label>' +
+      '</span>' +
+      sel('minVal', 'Order value', [['0', 'Any'], ['10', '₹10 cr+'], ['50', '₹50 cr+'], ['100', '₹100 cr+'],
+        ['500', '₹500 cr+'], ['1000', '₹1,000 cr+'], ['10000', '₹10,000 cr+']]) +
+      sel('minPct', 'Vs market cap', [['0', 'Any'], ['1', '1%+'], ['5', '5%+'], ['10', '10%+'], ['25', '25%+'], ['50', '50%+']]) +
+      sel('show', 'Show', [['all', 'All orders'], ['wow', 'WOW only'], ['firm', 'Firm orders only'], ['valued', 'With a value only']]) +
+      sel('sort', 'Sort', [['pct', 'Biggest vs company'], ['value', 'Biggest in ₹'], ['new', 'Newest filed'], ['old', 'Oldest filed']]) +
+      '<label class="wf wf-q"><span>Search</span><input type="search" data-f="q" placeholder="Company or customer" value="' + esc(F.q) + '"></label>' +
+      '<button type="button" class="wf-clear"' + (filtersOn() ? '' : ' hidden') + '>Clear</button>';
+  }
+
+  function repaint() { lastPaint = ''; if (last) paint(last); }
+
+  var qTimer = null;
+  function mountFilters() {
+    var body = $('wow-body');
+    if (!body || $('wow-filters')) return;
+    var bar = document.createElement('form');
+    bar.id = 'wow-filters';
+    bar.className = 'wo-filters';
+    bar.setAttribute('role', 'search');
+    bar.setAttribute('aria-label', 'Filter orders');
+    bar.innerHTML = filterBar();
+    body.parentNode.insertBefore(bar, body);
+    bar.addEventListener('submit', function (e) { e.preventDefault(); });
+    function sync() {
+      var dates = bar.querySelector('.wf-dates');
+      if (dates) dates.hidden = F.period !== 'custom';
+      var clear = bar.querySelector('.wf-clear');
+      if (clear) clear.hidden = !filtersOn();
+    }
+    function take(e) {
+      var k = e.target.getAttribute('data-f');
+      if (!k) return;
+      F[k] = e.target.value;
+      sync();
+      if (k === 'q') { clearTimeout(qTimer); qTimer = setTimeout(repaint, 150); return; }
+      repaint();
+    }
+    bar.addEventListener('change', take);
+    bar.addEventListener('input', function (e) { if (e.target.getAttribute('data-f') === 'q') take(e); });
+    bar.addEventListener('click', function (e) {
+      if (!e.target.closest('.wf-clear')) return;
+      resetFilters();
+    });
+  }
+
+  function resetFilters() {
+    Object.keys(DEFAULTS).forEach(function (k) { F[k] = DEFAULTS[k]; });
+    var bar = $('wow-filters');
+    if (bar) bar.innerHTML = filterBar();
+    repaint();
+  }
 
   /* ── What a row says ──────────────────────────────────────────────────── */
 
@@ -255,6 +466,7 @@
         '<div class="wo-co">' + coName(r) +
           (r.wow ? '<em class="fl wow">WOW</em>' : '') +
           (r.kind ? '<em class="fl soft">' + esc(r.kind) + '</em>' : '') + flags(r) +
+          (r.at ? '<span class="wo-day">Filed ' + esc(day(r.at)) + '</span>' : '') +
         '</div>' +
         '<p class="wo-hl">' + sentence(r) + '</p>' +
         detail(r) +
@@ -279,7 +491,8 @@
     return '<details class="wo wo-row"' + ident(r) + ' data-k="row:' + esc(r.pdf || (r.symbol + r.at)) + '">' +
       '<summary>' +
         '<span class="wo-co">' + coName(r) +
-          (st ? '<em class="fl soft">' + esc(st.tag) + '</em>' : '') + flags(r) + '</span>' +
+          (st ? '<em class="fl soft">' + esc(st.tag) + '</em>' : '') + flags(r) +
+          (r.at ? '<span class="wo-day">' + esc(day(r.at)) + '</span>' : '') + '</span>' +
         '<span class="wo-hl">' + sentence(r) + '</span>' +
         '<span class="wo-size">' + size + '</span>' +
       '</summary>' +
@@ -289,16 +502,16 @@
 
   /* ── The top of the page ───────────────────────────────────────────────── */
 
-  function lead(d, groups) {
-    var c = d.counts || {}, t = d.threshold_pct, wow = groups.wow;
+  function lead(d, groups, c, when) {
+    var t = d.threshold_pct, wow = groups.wow;
     var top = wow[0] || groups.sized[0];
     var biggest = groups.wow.concat(groups.sized).slice().sort(function (a, b) {
       return (b.value_cr || 0) - (a.value_cr || 0);
     })[0];
     var say = wow.length
       ? '<b class="tnum">' + wow.length + '</b> ' + (wow.length === 1 ? 'order' : 'orders') +
-        ' this week ' + (wow.length === 1 ? 'is' : 'are') + ' big enough to matter'
-      : 'No order this week is big enough to be called WOW';
+        ' ' + esc(when) + ' ' + (wow.length === 1 ? 'is' : 'are') + ' big enough to matter'
+      : 'No order ' + esc(when) + ' is big enough to be called WOW';
     function tile(label, r, big, sub) {
       if (!r) return '';
       return '<div class="wo-tile"><span class="lb">' + label + '</span>' +
@@ -314,15 +527,14 @@
           top ? esc(pctText(top.pct_of_market_cap)) : '', top ? cr(top.value_cr) + ' order' : '') +
         tile('Biggest in rupees', biggest, biggest ? cr(biggest.value_cr) : '',
           biggest && biggest.pct_of_market_cap != null ? esc(pctText(biggest.pct_of_market_cap)) + ' of market cap' : '') +
-        '<div class="wo-tile"><span class="lb">Read this week</span>' +
+        '<div class="wo-tile"><span class="lb">' + (filtersOn() ? 'Matching filings' : 'Read this week') + '</span>' +
           '<span class="vv tnum">' + (c.orders || 0) + '</span>' +
           '<span class="sub">order filings · ' + (c.with_value || 0) + ' state a rupee value</span></div>' +
       '</div>' +
       '</section>';
   }
 
-  function counts(d) {
-    var c = d.counts || {};
+  function counts(d, c) {
     return '<div class="wo-counts">' +
       '<span><b class="tnum">' + (c.wow || 0) + '</b> WOW</span>' +
       '<span><b class="tnum">' + (c.with_value || 0) + '</b> with a disclosed value</span>' +
@@ -401,19 +613,32 @@
         esc((d && d.message) || 'The orders feed could not be read.') + '</div>';
       return;
     }
+    mountFilters();
+    var older = needHistory();
+    if (older) loadHistory();
     // An unchanged answer is not repainted: a reader who has opened a row
     // should not have the list rebuilt under them every few seconds.
-    var sig = JSON.stringify([d.rows, d.counts, d.reading, d.note, d.quarter, pinned]);
+    var sig = JSON.stringify([d.rows, d.counts, d.reading, d.note, d.quarter, pinned, F,
+      older ? [hist.key, hist.loading, hist.rows && hist.rows.length] : 0]);
     if (sig === lastPaint) return;
     lastPaint = sig;
 
-    var rows = d.rows || [], t = d.threshold_pct, open = keepOpen(box);
-    if (!rows.length && !pinned) {
+    var t = d.threshold_pct, open = keepOpen(box);
+    if (older && hist.loading) {
+      var rg = range();
+      box.innerHTML = '<div class="wo-empty is-loading" aria-busy="true">' +
+        '<b>Finding orders filed from ' + esc(shortDay(rg[0])) + ' to ' + esc(shortDay(rg[1])) + '…</b>' +
+        '<span class="wo-skel"></span><span class="wo-skel"></span><span class="wo-skel"></span></div>';
+      return;
+    }
+    var base = sourceRows(d);
+    if (!base.length && !pinned && !filtersOn()) {
       box.innerHTML = d.reading ? waiting()
         : '<div class="wo-empty">No order announcements this week.</div>' +
           (d.note ? '<p class="wo-note">' + esc(d.note) + '</p>' : '');
       return;
     }
+    var rows = sortRows(applyFilters(base));
     var firm = rows.filter(function (r) { return (r.stage || 'order') === 'order'; });
     var g = {
       wow: firm.filter(function (r) { return r.wow; }),
@@ -422,13 +647,22 @@
       soft: rows.filter(function (r) { return (r.stage || 'order') !== 'order'; })
     };
     var one = function (r) { return line(r, t); };
+    var c = tally(rows);
+    var rg2 = range();
+    var gap = older && hist.since && rg2[0] < hist.since
+      ? '<p class="wo-note">Orders are recorded from ' + esc(shortDay(hist.since)) + '; nothing filed earlier is held.</p>' : '';
+    var failed = older && hist.failed
+      ? '<p class="wo-note">The older orders could not be read just now, so only this week’s are shown.</p>' : '';
+    var none = !rows.length
+      ? '<div class="wo-empty">No orders ' + esc(periodLabel()) + ' match these filters. ' +
+        '<button type="button" class="wo-retry wf-reset">Clear filters</button></div>' : '';
 
-    box.innerHTML = (rows.length ? lead(d, g) + counts(d) : '') +
+    box.innerHTML = failed + gap + (rows.length ? lead(d, g, c, periodLabel()) + counts(d, c) : none) +
       (pinned ? group('The order you were sent', 1,
         'Filed ' + esc(day(pinned.at)) + ', before the week listed below.',
         card(pinned, t, 0), true) : '') +
       group('WOW orders', g.wow.length,
-        'Largest against its company first.',
+        sortNote(),
         g.wow.map(function (r, i) { return card(r, t, i + 1); }).join(''), true) +
       group('Other orders with a value', g.sized.length,
         'Under ' + esc(String(t)) + '% of market cap.',
@@ -443,6 +677,8 @@
       (d.note ? '<p class="wo-note">' + esc(d.note) + '</p>' : '') +
       '<p class="wo-src">' + esc(d.source) + '</p>';
     restoreOpen(box, open);
+    var reset = box.querySelector('.wf-reset');
+    if (reset) reset.addEventListener('click', resetFilters);
   }
 
   /* ── Arriving from a shared card ──────────────────────────────────────── */

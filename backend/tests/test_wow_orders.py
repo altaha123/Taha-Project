@@ -179,6 +179,18 @@ def test_the_ledger_never_restates_an_event(ledger):
     assert rows[0]["value_cr"] == pytest.approx(250.0)
 
 
+def test_history_rows_returns_only_the_range_asked_for(ledger):
+    ledger.record([_order("2026-07-30", 50.0, symbol="OLD"),
+                   _order("2026-08-05", 150.0, symbol="BIG"),
+                   _order("2026-08-06", 20.0, symbol="SMALL"),
+                   _order("2026-08-07", None, symbol="NOVAL")])
+    rows = ledger.history_rows(dt.date(2026, 8, 1), dt.date(2026, 8, 31))
+    assert [r["symbol"] for r in rows] == ["BIG", "SMALL", "NOVAL"]
+    big = rows[0]
+    assert big["wow"] is True and big["date"] == "2026-08-05"
+    assert rows[-1]["value_cr"] is None and rows[-1]["wow"] is False
+
+
 def test_an_event_with_no_date_is_not_recorded(ledger):
     assert ledger.record([dict(_order("2026-08-01", 10.0), date=None)]) == 0
 

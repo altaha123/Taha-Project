@@ -22,6 +22,32 @@
    The WOW orders are the page: a card each, with the size against the company
    as a number and a bar. Everything else is a row in a list, and opens. */
 
+/* The filters: a row of plain dropdowns over the list, each with a small
+   label above it. They wrap onto a second line on a narrow screen. */
+.wo-filters{ display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; margin:0 0 16px }
+.wf-dates{ display:contents }
+.wf-dates[hidden]{ display:none }
+.wf{ display:grid; gap:4px; min-width:0 }
+.wf > span{ font:600 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
+  text-transform:uppercase; color:var(--text-muted) }
+.wf select, .wf input{ height:var(--control-h); padding:0 12px; border:1px solid var(--border); border-radius:var(--r-control);
+  background:var(--surface); color:var(--text-primary); font:400 var(--fs-small)/var(--lh-none) var(--font-sans); min-width:0 }
+.wf select{ padding-right:28px }
+.wf select:hover, .wf input:hover{ border-color:var(--border-strong) }
+.wf select:focus-visible, .wf input:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px }
+.wf-q{ flex:1 1 180px }
+.wf-q input{ width:100% }
+.wf-clear{ height:var(--control-h); padding:0 14px; border:0; background:none; color:var(--highlight-text);
+  font:500 var(--fs-small)/var(--lh-none) var(--font-sans); cursor:pointer }
+.wf-clear[hidden]{ display:none }
+.wf-clear:hover{ text-decoration:underline }
+.wo-day{ font:400 var(--fs-small)/var(--lh-none) var(--font-sans); color:var(--text-muted) }
+@media (max-width:560px){
+  .wo-filters{ display:grid; grid-template-columns:1fr 1fr; gap:10px }
+  .wf-q{ grid-column:1 / -1 }
+  .wf select, .wf input{ width:100% }
+}
+
 /* The top of the page: what happened this week, in a sentence and three
    figures, and the one rule the page judges by. */
 .wo-lead{
