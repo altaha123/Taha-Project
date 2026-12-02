@@ -1488,3 +1488,135 @@ def test_follow_ups_still_go_out_when_the_rest_of_the_pass_fails(loop, clock, mo
     with pytest.raises(RuntimeError):
         intraday.scan_once()
     assert len(n.plain) == 1 and n.plain[0].startswith("✅ <b>NEAR</b>")   # flagged, so it goes once
+
+
+# ---------------------------------------------------------------------------
+# 11. Directional filings, Swing multi-day tracking & enriched zero-jargon cards
+# ---------------------------------------------------------------------------
+
+def test_directional_filing_penalizes_bad_news_on_buy_and_warns_on_card():
+    buy_bad = dict(SAMPLE, score=75)
+    intraday._apply_filing_score(buy_bad, {
+        "line": "SEBI order imposing penalty", "category": "Regulatory action", "importance": "critical"})
+    assert buy_bad["score"] == 65 and buy_bad["filing"]["caution"] is True
+    card = alerts.format_call(buy_bad)
+    assert "⚠️ Caution: SEBI order imposing penalty" in card
+
+    buy_good = dict(SAMPLE, score=75)
+    intraday._apply_filing_score(buy_good, {
+        "line": "Bagged Rs 400 cr order", "category": "Order win", "importance": "critical"})
+    assert buy_good["score"] == 83 and not buy_good["filing"].get("caution")
+
+    sell_bad = dict(SELL, score=70)
+    intraday._apply_filing_score(sell_bad, {
+        "line": "Promoter pledge invoked", "category": "Pledge", "importance": "high"})
+    assert sell_bad["score"] == 76 and not sell_bad["filing"].get("caution")
+
+
+def test_swing_live_tracking_holds_past_1515_and_ignores_intraday_wick(loop, clock):
+    d, _n, _ = loop
+    sw = call(symbol="SW1", engine="swing", call="SWING", horizon="swing", hold_days=15,
+              time="10:00", entry=100.0, stop=96.0, t1=104.0, target=110.0, rr=2.5)
+    logged().append(sw)
+    # Intraday wick dips below stop (95.5) — Swing must NOT stop out intraday.
+    clock.set(11, 30)
+    d.quotes.update(quotes(SW1=95.5))
+    intraday._track_live(d.quotes)
+    assert sw["live_outcome"] is None and sw["live_price"] == 95.5
+    # 15:20 square-off pass — Swing must NOT close OPEN_AT_CLOSE at 3:15 pm.
+    clock.set(15, 20)
+    d.quotes.update(quotes(SW1=102.0))
+    intraday._track_live(d.quotes)
+    assert sw["live_outcome"] is None and sw["live_pnl_pct"] == 2.0
+    # Hitting target DOES close Swing live.
+    clock.set(15, 25)
+    d.quotes.update(quotes(SW1=110.5))
+    intraday._track_live(d.quotes)
+    assert sw["live_outcome"] == "TARGET" and sw["live_exit"] == 110.0
+
+
+def test_mark_outcomes_tracks_swing_across_days_on_daily_close_and_high(loop, clock):
+    import pandas as pd
+    d, _n, _ = loop
+    # Day 1 entry (2026-11-17); we run mark_outcomes on 2026-11-20 (day 4).
+    clock.set(16, 15, day=dt.date(2026, 11, 20))
+    idx = pd.to_datetime(["2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20"])
+    # SW_WIN: intraday low dipped below 96 on day 2 (close 98 -> survived!), then high hit 111 on day 3.
+    df_win = pd.DataFrame({
+        "Open":  [100.0, 99.0, 99.0, 108.0],
+        "High":  [103.0, 100.0, 111.0, 112.0],
+        "Low":   [99.0,  94.5, 98.5, 107.0],
+        "Close": [101.0, 98.0, 109.0, 110.0],
+    }, index=idx)
+    # SW_STOP: daily close fell below 96 on day 2.
+    df_stop = pd.DataFrame({
+        "Open":  [100.0, 98.0, 95.0, 96.0],
+        "High":  [102.0, 99.0, 97.0, 98.0],
+        "Low":   [99.0,  94.0, 94.0, 95.0],
+        "Close": [100.5, 95.0, 96.0, 97.0],
+    }, index=idx)
+    # SW_OPEN: stays between stop and target across 4 sessions -> stays open (outcome=None).
+    df_open = pd.DataFrame({
+        "Open":  [100.0, 101.0, 102.0, 103.0],
+        "High":  [102.0, 103.0, 104.0, 105.0],
+        "Low":   [99.0,  100.0, 101.0, 102.0],
+        "Close": [101.0, 102.0, 103.0, 104.0],
+    }, index=idx)
+    frames = {"SW_WIN": df_win, "SW_STOP": df_stop, "SW_OPEN": df_open}
+    d.daily_ohlcv = lambda sym, days=15: frames.get(sym)
+
+    a_win = call(symbol="SW_WIN", date="2026-11-17", time="10:00", engine="swing", call="SWING",
+                 horizon="swing", hold_days=15, entry=100.0, stop=96.0, t1=104.0, target=110.0, rr=2.5)
+    a_stop = call(symbol="SW_STOP", date="2026-11-17", time="10:00", engine="swing", call="SWING",
+                  horizon="swing", hold_days=15, entry=100.0, stop=96.0, t1=104.0, target=110.0, rr=2.5)
+    a_open = call(symbol="SW_OPEN", date="2026-11-17", time="10:00", engine="swing", call="SWING",
+                  horizon="swing", hold_days=15, entry=100.0, stop=96.0, t1=104.0, target=110.0, rr=2.5)
+    logged().extend([a_win, a_stop, a_open])
+
+    marked = intraday.mark_outcomes()
+    assert marked == 2
+    assert a_win["outcome"] == "TARGET" and a_win["swing_days"] == 3 and a_win["r"] == 2.5
+    assert a_stop["outcome"] == "STOP" and a_stop["swing_days"] == 2 and a_stop["r"] == -1.0
+    assert a_open["outcome"] is None and a_open["swing_days"] == 4 and a_open["unrealized_pct"] == 4.0
+
+
+def test_swing_and_enriched_select_cards_have_zero_jargon_and_sebi_safe_public():
+    enriched_sel = dict(SELECT, daily_trend="strong_up", coil_ratio=0.71, leader_score=84,
+                        deliv_pct=62.0, deliv_mult=2.0, sector_short="Power", sector_pct=1.2)
+    sel_card = alerts.format_call(enriched_sel)
+    assert "Strong daily uptrend · tight coil before break" in sel_card
+    assert "Market leader · high delivery (62%) · Power sector with it (+1.2%)" in sel_card
+    assert "Half-book  <b>₹416.95</b> (move stop to cost)" in sel_card
+    for jargon in ("score", "VWAP", "index", "1:2", "R ", "RSI"):
+        assert jargon not in sel_card
+
+    sw = dict(SAMPLE, engine="swing", call="SWING", horizon="swing", hold_days=15,
+              entry=414.10, stop=398.50, t1=429.70, target=453.10, rr=2.5,
+              daily_trend="strong_up", coil_ratio=0.68, leader_score=86,
+              deliv_pct=62.4, deliv_mult=2.1)
+    sw_card = alerts.format_call(sw)
+    assert "📈 <b>Swing · 5–15 days</b>" in sw_card
+    assert "📅 Hold 5–15 days · exit on daily close below stop" in sw_card
+    assert "3:15 pm" not in sw_card
+    for jargon in ("score", "VWAP", "index", "1:2", "R ", "RSI"):
+        assert jargon not in sw_card
+
+    sw_pub = alerts.format_public(sw)
+    assert "📈 <b>Swing watch</b>" in sw_pub and "#Swing" in sw_pub
+    for trade in ("BUY", "SELL", "Entry", "Stop", "Target", "Exit", "398.50", "453.10", "429.70"):
+        assert trade not in sw_pub
+
+
+def test_format_day_open_and_day_result_keep_swing_separate():
+    msg = alerts.format_day_open(400, "2026-11-16", 0.2,
+                                 select={"cap_day": 6, "from": "09:30", "to": "14:00"},
+                                 swing={"cap_day": 3, "hold_days": 15, "from": "09:45", "to": "15:10"})
+    assert "★ Select: up to 6 high-conviction calls, 9:30 am to 2:00 pm." in msg
+    assert "📈 Swing: up to 3 positional breakouts (hold 5–15 days), 9:45 am to 3:10 pm." in msg
+
+    rows = [dict(SAMPLE, symbol="A", outcome="TARGET", pnl_pct=1.4),
+            dict(SAMPLE, symbol="SW1", engine="swing", call="SWING", horizon="swing",
+                 outcome=None, unrealized_pct=2.1)]
+    res = alerts.format_day_result("18 Nov", rows)
+    assert "1 call: 1 hit target" in res
+    assert "📈 Swing: 1 positional call started today" in res and "SW1" in res and "(open)" in res

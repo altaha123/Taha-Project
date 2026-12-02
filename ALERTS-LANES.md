@@ -1,15 +1,15 @@
-# Live alerts: two lanes
+# Live alerts: three lanes
 
-The intraday alerts now run as **two lanes on the same live prices**. Nothing you
-already had was taken away.
+The live alerts run as **three lanes on the same 20-second bulk quote**, costing zero extra Dhan API requests. Nothing you already had was taken away.
 
-| | **Classic** | **★ Select** |
-|---|---|---|
-| What it is | The breakout alerts you had | Fewer, stronger calls, spread across the day |
-| How many | Up to 15 a day | Up to 8 a day: 3 in the opening hour, 3 mid-morning, 3 in the afternoon |
-| When | 9:30 am to 3:00 pm (was 9:20) | 9:25 am to 2:45 pm |
-| Fires | Once the break has held a minute (was: the first quote that broke the level) | Only if the break still holds 20 seconds later |
-| Settings | `BO_*` | `BOS_*` |
+| | **Classic** | **★ Select (Intraday)** | **📈 Swing (Positional)** |
+|---|---|---|---|
+| What it is | The intraday breakout alerts you had | Fewer, high-conviction intraday calls aligned with daily trend & live Nifty | Structural multi-day breakouts (5–15 session hold) |
+| How many | Up to 15 a day | Up to 6 a day: 2 opening, 2 mid-morning, 2 afternoon | Up to 3 a day (max 1 per sector) |
+| When | 9:30 am to 3:00 pm | 9:30 am to 2:00 pm | 9:45 am to 3:10 pm |
+| Fires | Once the break has held 60 seconds | Held 60 seconds + daily trend + Nifty VWAP + no 50/200-DMA wall + no rejection wick + rupee flow | Base / 52W / 20D high in clean uptrend (above 20 & 50-DMA, RSI 50–78), held 2 minutes |
+| Stop & Target | 0.4%–1.5% (0.4× ATR floor), 1:2 | 0.4%–1.5% (0.4× ATR floor), 1:2 | 2.5%–6.5% (1.0× daily ATR), 1:2.5 · daily-close stop |
+| Settings | `BO_*` | `BOS_*` | `BOSW_*` |
 
 Both lanes read the same quote request every 20 seconds, so the second lane costs
 no extra Dhan calls. Each lane keeps its own record, so after a few weeks the
@@ -153,8 +153,8 @@ Change these on Render. No redeploy needed.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `BO_LANES` | `classic,select` | `classic` keeps only today's alerts. `select` keeps only ★ Select |
-| `TELEGRAM_PUBLIC_LANES` | `classic,select` | Which lanes the public channel posts. `select` posts only ★ calls |
+| `BO_LANES` | `classic,select,swing` | Pick any combination: e.g. `select,swing` for only the two highest-conviction lanes |
+| `TELEGRAM_PUBLIC_LANES` | `classic,select,swing` | Which lanes the public channel posts. `select,swing` posts only ★ Select & 📈 Swing |
 | `ALERT_UPDATES_TG` | `off` | Follow-ups in your private chat: `target`, `t1` (half-book + target) or `all` (also stops) |
 | `MAX_ALERTS_DAY` | `15` | Classic's daily cap, as before |
 
@@ -162,24 +162,38 @@ Change these on Render. No redeploy needed.
 
 | Variable | Default | |
 |---|---|---|
-| `BOS_MAX_DAY` | 8 | Calls a day |
-| `BOS_SLOT_OPEN` / `BOS_SLOT_MID` / `BOS_SLOT_PM` | 3 / 3 / 3 | Calls per session window |
+| `BOS_MAX_DAY` | 6 | Calls a day |
+| `BOS_SLOT_OPEN` / `BOS_SLOT_MID` / `BOS_SLOT_PM` | 2 / 2 / 2 | Calls per session window |
 | `BOS_MAX_PER_PASS` | 2 | Calls at the same moment |
 | `BOS_MAX_PER_SECTOR` / `BOS_MAX_PER_SECTOR_PASS` | 2 / 1 | Per sector a day, and at the same moment |
-| `BOS_START_MIN` / `BOS_END_MIN` | 10 / 330 | Minutes after 9:15: 9:25 am to 2:45 pm |
-| `BOS_CONFIRM_PASSES` | 2 | Passes the break must hold |
+| `BOS_START_MIN` / `BOS_END_MIN` | 15 / 285 | Minutes after 9:15: 9:30 am to 2:00 pm |
+| `BOS_CONFIRM_PASSES` / `BOS_CONFIRM_MIN_GAP_SEC` | 2 / 60 | The break must still hold 60 seconds later |
 | `BOS_SURGE` | 2.5 | Last-5-minute volume vs the stock's usual |
-| `BOS_MIN_SCORE` | 66 | Score needed, 0–100 |
+| `BOS_MIN_SCORE` | 68 | Score needed, 0–100 |
+| `BOS_REGIME` | 0.35 | Index % move against the call that blocks it |
+| `BOS_DAILY_TREND` / `BOS_MA_WALL` / `BOS_INDEX_VWAP` | on / on / on | Daily 20/50-DMA trend alignment, 50/200-DMA overhead wall guard, and Nifty live VWAP guard |
+| `BOS_WICK_MAX` / `BOS_MOM5_MIN` / `BOS_MIN_BURST_CR` | 0.45 / 0.05 / 0.4 | Max pullback from 15m extreme (%), min 5m directional expansion (%), min 5m rupee burst (₹ cr) |
 | `BOS_UNIVERSE` | 250 | The most-traded stocks it watches |
 | `BOS_MIN_RPOS` | 0.72 | Share of the day's range below the price |
 | `BOS_MAX_VWAP_EXT` | 1.6 | Most % past VWAP |
 | `BOS_MAX_BOOK_AGAINST` / `BOS_BOOK_REJECT` | 3.0 / 6.0 | Sell orders vs buy orders: points off, then refused |
-| `BOS_SECTOR_AGAINST` | 0.6 | Sector % against the call that holds it |
+| `BOS_SECTOR_AGAINST` | 0.5 | Sector % against the call that holds it |
 | `BOS_PDH_SURGE` / `BOS_PDH_PACE` | 3.0 / 1.1 | Extra volume for a plain yesterday's-high break |
 | `BOS_HOD` / `BOS_VWAP` | on / on | The two day-made setups |
 | `BOS_MONEY_FLOW` | on | ±5 for the sector's money-flow quadrant |
 | `BOS_REENTRY` | on | A second call later in the day, only on a new day-made setup |
-| `BOS_MIN_RISK`, `BOS_MAX_RISK`, `BOS_STOP_ATR`, `BOS_RR`, `BOS_CHASE_MIN`, `BOS_CHASE_PCT`, `BOS_BUFFER_PCT`, `BOS_REGIME`, `BOS_SHORTS` | Classic's | Set only to differ from Classic |
+
+**📈 Swing** (`BOSW_*` — multi-day positional breakouts)
+
+| Variable | Default | |
+|---|---|---|
+| `BOSW_MAX_DAY` / `BOSW_MAX_PER_SECTOR` | 3 / 1 | Up to 3 positional calls a day, max 1 per sector |
+| `BOSW_START_MIN` / `BOSW_END_MIN` | 30 / 355 | 9:45 am to 3:10 pm |
+| `BOSW_CONFIRM_PASSES` / `BOSW_CONFIRM_MIN_GAP_SEC` | 2 / 120 | Must hold above breakout level for 2 minutes |
+| `BOSW_SURGE` / `BOSW_PACE_FLOOR` | 1.8 / 1.3 | Last-5-min surge & full-day volume pace floor |
+| `BOSW_MIN_RISK` / `BOSW_MAX_RISK` / `BOSW_STOP_ATR` / `BOSW_RR` | 2.5 / 6.5 / 1.0 / 2.5 | Daily ATR stop (2.5%–6.5%), 2.5× target, exits on daily close below stop |
+| `BOSW_RSI_MIN` / `BOSW_RSI_MAX` / `BOSW_MIN_LEADER` | 50 / 78 / 50 | Healthy daily RSI band & market leader floor |
+| `BOSW_HOLD_DAYS` | 15 | Tracking window in trading sessions (5–15 days) |
 
 **Classic: the stop, the target, the start** (`BO_*`; Select follows the first three unless its `BOS_*` is set)
 

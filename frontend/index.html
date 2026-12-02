@@ -210,7 +210,7 @@
 <link rel="stylesheet" href="filings-views.css?v=20261121-type">
 </template>
 <template id="later-6">
-<link rel="stylesheet" href="alerts.css?v=20261127-review">
+<link rel="stylesheet" href="alerts.css?v=20261202-swing">
 </template>
 <template id="later-7">
 <link rel="stylesheet" href="universe-scan.css?v=20261121-type">
@@ -1769,12 +1769,13 @@
       <div id="lquiet"></div>
     </div>
 
-    <!-- Which calls to show, kept on this browser. The lane is one choice of
-         three; the rest narrow it. The chime is off until it is pressed. -->
+    <!-- Which calls to show, kept on this browser. The lane is mutually
+         exclusive; the rest narrow it. The chime is off until it is pressed. -->
     <div class="la-bar la-rise d1" id="lbar">
       <div class="la-fgroup" role="group" aria-label="Lane">
         <button type="button" class="la-fpill" data-f="all" aria-pressed="true">All</button>
         <button type="button" class="la-fpill" data-f="select" aria-pressed="false"><span><span class="la-st" aria-hidden="true">★</span> Select</span></button>
+        <button type="button" class="la-fpill" data-f="swing" aria-pressed="false">📈 Swing</button>
         <button type="button" class="la-fpill" data-f="classic" aria-pressed="false">Classic</button>
       </div>
       <div class="la-fgroup" role="group" aria-label="Narrow the calls">
@@ -1789,7 +1790,7 @@
         <span>Chime</span>
       </button>
     </div>
-    <p class="la-lanes la-rise d1" id="llanes">Classic is every call, as it has always been. <span class="la-st" aria-hidden="true">★</span> Select is the strongest few: up to 8 a day, spread over three sessions.</p>
+    <p class="la-lanes la-rise d1" id="llanes">Classic is every call, as it has always been. <span class="la-st" aria-hidden="true">★</span> Select is the strongest intraday few. 📈 Swing spots positional breakouts to hold 5–15 days.</p>
     <!-- A new call, said once for a screen reader. -->
     <p class="la-sr" id="llive" aria-live="polite"></p>
 
@@ -1805,7 +1806,7 @@
       <section class="la-panel la-rise d2">
         <div class="la-head">
           <span class="la-ico" aria-hidden="true">🚀</span>
-          <h3>Consolidation breakouts<small>Out of a narrow sideways range</small></h3>
+          <h3>Consolidation &amp; Swing<small>Out of a narrow sideways range or multi-day positional breakout</small></h3>
           <span class="la-badge" id="ccount">0</span>
         </div>
         <div id="calerts"></div>
@@ -2813,7 +2814,7 @@ function laRailWords(rl, st){
    call as a badge: "★ Select confirmed 10:02 am", "Classic called it". */
 function alertCard(it, open){
   const L = laLogic(), a = it.rec, pair = it.pair;
-  const sell = a.direction === "DOWN", sel = L.isSelect(a);
+  const sell = a.direction === "DOWN", sel = L.isSelect(a), swg = L.isSwing && L.isSwing(a);
   const fresh = !laFirstPaint && !laSeen.has(it.key);
   const st = L.liveState(a, laNow()), at = L.callAt(a);
 
@@ -2823,7 +2824,19 @@ function alertCard(it, open){
   if(a.setup) pills.push(`<span class="la-pill">${esc(a.setup)}</span>`);
   if(rv !== null) pills.push(`<span class="la-pill" title="Volume against its usual for this time of day">RVOL ${rv.toFixed(1)}×</span>`);
   if(sec) pills.push(`<span class="la-pill" title="${esc(a.sector)}${sp !== null ? ": the sector's typical move today" : ""}">${esc(sec)}${sp !== null ? " " + esc(L.pct(sp)) : ""}</span>`);
-  pills.push(sel ? `<span class="la-pill lane star"><span>${LA_STAR} Select</span></span>` : `<span class="la-pill lane">Classic</span>`);
+  const trMap = {strong_up: "Strong uptrend", up: "Uptrend", strong_down: "Strong downtrend", down: "Downtrend"};
+  if(a.daily_trend && trMap[a.daily_trend]) pills.push(`<span class="la-pill" title="Daily chart trend vs 20 &amp; 50-day moving averages">${esc(trMap[a.daily_trend])}</span>`);
+  const coil = L.num(a.coil_ratio);
+  if(coil !== null && coil <= 0.78) pills.push(`<span class="la-pill" title="Price volatility tightened before the breakout (ATR5/ATR20 ${coil.toFixed(2)})">Tight coil</span>`);
+  const rsi = L.num(a.rsi14);
+  if(rsi !== null) pills.push(`<span class="la-pill" title="14-day daily RSI — healthy breakout momentum zone is 50 to 78">RSI ${Math.round(rsi)}</span>`);
+  const lead = L.num(a.leader_score);
+  if(lead !== null && lead >= 70 && !sell) pills.push(`<span class="la-pill" title="Top market leader rank from the daily scan">Leader ${Math.round(lead)}</span>`);
+  const dp = L.num(a.deliv_pct), dm = L.num(a.deliv_mult);
+  if(dp !== null && dm !== null && dm >= 1.5 && dp >= 45 && !sell) pills.push(`<span class="la-pill" title="NSE institutional delivery buying running ${dm.toFixed(1)}× usual">Delivery ${Math.round(dp)}%</span>`);
+  if(a.filing && a.filing.caution) pills.push(`<span class="la-pill" title="${esc(a.filing.line || "")}">⚠️ News caution</span>`);
+  pills.push(swg ? `<span class="la-pill lane star">📈 Swing · 5–${L.num(a.hold_days) || 15}d</span>`
+    : sel ? `<span class="la-pill lane star"><span>${LA_STAR} Select</span></span>` : `<span class="la-pill lane">Classic</span>`);
   const pn = L.partnerNote(it);
   if(pn && pn.lane === "select"){
     const pf = !laFirstPaint && !laSeen.has(L.keyOf(pair)), ps = L.num(pair.score);
@@ -2865,7 +2878,7 @@ function alertCard(it, open){
   const t1hit = !!a.t1_hit;
   const when = `<span class="la-when"><time${a.date && a.time ? ` datetime="${esc(a.date)}T${esc(a.time)}+05:30"` : ""}>${esc(L.clock12(a.time) || a.time || "")}</time>${
     open && at !== null ? `<span class="la-ago" data-at="${at}">${L.ago(at) ? "Triggered " + L.ago(at) : ""}</span>` : ""}</span>`;
-  return `<article class="la-call ${sell ? "dn" : "up"}${sel || pair ? " star" : ""}${L.isStopped(a) ? " is-stop" : ""}${fresh ? " is-new" : ""}"${pair ? ` data-pk="${esc(L.keyOf(pair))}"` : ""}>
+  return `<article class="la-call ${sell ? "dn" : "up"}${sel || swg || pair ? " star" : ""}${L.isStopped(a) ? " is-stop" : ""}${fresh ? " is-new" : ""}"${pair ? ` data-pk="${esc(L.keyOf(pair))}"` : ""}>
     <header>
       <span class="la-side ${sell ? "sell" : "buy"}">${sell ? "SELL" : "BUY"}</span>
       <a class="la-sym" href="stock.html?ticker=${encodeURIComponent(a.symbol)}">${esc(a.symbol)}</a>
@@ -2972,29 +2985,33 @@ function renderTimeline(rows, pace, open){
 function renderLanes(b){
   const L = laLogic(), ln = b && b.lanes;
   if(!ln) return;   // an older backend: the words in the markup stand
-  const c = ln.classic || {}, s = ln.select || {};
+  const c = ln.classic || {}, s = ln.select || {}, swg = ln.swing || {};
   const cw = L.span12(c.window), sw = L.span12(s.window), cap = L.num(s.cap_day);
+  const swWin = L.span12(swg.window), swCap = L.num(swg.cap_day), swHold = L.num(swg.hold_days) || 15;
   laSet($("llanes"), (c.enabled === false ? "Classic is switched off today. " : `Classic is every call${cw ? ", " + esc(cw) : ""}, as it has always been. `)
-    + (s.enabled === false ? `${LA_STAR} Select is switched off today.`
-       : `${LA_STAR} Select is the strongest few: up to ${cap || 8} a day${sw ? ", " + esc(sw) : ""}, spread over three sessions.`));
+    + (s.enabled === false ? `${LA_STAR} Select is switched off today. `
+       : `${LA_STAR} Select is the strongest intraday few: up to ${cap || 6} a day${sw ? ", " + esc(sw) : ""}, aligned with the daily trend &amp; Nifty. `)
+    + (swg.enabled === false ? ""
+       : `📈 Swing spots up to ${swCap || 3} positional breakouts a day${swWin ? " (" + esc(swWin) + ")" : ""} to hold 5–${swHold} days.`));
 }
 
 /* The owner's view of the Select lane: where today's stocks were held back,
    and whether the lane's own parts (volume profiles, the session checkpoint,
-   money flow, the live tracker) are ready. */
+   money flow, delivery, the live tracker) are ready. */
 function renderFunnel(b, d){
   const L = laLogic(), wrap = $("lfunnelwrap");
   // An older backend reports no gates: then there is no funnel to show.
   wrap.hidden = !isOwner() || !b || !b.gates;
   if(wrap.hidden) return;
   const eng = [];
-  const ln = b.lanes, pr = b.profiles, cp = b.checkpoint, mf = b.money_flow;
+  const ln = b.lanes, pr = b.profiles, cp = b.checkpoint, mf = b.money_flow, dlv = b.delivery;
   if(ln && ln.select && ln.select.enabled === false) eng.push("Select lane is off (BO_LANES)");
   if(pr) eng.push(laNum(pr.universe) && laNum(pr.ready)
     ? `Volume profiles ${laNum(pr.ready)} of ${laNum(pr.universe)}${pr.built_for ? ", built for " + esc(laDay(pr.built_for)) : ""}`
     : "Volume profiles not built yet");
   if(cp && cp.saved_at) eng.push(`Checkpoint saved ${esc(cp.saved_at)}${cp.restored ? `, restored after a ${laNum(cp.restored_gap_min)}-minute gap` : ""}`);
   if(mf) eng.push(mf.ready ? `Money flow ready, ${laNum(mf.sectors)} sectors` : "Money flow still loading");
+  if(dlv) eng.push(dlv.ready ? `NSE delivery ready, ${laNum(dlv.stocks)} stocks` : "NSE delivery still loading");
   if(d && d.live_tracked !== undefined && d.live_tracked !== null) eng.push(`Tracking ${laNum(d.live_tracked)} open call${laNum(d.live_tracked) === 1 ? "" : "s"} live`);
   if(d && d.updates_tg) eng.push("Telegram follow-ups: " + esc({off: "off", target: "target only", t1: "half-book and target", all: "half-book, target and stop"}[d.updates_tg] || d.updates_tg));
   // A check that failed on one stock today: the pass went on without it.
@@ -3024,22 +3041,26 @@ const laIsLive = (d, b) => !!(d && d.running && d.market_open && !d.error && b &
 function laRenderCalls(){
   const L = laLogic();
   if(!L || !laLast || !laLast.d) return;
-  const d = laLast.d, b = laLast.b, rows = d.alerts_today || [];
+  const d = laLast.d, b = laLast.b;
+  const todayRows = d.alerts_today || [];
+  const seenKeys = new Set(todayRows.map(L.keyOf));
+  const extraSwing = (d.open_swing || []).filter(a => a && a.symbol && !seenKeys.has(L.keyOf(a)));
+  const rows = todayRows.concat(extraSwing);
   const f = laP().filter, open = !!d.market_open, live = laIsLive(d, b);
   const stocks = b && b.usable ? laNum(b.stocks) : 0;
   const shown = L.view(rows, f), every = L.items(rows, "all");
-  const cons = it => it.rec.call === "CONSOLIDATION", intra = it => !cons(it);
+  const cons = it => it.rec.call === "CONSOLIDATION" || (L.isSwing && L.isSwing(it.rec)), intra = it => !cons(it);
   const col = (el, badge, list, total, what) => {
     badge.textContent = list.length;
     badge.className = "la-badge" + (list.length ? " has" : "");
     const empty = total
       ? `<div class="la-empty"><span class="la-radar"></span><div>No ${what} matches ${esc(L.describe(f))}<small>${total} hidden by the filter · <button type="button" class="la-reset">Show all</button></small></div></div>`
       : `<div class="la-empty${live ? " live" : ""}"><span class="la-radar"></span><div>No ${what}${open ? " yet" : ""} today<small>${
-          live ? `Scanning ${stocks} stocks live` : open ? "Scanner paused" : `Calls resume at ${(L.firstCall && L.firstCall(b && b.lanes)) || "9:25 am"}`}</small></div></div>`;
+          live ? `Scanning ${stocks} stocks live` : open ? "Scanner paused" : `Calls resume at ${(L.firstCall && L.firstCall(b && b.lanes)) || "9:30 am"}`}</small></div></div>`;
     laKeyed(el, list.length ? list.map(it => ({k: it.key, html: alertCard(it, open)})) : [{k: "empty", html: empty}]);
   };
   col($("lalerts"), $("lcount"), shown.filter(intra), every.filter(intra).length, "intraday call");
-  col($("calerts"), $("ccount"), shown.filter(cons), every.filter(cons).length, "consolidation breakout");
+  col($("calerts"), $("ccount"), shown.filter(cons), every.filter(cons).length, "consolidation or swing breakout");
 }
 
 /* The chime: off until the reader turns it on, and then Web Audio only,
@@ -5422,7 +5443,7 @@ if(fcSymParam){
 <!-- The pick lists and the alerts' decisions, which the home page draws
      from. Before nav.js: it opens the page an address names as soon as it
      runs, and the Stock picks page reads the remembered list from picks.js. -->
-<script src="alerts-logic.js?v=20261202-desk" defer></script>
+<script src="alerts-logic.js?v=20261202-swing" defer></script>
 <script src="picks.js?v=20261202-b" defer></script>
 <script src="nav.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(10)</script>
@@ -5434,7 +5455,7 @@ if(fcSymParam){
 <!-- The desk that draws Ideas, the home page, from picks.js and
      alerts-logic.js (both above nav.js). Before doors.js, which hands the
      Ideas view to it. -->
-<script src="ideas-desk.js?v=20261202-b" defer></script>
+<script src="ideas-desk.js?v=20261202-swing" defer></script>
 <script src="doors.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(13)</script>
 <script src="experience.js?v=20261202-desk" defer></script>

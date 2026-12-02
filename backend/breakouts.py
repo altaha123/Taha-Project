@@ -241,6 +241,16 @@ HOD_SETUP = _b("BO_HOD", False)                   # fresh day-high / day-low re-
 VWAP_SETUP = _b("BO_VWAP", False)                 # VWAP pullback and reclaim
 MONEY_FLOW = _b("BO_MONEY_FLOW", False)           # +/-5 for the sector's money-flow quadrant
 REENTRY = _b("BO_REENTRY", False)                 # a second call later in the day on a day-made setup
+DAILY_TREND = _b("BO_DAILY_TREND", False)         # block calls fighting the daily trend (20/50 DMA)
+MA_WALL = _b("BO_MA_WALL", False)                 # include 50/200-DMA in the room-to-target check
+INDEX_VWAP = _b("BO_INDEX_VWAP", False)           # block when index proxy is clearly wrong side of VWAP
+WICK_MAX = _f("BO_WICK_MAX", 0.0)                 # max pullback from 15-min extreme, % (0 = off)
+MOM5_MIN = _f("BO_MOM5_MIN", 0.0)                 # min 5-min price move in breakout direction, % (0 = off)
+MIN_BURST_CR = _f("BO_MIN_BURST_CR", 0.0)         # min 5-min rupee turnover in crore (0 = off)
+RSI_MIN = _f("BO_RSI_MIN", 0.0)                   # daily 14-day RSI floor (0 = off)
+RSI_MAX = _f("BO_RSI_MAX", 100.0)                 # daily 14-day RSI ceiling (100 = off)
+MIN_LEADER = _f("BO_MIN_LEADER", 0.0)             # min market leader score from scan (0 = off)
+MAX_DAY_MOVE = _f("BO_MAX_DAY_MOVE", 0.0)         # hard cap on day move % (0 = 2.5*ATR rule)
 MAX_DAY = _i("BO_MAX_DAY", 0)                     # 0: intraday.MAX_ALERTS_DAY caps Classic
 SLOT_OPEN = _i("BO_SLOT_OPEN", 0)                 # calls per session window (0 = no budget)
 SLOT_MID = _i("BO_SLOT_MID", 0)
@@ -264,35 +274,42 @@ CHECKPOINT_SEC = _i("BO_CHECKPOINT_SEC", 180)     # how often the day's memory i
 RESTORE_GAP_MIN = _f("BO_RESTORE_GAP_MIN", 10.0)  # a longer blind gap restores without "seen"
 PROFILE_MAX_AGE = _i("BO_PROFILE_MAX_AGE", 7)     # days a volume profile stays usable
 
-# Which lanes run. BO_LANES=classic keeps only today's alerts.
-_want = (os.environ.get("BO_LANES", "").strip().lower() or "classic,select").replace(" ", "").split(",")
-LANES = tuple(n for n in ("classic", "select") if n in _want)
+# Which lanes run. BO_LANES=classic keeps only Classic; default runs Classic,
+# Select (sharper intraday), and Swing (multi-day positional breakouts).
+_want = (os.environ.get("BO_LANES", "").strip().lower() or "classic,select,swing").replace(" ", "").split(",")
+LANES = tuple(n for n in ("classic", "select", "swing") if n in _want)
 
-# The Select lane. None means "the Classic value".
+# The Select lane (intraday). None means "the Classic value".
+# Updated after the 54-day replay: starts at 09:30 (out of opening whipsaw),
+# stops at 14:00 (after 14:00 almost no call hits target), holds a full minute
+# (60s, not 15s), trades with the index (0.35% + Nifty VWAP), aligns with the
+# daily trend, avoids overhead 50/200-DMA walls and upper rejection wicks, and
+# caps at 6 high-conviction calls a day.
 SELECT = {
     "UNIVERSE": _i("BOS_UNIVERSE", 250),          # the most liquid of the watch list
     "SURGE": _f("BOS_SURGE", 2.5),
-    "MIN_SCORE": _i("BOS_MIN_SCORE", 66),
-    "START_MIN": _i("BOS_START_MIN", 10),         # 09:25: the opening whipsaw is skipped
-    "END_MIN": _i("BOS_END_MIN", 330),            # 14:45: 30 minutes before the 15:15 exit
-    "MAX_DAY": _i("BOS_MAX_DAY", 8),
-    "SLOT_OPEN": _i("BOS_SLOT_OPEN", 3),          # 09:25-10:15
-    "SLOT_MID": _i("BOS_SLOT_MID", 3),            # 10:15-12:30
-    "SLOT_PM": _i("BOS_SLOT_PM", 3),              # 12:30-14:45
+    "MIN_SCORE": _i("BOS_MIN_SCORE", 68),
+    "START_MIN": _i("BOS_START_MIN", 15),         # 09:30: opening whipsaw is skipped
+    "END_MIN": _i("BOS_END_MIN", 285),            # 14:00: after 2 pm very few calls reach target
+    "MAX_DAY": _i("BOS_MAX_DAY", 6),
+    "SLOT_OPEN": _i("BOS_SLOT_OPEN", 2),          # 09:30-10:15
+    "SLOT_MID": _i("BOS_SLOT_MID", 2),            # 10:15-12:30
+    "SLOT_PM": _i("BOS_SLOT_PM", 2),              # 12:30-14:00
     "MID_FROM": _i("BOS_MID_FROM", 60),           # 10:15
     "PM_FROM": _i("BOS_PM_FROM", 195),            # 12:30
     "MAX_PER_PASS": _i("BOS_MAX_PER_PASS", 2),
     "MAX_PER_SECTOR": _i("BOS_MAX_PER_SECTOR", 2),
     "MAX_PER_SECTOR_PASS": _i("BOS_MAX_PER_SECTOR_PASS", 1),
     "CONFIRM_PASSES": _i("BOS_CONFIRM_PASSES", 2),
-    "CONFIRM_MIN_GAP_SEC": _f("BOS_CONFIRM_MIN_GAP_SEC", 15.0),   # seconds between passes that count
+    "CONFIRM_MIN_GAP_SEC": _f("BOS_CONFIRM_MIN_GAP_SEC", 60.0),   # hold a full minute
     "USE_PROFILE": _b("BOS_USE_PROFILE", True),
     "MIN_RPOS": _f("BOS_MIN_RPOS", 0.72),
     "MIN_RPOS_VWAP": _f("BOS_MIN_RPOS_VWAP", 0.50),
     "MAX_VWAP_EXT": _f("BOS_MAX_VWAP_EXT", 1.6),
     "MAX_BOOK_AGAINST": _f("BOS_MAX_BOOK_AGAINST", 3.0),
     "BOOK_REJECT": _f("BOS_BOOK_REJECT", 6.0),
-    "SECTOR_AGAINST": _f("BOS_SECTOR_AGAINST", 0.6),
+    "SECTOR_AGAINST": _f("BOS_SECTOR_AGAINST", 0.5),
+    "REGIME": _f("BOS_REGIME", 0.35),             # 54-day replay: calls against Nifty lose in both periods
     "PDH_STRICT": _b("BOS_PDH_STRICT", True),
     "PDH_SURGE": _f("BOS_PDH_SURGE", 3.0),
     "PDH_PACE": _f("BOS_PDH_PACE", 1.1),
@@ -300,13 +317,74 @@ SELECT = {
     "VWAP": _b("BOS_VWAP", True),
     "MONEY_FLOW": _b("BOS_MONEY_FLOW", True),
     "REENTRY": _b("BOS_REENTRY", True),
+    "DAILY_TREND": _b("BOS_DAILY_TREND", True),
+    "MA_WALL": _b("BOS_MA_WALL", True),
+    "INDEX_VWAP": _b("BOS_INDEX_VWAP", True),
+    "WICK_MAX": _f("BOS_WICK_MAX", 0.45),
+    "MOM5_MIN": _f("BOS_MOM5_MIN", 0.05),
+    "MIN_BURST_CR": _f("BOS_MIN_BURST_CR", 0.4),
+    "RSI_MIN": _f("BOS_RSI_MIN", 0.0),
+    "RSI_MAX": _f("BOS_RSI_MAX", 100.0),
+    "MIN_LEADER": _f("BOS_MIN_LEADER", 0.0),
+    "MAX_DAY_MOVE": _f("BOS_MAX_DAY_MOVE", 0.0),
     # Shared with Classic unless set on their own.
     "BUFFER_PCT": _opt_f("BOS_BUFFER_PCT"), "PACE_FLOOR": _opt_f("BOS_PACE_FLOOR"),
     "CHASE_MIN": _opt_f("BOS_CHASE_MIN"), "CHASE_PCT": _opt_f("BOS_CHASE_PCT"),
     "MIN_RISK": _opt_f("BOS_MIN_RISK"), "MAX_RISK": _opt_f("BOS_MAX_RISK"),
     "STOP_ATR": _opt_f("BOS_STOP_ATR"),
-    "RR": _opt_f("BOS_RR"), "ROOM_R": _opt_f("BOS_ROOM_R"), "REGIME": _opt_f("BOS_REGIME"),
+    "RR": _opt_f("BOS_RR"), "ROOM_R": _opt_f("BOS_ROOM_R"),
     "SHORTS": _opt_b("BOS_SHORTS"),
+}
+
+# The Swing lane (positional, 5-15 trading days). Spots multi-week/multi-month
+# base, 52-week high and 20-day high breakouts live during the session, only in
+# clean daily uptrends, with real daily-chart stops (1.0x daily ATR, 2.5%-6.5%)
+# and 2.5x positional targets. Cash-market long-only by default.
+SWING = {
+    "UNIVERSE": _i("BOSW_UNIVERSE", 300),
+    "SURGE": _f("BOSW_SURGE", 1.8),
+    "PACE_FLOOR": _f("BOSW_PACE_FLOOR", 1.3),     # whole session running 1.3x+ normal volume
+    "MIN_SCORE": _i("BOSW_MIN_SCORE", 64),
+    "START_MIN": _i("BOSW_START_MIN", 30),        # 09:45: morning auction settled
+    "END_MIN": _i("BOSW_END_MIN", 355),           # 15:10: late-day strength is ideal for swing
+    "MAX_DAY": _i("BOSW_MAX_DAY", 3),
+    "SLOT_OPEN": 0, "SLOT_MID": 0, "SLOT_PM": 0,
+    "MAX_PER_PASS": _i("BOSW_MAX_PER_PASS", 2),
+    "MAX_PER_SECTOR": _i("BOSW_MAX_PER_SECTOR", 1),
+    "MAX_PER_SECTOR_PASS": _i("BOSW_MAX_PER_SECTOR_PASS", 1),
+    "CONFIRM_PASSES": _i("BOSW_CONFIRM_PASSES", 2),
+    "CONFIRM_MIN_GAP_SEC": _f("BOSW_CONFIRM_MIN_GAP_SEC", 120.0),   # hold 2 full minutes
+    "USE_PROFILE": _b("BOSW_USE_PROFILE", True),
+    "MIN_RPOS": _f("BOSW_MIN_RPOS", 0.70),
+    "MIN_RPOS_VWAP": _f("BOSW_MIN_RPOS_VWAP", 0.70),
+    "MAX_VWAP_EXT": _f("BOSW_MAX_VWAP_EXT", 2.8),
+    "CHASE_MIN": _f("BOSW_CHASE_MIN", 30.0),
+    "CHASE_PCT": _f("BOSW_CHASE_PCT", 2.5),
+    "MIN_RISK": _f("BOSW_MIN_RISK", 2.5),         # positional daily-chart stop floor
+    "MAX_RISK": _f("BOSW_MAX_RISK", 6.5),         # positional daily-chart stop ceiling
+    "STOP_ATR": _f("BOSW_STOP_ATR", 1.0),         # 1.0x daily ATR breathing room
+    "RR": _f("BOSW_RR", 2.5),                     # positional target, 2.5 risks
+    "ROOM_R": _f("BOSW_ROOM_R", 1.0),
+    "REGIME": _f("BOSW_REGIME", 0.6),
+    "SHORTS": _b("BOSW_SHORTS", False),           # cash-market long-only by default
+    "MAX_BOOK_AGAINST": _f("BOSW_MAX_BOOK_AGAINST", 4.0),
+    "BOOK_REJECT": _f("BOSW_BOOK_REJECT", 8.0),
+    "SECTOR_AGAINST": _f("BOSW_SECTOR_AGAINST", 0.8),
+    "PDH_STRICT": False, "HOD": False, "VWAP": False, "REENTRY": False,
+    "MONEY_FLOW": _b("BOSW_MONEY_FLOW", True),
+    "DAILY_TREND": "strict",                      # strictly above 20 & 50 DMA for longs
+    "MA_WALL": _b("BOSW_MA_WALL", True),
+    "INDEX_VWAP": False,
+    "WICK_MAX": _f("BOSW_WICK_MAX", 0.8),
+    "MOM5_MIN": _f("BOSW_MOM5_MIN", 0.0),
+    "MIN_BURST_CR": _f("BOSW_MIN_BURST_CR", 0.5),
+    "RSI_MIN": _f("BOSW_RSI_MIN", 50.0),
+    "RSI_MAX": _f("BOSW_RSI_MAX", 78.0),
+    "MIN_LEADER": _f("BOSW_MIN_LEADER", 50.0),
+    "MAX_DAY_MOVE": _f("BOSW_MAX_DAY_MOVE", 6.5),
+    "ALLOWED_KINDS": ("BASE", "HIGH52", "HIGH20"),
+    "HOLD_DAYS": _i("BOSW_HOLD_DAYS", 15),
+    "BUFFER_PCT": _opt_f("BOSW_BUFFER_PCT"),
 }
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -465,6 +543,47 @@ def _date(idx):
         return str(idx)[:10]
 
 
+def _ema_last(arr, span=20):
+    if arr.size < span:
+        return None
+    alpha = 2.0 / (span + 1.0)
+    val = float(arr[:span].mean())
+    for x in arr[span:]:
+        val = alpha * float(x) + (1.0 - alpha) * val
+    return val if np.isfinite(val) else None
+
+
+def _rsi_last(arr, period=14):
+    if arr.size < period + 1:
+        return None
+    diff = np.diff(arr)
+    gains = np.where(diff > 0, diff, 0.0)
+    losses = np.where(diff < 0, -diff, 0.0)
+    ag = float(gains[:period].mean())
+    al = float(losses[:period].mean())
+    for g, l_ in zip(gains[period:], losses[period:]):
+        ag = (ag * (period - 1) + float(g)) / period
+        al = (al * (period - 1) + float(l_)) / period
+    if al <= 1e-12:
+        return 100.0 if ag > 0 else 50.0
+    rs = ag / al
+    return 100.0 - 100.0 / (1.0 + rs)
+
+
+def _daily_trend(price, ema20, sma50, sma200):
+    if ema20 is None:
+        return None
+    if price > ema20 and (sma50 is None or price > sma50):
+        if sma50 is not None and ema20 >= sma50 and (sma200 is None or sma50 >= sma200):
+            return "strong_up"
+        return "up"
+    if price < ema20 and (sma50 is None or price < sma50):
+        if sma50 is not None and ema20 <= sma50 and (sma200 is None or sma50 <= sma200):
+            return "strong_down"
+        return "down"
+    return "mixed"
+
+
 def read_daily(df, drop_partial=None, today=None):
     """
     The levels one stock carries into its next session, or None.
@@ -494,6 +613,15 @@ def read_daily(df, drop_partial=None, today=None):
 
     tr = np.maximum(h[1:] - low[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(low[1:] - c[:-1])))
     atr_pct = float(tr[-14:].mean() / price * 100)
+    ema20 = _ema_last(c, 20)
+    sma50 = float(c[-50:].mean()) if n >= 50 else None
+    sma200 = float(c[-200:].mean()) if n >= 200 else None
+    rsi14 = _rsi_last(c, 14)
+    atr5 = float(tr[-5:].mean()) if tr.size >= 5 else None
+    atr20 = float(tr[-20:].mean()) if tr.size >= 20 else None
+    coil = round(atr5 / atr20, 2) if (atr5 and atr20 and atr20 > 0) else None
+    ret20 = round((price / float(c[-21]) - 1.0) * 100, 1) if (n >= 21 and c[-21] > 0) else None
+
     out = {
         "asof": _date(frame.index[-1]), "close": round(price, 2),
         "pdh": round(float(h[-1]), 2), "pdl": round(float(low[-1]), 2),
@@ -501,6 +629,13 @@ def read_daily(df, drop_partial=None, today=None):
         "atr_pct": round(atr_pct, 2),
         "vol_med50": round(float(np.median(v[-50:]))),
         "turnover_cr": round(float((c[-60:] * v[-60:]).mean() / 1e7), 1),
+        "ema20": round(ema20, 2) if ema20 else None,
+        "sma50": round(sma50, 2) if sma50 else None,
+        "sma200": round(sma200, 2) if sma200 else None,
+        "trend": _daily_trend(price, ema20, sma50, sma200),
+        "rsi14": round(rsi14, 1) if rsi14 is not None else None,
+        "coil": coil,
+        "ret20": ret20,
         "base": None, "high52": None, "low52": None,
     }
     base = find_base(h, low, n)
@@ -729,10 +864,15 @@ def ingest(reads, meta=None, now=None, send=True, force=False):
     sectors = _csv_sectors()
     for sym, r in pool:
         b = r.get("base")
+        m = meta.get(sym) or {}
         levels[sym] = {"c": r["close"], "atr": r["atr_pct"], "v": r["vol_med50"],
                        "up": _ladder(r, True), "dn": _ladder(r, False),
-                       "base": ({"n": b["sessions"], "w": b["width_pct"]} if b else None),
-                       "sector": (meta.get(sym) or {}).get("sector") or sectors.get(sym)}
+                       "base": ({"n": b["sessions"], "w": b["width_pct"], "lo": b.get("low")} if b else None),
+                       "sector": m.get("sector") or sectors.get(sym),
+                       "leader": m.get("leader"),
+                       "ema20": r.get("ema20"), "sma50": r.get("sma50"), "sma200": r.get("sma200"),
+                       "trend": r.get("trend"), "rsi14": r.get("rsi14"),
+                       "coil": r.get("coil"), "ret20": r.get("ret20")}
         near.extend(_near(sym, r))
     near.sort(key=lambda x: (x["away_pct"], x["symbol"]))
 
@@ -793,7 +933,7 @@ def watch_symbols(now=None):
 def _cfg(name):
     """One lane's rules. Classic reads this module's values when it is
     called, so a change (or a test's patch) takes effect at once; Select
-    starts from the same values and overrides them with SELECT."""
+    and Swing start from the same values and override them with SELECT / SWING."""
     c = {"name": name, "label": "Classic",
          "UNIVERSE": UNIVERSE, "BUFFER_PCT": BUFFER_PCT, "SURGE": SURGE,
          "PACE_FLOOR": PACE_FLOOR, "CHASE_MIN": CHASE_MIN, "CHASE_PCT": CHASE_PCT,
@@ -807,6 +947,10 @@ def _cfg(name):
          "SECTOR_AGAINST": SECTOR_AGAINST, "PDH_STRICT": PDH_STRICT,
          "PDH_SURGE": PDH_SURGE, "PDH_PACE": PDH_PACE,
          "HOD": HOD_SETUP, "VWAP": VWAP_SETUP, "MONEY_FLOW": MONEY_FLOW, "REENTRY": REENTRY,
+         "DAILY_TREND": DAILY_TREND, "MA_WALL": MA_WALL, "INDEX_VWAP": INDEX_VWAP,
+         "WICK_MAX": WICK_MAX, "MOM5_MIN": MOM5_MIN, "MIN_BURST_CR": MIN_BURST_CR,
+         "RSI_MIN": RSI_MIN, "RSI_MAX": RSI_MAX, "MIN_LEADER": MIN_LEADER,
+         "MAX_DAY_MOVE": MAX_DAY_MOVE, "ALLOWED_KINDS": None, "HOLD_DAYS": 0,
          "MAX_DAY": MAX_DAY, "SLOT_OPEN": SLOT_OPEN, "SLOT_MID": SLOT_MID, "SLOT_PM": SLOT_PM,
          "MID_FROM": SELECT.get("MID_FROM") or 60, "PM_FROM": SELECT.get("PM_FROM") or 195,
          "MAX_PER_PASS": MAX_PER_PASS, "MAX_PER_SECTOR": MAX_PER_SECTOR,
@@ -814,6 +958,11 @@ def _cfg(name):
     if name == "select":
         c["label"] = "★ Select"
         for k, v in SELECT.items():
+            if v is not None:
+                c[k] = v
+    elif name == "swing":
+        c["label"] = "📈 Swing"
+        for k, v in SWING.items():
             if v is not None:
                 c[k] = v
     return c
@@ -1305,6 +1454,26 @@ def _mflow_map():
     return (_mem.get("mflow") or {}).get("map") or {}
 
 
+def set_delivery(delivery_map, day):
+    """{SYMBOL: {"pct": deliv_pct, "mult": deliv_mult}} from special.py's
+    cached NSE delivery archive, loaded once a morning in the background."""
+    m = {}
+    for k, v in (delivery_map or {}).items():
+        if k and isinstance(v, dict):
+            try:
+                pct = float(v["pct"]) if v.get("pct") is not None else None
+                mult = float(v["mult"]) if v.get("mult") is not None else None
+            except (TypeError, ValueError):
+                continue
+            if pct is not None or mult is not None:
+                m[str(k).strip().upper()] = {"pct": pct, "mult": mult}
+    _mem["deliv"] = {"day": day, "map": m}
+
+
+def _deliv_map():
+    return (_mem.get("deliv") or {}).get("map") or {}
+
+
 def set_orb(day, mapping, now=None):
     """The opening range, backfilled from 5-minute candles when the live
     capture at 09:30 was missed (a restart, a deploy). Returns how many."""
@@ -1464,7 +1633,7 @@ def _reentry_ok(prior, win):
 # One pass
 # ---------------------------------------------------------------------------
 
-def check_live(snap, now=None, index_pct=None, fired=None, log=None):
+def check_live(snap, now=None, index_pct=None, fired=None, log=None, index_vwap_pct=None):
     """
     One pass. `snap` is {SYMBOL: quote}; `fired` is the set of
     (symbol, direction) the Classic lane already alerted today; `log` is
@@ -1509,7 +1678,8 @@ def check_live(snap, now=None, index_pct=None, fired=None, log=None):
             if c["name"] not in names:
                 _lane(d, c["name"])["waiting"] = {}
         if active:
-            out = _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active)
+            out = _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active,
+                        index_vwap_pct=index_vwap_pct)
         _extremes(d, snap, t_now)
         d["seen"].update(s for s in snap if s in d["row"])
         if CHECKPOINT_SEC > 0 and t_now - d["saved_t"] >= CHECKPOINT_SEC:
@@ -1548,7 +1718,8 @@ def _fault(d, where, err, now):
     e["at"] = now.strftime("%H:%M:%S")
 
 
-def _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active):
+def _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active,
+          index_vwap_pct=None):
     today = d["day"]
     j5 = int(np.searchsorted(t, t_now - 300))
     j15 = int(np.searchsorted(t, t_now - 900))
@@ -1564,6 +1735,7 @@ def _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active):
     sel = _cfg("select")                     # the quality bar every call is measured against
     prof = _prof_xy(today) if any(c["USE_PROFILE"] for c in active) else {}
     mflow = _mflow_map()
+    deliv = _deliv_map()
     order = list(feed["levels"].keys())
     lanes = []
     for c in active:
@@ -1589,20 +1761,28 @@ def _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active):
             move = (px / pc - 1) * 100
             pace = cum / (med * share_day)
             v0 = float(d["vol"][r, j5]) if share5 > 0 else float("nan")
-            surge = ((cum - v0) / (med * share5)) if (share5 > 0 and np.isfinite(v0) and cum >= v0) else None
+            px0 = float(d["px"][r, j5]) if share5 > 0 else float("nan")
+            dv5 = (cum - v0) if (share5 > 0 and np.isfinite(v0) and cum >= v0) else None
+            surge = (dv5 / (med * share5)) if dv5 is not None else None
+            burst_cr = (dv5 * px / 1e7) if dv5 is not None else None
+            mom5 = ((px / px0 - 1.0) * 100) if (np.isfinite(px0) and px0 > 0) else None
             lo15, hi15 = _span(d["px"][r, j15:i + 1])
             rl, rh = _span(d["px"][r, jw:je]) if range_ready else (None, None)
             hi_d, lo_d = (_num(q, "high") or px), (_num(q, "low") or px)
             sec = lv.get("sector")
             sm = d["sectors"].get(sec) if sec else None
+            dlv = deliv.get(sym) or {}
             f = {"sym": sym, "r": r, "px": px, "cum": cum, "pc": pc, "opn": _num(q, "open") or pc,
                  "vwap": _num(q, "vwap") or None, "first": sym not in d["seen"], "atr": atr,
                  "med": med, "move": move, "pace": pace, "surge": surge,
+                 "burst_cr": burst_cr, "mom5": mom5,
                  "lo15": lo15, "hi15": hi15, "rl": rl, "rh": rh,
                  "tight": bool(rh and (rh - rl) / px * 100 <= max(RANGE_ATR * atr, 0.25)),
                  "rpos": min(1.0, max(0.0, (px - lo_d) / max(hi_d - lo_d, px * 0.002))),
                  "sector": sec, "sector_pct": sm[0] if sm else None,
                  "mf": mflow.get(sec.strip().lower()) if sec else None,
+                 "deliv_pct": dlv.get("pct"), "deliv_mult": dlv.get("mult"),
+                 "index_vwap_pct": index_vwap_pct,
                  "bq": _num(q, "buy_qty"), "sq": _num(q, "sell_qty"),
                  "p_pace": None, "p_surge": None}
             xy = prof.get(sym)
@@ -1669,14 +1849,19 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         reentry = True                       # only a level the day made since may call it again
     px, pc, opn, move, atr = f["px"], f["pc"], f["opn"], f["move"], f["atr"]
     buf = c["BUFFER_PCT"]
+    allowed = c.get("ALLOWED_KINDS")
+    is_swing = bool(c.get("HOLD_DAYS"))
 
     ladder = []
     if not reentry:
         ladder = list(lv["up"] if sign > 0 else lv["dn"])
-        orb = d["orb"].get(sym)
-        if orb and mso <= ORB_END:
-            ladder.append({"l": orb[0] if sign > 0 else orb[1],
-                           "k": "ORB" if sign > 0 else "ORB_DN", "s": SIG["ORB"], "also": []})
+        if allowed:
+            ladder = [x for x in ladder if x["k"] in allowed]
+        else:
+            orb = d["orb"].get(sym)
+            if orb and mso <= ORB_END:
+                ladder.append({"l": orb[0] if sign > 0 else orb[1],
+                               "k": "ORB" if sign > 0 else "ORB_DN", "s": SIG["ORB"], "also": []})
     armed = L["armed"].get(slot)
     late = L["late"].get(slot, ())
     called = _called(fm.get(slot))
@@ -1761,9 +1946,10 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
                 L["late"].setdefault(slot, set()).add(x["l"])   # ran without its volume
                 trig = None
 
-    # The day's own consolidation, broken in the direction of the day.
+    # The day's own consolidation, broken in the direction of the day (intraday lanes only).
     edge = f["rh"] if sign > 0 else f["rl"]
-    ranged = bool(f["tight"] and edge and sign * (px - edge * (1 + sign * buf / 100)) >= 0
+    ranged = bool(not allowed and f["tight"] and edge
+                  and sign * (px - edge * (1 + sign * buf / 100)) >= 0
                   and sign * (px / edge - 1) * 100 <= c["CHASE_PCT"] and sign * move > 0)
     if trig is None and (not ranged or reentry):
         return None
@@ -1815,7 +2001,7 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         return wait("vwap", "wrong side of VWAP")
     ext = sign * (px - vwap) / vwap * 100 if vwap else None
     if c["MAX_VWAP_EXT"] > 0 and ext is not None:
-        cap = min(c["MAX_VWAP_EXT"], 0.75 * atr)
+        cap = c["MAX_VWAP_EXT"] if is_swing else min(c["MAX_VWAP_EXT"], 0.75 * atr)
         if ext > cap:
             return wait("extended", f"extended {ext:.1f}% {'above' if sign > 0 else 'below'} VWAP, "
                                     f"limit {cap:.1f}%")
@@ -1828,37 +2014,92 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     # MARKET
     if index_pct is not None and sign * index_pct < -c["REGIME"]:
         return wait("index", f"index {index_pct:+.2f}% is against it")
+    idx_vwap = f.get("index_vwap_pct")
+    if c.get("INDEX_VWAP") and idx_vwap is not None and sign * idx_vwap < -0.15:
+        return wait("index_vwap", f"index is {idx_vwap:+.2f}% vs its day's average, against it")
     # SECTOR
     sp = f["sector_pct"]
     if c["SECTOR_AGAINST"] > 0 and sp is not None and sign * sp < -c["SECTOR_AGAINST"]:
         return wait("sector", f"{sector_short(f['sector'])} stocks are {sp:+.1f}% today, against it")
+    # DAILY TREND (20-EMA / 50-DMA / 200-DMA)
+    trend = lv.get("trend")
+    dt_rule = c.get("DAILY_TREND")
+    if dt_rule and trend:
+        if dt_rule == "strict":
+            good_t = ("strong_up", "up") if sign > 0 else ("strong_down", "down")
+            if trend not in good_t:
+                return wait("trend", f"daily trend is {trend.replace('_', ' ')}, needs a clean "
+                                     f"{'uptrend' if sign > 0 else 'downtrend'}")
+        else:
+            bad_t = ("strong_down", "down") if sign > 0 else ("strong_up", "up")
+            if trend in bad_t:
+                return wait("trend", f"fighting the daily trend ({trend.replace('_', ' ')})")
+    # DAILY RSI & MARKET LEADER (when available)
+    rsi14 = lv.get("rsi14")
+    if rsi14 is not None and (c.get("RSI_MIN", 0.0) > 0 or c.get("RSI_MAX", 100.0) < 100.0):
+        r_lo = c["RSI_MIN"] if sign > 0 else (100.0 - c["RSI_MAX"])
+        r_hi = c["RSI_MAX"] if sign > 0 else (100.0 - c["RSI_MIN"])
+        if rsi14 < r_lo or rsi14 > r_hi:
+            return wait("rsi", f"daily RSI {rsi14:.0f} outside {int(r_lo)}-{int(r_hi)}")
+    leader = lv.get("leader")
+    if c.get("MIN_LEADER", 0.0) > 0 and leader is not None and sign > 0 and float(leader) < c["MIN_LEADER"]:
+        return wait("leader", f"market leader rank {int(round(float(leader)))}, needs {int(c['MIN_LEADER'])}+")
+    # 5-MIN BURST TURNOVER, DIRECTIONAL MOMENTUM & REJECTION-WICK GUARD
+    burst_cr = f.get("burst_cr")
+    if c.get("MIN_BURST_CR", 0.0) > 0 and burst_cr is not None and burst_cr < c["MIN_BURST_CR"]:
+        return wait("burst", f"last 5 min traded Rs {burst_cr:.2f} cr, needs Rs {c['MIN_BURST_CR']:g} cr")
+    mom5 = f.get("mom5")
+    if c.get("MOM5_MIN", 0.0) > 0 and mom5 is not None and sign * mom5 < c["MOM5_MIN"]:
+        return wait("momentum", f"5-min price move {mom5:+.2f}% is not expanding with the break")
+    if c.get("WICK_MAX", 0.0) > 0:
+        ext15 = f["hi15"] if sign > 0 else f["lo15"]
+        if ext15:
+            pullback = sign * (ext15 - px) / px * 100
+            if pullback > c["WICK_MAX"]:
+                return wait("wick", f"pulled back {pullback:.2f}% from its 15-min "
+                                    f"{'high' if sign > 0 else 'low'}")
     # NOT SPENT
-    if abs(move) > max(2.5 * atr, 3.0):
+    day_cap = c["MAX_DAY_MOVE"] if c.get("MAX_DAY_MOVE", 0.0) > 0 else max(2.5 * atr, 3.0)
+    if abs(move) > day_cap:
         return wait("spent", f"already {move:+.1f}% on the day")
     # RISK
-    max_risk = min(c["MAX_RISK"], max(0.6 * atr, c["MIN_RISK"] + 0.2))
-    if kind in ("VWAP", "VWAP_DN"):
-        stop = vwap * (1 - sign * VWAP_STOP / 100)              # just across VWAP
-        risk_pct = sign * (px - stop) / px * 100
-    elif kind in ("HOD", "LOD"):
-        back = level * (1 - sign * 0.003)                      # just back inside the old extreme
-        far = f["lo15"] if sign > 0 else f["hi15"]
+    if is_swing:
+        max_risk = c["MAX_RISK"]
+        back = level * (1 - sign * 0.015)                      # 1.5% back inside broken base/high
+        ema20 = lv.get("ema20")
         stop = back
-        if far:
-            far = far * (1 - sign * 0.001)
-            stop = max(back, far) if sign > 0 else min(back, far)   # the tighter of the two
-        risk_pct = sign * (px - stop) / px * 100
-    else:
-        back = level * (1 - sign * 0.003)                      # just back inside the level
-        far = (f["rl"] if sign > 0 else f["rh"]) if (ranged and f["rl"]) else \
-            (f["lo15"] if sign > 0 else f["hi15"])
-        stop = back
-        if far:
-            far = far * (1 - sign * 0.001)
-            stop = min(back, far) if sign > 0 else max(back, far)
+        if ema20 and sign * (px - float(ema20)) > 0:
+            ema_stop = float(ema20) * (1 - sign * 0.005)
+            cand = min(back, ema_stop) if sign > 0 else max(back, ema_stop)
+            if sign * (px - cand) / px * 100 <= max_risk:
+                stop = cand
         risk_pct = sign * (px - stop) / px * 100
         if risk_pct > max_risk:
             stop, risk_pct = back, sign * (px - back) / px * 100
+    else:
+        max_risk = min(c["MAX_RISK"], max(0.6 * atr, c["MIN_RISK"] + 0.2))
+        if kind in ("VWAP", "VWAP_DN"):
+            stop = vwap * (1 - sign * VWAP_STOP / 100)              # just across VWAP
+            risk_pct = sign * (px - stop) / px * 100
+        elif kind in ("HOD", "LOD"):
+            back = level * (1 - sign * 0.003)                      # just back inside the old extreme
+            far = f["lo15"] if sign > 0 else f["hi15"]
+            stop = back
+            if far:
+                far = far * (1 - sign * 0.001)
+                stop = max(back, far) if sign > 0 else min(back, far)   # the tighter of the two
+            risk_pct = sign * (px - stop) / px * 100
+        else:
+            back = level * (1 - sign * 0.003)                      # just back inside the level
+            far = (f["rl"] if sign > 0 else f["rh"]) if (ranged and f["rl"]) else \
+                (f["lo15"] if sign > 0 else f["hi15"])
+            stop = back
+            if far:
+                far = far * (1 - sign * 0.001)
+                stop = min(back, far) if sign > 0 else max(back, far)
+            risk_pct = sign * (px - stop) / px * 100
+            if risk_pct > max_risk:
+                stop, risk_pct = back, sign * (px - back) / px * 100
     if risk_pct > max_risk:
         return wait("risk", f"stop would be {risk_pct:.1f}% away, limit {max_risk:.1f}%")
     # How snug the level makes the stop is what the score reads. Where the
@@ -1870,11 +2111,17 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         stop = px * (1 - sign * floor / 100)
         risk_pct = floor
     risk = abs(px - stop)
-    # ROOM
+    # ROOM — next level on the ladder, plus 50/200-DMA overhead walls when MA_WALL is on.
     ahead = [x["l"] for x in (lv["up"] if sign > 0 else lv["dn"]) if sign * (x["l"] - px) > 0]
     nxt = min(ahead, key=lambda z: sign * z) if ahead else None
     if nxt is not None and sign * (nxt - px) < c["ROOM_R"] * risk:
         return wait("room", f"next level {nxt:,.2f} is too close")
+    if c.get("MA_WALL"):
+        for ma_key, ma_name in (("sma50", "50-DMA"), ("sma200", "200-DMA")):
+            ma_val = lv.get(ma_key)
+            if ma_val and 0 < sign * (float(ma_val) - px) < c["ROOM_R"] * risk:
+                return wait("ma_wall", f"{ma_name} at {float(ma_val):,.2f} is right "
+                                       f"{'overhead' if sign > 0 else 'below'}")
     # THE ORDER BOOK — resting orders on the other side, a crude wall gauge.
     book = None
     if f["bq"] > 0 and f["sq"] > 0:
@@ -1896,7 +2143,9 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     p_rel = max(0.0, min(rel, 2.0)) / 2.0 * 10
     score = p_vol + p_sig + p_also + p_risk + p_rng + p_idx + p_rel
     mf = f["mf"]
-    p_sec = p_flow = p_book = 0.0
+    coil = lv.get("coil")
+    deliv_pct, deliv_mult = f.get("deliv_pct"), f.get("deliv_mult")
+    p_sec = p_flow = p_book = p_trend = p_coil = p_lead = p_deliv = 0.0
     if c["SECTOR_AGAINST"] > 0 and sp is not None:
         p_sec = max(-1.0, min(1.0, sign * sp)) * 6             # a sector moving with it
     if c["MONEY_FLOW"] and mf:
@@ -1904,8 +2153,20 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         p_flow = 5.0 if mf in good else -5.0                    # institutional tailwind or headwind
     if c["MAX_BOOK_AGAINST"] > 0 and book is not None and book > c["MAX_BOOK_AGAINST"]:
         p_book = -6.0
-    if p_sec or p_flow or p_book:
-        score = score + p_sec + p_flow + p_book
+    if dt_rule and trend:
+        strong = "strong_up" if sign > 0 else "strong_down"
+        mild = "up" if sign > 0 else "down"
+        p_trend = 6.0 if trend == strong else 3.0 if trend == mild else 0.0
+    if c["name"] in ("select", "swing"):
+        if coil is not None and coil <= 0.78:
+            p_coil = 6.0                                        # volatility squeezed before break
+        if leader is not None and sign > 0:
+            p_lead = 6.0 if float(leader) >= 70 else 3.0 if float(leader) >= 55 else 0.0
+        if deliv_mult is not None and deliv_mult >= 1.5 and (deliv_pct or 0) >= 45 and sign > 0:
+            p_deliv = 5.0                                       # institutional delivery footprint
+    extra_pts = p_sec + p_flow + p_book + p_trend + p_coil + p_lead + p_deliv
+    if extra_pts:
+        score = score + extra_pts
     score = int(round(max(0.0, min(score, 100))))
     if score < c["MIN_SCORE"]:
         return wait("score", f"score {score}, needs {c['MIN_SCORE']}", score=score,
@@ -1932,9 +2193,8 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         shadow.append("pdh")
 
     base = lv.get("base")
-    # The two things a reader asked for, by name. A break that ends a
-    # consolidation — weeks inside a base, or 40 tight minutes today — is a
-    # CONSOLIDATION breakout; every other break of a level is an INTRADAY call.
+    # Three call buckets: SWING (multi-day positional), CONSOLIDATION (base or
+    # tight intraday range), and INTRADAY (key level break).
     consolidation = ranged or kind in ("BASE", "BASE_DN", "RANGE", "RANGE_DN")
     what = WORDS[kind]
     if kind in ("BASE", "BASE_DN") and base:
@@ -1948,12 +2208,31 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     elif ranged:
         what += f", after {RANGE_MIN} minutes in a tight range"
     verb = "Crossed above" if sign > 0 else "Fell below"
-    why = (f"{verb} {level:,.2f}, {what}, on {vol_x:.1f} times its normal volume. "
-           "Exit by 3:15 pm.")
+    if is_swing:
+        why = (f"{verb} {level:,.2f}, {what}, on {vol_x:.1f} times its normal volume. "
+               f"Hold 5–{c['HOLD_DAYS']} days; exit on daily close "
+               f"{'below' if sign > 0 else 'above'} stop.")
+    else:
+        why = (f"{verb} {level:,.2f}, {what}, on {vol_x:.1f} times its normal volume. "
+               "Exit by 3:15 pm.")
+    score_parts = {"volume": round(p_vol, 1), "level": round(p_sig + p_also, 1),
+                   "risk": round(p_risk, 1), "range": float(p_rng), "index": float(p_idx),
+                   "strength": round(p_rel, 1), "sector": round(p_sec, 1),
+                   "flow": p_flow, "book": p_book}
+    if p_trend:
+        score_parts["trend"] = p_trend
+    if p_coil:
+        score_parts["coil"] = p_coil
+    if p_lead:
+        score_parts["leader"] = p_lead
+    if p_deliv:
+        score_parts["delivery"] = p_deliv
     a = {
         "date": d["day"], "time": now.strftime("%H:%M"), "symbol": sym,
         "kind": "BO_" + kind, "direction": side,
-        "call": "CONSOLIDATION" if consolidation else "INTRADAY",
+        "call": "SWING" if is_swing else ("CONSOLIDATION" if consolidation else "INTRADAY"),
+        "horizon": "swing" if is_swing else "intraday",
+        "hold_days": int(c["HOLD_DAYS"]) if is_swing else None,
         # What the level is, on its own, for the card's second line.
         "level_name": what[:1].upper() + what[1:],
         "headline": f"{verb.lower()} {level:,.2f}, {what}",
@@ -1973,11 +2252,15 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         "money_flow_quadrant": mf,
         "book_ratio": round(book, 2) if book is not None else None,
         "vwap_ext_pct": round(ext, 2) if ext is not None else None,
+        "daily_trend": trend,
+        "rsi14": rsi14,
+        "coil_ratio": coil,
+        "leader_score": int(round(float(leader))) if leader is not None else None,
+        "deliv_pct": round(deliv_pct, 1) if deliv_pct is not None else None,
+        "deliv_mult": round(deliv_mult, 1) if deliv_mult is not None else None,
+        "burst_cr": round(burst_cr, 2) if burst_cr is not None else None,
         "profile": own, "confirm_passes": int(passes), "shadow": shadow,
-        "score_parts": {"volume": round(p_vol, 1), "level": round(p_sig + p_also, 1),
-                        "risk": round(p_risk, 1), "range": float(p_rng), "index": float(p_idx),
-                        "strength": round(p_rel, 1), "sector": round(p_sec, 1),
-                        "flow": p_flow, "book": p_book},
+        "score_parts": score_parts,
     }
     if reentry:
         a["reentry"] = True
@@ -2048,6 +2331,7 @@ def _since(L, W, now):
 
 def rules():
     s = _cfg("select")
+    sw = _cfg("swing")
     return {
         "levels": "yesterday's high or low, the 20-day and 52-week extremes, the edge of a base, "
                   "the opening range, and a tight intraday range",
@@ -2060,10 +2344,10 @@ def rules():
         "window": f"{_hhmm(START_MIN)} to {_hhmm(END_MIN)}, one alert per stock per direction a day",
         "universe": f"the {UNIVERSE} most-traded stocks, at least Rs {MIN_TURNOVER_CR:g} crore a day",
         "select": {
-            "what": "fewer, stronger calls, spread across the session",
-            "fires": (f"the break holds for {s['CONFIRM_PASSES']} passes, on {s['SURGE']:g}x the "
-                      "stock's own usual volume for the time of day, high in the day's range, not "
-                      f"more than {s['MAX_VWAP_EXT']:g}% past VWAP, its sector not against it, "
+            "what": "fewer, stronger intraday calls, aligned with the daily trend and live market",
+            "fires": (f"the break holds for {int(s['CONFIRM_MIN_GAP_SEC'])}s ({s['CONFIRM_PASSES']} passes), "
+                      f"on {s['SURGE']:g}x the stock's own usual volume, aligned with the daily trend and "
+                      f"Nifty, no overhead 50/200-DMA wall, no big rejection wick, high in the day's range, "
                       f"and a score of {s['MIN_SCORE']} or more"),
             "setups": ("the Classic levels, a fresh day high or low after a "
                        f"{HOD_PAUSE_MIN}-minute pause, and a pullback to VWAP that breaks out again"),
@@ -2073,6 +2357,18 @@ def rules():
                        f"{s['MAX_PER_SECTOR']} per sector"),
             "window": f"{_hhmm(s['START_MIN'])} to {_hhmm(s['END_MIN'])}",
             "universe": f"the {s['UNIVERSE']} most-traded stocks of the watch list",
+        },
+        "swing": {
+            "what": f"positional breakouts to hold 5–{sw['HOLD_DAYS']} days, spotted live",
+            "fires": (f"breaks a multi-week base, 52-week high or 20-day high in a clean daily uptrend "
+                      f"(above 20 & 50-DMA, RSI {int(sw['RSI_MIN'])}–{int(sw['RSI_MAX'])}), "
+                      f"day volume {sw['PACE_FLOOR']:g}x+ normal, held {int(sw['CONFIRM_MIN_GAP_SEC'])}s"),
+            "risk": (f"positional stop {sw['MIN_RISK']:g}% to {sw['MAX_RISK']:g}% away "
+                     f"({sw['STOP_ATR']:g}x daily ATR), target {sw['RR']:g}x risk, "
+                     f"exit on daily close below stop"),
+            "budget": f"up to {sw['MAX_DAY']} a day, at most {sw['MAX_PER_SECTOR']} per sector",
+            "window": f"{_hhmm(sw['START_MIN'])} to {_hhmm(sw['END_MIN'])}",
+            "universe": f"the {sw['UNIVERSE']} most-traded stocks of the watch list",
         },
     }
 
@@ -2152,6 +2448,12 @@ def _waiting_rows(d):
     rows = {}
     for slot, w in (lanes.get("classic") or {}).get("waiting", {}).items():
         rows[slot] = dict(w)
+    for slot, w in (lanes.get("swing") or {}).get("waiting", {}).items():
+        prev = rows.get(slot)
+        row = dict(w)
+        if prev and prev.get("why") != row.get("why"):
+            row["classic_why"] = prev.get("why")
+        rows[slot] = row
     for slot, w in (lanes.get("select") or {}).get("waiting", {}).items():
         prev = rows.get(slot)
         row = dict(w)
@@ -2173,7 +2475,9 @@ def status(now=None):
     p = _profiles()
     prof_ready = len(p.get("map") or {}) if _fresh_enough(p.get("built_for"), today) else 0
     mflow = _mem.get("mflow") or {}
+    deliv = _mem.get("deliv") or {}
     s = _cfg("select")
+    sw = _cfg("swing")
     # The page is served from another thread than the one running the
     # passes: the day's memory is read under the same lock it is written in.
     with _lock:
@@ -2211,7 +2515,10 @@ def status(now=None):
                               "window": f"{_hhmm(START_MIN)}–{_hhmm(END_MIN)}"},
                   "select": {"enabled": bool(ENABLED and "select" in LANES), "label": "★ Select",
                              "window": f"{_hhmm(s['START_MIN'])}–{_hhmm(s['END_MIN'])}",
-                             "cap_day": int(s["MAX_DAY"])}},
+                             "cap_day": int(s["MAX_DAY"])},
+                  "swing": {"enabled": bool(ENABLED and "swing" in LANES), "label": "📈 Swing",
+                            "window": f"{_hhmm(sw['START_MIN'])}–{_hhmm(sw['END_MIN'])}",
+                            "cap_day": int(sw["MAX_DAY"]), "hold_days": int(sw["HOLD_DAYS"])}},
         "pacing": pace,
         "session": _session(now, s),
         "profiles": {"ready": prof_ready, "universe": len(profile_symbols()),
@@ -2223,6 +2530,8 @@ def status(now=None):
                          for sec, m, n in sectors],
         "money_flow": {"ready": bool(mflow.get("map")), "day": mflow.get("day"),
                        "sectors": len(mflow.get("map") or {})},
+        "delivery": {"ready": bool(deliv.get("map")), "day": deliv.get("day"),
+                     "stocks": len(deliv.get("map") or {})},
         # Checks that failed on one stock today (the pass went on without
         # it), and the last one in words.
         "errors": {"count": int(errs.get("n") or 0), "last": errs.get("last"), "at": errs.get("at")},
@@ -2242,7 +2551,17 @@ def sample(engine="classic"):
                  "normal volume. Exit by 3:15 pm."),
          "outcome": None, "closed_at": None}
     if engine == "select":
-        a.update(engine="select", setup="Base breakout", window="mid", score=81, range_pos=0.94,
-                 sector_short="Power", sector_pct=1.1, money_flow_quadrant="Leading",
-                 confirm_passes=2, shadow=[])
+        a.update(engine="select", horizon="intraday", setup="Base breakout", window="mid",
+                 score=81, range_pos=0.94, daily_trend="strong_up", rsi14=64.0, coil_ratio=0.71,
+                 leader_score=84, sector_short="Power", sector_pct=1.1,
+                 money_flow_quadrant="Leading", confirm_passes=2, shadow=[])
+    elif engine == "swing":
+        a.update(engine="swing", call="SWING", horizon="swing", hold_days=15,
+                 setup="Base breakout", window="mid", score=86, range_pos=0.92,
+                 entry=414.10, stop=398.50, t1=429.70, target=453.10, rr=2.5, risk_pct=3.77,
+                 daily_trend="strong_up", rsi14=63.5, coil_ratio=0.68, leader_score=86,
+                 deliv_pct=62.4, deliv_mult=2.1, sector_short="Power", sector_pct=1.4,
+                 money_flow_quadrant="Leading", confirm_passes=2, shadow=[],
+                 why=("Crossed above 412.50, the top of a 64-day consolidation, on 2.6 times its "
+                      "normal volume. Hold 5–15 days; exit on daily close below stop."))
     return a
