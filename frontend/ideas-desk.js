@@ -105,9 +105,9 @@
     emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed six to eighteen months, near their highs and ahead of the market.' }
   };
 
-  /* A small sketch of each chart setup. Drawn in currentColor-free classes
-     (.k-gain, .k-loss, .k-hl, .k-mute) so the stylesheet colours them from
-     the theme's tokens, in both themes. */
+  /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn
+     in token-coloured classes (.k-gain, .k-loss, .k-hl, .k-mute) so both
+     Ivory & Navy and Midnight & Cognac read cleanly. */
   var SKETCH = {
     breakout:
       '<rect class="k-box" x="5" y="17" width="31" height="15" rx="2"/>' +
@@ -133,6 +133,77 @@
       '<circle class="k-dot" cx="58" cy="10" r="2.6"/>'
   };
 
+  /* Matching mini-pictures for the 3 Fundamentals lists (uses .idk-fsketch so
+     every strategy tile across both desks carries a systematic visual cue). */
+  var FSKETCH = {
+    month:
+      '<path class="k-mute k-dash" d="M4 29h56"/>' +
+      '<path class="k-hl" d="M5 26Q18 10 31 20T58 9"/>' +
+      '<circle class="k-dot" cx="58" cy="9" r="2.6"/>',
+    results:
+      '<rect class="k-bar0" x="7" y="25" width="9" height="10" rx="1.5"/>' +
+      '<rect class="k-bar0" x="20" y="21" width="9" height="14" rx="1.5"/>' +
+      '<rect class="k-bar1" x="33" y="16" width="9" height="19" rx="1.5"/>' +
+      '<rect class="k-bar2" x="46" y="6" width="9" height="29" rx="1.5"/>',
+    long:
+      '<path class="k-mute k-dash" d="M4 34C22 33 40 28 60 18"/>' +
+      '<path class="k-gain" d="M5 33C20 31 36 22 58 7"/>' +
+      '<circle class="k-dot" cx="58" cy="7" r="2.6"/>'
+  };
+
+  /* Bespoke multi-layered animated pictures for the 3 main doors (82×58 slot,
+     owned by its own grid column so artwork never overlaps door copy). */
+  var DOOR_ART = {
+    fundamentals:
+      '<svg viewBox="0 0 88 60" aria-hidden="true">' +
+        '<path class="da-area" d="M6 52C26 48 46 32 79 11V54H6Z"/>' +
+        '<rect class="da-pillar" x="10" y="36" width="11" height="18" rx="3"/>' +
+        '<rect class="da-pillar p2" x="26" y="29" width="11" height="25" rx="3"/>' +
+        '<rect class="da-pillar p3" x="42" y="21" width="11" height="33" rx="3"/>' +
+        '<rect class="da-pillar p4" x="58" y="13" width="11" height="41" rx="3"/>' +
+        '<path class="da-arc" d="M6 52C26 48 46 32 79 11"/>' +
+        '<circle class="da-ring" cx="79" cy="11" r="6"/>' +
+        '<circle class="da-beacon" cx="79" cy="11" r="3.4"/>' +
+      '</svg>',
+    technicals:
+      '<svg viewBox="0 0 88 60" aria-hidden="true">' +
+        '<rect class="da-box" x="7" y="24" width="40" height="18" rx="4"/>' +
+        '<rect class="da-vol" x="11" y="47" width="4" height="7" rx="1"/>' +
+        '<rect class="da-vol" x="21" y="49" width="4" height="5" rx="1"/>' +
+        '<rect class="da-vol" x="31" y="48" width="4" height="6" rx="1"/>' +
+        '<rect class="da-vol" x="41" y="46" width="4" height="8" rx="1"/>' +
+        '<rect class="da-vol is-hi" x="54" y="39" width="5" height="15" rx="1.2"/>' +
+        '<rect class="da-vol is-hi2" x="65" y="33" width="5" height="21" rx="1.2"/>' +
+        '<path class="da-break" d="M9 38l8-9 7 8 8-8 7 6 9-10 14-12 16-6"/>' +
+        '<path class="da-break" d="M72 6l7 1-3 6"/>' +
+        '<circle class="da-pivot" cx="48" cy="25" r="3"/>' +
+      '</svg>',
+    intraday:
+      '<svg viewBox="0 0 88 60" aria-hidden="true">' +
+        '<circle class="da-radar" cx="44" cy="30" r="23"/>' +
+        '<circle class="da-radar-in" cx="44" cy="30" r="14"/>' +
+        '<circle class="da-sonar" cx="44" cy="30" r="14"/>' +
+        '<circle class="da-sonar s2" cx="44" cy="30" r="14"/>' +
+        '<circle class="da-core" cx="44" cy="30" r="4.8"/>' +
+        '<path class="da-star" d="M62 12l1.6 3.3 3.6.5-2.7 2.5.7 3.6-3.2-1.7-3.2 1.7.7-3.6-2.7-2.5 3.6-.5z"/>' +
+        '<path class="da-star s2" d="M23 36l1.3 2.7 3 .4-2.2 2 .5 3-2.6-1.4-2.6 1.4.5-3-2.2-2 3-.4z"/>' +
+        '<circle class="da-ping" cx="64" cy="42" r="2.6"/>' +
+      '</svg>'
+  };
+
+  /* Compact editorial horizon graphic in the hero right column (desktop only). */
+  var HERO_ART =
+    '<div class="idk-hero-art" aria-hidden="true"><svg viewBox="0 0 156 52">' +
+      '<path class="ha-grid" d="M4 46h148M4 28h148M4 10h148"/>' +
+      '<rect class="ha-bar" x="16" y="30" width="10" height="16" rx="2.5"/>' +
+      '<rect class="ha-bar b2" x="32" y="22" width="10" height="24" rx="2.5"/>' +
+      '<rect class="ha-bar b3" x="48" y="14" width="10" height="32" rx="2.5"/>' +
+      '<path class="ha-arc" d="M8 42C44 40 72 28 110 22T146 11"/>' +
+      '<path class="ha-arc2" d="M66 39C90 34 114 22 146 11"/>' +
+      '<circle class="ha-halo" cx="146" cy="11" r="6"/>' +
+      '<circle class="ha-node" cx="146" cy="11" r="3.4"/>' +
+    '</svg></div>';
+
   var TOOLS = [
     ['query', 'Screener', '<path d="M3.5 5h17l-6.6 7.8V19l-3.8 1.6v-7.8z"/>'],
     ['lenses', 'Investor styles', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>'],
@@ -149,6 +220,7 @@
   var TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9-8.2c.4-.4-.1-.6-.6-.2L6.3 13.2 1.5 11.7c-1-.3-1.1-1 .2-1.5L20.6 3c.9-.3 1.6.2 1.3 1.3Z"/></svg>';
   var KEY_STORE = 'altaha-admin-key';
   var STAR = '<svg class="idk-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.5.8-4.8 4.5 1.2 6.4L12 17.3l-5.7 3.1 1.2-6.4-4.8-4.5 6.5-.8z"/></svg>';
+  var SWING_IC = '<svg class="idk-swg-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5.5-5.5 4 4L20 9"/><path d="M15 9h5v5"/></svg>';
   var RUN = '<svg class="idk-run" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
   var CHEV = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
   var ARROW = '<svg class="idk-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
@@ -167,16 +239,25 @@
     var n = Number(v), dp = n >= 1000 ? 0 : 2;
     return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: dp });
   }
-  function signed(v, dp) {
-    if (!finite(v)) return '—';
-    var n = Number(v);
-    return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(dp == null ? 1 : dp) + '%';
+  function rounded(v, dp) {
+    if (!finite(v)) return null;
+    var d = dp == null ? 1 : dp, f = Math.pow(10, d);
+    var r = Math.round(Number(v) * f) / f;
+    return r === 0 ? 0 : r;
   }
-  function tone(v) { return !finite(v) ? '' : Number(v) > 0 ? 'up' : Number(v) < 0 ? 'dn' : ''; }
-  function arrowed(v) {
-    if (!finite(v)) return '—';
-    var n = Number(v);
-    return (n > 0 ? '▲ ' : n < 0 ? '▼ ' : '') + signed(v);
+  function signed(v, dp) {
+    var r = rounded(v, dp);
+    if (r === null) return '—';
+    return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(dp == null ? 1 : dp) + '%';
+  }
+  function tone(v, dp) {
+    var r = rounded(v, dp);
+    return r === null ? '' : r > 0 ? 'up' : r < 0 ? 'dn' : '';
+  }
+  function arrowed(v, dp) {
+    var r = rounded(v, dp);
+    if (r === null) return '—';
+    return (r > 0 ? '▲ ' : r < 0 ? '▼ ' : '') + signed(r, dp);
   }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function pillar(id) { for (var i = 0; i < PILLARS.length; i++) if (PILLARS[i].id === id) return PILLARS[i]; return PILLARS[0]; }
@@ -409,9 +490,12 @@
   function shell() {
     return '<div class="idk">' +
       '<header class="idk-hero">' +
-        '<p class="idk-eyebrow">Altaha Ideas Desk</p>' +
-        '<h1 class="idk-title">Where do you want to look today?</h1>' +
-        '<p class="idk-lede">Three desks. Lists are ranked after every close; alerts fire live through the session.</p>' +
+        '<div class="idk-hero-copy">' +
+          '<p class="idk-eyebrow">Altaha Ideas Desk</p>' +
+          '<h1 class="idk-title">Where do you want to look today?</h1>' +
+          '<p class="idk-lede">Three desks. Lists are ranked after every close; alerts fire live through the session.</p>' +
+        '</div>' +
+        HERO_ART +
       '</header>' +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
@@ -468,16 +552,17 @@
     };
   }
 
-  /* What is inside a door's button: its number and pill, its name, what it
-     holds, and its count. */
+  /* What is inside a door's button: its number and pill, its name and picture
+     in a clean two-column slot (zero overlap), and its count. */
   function doorInner(p) {
     var on = p.id === S.pillar;
-    var pill = '<span class="idk-door-pill">' + esc(p.pill) + '</span>', foot;
+    var pill = '<span class="idk-door-pill">' + esc(p.pill) + '</span>', foot, artCalm = false;
     if (p.id === 'intraday') {
       var c = alertCounts();
+      artCalm = !(c && c.live);
       pill = c && c.live
-        ? '<span class="idk-door-pill is-live"><i class="idk-pulse" aria-hidden="true"></i>Live · ' + c.fired + ' fired</span>'
-        : c ? '<span class="idk-door-pill">Market closed · ' + c.fired + ' today</span>'
+        ? '<span class="idk-door-pill is-live"><i class="idk-pulse" aria-hidden="true"></i>Live · ' + c.fired + ' calls</span>'
+        : c ? '<span class="idk-door-pill" title="Unique calls today (paired Select + Classic setups counted once)">Market closed · ' + c.fired + ' calls</span>'
         : '<span class="idk-door-pill">' + (S.alertsTried ? 'Not reachable' : 'Connecting') + '</span>';
       foot = c ? '<span class="idk-door-count"><span class="idk-st-mini">★</span> ' + c.select + ' Select' +
                    (c.swing ? ' · ' + c.swing + ' Swing' : '') + ' · ' + c.classic + ' Classic</span>'
@@ -486,10 +571,17 @@
       var n = listTotal(p);
       foot = '<span class="idk-door-count">' + (n === null ? '<i class="idk-wait" aria-hidden="true"></i>' : n) + ' ' + p.unit + '</span>';
     }
+    var longName = esc(p.name).replace('&amp;', '<span class="idk-amp">&amp;</span>');
+    var art = DOOR_ART[p.id] ? '<span class="idk-door-art' + (artCalm ? ' is-calm' : '') + '" aria-hidden="true">' + DOOR_ART[p.id] + '</span>' : '';
     return '<span class="idk-door-top"><span class="idk-door-num" aria-hidden="true">' + p.num + '</span>' + pill + '</span>' +
-      '<span class="idk-door-name"><span class="idk-long">' + esc(p.name) + '</span>' +
-        '<span class="idk-short">' + (p.id === 'intraday' ? '<i class="idk-pulse" aria-hidden="true"></i>' : '') + esc(p.short) + '</span></span>' +
-      '<span class="idk-door-sub">' + esc(p.sub) + '</span>' +
+      '<span class="idk-door-body">' +
+        '<span class="idk-door-text">' +
+          '<span class="idk-door-name"><span class="idk-long">' + longName + '</span>' +
+            '<span class="idk-short">' + (p.id === 'intraday' ? '<i class="idk-pulse' + (artCalm ? ' is-off' : '') + '" aria-hidden="true"></i>' : '') + esc(p.short) + '</span></span>' +
+          '<span class="idk-door-sub">' + esc(p.sub) + '</span>' +
+        '</span>' +
+        art +
+      '</span>' +
       '<span class="idk-door-foot">' + foot + '<span class="idk-door-open">Open ' + (on ? '↓' : '→') + '</span></span>';
   }
 
@@ -554,7 +646,9 @@
       count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i> picks'
         : d === false ? '— picks' : plural(rows.length, 'pick', 'picks');
     }
-    return (SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>' : '') +
+    var art = SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>'
+      : FSKETCH[key] ? '<svg class="idk-fsketch" viewBox="0 0 64 40" aria-hidden="true">' + FSKETCH[key] + '</svg>' : '';
+    return art +
       '<span class="idk-strat-main">' +
         '<span class="idk-strat-row"><span class="idk-strat-name">' + esc(s.label) + '</span><span class="idk-hold">' + esc(s.hold) + '</span></span>' +
         '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + proofHTML(d) + '</span>' +
@@ -563,6 +657,19 @@
 
   /* ── The ranked picks under the cards ─────────────────────────────────── */
 
+  function scoreRingHTML(score) {
+    if (score === null) return '<span class="idk-row-score" title="Altaha Score on this list, out of 100"><span class="idk-score-num">—</span><small>Score</small></span>';
+    var cl = Math.max(0, Math.min(100, score));
+    var circ = 100.53;
+    var off = (circ * (1 - cl / 100)).toFixed(1);
+    return '<span class="idk-row-score' + (cl >= 80 ? ' is-hi' : '') + '" title="Altaha Score ' + cl + ' out of 100">' +
+      '<svg class="idk-score-svg" viewBox="0 0 40 40" aria-hidden="true">' +
+        '<circle class="idk-score-track" cx="20" cy="20" r="16"/>' +
+        '<circle class="idk-score-arc" cx="20" cy="20" r="16" stroke-dasharray="' + circ + '" stroke-dashoffset="' + off + '"/>' +
+      '</svg>' +
+      '<span class="idk-score-num">' + cl + '</span><small>Score</small></span>';
+  }
+
   function rowHTML(r, i) {
     var q = S.quotes[String(r.symbol || '').toUpperCase()] || null;
     var plan = r.plan || {}, held = plan.style === 'hold';
@@ -570,7 +677,7 @@
     var chg = q && finite(q.change_pct) ? q.change_pct : null;
     var why = (r.why || []).filter(function (w) { return !(r.pattern && w === r.pattern); })[0] || '';
     var score = finite(r.conviction) ? Math.round(r.conviction) : null;
-    return '<li><a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
+    return '<li style="--r:' + Math.min(i, 8) + '"><a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
       '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
       '<span class="idk-row-id"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' +
         '<span class="idk-row-name">' + esc(r.name || r.symbol) + '</span></span>' +
@@ -579,7 +686,7 @@
         (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') + '</span>' +
       '<span class="idk-row-px"><b>' + px(price) + '</b>' +
         '<small class="' + tone(chg) + '">' + (chg === null ? (q ? '—' : 'at the scan') : arrowed(chg) + ' today') + '</small></span>' +
-      '<span class="idk-row-score" title="Altaha Score on this list, out of 100">' + (score === null ? '—' : score) + '<small>Score</small></span>' +
+      scoreRingHTML(score) +
       '<span class="idk-row-plan">' +
         (held && finite(plan.aim) ? '<span class="idk-badge is-aim">Target ' + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
         (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
@@ -587,13 +694,13 @@
     '</a></li>';
   }
 
-  function picksHTML(key) {
+  function picksHTML(key, animate) {
     var s = STRATS[key], d = S.lists[key], P = picks();
     var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
       '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
       '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' +
       '<p class="idk-picks-meta">' + (d && P && P.updatedText ? esc(P.updatedText(d)) + ' · ' : '') + 'Held ' + esc(s.hold.replace(/^~ /, 'about ')) + '</p></header>';
-    var body;
+    var body, shownRows = [];
     if (d === undefined || d === null) {
       body = '<ol class="idk-rows is-skel" aria-hidden="true">' + [0, 1, 2, 3, 4].map(function () { return '<li><span class="idk-skel"></span></li>'; }).join('') + '</ol>';
     } else if (d === false) {
@@ -604,16 +711,20 @@
     } else if (!(d.rows || []).length) {
       body = '<p class="idk-quiet">' + esc(d.empty_text || 'Nothing passed every test in this scan.') + '</p>';
     } else {
+      shownRows = S.expanded[key] ? d.rows : d.rows.slice(0, 5);
       body = (d.staleness && d.staleness.warn ? '<p class="idk-stale">' + esc(d.staleness.text || 'This list is old.') + '</p>' : '') +
-        '<ol class="idk-rows">' + (S.expanded[key] ? d.rows : d.rows.slice(0, 5)).map(rowHTML).join('') + '</ol>';
+        '<ol class="idk-rows' + (animate && !calm() ? ' is-fresh' : '') + '">' + shownRows.map(rowHTML).join('') + '</ol>';
     }
     var n = d && d.rows ? d.rows.length : 0, open = !!S.expanded[key];
+    var hasAim = shownRows.some(function (r) { return r && r.plan && r.plan.style === 'hold' && finite(r.plan.aim); });
+    var note = hasAim ? 'Target marks a good result; the exit is the price that ends the idea.'
+      : 'The exit is the price that ends the idea.';
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body +
       (n ? '<footer class="idk-picks-f">' +
         (n > 5 ? '<button type="button" class="idk-seeall" data-see="' + key + '" aria-expanded="' + open + '">' +
           (open ? 'Show the top 5' : 'See all ' + n + ' picks') + ' <span class="idk-chev' + (open ? ' up' : '') + '" aria-hidden="true">' + CHEV + '</span></button>'
           : '<span class="idk-note">All ' + plural(n, 'pick', 'picks') + ' on this list.</span>') +
-        '<span class="idk-note">Target marks a good result; the exit is the price that ends the idea.</span></footer>' : '') +
+        '<span class="idk-note">' + note + '</span></footer>' : '') +
     '</section>';
   }
 
@@ -622,7 +733,7 @@
     var grid = p.id === 'technicals' ? 'idk-strats is-five' : 'idk-strats is-three';
     return scanBarHTML(p) + '<div class="' + grid + '" role="group" aria-label="' + esc(p.name) + ' strategies">' +
       p.lists.map(function (k, i) { return stratHTML(k, i, p.id); }).join('') + '</div>' +
-      '<div id="idk-picks">' + picksHTML(key) + '</div>';
+      '<div id="idk-picks">' + picksHTML(key, true) + '</div>';
   }
 
   /* ── Intraday ─────────────────────────────────────────────────────────── */
@@ -633,11 +744,11 @@
   function badge(st) {
     var m = {
       live: ['ACTIVE', 'is-info'], none: ['ACTIVE', 'is-info'], last: ['NO FRESH PRICE', 'is-quiet'],
-      t1: ['T1 HIT', 'is-gain'], target: ['TARGET HIT', 'is-gain'], stop: ['STOPPED', 'is-loss'],
+      t1: ['T1 HIT', 'is-gain is-win'], target: ['TARGET HIT', 'is-gain is-win'], stop: ['STOPPED', 'is-loss'],
       closed: ['CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet']
     }[st.key];
     if (st.key === 'final') {
-      m = st.outcome === 'TARGET' ? ['TARGET HIT', 'is-gain'] : st.outcome === 'STOP' ? ['STOPPED', 'is-loss']
+      m = st.outcome === 'TARGET' ? ['TARGET HIT', 'is-gain is-win'] : st.outcome === 'STOP' ? ['STOPPED', 'is-loss']
         : ['CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet'];
     }
     m = m || ['ACTIVE', 'is-info'];
@@ -672,7 +783,7 @@
     '</div>';
   }
 
-  function callHTML(it, sample) {
+  function callHTML(it, sample, idx) {
     var L = logic(), a = it.rec, sel = L.isSelect(a), swg = !!(L.isSwing && L.isSwing(a)), sell = a.direction === 'DOWN';
     var st = L.liveState(a, nowMs());
     var pnl = st.pnl, ltp = st.price || (finite(a.live_price) ? a.live_price : null);
@@ -686,11 +797,12 @@
     if (!sell && finite(a.deliv_pct) && finite(a.deliv_mult) && Number(a.deliv_mult) >= 1.5 && Number(a.deliv_pct) >= 45) {
       clues.push('Delivery ' + Math.round(Number(a.deliv_pct)) + '%');
     }
-    if (a.filing && a.filing.caution) clues.push('⚠️ News caution');
-    var laneTag = swg ? '<span class="idk-lane is-select">📈 Swing · 5–' + (L.num(a.hold_days) || 15) + 'd</span>'
+    if (a.filing && a.filing.caution) clues.push('News caution');
+    var laneTag = swg ? '<span class="idk-lane is-select">' + SWING_IC + ' Swing · 5–' + (L.num(a.hold_days) || 15) + 'd</span>'
       : sel ? '<span class="idk-lane is-select">' + STAR + ' Select</span>'
       : '<span class="idk-lane">Classic</span>';
-    return '<article class="idk-call' + (sel || swg ? ' is-select' : '') + (L.isStopped(a) ? ' is-stopped' : '') + '">' +
+    var stStyle = typeof idx === 'number' ? ' style="--i:' + Math.min(idx, 6) + '"' : '';
+    return '<article class="idk-call' + (sel || swg ? ' is-select' : '') + (L.isStopped(a) ? ' is-stopped' : '') + '"' + stStyle + '>' +
       '<header class="idk-call-h">' +
         '<a class="idk-call-sym" href="stock.html?ticker=' + encodeURIComponent(a.symbol) + '">' + esc(a.symbol) + '</a>' +
         '<span class="idk-side ' + (sell ? 'is-sell' : 'is-buy') + '">' + (sell ? 'SELL' : 'BUY') + '</span>' +
@@ -719,10 +831,10 @@
     var a = S.alerts, pace = a && a.d && (a.d.pacing || (a.b && a.b.pacing)) || null;
     var off = L.selectOff(pace, a && a.b && a.b.lanes);
     var bands = off ? [] : L.tlBands(pace, rows);
-    var dots = L.tlDots(rows, { now: now, gap: 2.4 }).filter(function (d) { return nowPos === null || d.left <= nowPos + 0.05; });
+    var dots = L.tlDots(rows, { now: now, gap: 3.6 }).filter(function (d) { return nowPos === null || d.left <= nowPos + 0.05; });
     function track(lane) {
       var mine = dots.filter(function (d) { return d.lane === lane; });
-      var lbl = lane === 'select' ? STAR + ' Select' : lane === 'swing' ? '📈 Swing' : 'Classic';
+      var lbl = lane === 'select' ? STAR + ' Select' : lane === 'swing' ? SWING_IC + ' Swing' : 'Classic';
       return '<div class="idk-tl-track is-' + (lane === 'swing' ? 'select' : lane) + '">' +
         '<span class="idk-tl-lbl">' + lbl + '</span>' +
         '<span class="idk-tl-line">' +
@@ -763,7 +875,7 @@
       '<p class="idk-tape-t"><i class="idk-pulse' + (c.live ? '' : ' is-off') + '" aria-hidden="true"></i>' +
         '<b>Today’s Live Tape</b><span>' + esc(status) + (stocks ? ' · Watching ' + stocks.toLocaleString('en-IN') + ' stocks' : '') + '</span></p>' +
       '<p class="idk-tape-c"><span class="idk-st-mini">★</span> Select: <b>' + c.select + '</b> fired' + esc(slot) +
-        (c.swing ? ' · 📈 Swing: <b>' + c.swing + '</b> open' : '') +
+        (c.swing ? ' · Swing: <b>' + c.swing + '</b> open' : '') +
         ' · Classic: <b>' + c.classic + '</b> fired</p>' +
     '</header>';
   }
@@ -776,7 +888,7 @@
       '<div class="idk-seg" role="tablist" aria-label="Alert lane">' +
         LANES.map(function (l) {
           var on = S.lane === l, n = l === 'select' ? c.select : l === 'swing' ? c.swing : c.classic;
-          var label = l === 'select' ? STAR + ' Select' : l === 'swing' ? '📈 Swing' : 'Classic';
+          var label = l === 'select' ? STAR + ' Select' : l === 'swing' ? SWING_IC + ' Swing' : 'Classic';
           return '<button type="button" role="tab" class="idk-seg-b' + (on ? ' on' : '') + '" id="idk-lane-' + l + '" data-lane="' + l + '"' +
             ' aria-selected="' + on + '" aria-controls="idk-calls" tabindex="' + (on ? '0' : '-1') + '">' +
             label + ' <span class="idk-seg-n">(' + n + ')</span></button>';
@@ -799,7 +911,7 @@
     var out = ownerLiveHTML() + '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + telegramHTML() + laneSwitch(c);
     var items = L.items(pool, S.lane);
     var first = L.firstCall && L.firstCall(a.b && a.b.lanes) || '9:30 am';
-    var laneName = S.lane === 'select' ? '★ Select' : S.lane === 'swing' ? '📈 Swing' : 'Classic';
+    var laneName = S.lane === 'select' ? '★ Select' : S.lane === 'swing' ? 'Swing' : 'Classic';
     out += '<div class="idk-calls" id="idk-calls" role="tabpanel" aria-labelledby="idk-lane-' + S.lane + '">';
     if (guest) {
       out += guestHTML(pool, c);
@@ -808,7 +920,7 @@
         ? 'No ' + laneName + ' call yet today. Calls fire from ' + esc(first) + ' as levels break on heavy volume.'
         : 'No ' + laneName + ' call today. The next session opens at 9:15 am; calls fire from ' + esc(first) + '.') + '</p>';
     } else {
-      out += '<div class="idk-call-grid">' + items.map(function (it) { return callHTML(it, false); }).join('') + '</div>';
+      out += '<div class="idk-call-grid">' + items.map(function (it, idx) { return callHTML(it, false, idx); }).join('') + '</div>';
     }
     out += '</div>';
     out += '<p class="idk-full"><button type="button" class="idk-seeall" data-goto="research/live">Open the full alerts desk ' + ARROW + '</button>' +
@@ -817,7 +929,7 @@
   }
 
   /* Signed out: the counts and the tape are above; here, one finished call
-     and two blurred stand-ins that carry no data at all. */
+     spanning row 1 and two balanced blurred stand-ins below (no empty slot). */
   function guestHTML(rows, c) {
     var L = logic();
     var done = L.items(rows, S.lane).filter(function (it) {
@@ -828,8 +940,8 @@
     var fake = '<article class="idk-call is-blur" aria-hidden="true"><header class="idk-call-h"><span class="idk-fake w1"></span><span class="idk-fake w2"></span><span class="idk-fake w3"></span></header>' +
       '<div class="idk-call-m"><span class="idk-fake w2"></span><span class="idk-fake w3"></span></div><div class="idk-rail"><span class="idk-rail-track"></span></div>' +
       '<div class="idk-fake-rows"><span class="idk-fake w1"></span><span class="idk-fake w1"></span><span class="idk-fake w1"></span></div></article>';
-    return '<div class="idk-call-grid">' +
-        (sample ? callHTML(sample, true) : '<p class="idk-quiet">A finished call appears here as a sample once today’s first call has closed.</p>') +
+    return '<div class="idk-call-grid is-guest">' +
+        (sample ? callHTML(sample, true, 0) : '<p class="idk-quiet">A finished call appears here as a sample once today’s first call has closed.</p>') +
         fake + fake +
       '</div>' +
       '<div class="idk-unlock" role="region" aria-labelledby="idk-unlock-t">' +
@@ -863,13 +975,18 @@
        would be the end; so once every entrance has played, they go. */
     clearTimeout(panel._idkEnter);
     if (/is-enter/.test(panel.className)) panel._idkEnter = setTimeout(function () { panel.classList.remove('is-enter'); }, 1200);
+    var fresh = panel.querySelector('.idk-rows.is-fresh');
+    if (fresh) setTimeout(function () { fresh.classList.remove('is-fresh'); }, 950);
   }
 
   /* Only the picks under the cards, when the chosen list or its quotes change. */
-  function paintPicks() {
+  function paintPicks(animate) {
     var host = $('idk-picks');
     if (!host || S.pillar === 'intraday') return;
-    host.innerHTML = picksHTML(S.chosen[S.pillar]);
+    host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
+    var fresh = host.querySelector('.idk-rows.is-fresh');
+    clearTimeout(host._idkFresh);
+    if (fresh) host._idkFresh = setTimeout(function () { fresh.classList.remove('is-fresh'); }, 950);
   }
 
   function paintAll(animate) { paintDoors(); paintPanel(animate); }
@@ -974,7 +1091,7 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', String(on));
     });
-    paintPicks();
+    paintPicks(true);
     loadList(key);
     loadQuotes(key);
     writeAddress();
@@ -982,8 +1099,9 @@
 
   function chooseLane(lane) {
     if (LANES.indexOf(lane) < 0) return;
+    var changed = lane !== S.lane;
     S.lane = lane;
-    paintPanel(false);
+    paintPanel(changed);
     writeAddress();
     announce();
   }
