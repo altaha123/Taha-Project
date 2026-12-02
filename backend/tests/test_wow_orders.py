@@ -302,3 +302,60 @@ def test_the_payload_counts_disclosure_separately_from_size():
     rows.append({"value_cr": None, "wow": False, "value_state": "unread"})
     c = W._payload(rows, "")["counts"]
     assert (c["value_not_disclosed"], c["unread"]) == (1, 1)
+
+
+# ---------------------------------------------------------------------------
+# Telegram: each new WOW order posted once
+# ---------------------------------------------------------------------------
+
+def _wow(day, value=250.0, symbol="TESTCO", **kw):
+    r = dict(_order(day, value, symbol=symbol), stage="order", reader=W.READER,
+             customer="Indian Railways", nature="Signalling work", period="18 months")
+    r["wow"] = r["pct_of_market_cap"] >= W.WOW_MIN_PCT
+    r.update(kw)
+    return r
+
+
+def test_a_new_wow_order_is_posted_once(ledger, monkeypatch):
+    monkeypatch.setattr(W, "WOW_TELEGRAM", "on")
+    sent = []
+    day = dt.date(2026, 8, 3)
+    rows = [_wow("2026-08-03"), _wow("2026-08-03", value=20.0, symbol="SMALL")]  # 2% is not WOW
+    assert W.announce(rows, send=lambda r: sent.append(r["symbol"]) or True, today=day) == 1
+    assert sent == ["TESTCO"]
+    # the next scan, or a restart, sees it again and stays quiet
+    assert W.announce(rows, send=lambda r: sent.append(r["symbol"]) or True, today=day) == 0
+    assert sent == ["TESTCO"]
+
+
+def test_only_what_a_share_card_stands_behind_and_only_recent(ledger, monkeypatch):
+    monkeypatch.setattr(W, "WOW_TELEGRAM", "on")
+    monkeypatch.setattr(W, "WOW_TELEGRAM_DAYS", 1)
+    sent = []
+    rows = [_wow("2026-07-20", symbol="OLD"),                        # a week old
+            _wow("2026-08-03", symbol="GUESS", value_confident=False),  # unlabelled figure
+            _wow("2026-08-03", symbol="BID", stage="l1"),             # a lowest bid
+            _wow("2026-08-02", symbol="YDAY")]                        # yesterday's, kept
+    W.announce(rows, send=lambda r: sent.append(r["symbol"]) or True, today=dt.date(2026, 8, 3))
+    assert sent == ["YDAY"]
+
+
+def test_a_failed_send_is_tried_again_and_off_means_off(ledger, monkeypatch):
+    monkeypatch.setattr(W, "WOW_TELEGRAM", "on")
+    day, rows = dt.date(2026, 8, 3), [_wow("2026-08-03")]
+    assert W.announce(rows, send=lambda r: False, today=day) == 0
+    assert W.announce(rows, send=lambda r: True, today=day) == 1
+    monkeypatch.setattr(W, "WOW_TELEGRAM", "off")
+    assert W.announce([_wow("2026-08-03", symbol="NEW")], send=lambda r: True, today=day) == 0
+
+
+def test_the_wow_message_says_what_the_page_says():
+    import alerts
+    r = _wow("2026-08-03", months_of_sales=7.5, sales_year="FY26", company="Test Co Ltd")
+    text = alerts.format_wow(r)
+    assert "<b>TESTCO</b>" in text and "WOW order win" in text and "Test Co Ltd" in text
+    assert "₹250 cr" in text and "₹1,000 cr" in text and "25.0%" in text
+    assert "7.5 months of sales (FY26)" in text and "Indian Railways" in text
+    assert 'href="https://x/TESTCO2026-08-03"' in text and "#TESTCO" in text
+    assert "not a recommendation" in text
+    assert alerts.format_wow(dict(r, pct_of_market_cap=None)) == ""

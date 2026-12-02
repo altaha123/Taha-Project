@@ -1084,10 +1084,26 @@ after a deploy, a scan that failed) they are rebuilt from Dhan automatically.
 Telegram" button once the public channel is set: create a public channel in
 Telegram, add your bot as an administrator, and set
 `TELEGRAM_PUBLIC_CHAT_ID=@yourchannel` on Render (or `TELEGRAM_CHANNEL_URL`
-for a private channel's invite link). The channel receives each call
-facts-only — the stock, what it crossed, on what volume — without buy/sell,
-stop loss or target; the full call goes to `TELEGRAM_CHAT_ID` only. The
-owner's controls on the page appear after pressing "Owner" at the foot of the
+for a private channel's invite link). A public group works the same way:
+add the bot to it and set `TELEGRAM_PUBLIC_CHAT_ID=@yourgroup` (a private
+group has no @name; use its numeric chat id, such as `-1001234567890`).
+The group receives the same call card as `TELEGRAM_CHAT_ID`, word for word
+(buy/sell, stop loss, target), plus the "Select confirms" lines and, when
+`ALERT_UPDATES_TG` is on, the target/stop follow-ups of calls it was shown.
+`TELEGRAM_PUBLIC_STYLE=facts` goes back to the older facts-only card (the
+stock, what it crossed, on what volume, no levels), which is the setting for
+a public audience if you are not a SEBI-registered research analyst.
+
+**WOW order wins on Telegram.** Each new order win worth at least
+`WOW_MIN_PCT` (10%) of the company's market value is posted once, to the group
+and to your own chat: the order in rupees, the company's market value, the
+share, months of sales, the customer, what it is for, and a link to the filing.
+Only orders the WOW page would draw a share card for are posted (a firm order,
+a value the filing labels as the order's), and only those filed today or
+yesterday, so a deploy never posts a backlog. `/cron/tick` reads the filings
+on weekdays 8 am–10 pm, at most every 10 minutes. `WOW_TELEGRAM=off` stops it.
+
+The owner's controls on the page appear after pressing "Owner" at the foot of the
 page and entering the admin key.
 
 **Tuning, without a redeploy** (Render → Environment): `BO_SURGE` (volume

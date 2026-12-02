@@ -200,7 +200,8 @@ ALERT_LOG_MAX = _i("ALERT_LOG_MAX", 20000)
 # Live tracking writes the log at once when a call reaches its half-book
 # level, target or stop, or is closed at 15:15; otherwise at most this often.
 LIVE_SAVE_SEC = _i("LIVE_SAVE_SEC", 120)
-# Follow-ups after a call, private chat only:
+# Follow-ups after a call, to the private chat (and to the group too when it
+# gets full cards, TELEGRAM_PUBLIC_STYLE=full, and was shown the call):
 #   off     nothing (default)          target  the target only
 #   t1      half-book + target         all     half-book + target + stop loss
 ALERT_UPDATES_TG = os.environ.get("ALERT_UPDATES_TG", "").strip().lower() or "off"
@@ -1059,6 +1060,20 @@ def _track_live(snap, now=None):
     return follow
 
 
+def _to_group(text, posted):
+    """The same line to the group, when the group gets full cards and saw
+    the call this line follows. Never raises."""
+    if not (notify and posted and text):
+        return
+    try:
+        full = getattr(notify, "public_full", None)
+        group = getattr(notify, "send_group", None)
+        if full and group and full():
+            group(text)
+    except Exception:
+        pass
+
+
 def _send_update(a, event):
     """One follow-up line to the private chat. Never raises."""
     fmt = getattr(notify, "format_update", None) if notify else None
@@ -1069,6 +1084,7 @@ def _send_update(a, event):
         text = fmt(a, event)
         if text:
             send(text)
+            _to_group(text, a.get("tg_public"))
             return True
     except Exception:
         pass
@@ -1404,6 +1420,9 @@ def _route(fired, earlier):
         if pick is not None:
             pick["tg_public"] = True
             public.append(pick)
+    # The group saw the earlier call: it hears the confirm line too.
+    for s in confirms:
+        s["tg_confirm_public"] = not s.get("tg_public") and was_posted(later[id(s)])
     return cards, confirms, public
 
 
@@ -1430,6 +1449,9 @@ def _deliver(cards, confirms, public):
             text = "\n\n".join(t for t in (fmt(a) for a in confirms) if t)
             if text:
                 send(text)
+            group = "\n\n".join(t for t in (fmt(a) for a in confirms
+                                             if a.get("tg_confirm_public")) if t)
+            _to_group(group, bool(group))
         except Exception:
             pass
 

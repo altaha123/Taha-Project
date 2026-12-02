@@ -108,8 +108,15 @@ services:
         sync: false
       - key: TELEGRAM_CHAT_ID      # your own chat with the bot
         sync: false
-      - key: TELEGRAM_PUBLIC_CHAT_ID   # @yourchannel: facts-only posts, and
-        sync: false                    # the Alerts page's join button
+      - key: TELEGRAM_PUBLIC_CHAT_ID   # the group or @channel: alert cards,
+        sync: false                    # WOW orders, and the join button
+      - key: TELEGRAM_PUBLIC_STYLE # "full": the group gets the same call card
+        value: "full"              # as your own chat (buy, stop loss, target).
+                                   # "facts": the older facts-only card, for a
+                                   # group not run by a SEBI-registered RA.
+      - key: WOW_TELEGRAM          # "on": each new WOW order win (order >= 10%
+        value: "on"                # of market value) is posted once, to the
+                                   # group and your own chat. "off" stops it.
 
       # Email. Unset means EMAIL_PROVIDER=console: sign-in links and digests
       # are printed to the log and delivered nowhere, which is a working
