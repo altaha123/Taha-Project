@@ -653,17 +653,20 @@
 
   // One builder for the Me menu, the phone sheet and the door bar, so an item
   // can never appear in one and be missing from another.
+  // In the door menus and the phone sheet a tool is its icon and its name,
+  // nothing more: the one-line hints made the menus a wall of text. The hint
+  // is kept as a tooltip, and the door pages and search still show it.
   function itemHTML(secId, it, inMenu) {
     var hint = (inMenu && it.tip) || it.hint;
+    var txt = inMenu
+      ? '<span class="sh-txt"><b>' + esc(it.label) + '</b></span>'
+      : '<span class="sh-txt"><b>' + esc(it.label) + '</b><span>' + esc(hint) + '</span></span>';
+    var tip = inMenu ? ' title="' + esc(hint) + '"' : '';
     if (it.href) {
-      return '<a class="sh-item" href="' + esc(it.href) + '">' + svg(it.icon) +
-        '<span class="sh-txt"><b>' + esc(it.label) + '</b>' +
-        '<span>' + esc(hint) + '</span></span></a>';
+      return '<a class="sh-item" href="' + esc(it.href) + '"' + tip + '>' + svg(it.icon) + txt + '</a>';
     }
     return '<button class="sh-item" type="button" data-sec="' + esc(it.section || secId) +
-      '" data-tab="' + esc(it.tab) + '">' + svg(it.icon) +
-      '<span class="sh-txt"><b>' + esc(it.label) + '</b>' +
-      '<span>' + esc(hint) + '</span></span></button>';
+      '" data-tab="' + esc(it.tab) + '"' + tip + '>' + svg(it.icon) + txt + '</button>';
   }
 
   /* ── The door menus ────────────────────────────────────────────────────────
@@ -729,22 +732,19 @@
           rows.map(function (it) { return itemHTML(d.id, it, true); }).join('');
         if (g.stack && cols.length) cols[cols.length - 1] += html; else cols.push(html);
       });
+      /* The tools first, and under them one plain link to the door's own
+         page. The big card with the door's question, a paragraph and the
+         index levels used to sit on the left; it was more to read than the
+         menu itself, and the tape above already carries the indices. */
       return '<section class="sh-mega-pane" id="sh-mega-' + esc(d.id) + '" data-sec="' + esc(d.id) +
         '" aria-label="' + esc(d.label) + ': every tool" hidden>' +
-        '<button type="button" class="sh-mega-lead" data-sec="' + esc(d.id) + '">' +
-          '<svg class="sh-mega-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.1" ' +
-            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (d.mark || '') + '</svg>' +
-          '<span class="sh-mega-kick">' + esc(d.label) +
-            (d.id === 'discover' ? '<span class="sh-mega-status" id="sh-mega-status"></span>' : '') + '</span>' +
-          '<span class="sh-mega-q">' + esc(d.question) + '</span>' +
-          '<span class="sh-mega-p">' + esc(d.lead || '') + '</span>' +
-          (d.id === 'discover' ? '<span class="sh-mega-live" id="sh-mega-live" hidden></span>' : '') +
-          '<span class="sh-mega-go"><span class="sh-mega-go-t" data-open="Open ' + esc(d.label) + '">Open ' + esc(d.label) +
-            '</span>' + arrow + '</span>' +
-        '</button>' +
         '<div class="sh-mega-cols">' + cols.map(function (c, i) {
           return '<div class="sh-col sh-mega-col" style="--i:' + i + '">' + c + '</div>';
         }).join('') + '</div>' +
+        '<button type="button" class="sh-mega-lead" data-sec="' + esc(d.id) + '">' +
+          '<span class="sh-mega-go"><span class="sh-mega-go-t" data-open="' + esc(d.label) + ' overview">' + esc(d.label) +
+            ' overview</span>' + arrow + '</span>' +
+        '</button>' +
       '</section>';
     }).join('') + '</div><span class="sh-mega-tip" aria-hidden="true"></span></div>';
   }
@@ -804,7 +804,7 @@
       }
     }
     if (focusFirst) {
-      var first = pane.querySelector('.sh-mega-lead');
+      var first = pane.querySelector('.sh-item, .sh-mega-lead');
       if (first) first.focus();
     }
   }
@@ -839,7 +839,7 @@
       if (here) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
       // On the door's own page the card says so rather than offering it again.
       var t = b.querySelector('.sh-mega-go-t');
-      if (t) t.textContent = here ? 'You are here' : t.getAttribute('data-open');
+      if (t) t.textContent = t.getAttribute('data-open') + (here ? ' \u00b7 you are here' : '');
       var k = b.querySelector('.sh-mega-kick[data-open]');
       if (k) k.textContent = k.getAttribute('data-open') + (here ? ' \u00b7 you are here' : '');
     });
@@ -910,8 +910,7 @@
           '" aria-labelledby="sh-sheet-tab-' + esc(d.id) + '" hidden>' +
           '<button type="button" class="sh-sheet-lead" data-sec="' + esc(d.id) + '">' +
             '<span class="sh-sheet-lead-t"><span class="sh-mega-kick" data-open="' + esc(d.label) + ' overview">' +
-              esc(d.label) + ' overview</span>' +
-            '<span class="sh-mega-q">' + esc(d.question) + '</span></span>' +
+              esc(d.label) + ' overview</span></span>' +
             '<span class="sh-sheet-lead-go" aria-hidden="true">' + arrow + '</span>' +
           '</button>' + groups + '</section>';
       }).join('') + '</div>';
