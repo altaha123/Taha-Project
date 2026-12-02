@@ -19,9 +19,14 @@
    showing. It does not change door with the time of day: a page that moves
    on its own is a page nobody learns.
 
+   THE WHOLE LIST, IN PLACE
+   A list shows its top five. "See all" opens the rest right there, under
+   the same heading; there is no second page for the lists. (There was one,
+   Stock picks, with the universe-scan animation above it. It went in
+   December 2026, and every address it had opens the same list here.)
+
    WHERE THE NUMBERS COME FROM
-   The picks are picks.js's own requests (/ideas?horizon=…), so this page and
-   the Stock picks tab can never describe the same list differently. A tested
+   The picks are picks.js's requests (/ideas?horizon=…). A tested
    record is printed only where the server sends one; a list being measured
    says so. The price and the day's move beside a pick are /watchlist/quotes,
    the feed Market's watchlist already reads. The calls are /intraday/status
@@ -40,7 +45,9 @@
      #ideas/fundamentals[/month|results|long]
      #ideas/technicals[/breakout|technical|quick|flow|emerging]
      #ideas/intraday[/select|classic]
-   and the old ones: #discover/live, #live and ?go=live open Intraday.
+   and the old ones: #discover/live, #live and ?go=live open Intraday;
+   #research/ideas/long, #ideas/long and #ideas/week (the Stock picks page's)
+   open that list, or the one that replaced it, behind its door.
 
    RUNNING THINGS (the owner)
    Every reader sees when the lists were last ranked. A browser holding the
@@ -79,6 +86,8 @@
       sub: 'Live · Select, Swing & Classic', lists: [], unit: '' }
   ];
   var IDS = PILLARS.map(function (p) { return p.id; });
+  /* The removed Stock picks page's addresses: #ideas, #ideas/<list>, #research/ideas[/<list>]. */
+  var OLD_PICKS = /^#(?:research\/ideas(?:\/|$)|ideas(?:$|\/(?!fundamentals|technicals|intraday)))/;
   var LANES = ['select', 'swing', 'classic'];
 
   /* One line each, in plain words, faithful to the server's own description
@@ -126,7 +135,6 @@
 
   var TOOLS = [
     ['query', 'Screener', '<path d="M3.5 5h17l-6.6 7.8V19l-3.8 1.6v-7.8z"/>'],
-    ['ideas', 'Universe scan', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'],
     ['lenses', 'Investor styles', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>'],
     ['investors', 'Who owns what', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>'],
     ['calls', 'Track record', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><circle cx="12" cy="12" r="1"/>'],
@@ -142,6 +150,7 @@
   var KEY_STORE = 'altaha-admin-key';
   var STAR = '<svg class="idk-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.5.8-4.8 4.5 1.2 6.4L12 17.3l-5.7 3.1 1.2-6.4-4.8-4.5 6.5-.8z"/></svg>';
   var RUN = '<svg class="idk-run" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
+  var CHEV = '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
   var ARROW = '<svg class="idk-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
   /* ── Small helpers ────────────────────────────────────────────────────── */
@@ -194,6 +203,7 @@
     pillar: 'fundamentals',
     chosen: { fundamentals: 'month', technicals: 'breakout' },
     lane: 'select',
+    expanded: {},       // key → the whole list is open, not just the top five
     lists: {},          // key → /ideas answer, or false once it failed
     asked: {},          // key → a request is out
     quotes: {},         // symbol → /watchlist/quotes row
@@ -216,6 +226,10 @@
   function parse(hash, search) {
     var p = String(hash || '').replace(/^#/, '').split('/');
     if (p[0] === 'ideas' && IDS.indexOf(p[1]) >= 0) return { pillar: p[1], sub: p[2] || null };
+    /* The Stock picks page's addresses: #ideas/<list> and #research/ideas/<list>. */
+    var old = p[0] === 'ideas' ? p[1] : (p[1] === 'ideas' ? p[2] : null);
+    var P = picks(), door = old && P && P.pillarOf ? P.pillarOf(old) : null;
+    if (door) return { pillar: door, sub: P.resolve(old) };
     if ((p[0] === 'live' && !p[1]) || (p[1] === 'live' && p[0] !== 'research')) return { pillar: 'intraday', sub: null };
     var go = '';
     try { go = (new URLSearchParams(search || '').get('go') || '').toLowerCase(); } catch (e) {}
@@ -454,7 +468,9 @@
     };
   }
 
-  function doorHTML(p) {
+  /* What is inside a door's button: its number and pill, its name, what it
+     holds, and its count. */
+  function doorInner(p) {
     var on = p.id === S.pillar;
     var pill = '<span class="idk-door-pill">' + esc(p.pill) + '</span>', foot;
     if (p.id === 'intraday') {
@@ -470,22 +486,32 @@
       var n = listTotal(p);
       foot = '<span class="idk-door-count">' + (n === null ? '<i class="idk-wait" aria-hidden="true"></i>' : n) + ' ' + p.unit + '</span>';
     }
-    return '<button type="button" role="tab" class="idk-door' + (on ? ' on' : '') + '" id="idk-tab-' + p.id + '" data-pillar="' + p.id + '"' +
-      ' aria-selected="' + on + '" aria-controls="idk-panel" tabindex="' + (on ? '0' : '-1') + '">' +
-      '<span class="idk-door-top"><span class="idk-door-num" aria-hidden="true">' + p.num + '</span>' + pill + '</span>' +
+    return '<span class="idk-door-top"><span class="idk-door-num" aria-hidden="true">' + p.num + '</span>' + pill + '</span>' +
       '<span class="idk-door-name"><span class="idk-long">' + esc(p.name) + '</span>' +
         '<span class="idk-short">' + (p.id === 'intraday' ? '<i class="idk-pulse" aria-hidden="true"></i>' : '') + esc(p.short) + '</span></span>' +
       '<span class="idk-door-sub">' + esc(p.sub) + '</span>' +
-      '<span class="idk-door-foot">' + foot + '<span class="idk-door-open">Open ' + (on ? '↓' : '→') + '</span></span>' +
-    '</button>';
+      '<span class="idk-door-foot">' + foot + '<span class="idk-door-open">Open ' + (on ? '↓' : '→') + '</span></span>';
   }
 
+  /* The three buttons are made once and then kept: a count that arrives, or
+     a door that opens, changes what is inside them and how they are marked,
+     never the buttons themselves. A press that lands while a figure is
+     arriving still lands on the door it was aimed at. */
   function paintDoors() {
     var box = $('idk-doors');
     if (!box) return;
-    var had = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.pillar : null;
-    box.innerHTML = PILLARS.map(doorHTML).join('');
-    if (had) { var b = $('idk-tab-' + had); if (b) b.focus(); }
+    if (box.children.length !== PILLARS.length) {
+      box.innerHTML = PILLARS.map(function (p) {
+        return '<button type="button" role="tab" class="idk-door" id="idk-tab-' + p.id + '" data-pillar="' + p.id + '" aria-controls="idk-panel"></button>';
+      }).join('');
+    }
+    PILLARS.forEach(function (p, i) {
+      var b = box.children[i], on = p.id === S.pillar, inner = doorInner(p);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+      b.setAttribute('tabindex', on ? '0' : '-1');
+      if (b._idk !== inner) { b.innerHTML = inner; b._idk = inner; }
+    });
   }
 
   /* ── Fundamentals and Technicals: the strategy cards ──────────────────── */
@@ -519,13 +545,20 @@
     var count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i> picks'
       : d === false ? '— picks' : plural(rows.length, 'pick', 'picks');
     return '<button type="button" class="idk-strat' + (on ? ' on' : '') + '" data-list="' + key + '" aria-pressed="' + on + '" style="--i:' + i + '"' +
-      ' title="' + esc(s.line) + '">' +
-      (SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>' : '') +
+      ' title="' + esc(s.line) + '">' + stratInner(key, count) + '</button>';
+  }
+  function stratInner(key, count) {
+    var s = STRATS[key], d = S.lists[key];
+    if (count === undefined) {
+      var rows = d && d.rows ? d.rows : [];
+      count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i> picks'
+        : d === false ? '— picks' : plural(rows.length, 'pick', 'picks');
+    }
+    return (SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>' : '') +
       '<span class="idk-strat-main">' +
         '<span class="idk-strat-row"><span class="idk-strat-name">' + esc(s.label) + '</span><span class="idk-hold">' + esc(s.hold) + '</span></span>' +
         '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + proofHTML(d) + '</span>' +
-      '</span>' +
-    '</button>';
+      '</span>';
   }
 
   /* ── The ranked picks under the cards ─────────────────────────────────── */
@@ -572,11 +605,14 @@
       body = '<p class="idk-quiet">' + esc(d.empty_text || 'Nothing passed every test in this scan.') + '</p>';
     } else {
       body = (d.staleness && d.staleness.warn ? '<p class="idk-stale">' + esc(d.staleness.text || 'This list is old.') + '</p>' : '') +
-        '<ol class="idk-rows">' + d.rows.slice(0, 5).map(rowHTML).join('') + '</ol>';
+        '<ol class="idk-rows">' + (S.expanded[key] ? d.rows : d.rows.slice(0, 5)).map(rowHTML).join('') + '</ol>';
     }
-    var n = d && d.rows ? d.rows.length : 0;
+    var n = d && d.rows ? d.rows.length : 0, open = !!S.expanded[key];
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body +
-      (n ? '<footer class="idk-picks-f"><button type="button" class="idk-seeall" data-see="' + key + '">See all ' + n + ' picks ' + ARROW + '</button>' +
+      (n ? '<footer class="idk-picks-f">' +
+        (n > 5 ? '<button type="button" class="idk-seeall" data-see="' + key + '" aria-expanded="' + open + '">' +
+          (open ? 'Show the top 5' : 'See all ' + n + ' picks') + ' <span class="idk-chev' + (open ? ' up' : '') + '" aria-hidden="true">' + CHEV + '</span></button>'
+          : '<span class="idk-note">All ' + plural(n, 'pick', 'picks') + ' on this list.</span>') +
         '<span class="idk-note">Target marks a good result; the exit is the price that ends the idea.</span></footer>' : '') +
     '</section>';
   }
@@ -851,11 +887,8 @@
       var p = pillar(S.pillar);
       if (p.lists.indexOf(key) >= 0) {
         var card = S.host && S.host.querySelector('.idk-strat[data-list="' + key + '"]');
-        if (card) {
-          var had = document.activeElement === card;
-          card.outerHTML = stratHTML(key, p.lists.indexOf(key), p.id);
-          if (had) { var n = S.host.querySelector('.idk-strat[data-list="' + key + '"]'); if (n) n.focus(); }
-        }
+        // The tile stays; what it says is filled in (a press on it still lands).
+        if (card) card.innerHTML = stratInner(key);
         if (S.chosen[p.id] === key) { paintPicks(); loadQuotes(key); }
         paintScan();
       }
@@ -866,12 +899,12 @@
     pillar(id).lists.forEach(function (k) { loadList(k); });
   }
 
-  /* The day's price beside the top picks: one request for the five. */
+  /* The day's price beside the picks on show: one request for them. */
   function loadQuotes(key) {
     var d = S.lists[key];
     if (!d || !d.rows || !d.rows.length) return;
     var now = Date.now();
-    var want = d.rows.slice(0, 5).map(function (r) { return String(r.symbol || '').toUpperCase(); })
+    var want = (S.expanded[key] ? d.rows : d.rows.slice(0, 5)).map(function (r) { return String(r.symbol || '').toUpperCase(); })
       .filter(function (s) { return s && !(S.quoteAsked[s] && now - S.quoteAsked[s] < 60000); });
     if (!want.length) return;
     want.forEach(function (s) { S.quoteAsked[s] = now; });
@@ -936,7 +969,6 @@
     var p = pillar(S.pillar);
     if (p.lists.indexOf(key) < 0) return;
     S.chosen[p.id] = key;
-    if (picks() && picks().remember) picks().remember(key);
     S.host.querySelectorAll('.idk-strat').forEach(function (b) {
       var on = b.dataset.list === key;
       b.classList.toggle('on', on);
@@ -984,8 +1016,14 @@
       }
       var see = t.closest('[data-see]');
       if (see) {
-        if (picks() && picks().remember) picks().remember(see.dataset.see);
-        if (window.AltahaNav) window.AltahaNav.go('research', 'ideas', true);
+        var sk = see.dataset.see;
+        S.expanded[sk] = !S.expanded[sk];
+        paintPicks();
+        loadQuotes(sk);
+        var again = S.host.querySelector('[data-see="' + sk + '"]');
+        if (again) again.focus();
+        // Closing a long list should not leave the reader below where it ended.
+        if (!S.expanded[sk]) { var top = $('idk-picks'); if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start' }); }
         return;
       }
       var row = t.closest('.idk-row');
@@ -1047,7 +1085,7 @@
       if (S.pillar !== 'intraday') { loadPillar(S.pillar); loadQuotes(S.chosen[S.pillar]); }
       announce();
     }
-    if (d.sub && want) writeAddress();
+    if ((d.sub && want) || OLD_PICKS.test(location.hash)) writeAddress();
     if (!wasOn) tick();
   }
 
@@ -1058,8 +1096,8 @@
     var asked = parse(location.hash, location.search);
     apply(asked);
     S.on = host.style.display !== 'none';
-    // An old Alerts address (#discover/live, #live) is shown as the one it opened.
-    if (asked && !/^#ideas\//.test(location.hash) && location.hash) writeAddress();
+    // An old address (#discover/live, #research/ideas/long) is shown as the one it opened.
+    if (location.hash && (asked || OLD_PICKS.test(location.hash)) && location.hash !== addressFor()) writeAddress();
     host.innerHTML = shell();
     wire(host);
     paintAll(false);
@@ -1072,6 +1110,12 @@
     if ('requestIdleCallback' in window) window.requestIdleCallback(later, { timeout: 2500 }); else setTimeout(later, 1500);
     loadAlerts().then(schedule);
     announce();
+    // A scan somebody already started: the owner sees its progress here.
+    if (isOwner()) getJSON('/scan/status', 15000).then(function (st) {
+      if (!st || st.status !== 'running' || S.scan.status === 'running') return;
+      S.scan.status = 'running'; S.scan.done = st.done || 0; S.scan.total = st.total || 0;
+      paintScan(); pollScan();
+    });
   }
 
   window.addEventListener('altaha:navigate', onNavigate);

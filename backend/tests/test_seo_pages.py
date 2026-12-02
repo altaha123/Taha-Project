@@ -333,18 +333,17 @@ def test_a_company_s_own_page_never_talks_about_the_server():
         assert word not in off.lower()
 
 
-def test_the_planet_credit_is_shown_only_with_the_planets():
+def test_the_scan_card_and_its_planets_are_gone():
     """
-    The scan card used to draw CC BY planet maps and credit them. It now draws
-    flat circles in the chart tokens: no map is loaded there, so there is no
-    credit to show, and nothing left that could show one without the other.
+    The scan card drew CC BY planet maps, then flat circles, above the Stock
+    picks page. That page and the card were removed in December 2026 (the
+    Ideas home page shows every list, and a scan's progress is a bar on it),
+    so nothing is left that could load a map or owe a credit for one.
     """
-    voyage = _read("universe-voyage.js")
-    assert "AltahaPlanets" not in voyage and "su-textured" not in voyage, "the scan loads no planet map"
-    assert not os.path.exists(os.path.join(FRONT, "planet-renderer.js")), "the map renderer is gone"
+    for name in ("universe-voyage.js", "universe-scan.js", "universe-scan.css", "planet-renderer.js"):
+        assert not os.path.exists(os.path.join(FRONT, name)), name + " is gone"
     assert not os.path.exists(os.path.join(FRONT, "assets", "planets")), "and so are the maps"
-    for name in ("doors.js", "doors.css", "index.html"):
-        assert "assets/planets" not in _read(name) and "Solar System Scope" not in _read(name), name
-    css, scan = _read("universe-scan.css"), _read("universe-scan.js")
-    assert "su-texture-credit" not in css and "su-textured" not in css
-    assert "su-texture-credit" not in scan and "Solar System Scope" not in scan
+    for name in ("doors.js", "doors.css", "index.html", "ideas-desk.js"):
+        page = _read(name)
+        assert "assets/planets" not in page and "Solar System Scope" not in page, name
+        assert "universe-scan" not in page.replace("universe-scan animation", ""), name + " still loads the scan card"

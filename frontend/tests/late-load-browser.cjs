@@ -124,7 +124,7 @@ function picture(){
       html.indexOf('<script>AltahaBoot.declared()</script>')<html.indexOf('<link rel="stylesheet"',html.lastIndexOf('</template>')),
       'the groups are declared before the first stylesheet, so nothing holds up asking for them');
     for(const f of laterFiles)assert(fs.existsSync(path.join(root,f.split('?')[0])),f+' is on disk');
-    for(const f of ['nav.js','shell.js','doors.js','shell.css','doors.css','ideas-desk.js','ideas-desk.css','picks.js','picks.css','alerts-logic.js'])
+    for(const f of ['nav.js','shell.js','doors.js','shell.css','doors.css','ideas-desk.js','ideas-desk.css','picks.js','alerts-logic.js'])
       assert.equal(laterFiles.some(l=>l.split('?')[0]===f),false,f+' draws the first screen and loads first');
     assert.equal(/<head>[\s\S]*<script[^>]+src="https?:[^"]*lightweight-charts[\s\S]*<\/head>/.test(html),false,'no charting library in the head');
 
@@ -224,7 +224,7 @@ function picture(){
           hints:[...document.querySelectorAll('link[rel=preload][as=style]')].map(l=>l.getAttribute('href')),
           scripts:[...document.querySelectorAll('body script[src]')].map(s=>s.getAttribute('src')+(s.defer?'':' NOT DEFERRED')),
           styles:[...document.querySelectorAll('link[rel=stylesheet][href]')].filter(l=>l.sheet).length,
-          names:['AltahaPortfolio','AltahaQuery','AltahaPicks','AltahaUniverse','AltahaStrategyLab'].filter(n=>!window[n])};});
+          names:['AltahaPortfolio','AltahaQuery','AltahaPicks','AltahaIdeasDesk','AltahaStrategyLab'].filter(n=>!window[n])};});
       }));
       await page.waitForLoadState('load');
       const at=await page.evaluate(()=>window.__atReady);

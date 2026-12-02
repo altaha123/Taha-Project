@@ -3619,7 +3619,7 @@
     view.id = "view-charts";
     view.style.display = "none";
     view.innerHTML = viewHTML();
-    var anchor = $("view-live") || $("view-ideas") || main.firstElementChild;
+    var anchor = $("view-live") || main.firstElementChild;
     main.insertBefore(view, anchor ? anchor.nextSibling : null);
 
     if (nav) {

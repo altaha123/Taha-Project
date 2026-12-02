@@ -255,7 +255,7 @@
         { id: 'proof', title: 'Our record', stack: true }
       ],
       items: [
-        { tab: 'ideahub', label: 'Overview', icon: 'bulb', hint: 'Fundamentals, Technicals & Charts and Intraday Alerts', kw: 'ideas find discover picks home fundamentals technicals charts' },
+        { tab: 'ideahub', label: 'Overview', icon: 'bulb', hint: 'Fundamentals, Technicals & Charts and Intraday Alerts', kw: 'ideas find discover picks stock picks home fundamentals technicals charts swing month after results earnings quarterly long term compounders quality breakouts trend pullbacks swing dips money flow emerging best top ranked universe scan' },
         /* Alerts moved here from Market: the calls are the Intraday door on
            Ideas' own page, which section 'discover' with tab 'live' opens
            (nav.js sends every old way of asking for Alerts there). The full
@@ -264,10 +264,6 @@
           tip: 'Today’s ★ Select and Classic calls', kw: 'alerts live scanner intraday volume breakout consolidation telegram alert select classic calls' },
         { tab: 'live', g: 'proof', label: 'Alerts desk', icon: 'bell', hint: 'Every intraday call, the record and the stocks testing a level',
           tip: 'The full alerts page and its record', kw: 'alerts desk record hit rate radar testing level 52 week high telegram owner' },
-        /* quiet: the full pick lists are what Ideas' own page leads with and
-           its "See all" opens, so listing them beside it in the menu was the
-           same thing twice. Search still finds them by name. */
-        { tab: 'ideas', quiet: true, label: 'Stock picks', icon: 'bulb', hint: 'Picks by holding period and by setup: breakouts, technicals, money flow', kw: 'picks swing month after results earnings quarterly long term compounders quality buy best top universe scan ranked planets' },
         /* One entry. "Call log" and "Track record" sat here as two, and were
            one thing: every idea, dated, and what it has returned since. */
         { tab: 'calls', g: 'proof', label: 'Track record', icon: 'target', hint: 'Every idea, the day it was made, and its return since', kw: 'track record tracker performance returns calls call log history dated when called buy zone stop target' },

@@ -231,7 +231,7 @@
 .dr-sky { display: none; }
 .dr-orbits { position: absolute; right: 150px; top: 50%; width: 0; height: 0; pointer-events: none; }
 /* A quiet orbit diagram: two hairline rings and three flat markers in the
-   chart tokens, the same drawing the scan card makes (universe-voyage.js).
+   chart tokens, the same drawing the scan card used to make.
    No photograph of a planet, so nothing to credit. */
 .dr-ring { position: absolute; border: 1px solid var(--border); border-radius: 50%; }
 .dr-ring.r1 { left: -210px; top: -210px; width: 420px; height: 420px; }

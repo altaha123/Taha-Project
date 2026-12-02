@@ -213,18 +213,14 @@
 <link rel="stylesheet" href="alerts.css?v=20261202-swing">
 </template>
 <template id="later-7">
-<link rel="stylesheet" href="universe-scan.css?v=20261121-type">
 <link rel="stylesheet" href="lenses.css?v=20261121-type">
 <link rel="stylesheet" href="query.css?v=20261120-two">
-<link rel="stylesheet" href="idea-card.css?v=20261121-type">
 </template>
 <template id="later-8">
 <link rel="stylesheet" href="calls.css?v=20261121-type">
 <link rel="stylesheet" href="watchlists.css?v=20261121-fill">
 <link rel="stylesheet" href="strategy-lab.css?v=20261121-type">
 <link rel="stylesheet" href="price-action.css?v=20261201">
-<script src="universe-voyage.js?v=20261120-seo"></script>
-<script src="universe-scan.js?v=20261121-type"></script>
 </template>
 <template id="later-9">
 <script src="charts.js" defer></script>
@@ -1390,10 +1386,9 @@
 </script>
 <script>AltahaBoot.late(7)</script>
 <link rel="stylesheet" href="doors.css?v=20261121-type">
-<!-- Ideas is the home page (ideas-desk.js), so the pick lists' styles and
-     the desk's own are part of the first screen, not loaded after it. -->
-<link rel="stylesheet" href="picks.css?v=20261127-three">
-<link rel="stylesheet" href="ideas-desk.css?v=20261202-b">
+<!-- Ideas is the home page (ideas-desk.js), so its styles are part of the
+     first screen, not loaded after it. -->
+<link rel="stylesheet" href="ideas-desk.css?v=20261202-c">
 <script>AltahaBoot.late(8)</script>
 </head>
 <body>
@@ -1460,7 +1455,6 @@
   <div class="tabnav" data-nosnippet>
   <nav class="tabs tabs6 seg" role="tablist">
     <button class="tab active" id="tab-screener" role="tab" aria-selected="true">Screener</button>
-    <button class="tab" id="tab-ideas" role="tab" aria-selected="false">Ideas</button>
     <button class="tab" id="tab-filings" role="tab" aria-selected="false">Filings</button>
     <button class="tab" id="tab-live" role="tab" aria-selected="false">Live</button>
     <button class="tab" id="tab-portfolio" role="tab" aria-selected="false">Portfolio</button>
@@ -1855,62 +1849,6 @@
     <p class="disc">Alerts are measurements, not recommendations. No signal predicts price.
       <button type="button" class="ownerlink" id="lownerbtn">Owner</button></p>
   </div>
-
-  <div id="view-ideas" style="display:none">
-    <header class="tabhead">
-      <h2>Stock picks</h2>
-      <p>Eight lists: three by how long a pick is held, five by what the chart or the money is doing.</p>
-    </header>
-    <!-- The pick lists (picks.js). The list comes first and the scan that
-         makes it comes after: a reader came for stocks, and used to scroll
-         past a full screen of planets to reach one. -->
-    <!-- The same chooser as the Ideas page (picks.js, tabsHTML, LISTS): two
-         labelled rows, each chip saying how long the list is held. The three
-         by holding time share their row equally. Kept in step with LISTS by
-         hand: same keys, names and chips. -->
-    <div class="pk-chooser page">
-      <div class="pk-group"><span class="pk-group-h" aria-hidden="true">By holding time</span>
-      <div class="pk-tabs page hold" id="hzseg" role="tablist" aria-label="Holding period">
-        <button type="button" role="tab" class="pk-tab hz" data-h="month" aria-label="Swing / This month"><span>Swing<i class="pk-tail"> / This month</i></span><small>~ 2–4 weeks</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="results" aria-label="After results"><span>After results</span><small>~ 1 month</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="long" aria-label="Long term"><span>Long term</span><small>~ 1 year</small></button>
-      </div></div>
-      <div class="pk-group"><span class="pk-group-h" aria-hidden="true">By chart setup</span>
-      <div class="pk-tabs page setups" id="hzseg2" role="tablist" aria-label="Setup">
-        <button type="button" role="tab" class="pk-tab hz" data-h="breakout"><span>Breakouts</span><small>~ 3 months</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="technical" aria-label="Trend pullbacks"><span><i>Trend </i>pullbacks</span><small>~ 3 months</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="quick"><span><i>Swing </i>dips</span><small>~ a month</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="flow"><span><i>Money </i>flow</span><small>~ 3 months</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="emerging"><span>Emerging</span><small>~ 4 months</small></button>
-      </div></div>
-    </div>
-    <p class="pk-brief"><a href="brief.html">Today&rsquo;s policy brief</a><span class="pk-brief-more">: every new DGFT, RBI, SEBI and government circular, and the stocks it touches.</span></p>
-    <div id="scan-results">
-    <div id="pickhead"></div>
-    <div class="ideas-note" id="hznote"></div>
-    <div id="mktctx"></div>
-    <div id="stalebox"></div>
-    <div id="regimebox"></div>
-    <div class="secmix" id="secmix"></div>
-    <div class="selnotes" id="selnotes"></div>
-    <div id="idearows"></div>
-    <!-- What the target on each pick is, said once, under the list: above it,
-         it pushed the first stock off a phone's first screen. -->
-    <div id="pickaim"></div>
-    <div class="toolbar" id="ideatools" style="display:none">
-      <button class="act" id="thintoggle">Include thin stocks</button>
-      <a class="act" id="ideacsv" href="#" download>Download CSV</a>
-    </div>
-    <p class="disc" id="ideadisc"></p>
-    </div>
-    <h3 class="pk-again">Scan the market again</h3>
-    <div id="scan-universe"></div>
-    <div class="brun">
-      <button id="genbtn2">Generate from universe</button>
-      <span class="brun-note" id="gennote2"></span>
-    </div>
-    <div id="progwrap2"><div class="progbar"><i></i></div><div class="progtxt"></div></div>
-  </div><!-- /view-ideas -->
 
   <div id="view-results" style="display:none">
     <header class="tabhead">
@@ -2435,7 +2373,7 @@ const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7
 
 
 /* ── Tabs ───────────────────────────────────────────────────────────── */
-const TABS = ["today","ideahub","money","screener","ideas","filings","deals","flows","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction"];
+const TABS = ["today","ideahub","money","screener","filings","deals","flows","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction"];
 /* Tabs that live under the More menu rather than in the main bar. The bar was
    carrying nine items, which on a phone wrapped to two rows and made everything
    look equally important. Five primary, the rest one tap away. */
@@ -2575,7 +2513,6 @@ function switchTab(which){
   if(moreBtn) moreBtn.classList.toggle("active", OVERFLOW_TABS.includes(which));
   closeMore();
   moveTabInk(OVERFLOW_TABS.includes(which) ? "more" : which);
-  if(which==="ideas") loadIdeas();
   if(which==="filings") loadFilings();
   if(which==="results") loadResultsCalendar();
   /* The door pages build themselves on first sight rather than on page load:
@@ -3687,391 +3624,16 @@ $("rcallist").addEventListener("click", e => {
   if(row) getResults(row.dataset.sym);
 });
 
-/* ── Ideas view ─────────────────────────────────────────────────────── */
-/* One of the lists in picks.js: month, results or long by holding time, or a
-   setup list. The server still answers to the names those replaced (week,
-   momentum, short, medium...), which is what older links ask for. */
-/* universe-scan.js draws the scan's progress, and on the homepage it arrives
-   after this script has already asked the engine where the scan stands. What
-   it is told before then is kept, and it starts from that. */
-function universeUpdate(s){
-  if(window.AltahaUniverse) window.AltahaUniverse.update(s);
-  else window.AltahaUniversePending = s;
-}
-let horizon = (window.AltahaPicks ? window.AltahaPicks.chosen() : "month"), pollTimer = null, ideasReq = 0;
-/* An address can name a list: #research/ideas/long, or #ideas/week from
-   before the lists changed, which opens the list that replaced it (picks.js,
-   fromAddress). The list it names becomes the chosen one, and the address is
-   rewritten to the list it opened. Once an address names a list, a tab keeps
-   it in step, so a reload opens what was on screen. */
-function ideasAddress(k){
-  if(!k || !/^#(research\/ideas|ideas)\/[^\/]/.test(location.hash || "")) return;
-  const want = "#research/ideas/" + k;
-  if(location.hash !== want) history.replaceState(history.state, "", want);
-}
-function ideasFromAddress(){
-  const PK = window.AltahaPicks;
-  const k = PK && PK.fromAddress ? PK.fromAddress(location.hash) : null;
-  if(!k) return;
-  PK.remember(k);
-  ideasAddress(k);
-}
-function markHorizon(){
-  document.querySelectorAll("#hzseg .hz[data-h], #hzseg2 .hz[data-h]").forEach(x=>{
-    const on = x.dataset.h === horizon;
-    x.classList.toggle("on", on); x.classList.toggle("active", on);
-    x.setAttribute("aria-selected", String(on));
-  });
-}
-
+/* A list that is loading: a few grey rows in its place. */
 const SKEL = n => Array.from({length:n}, () =>
   `<div class="skel"><i class="w40"></i><i class="w70"></i><i class="w55"></i><i class="w25"></i></div>`).join("");
 
-let includeThin = false;
-
-function tierChip(t){
-  if(!t) return "";
-  return `<span class="tier ${esc(t)}">${esc(t)}</span>`;
-}
-
-function pctTxt(v, dp){
-  if(v==null) return "—";
-  const n = Number(v);
-  return (n>0?"+":"") + n.toFixed(dp==null?1:dp) + "%";
-}
-
-/* Every 0..100 score on the page goes through here. The engine works in
-   peer percentiles, so a pillar mean is a ratio like 52/82 and arrives as
-   63.41463414634147. Printing that verbatim claims fourteen digits of
-   precision for a number built from a few dozen observations, and it reads
-   as a bug because it is one. One decimal, and a trailing ".0" dropped so
-   a whole number looks like a whole number. */
+/* A score as text: one decimal unless told otherwise, and no trailing ".0". */
 function scoreTxt(v, dp){
-  if(v==null || v==="") return "—";
+  if(v==null || v==="") return "\u2014";
   const n = Number(v);
-  if(!isFinite(n)) return "—";
+  if(!isFinite(n)) return "\u2014";
   return n.toFixed(dp==null?1:dp).replace(/\.0+$/, "");
-}
-function relCls(v){ return v==null ? "" : (v>0 ? "pos" : (v<0 ? "neg" : "")); }
-
-/* ── Market context ───────────────────────────────────────────────────
-   The backdrop the ideas are being chosen against: where the index sits
-   against its own averages, which sectors are ahead of the Nifty 50 and
-   which are behind, and the market-wide headlines that belong to no single
-   company. Previously the tab showed a fit number and nothing about the
-   world the stock trades in, which is how a breakout in the worst-performing
-   sector on the exchange looked identical to one in the best. */
-function renderContext(ctx){
-  const host = $("mktctx");
-  if(!host) return;
-  if(!ctx || (!ctx.regime && !(ctx.leaders||[]).length && !(ctx.headlines||[]).length)){
-    host.innerHTML = ""; return;
-  }
-  const r = ctx.regime;
-  const secLine = s => `<div class="secline"><span>${esc(s.sector||s.index_name||"")}</span>`
-    + `<i class="${relCls(s.rel_3m)}">${pctTxt(s.rel_3m)} 3M</i></div>`;
-
-  const leaders  = (ctx.leaders  || []).map(secLine).join("");
-  const laggards = (ctx.laggards || []).map(secLine).join("");
-  const heads = (ctx.headlines || []).slice(0,4).map(h =>
-    `<a href="${esc(h.url||"#")}" target="_blank" rel="noopener">${esc(h.title||"")}`
-    + `<span>${esc(h.source||"")}${h.outlets>1?" · "+h.outlets+" outlets":""}</span></a>`).join("");
-
-  host.innerHTML = `<div class="mktctx">
-    <div class="mh"><b>Market backdrop</b>${r&&r.stance?`<span class="rstance ${esc(r.stance)}">${esc(r.stance)}</span>`:""}</div>
-    ${r ? `<div class="mb">${esc(r.label||"")}
-      <div class="mnum">
-        <span>50-day <b class="${relCls(r.pct_vs_50dma)}">${pctTxt(r.pct_vs_50dma)}</b></span>
-        ${r.pct_vs_200dma!=null?`<span>200-day <b class="${relCls(r.pct_vs_200dma)}">${pctTxt(r.pct_vs_200dma)}</b></span>`:""}
-        ${r.change_5d_pct!=null?`<span>5 sessions <b class="${relCls(r.change_5d_pct)}">${pctTxt(r.change_5d_pct)}</b></span>`:""}
-        <span>${esc(r.benchmark||"")}</span>
-      </div></div>`
-      : `<div class="mb">Index trend unavailable right now, so regime scored neutral rather than assumed.</div>`}
-    ${(leaders||laggards) ? `<div class="secgrid">
-      <div><h5>Sectors ahead of the index</h5>${leaders||"<div class=\"secline\">—</div>"}</div>
-      <div><h5>Sectors behind it</h5>${laggards||"<div class=\"secline\">—</div>"}</div>
-    </div>` : ""}
-    ${heads ? `<div class="mheads"><h5 style="font-family:var(--font-sans);font-size:var(--fs-label);letter-spacing:var(--ls-label);
-       text-transform:uppercase;color:var(--text-muted);margin:0 0 6px;font-weight:400">Latest market news</h5>${heads}</div>` : ""}
-  </div>`;
-}
-
-/* One row's evidence ledger — the same inputs → weight → points shape the
-   screener uses, so a conviction score can be argued with rather than
-   believed. */
-function evidenceHTML(rows){
-  if(!rows || !rows.length) return "";
-  /* Each part in the reader's words: the three lists by holding time send
-     the part's key beside its label (picks.js, factorLabel). */
-  const PK = window.AltahaPicks;
-  const label = e => PK && PK.factorLabel ? PK.factorLabel(e) : e.factor;
-  return `<div class="evwrap">` + rows.map(e => {
-    /* A setup list's ledger: a condition met or not, or a plain measurement. */
-    if(e.points == null || e.share_pct === null && e.of === 1){
-      const mark = e.points == null ? "" : (e.points ? "Yes" : "No");
-      return `<div class="evrow"><b>${esc(label(e))}</b><i class="${e.points===0?"neg":""}">${mark}</i><span>${esc(e.detail||"")}</span></div>`;
-    }
-    const neg = e.points < 0;
-    const width = e.of ? Math.max(0, Math.min(100, (e.points / e.of) * 100)) : 0;
-    return `<div class="evrow">
-      <b>${esc(label(e))}</b>
-      <i class="${neg?"neg":""}">${neg?"":"+"}${scoreTxt(e.points)}${e.of?` / ${scoreTxt(e.of, 0)}`:""}
-        ${e.of?`<span class="evbar"><i style="width:${width}%"></i></span>`:""}</i>
-      <span>${esc(e.detail||"")}</span>
-    </div>`;
-  }).join("") + `</div>`;
-}
-
-function catalystChips(s){
-  const chips = [];
-  if(s.sector_outlook && s.sector_outlook.state){
-    const st = s.sector_outlook.state;
-    const cls = st==="Leading" ? "good" : (st==="Lagging" ? "bad" : (st==="Weakening" ? "warn" : ""));
-    chips.push(`<span class="ctxchip ${cls}">Sector ${esc(st)}${s.sector_outlook.rel_3m!=null?" "+pctTxt(s.sector_outlook.rel_3m,0):""}</span>`);
-  }
-  if(s.sector_tailwind && s.sector_tailwind.rank){
-    const t = s.sector_tailwind;
-    chips.push(`<span class="ctxchip ${t.tier==="top" ? "good" : (t.tier==="bottom" ? "bad" : "")}" title="${esc(t.line||"")}">Money flow ${esc(t.rank)} of ${esc(t.of)}</span>`);
-  }
-  if(s.catalyst){
-    const d = s.catalyst.direction;
-    chips.push(`<span class="ctxchip ${d==="adverse"?"bad":(d==="supportive"?"good":"warn")}">${esc(s.catalyst.category||"Filing")}</span>`);
-  }
-  if(s.news && s.news.length){
-    chips.push(`<span class="ctxchip">${s.news.length} news item${s.news.length>1?"s":""}</span>`);
-  }
-  if(s.liquidity_tier) chips.push(`<span class="ctxchip ${s.liquidity_tier==="liquid"?"good":(s.liquidity_tier==="thin"||s.liquidity_tier==="untradeable"?"bad":"")}">${esc(s.liquidity_tier)}</span>`);
-  return chips.length ? `<div class="ctx">${chips.join("")}</div>` : "";
-}
-
-function newsHTML(s){
-  if(!s.news || !s.news.length) return "";
-  return `<div class="ideanews">` + s.news.slice(0,3).map(n =>
-    `<a href="${esc(n.url||"#")}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${esc(n.title||"")}`
-    + `<em>${esc(n.source||"")}${n.outlets>1?" · "+n.outlets+" outlets":""}</em></a>`).join("") + `</div>`;
-}
-
-async function loadIdeas(){
-  /* The door and this tab share one chosen list. Picking Long term on the
-     door and pressing "See all" has to open Long term here, not whichever
-     list this tab last showed. A list named in the address wins. */
-  if(window.AltahaPicks){ ideasFromAddress(); horizon = window.AltahaPicks.chosen(); markHorizon(); }
-  const req = ++ideasReq;
-  $("idearows").innerHTML = SKEL(4);
-  if($("pickaim")) $("pickaim").innerHTML = "";
-  $("hznote").textContent = "";
-  ["pickhead","stalebox","regimebox","secmix","selnotes"].forEach(id=>$(id).innerHTML="");
-  $("ideatools").style.display="none";
-  try{
-    const qs = `horizon=${horizon}&limit=15&include_thin=${includeThin?1:0}`;
-    /* A longer timeout than the default on purpose. /ideas is the heaviest
-       endpoint here — it scores every row against the sector, regime, news and
-       filing feeds — and each of those now has its own server-side deadline,
-       so the worst case is bounded but is not two seconds. Cutting it off at
-       the default would report an unreachable engine for a request that was
-       about to answer. */
-    const {res, body} = await jget(`${API_BASE}/ideas?${qs}`, {timeoutMs: 45000});
-    const d = body || {};
-    if(req !== ideasReq) return;
-    if(!res.ok){
-      /* The engine answered — it just answered badly. Say what it said. A 500
-         now carries CORS headers and a real body, so there is something to
-         show here instead of the generic line this used to fall back to. */
-      $("idearows").innerHTML = `<div class="ideas-note" style="padding:14px 0">`
-        + esc(d.detail || d.note || `The engine returned HTTP ${res.status}.`)
-        + (d.error ? `<br><code style="font-size:var(--fs-label)">${esc(d.error)}</code>` : "")
-        + `</div>`;
-      return;
-    }
-
-    /* The market backdrop is worth showing even when no scan exists yet —
-       "what is the market doing" is answerable without a universe scan, and
-       the tab used to be completely blank until one had run. */
-    renderContext(d.market_context);
-
-    /* An engine that reached this endpoint and failed inside it is a different
-       problem from an engine that is not there, and the reader must be able to
-       tell them apart — conflating the two is what made this bug invisible. */
-    if(d.error){
-      $("idearows").innerHTML = `<div class="ideas-note" style="padding:14px 0">`
-        + `<b>The ideas engine failed while scoring the scan.</b><br>`
-        + `${esc(d.message || "")}<br><code style="font-size:var(--fs-label)">${esc(d.error)}</code></div>`;
-      return;
-    }
-    if(!d.available){
-      if(!d.market_context) {
-        try{
-          const c = await (await fetch(`${API_BASE}/ideas/context?horizon=${horizon}`)).json();
-          if(c && c.available) renderContext(c);
-        }catch(e){}
-      }
-      $("idearows").innerHTML = `<div class="ideas-note" style="padding:14px 0">No scan yet. Press Generate from universe. It takes a few minutes and the result is cached for everyone afterwards.</div>`;
-      return;
-    }
-
-    /* A tested list (picks.js) says what it is in one line and how it did in
-       one more. A scan from before the lists keeps the old header. */
-    const PK = window.AltahaPicks, picks = !!(PK && PK.isTested(d));
-    $("view-ideas").classList.toggle("is-picks", picks);
-    if($("pickaim")) $("pickaim").innerHTML = picks && PK.aimHTML ? PK.aimHTML(d) : "";
-    if(picks){
-      /* The reasons a name was left out are worth having and not worth
-         reading before the list, so they are folded. */
-      const why = d.selection_notes || [];
-      $("pickhead").innerHTML = `<p class="pk-idea">${esc(d.idea||"")} <span>Hold ${esc(d.hold_text||"")}.</span></p>`
-        + PK.recordHTML(d) + (PK.studyHTML ? PK.studyHTML(d) : "") + (PK.recipeHTML ? PK.recipeHTML(d) : "") + PK.liveHTML(d)
-        + (PK.marketHTML ? PK.marketHTML(d) : "")
-        + `<p class="pk-updated">${esc(PK.updatedText(d))}${d.universe ? ` · ${d.universe} stocks compared` : ""}${d.partial ? " · scan still running" : ""}</p>`
-        + (why.length ? `<details class="pk-notes"><summary>${why.length} note${why.length>1?"s":""} on this list</summary><ul>`
-            + why.map(n=>`<li>${esc(n)}</li>`).join("") + `</ul></details>` : "")
-        + (PK.sectorsHTML ? PK.sectorsHTML(d) + PK.watchHTML(d) : "");
-    }else{
-      $("hznote").textContent = `${d.horizon_note || d.note}  ·  Scanned ${d.scanned_at}` +
-        (d.universe_source ? "  ·  " + d.universe_source : "") +
-        (d.partial ? "  ·  scan still running, and the list improves as it goes" : "");
-      if(PK) $("pickhead").innerHTML = `<p class="pk-quiet">These are from the last scan, made the old way. The tested lists appear after the next scan.</p>`;
-    }
-
-    /* Staleness. A swing pick nine days old is not the same object as a
-       fresh one, and the old UI showed them identically. */
-    if(d.staleness && d.staleness.warn){
-      $("stalebox").innerHTML = `<div class="staleflag"><b>Stale.</b> ${esc(d.staleness.text)}</div>`;
-    }
-
-    /* Market regime, shown once at the top and again on each affected row.
-       Not on the tested lists: its warning ("trend setups fail more often
-       here") was measured on them and did not hold, so they print what the
-       test found instead (picks.js, marketHTML). */
-    if(!picks && d.regime && !d.regime.ok){
-      $("regimebox").innerHTML = `<div class="staleflag note"><b>Market regime.</b> ${esc(d.regime.label)}</div>`;
-    }
-
-    if(!picks && d.sector_mix && d.sector_mix.length){
-      $("secmix").innerHTML = d.sector_mix
-        .map(([sec,n])=>`<span class="secchip">${esc(sec)} · ${n}</span>`).join("");
-    }
-    /* A list scored while a feed was still loading is complete but
-       under-informed, and saying so is the difference between a short list the
-       reader can trust and one they cannot place. */
-    if(d.degraded && d.degraded.length){
-      $("stalebox").innerHTML += `<div class="staleflag note">`
-        + `<b>Still loading.</b> The ${esc(d.degraded.join(", "))} feed hadn\u2019t answered when this `
-        + `list was scored, so those factors scored neutral. It is loading now. Reload in a moment.</div>`;
-    }
-    const notes = (d.selection_notes || []).slice();
-    if(!picks && d.considered!=null && d.count!=null){
-      notes.unshift(`${d.count} of ${d.considered} names matching this horizon’s setups cleared the `
-        + `${d.conviction_floor}-point conviction floor.`);
-    }
-    if(!picks && notes.length){
-      $("selnotes").innerHTML = "<ul>" + notes.map(n=>`<li>${esc(n)}</li>`).join("") + "</ul>"
-        + (d.method ? `<p style="margin-top:8px">${esc(d.method)}</p>` : "");
-    }
-
-    /* Names pulled for a serious filing are named, not silently dropped. A
-       list that quietly shrinks is indistinguishable from one that failed. */
-    if(d.excluded_adverse && d.excluded_adverse.length){
-      $("regimebox").innerHTML += `<div class="staleflag"><b>Removed for filings.</b> ` +
-        d.excluded_adverse.map(e =>
-          `${esc(e.symbol)}, ${esc(e.category||"adverse filing")}${e.headline?`: ${esc(e.headline)}`:""}`
-        ).join("<br>") +
-        `<br><span style="color:var(--text-muted)">Matched the setup; a live regulatory action is not a setup with a caveat.</span></div>`;
-    }
-
-    $("ideatools").style.display="flex";
-    $("thintoggle").style.display = picks ? "none" : "";
-    $("ideacsv").href = `${API_BASE}/ideas/export.csv?${qs}`;
-    $("thintoggle").textContent = includeThin ? "Hide thin stocks" : "Include thin stocks";
-
-    if(!d.rows || !d.rows.length){
-      $("idearows").innerHTML = `<div class="ideas-note" style="padding:14px 0">${esc(d.empty_text || "Nothing passed every test in this scan.")}</div>`;
-    }else{
-      $("idearows").innerHTML = d.rows.map((s,i)=>`
-        <div class="idea rise" style="--i:${Math.min(i,10)}" data-t="${esc(s.symbol)}" data-score="${esc(s.conviction ?? s.setup_fit ?? "")}" data-name="${esc(s.name)}" role="group" aria-label="${esc(s.name)}">
-          <div class="top">
-            <span class="nm"><a href="stock.html?ticker=${encodeURIComponent(s.symbol)}">${i+1}. ${esc(s.name)}</a><small>${esc(s.symbol)} · ₹${s.price ?? "—"}</small></span>
-            <span class="conv">${scoreTxt(s.conviction ?? s.setup_fit)}<small>score</small></span>
-          </div>
-          ${picks && PK.patternHTML ? PK.patternHTML(s) + (PK.catalystBadge ? PK.catalystBadge(s) : "") : ""}
-          ${picks ? PK.whyHTML(s) : ""}
-          ${window.AltahaCalls ? window.AltahaCalls.stamp(s.call, s.symbol) : ""}
-          ${picks ? PK.planHTML(s.plan) : planGrid(s.plan)}
-          ${s.adverse_filing ? `<div class="badbox"><b>Adverse filing.</b> ${esc((s.catalyst&&s.catalyst.headline)||(s.catalyst&&s.catalyst.line)||"")} (scored against this idea, not for it).</div>` : ""}
-          <div class="idearow-actions">
-            <button class="morebtn" type="button" aria-expanded="false">Details<i aria-hidden="true"></i></button>
-          </div>
-          <div class="ideamore"><div class="ideamore-in">
-            ${picks
-              ? `<div class="arch">Ranked ${s.pick_rank} of the stocks that passed every test${s.sector?` · ${esc(s.sector)}`:""}${s.plan&&s.plan.review_on?` · review by ${esc(s.plan.review_on)}`:""}</div>`
-              : `<div class="arch">${s.plan&&s.plan.stance?`<span class="ip ${stanceCls(s.plan.stance)}">${esc(s.plan.stance)}</span>`:""}${esc(s.setup || "—")} · typical hold ${esc(s.horizon || "—")} · fit ${scoreTxt(s.setup_fit, 0)}/100${tierChip(s.liquidity_tier)}${s.conviction_band?`<span class="cband ${esc(s.conviction_band)}">${esc(s.conviction_band)}</span>`:""}</div>`}
-            ${picks && PK.resultsHTML ? PK.resultsHTML(s) + (PK.catalystHTML && s.catalysts ? PK.catalystHTML(s) : PK.orderHTML(s)) + (PK.flowHTML ? PK.flowHTML(s) : "") : ""}
-            ${s.filing?`<div class="filingtag">📎 ${esc(s.filing.category)} · ${esc(s.filing.line)}</div>`:""}
-            ${catalystChips(s)}
-            <div class="ln"><span>Composite ${scoreTxt(s.composite)}</span><span>Technical ${scoreTxt(s.technical, 0)}</span>
-              <span>Fundamental ${scoreTxt(s.fundamental, 0)}</span>${picks && s.leader && s.leader.fundamentals ? "" : `<span>Piotroski ${s.f_score ?? "—"}/9</span>`}${s.avg_turnover_cr!=null?`<span>₹${s.avg_turnover_cr}cr/day</span>`:""}</div>
-            ${s.liquidity_note && (s.liquidity_tier==="thin"||s.liquidity_tier==="untradeable") ? `<div class="warnbox">${esc(s.liquidity_note)}</div>` : ""}
-            ${s.regime_warning ? `<div class="warnbox">${esc(s.regime_warning)}</div>` : ""}
-            ${newsHTML(s)}
-            ${picks && PK.fundamentalsHTML ? PK.fundamentalsHTML(s) : ""}
-            ${picks && PK.chartHTML ? PK.chartHTML(s, d.chart_note) : ""}
-            <button class="evbtn" type="button" aria-expanded="false" data-ev="${i}">${picks ? `How it scored ${scoreTxt(s.conviction)}` : `Why this scored ${scoreTxt(s.conviction)}: show the ledger`}</button>
-            ${evidenceHTML(s.evidence)}
-            <div class="idearow-actions">
-              <button class="shbtn" type="button" ${shareAttr({kind:"idea", ticker:s.symbol,
-                horizon_key:horizon, conviction:s.conviction, conviction_band:s.conviction_band,
-                setup:s.setup, horizon:s.horizon})}>${SHARE_ICON}Share</button>
-              <button class="shbtn" type="button" ${shareAttr({kind:"chart", ticker:s.symbol, range:"1D"})}>${SHARE_ICON}Chart</button>
-            </div>
-          </div></div>
-        </div>`).join("");
-
-      /* Row click opens the company page; the buttons and links must not bubble. */
-      document.querySelectorAll(".idea").forEach(el=>{
-        const go=()=>{ window.AltahaOpenStock ? window.AltahaOpenStock(el.dataset.t, "ideas")
-                                              : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.t); };
-        el.addEventListener("click",ev=>{
-          if(ev.target.closest("button") || ev.target.closest(".evbtn") ||
-             ev.target.closest(".shbtn") || ev.target.closest("[data-share]") ||
-             ev.target.closest("a")) return;
-          go();
-        });
-
-      });
-
-      document.querySelectorAll("#idearows .morebtn").forEach(btn=>{
-        btn.addEventListener("click", ev=>{
-          ev.stopPropagation();
-          const card = btn.closest(".idea");
-          const opened = card.classList.toggle("open");
-          btn.setAttribute("aria-expanded", String(opened));
-        });
-      });
-
-      document.querySelectorAll(".evbtn").forEach(btn=>{
-        const shut = btn.textContent;
-        btn.addEventListener("click", ev=>{
-          ev.stopPropagation();
-          const wrap = btn.parentElement.querySelector(".evwrap");
-          if(!wrap) return;
-          const opened = wrap.classList.toggle("open");
-          btn.setAttribute("aria-expanded", String(opened));
-          btn.textContent = opened ? "Hide the ledger" : shut;
-        });
-      });
-
-    }
-    $("ideadisc").textContent = d.disclaimer || "";
-  }catch(e){
-    if(req !== ideasReq) return;
-    /* Three attempts over roughly half a minute have failed, so this is no
-       longer "it may be waking" — offer the retry rather than a dead end. */
-    $("idearows").innerHTML = `<div class="ideas-note" style="padding:14px 0">`
-      + `Couldn\u2019t reach the engine after three tries. It restarts on deploy and `
-      + `sleeps when idle, so this usually clears within a minute. `
-      + `<button type="button" id="ideasretry" class="evbtn">Try again</button></div>`;
-    const rb = $("ideasretry");
-    if(rb) rb.addEventListener("click", () => loadIdeas());
-  }
 }
 
 /* ── Filings ────────────────────────────────────────────────────────── */
@@ -4169,159 +3731,6 @@ async function loadFilings(retry){
                                           : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); }));
   }catch(e){
     $("frows").innerHTML = `<div class="ideas-note" data-nosnippet style="padding:14px 0">Engine unreachable. It may be waking from sleep, so try again in ~30 seconds.</div>`;
-  }
-}
-
-/* ── Scan controller ────────────────────────────────────────────────── */
-function setProgress(s){
-  universeUpdate(s);
-  const wrap=$("progwrap2");
-  if(s.status!=="running"){ wrap.style.display="none"; return; }
-  wrap.style.display="block";
-  const pct=s.total?Math.round(100*s.done/s.total):0;
-  wrap.querySelector(".progbar i").style.width=pct+"%";
-  const m=Math.floor((s.elapsed_seconds||0)/60), sec=(s.elapsed_seconds||0)%60;
-  wrap.querySelector(".progtxt").textContent=`Scanning ${s.done} of ${s.total} · ${s.scored} scored · ${m}m ${String(sec).padStart(2,"0")}s`;
-}
-
-/* Consecutive poll failures. A scan takes minutes and a restart mid-scan is
-   exactly what we are now trying to survive, so one unanswered poll means
-   nothing; several in a row mean the engine really went away. */
-let pollMisses = 0;
-
-async function pollScan(){
-  let s;
-  try{
-    s = (await jget(`${API_BASE}/scan/status`, {tries: 1, timeoutMs: 12000})).body;
-    if(!s) throw new Error("no body");
-    pollMisses = 0;
-  }catch(e){
-    universeUpdate({status:"reconnecting"});
-    if(++pollMisses < 6){
-      $("gennote2").textContent = "Engine not answering, still polling";
-      return;
-    }
-    universeUpdate({status:"error"});
-    clearInterval(pollTimer); pollTimer=null; pollMisses=0;
-    $("genbtn2").disabled=false;
-    $("genbtn2").textContent="Refresh universe scan";
-    $("gennote2").textContent =
-      "Lost contact with the engine while it was scanning. Anything scored "
-      + "before that is kept and shown below. Press again once it is back.";
-    loadIdeas();
-    return;
-  }
-  try{
-    setProgress(s);
-    if(s.status==="running"){
-      if($("gennote2").textContent.startsWith("Engine not answering")){
-        $("gennote2").textContent = "A few minutes. Keep this tab open";
-      }
-      return;
-    }
-    clearInterval(pollTimer); pollTimer=null;
-    $("genbtn2").disabled=false;
-    if(s.status==="error"){
-      $("gennote2").textContent = "Scan stopped: " + (s.error || "try again in a minute");
-      $("genbtn2").textContent="Generate from universe";
-      loadIdeas();                       // a checkpoint may still hold partial rankings
-      return;
-    }
-    if(s.status==="idle"){
-      /* Two different situations used to share one sentence. The server can
-         come back with a checkpoint, in which case partial rankings really are
-         being shown — or with nothing at all, after a deploy or a cold start,
-         in which case "showing whatever was scored before" describes an empty
-         page and reads as a malfunction. /scan/status reports scanned_at only
-         when a payload actually survived, so ask it rather than assume. */
-      $("gennote2").textContent = s.scanned_at
-        ? "The engine restarted mid-scan. Showing what was scored before it stopped. Press Generate to continue."
-        : "No universe scan is stored on the server yet. Press Generate from universe. It takes a few minutes, and the result is then cached for everyone.";
-      $("genbtn2").textContent="Generate from universe";
-      loadIdeas();
-      return;
-    }
-    $("genbtn2").textContent="Refresh universe scan";
-    /* A scan that stopped itself to avoid being killed is not a finished scan,
-       and a short list is then the scan's fault rather than the market's. Say
-       so, instead of leaving the note blank as if all were well. */
-    $("gennote2").textContent = s.error || (s.stopped_early ? (s.stopped_reason || "Scan stopped before completion.") : "");
-    loadIdeas();
-  }catch(e){}
-}
-
-/* ignoreMemory is deliberately NOT wired to the Refresh button.
-
-   It used to be, by accident: Refresh sends force=true to get past the cached
-   result, and the server read that same flag as "skip the memory check too".
-   So the only press anyone ever made was the one press that could start a scan
-   on an instance with no room for one. The instance was then killed part-way
-   through, every request failed until Render restarted it, and the page —
-   which cannot tell a killed server from a sleeping one — reported an
-   unreachable engine. Pressing again repeated it exactly.
-
-   Refresh now sends force alone. A refusal comes back in words, and the
-   override is a second, explicit press of the button the refusal offers. */
-async function startScan(force, ignoreMemory){
-  universeUpdate({status:"starting"});
-  $("genbtn2").disabled=true; $("genbtn2").textContent="Scanning\u2026";
-  $("gennote2").textContent="A few minutes. Keep this tab open";
-  try{
-    const qs = [force ? "force=true" : "", ignoreMemory ? "ignore_memory=true" : ""]
-      .filter(Boolean).join("&");
-    const {res, body} = await jget(withKey(`${API_BASE}/scan/start${qs?"?"+qs:""}`),
-                                   {tries: 3, timeoutMs: 30000});
-    const r = body || {};
-    if(!r.started && r.reason==="cached"){
-      universeUpdate({...r, status:"cached"});
-      $("genbtn2").disabled=false; $("genbtn2").textContent="Refresh universe scan";
-      $("gennote2").textContent=""; loadIdeas(); return;
-    }
-    /* Every other way this can fail used to be swallowed whole. A 401 for a
-       missing admin key, and a low_memory refusal, both parse as JSON, so
-       nothing threw; setProgress() saw no status:"running", hid the bar, and
-       the poller then relabelled the button and reloaded the cached scan.
-       Pressing Generate did nothing and said nothing about why — for eight
-       days, while the newest ideas on the page were from 31 August. */
-    if((!res.ok || r.started === false) && r.reason !== "already_running"){
-      universeUpdate({status:"error"});
-      $("genbtn2").disabled=false;
-      $("genbtn2").textContent = "Refresh universe scan";
-      $("gennote2").textContent =
-        res.status === 401
-          ? "This needs the admin key, the one set as ADMIN_KEY on Render. Reload the page and enter it when prompted."
-          : (r.message || r.detail ||
-             ("The engine refused to start a scan" +
-              (r.reason ? " (" + r.reason + ")." : " and gave no reason.")));
-      /* A refusal on memory is the one refusal that can be overridden, and the
-         override belongs behind a second deliberate press — not behind the
-         same button that produced the refusal. */
-      if(r.reason === "low_memory"){
-        const b = document.createElement("button");
-        b.type = "button"; b.className = "evbtn"; b.style.marginTop = "8px";
-        b.textContent = "Scan anyway (may restart the site)";
-        b.addEventListener("click", () => startScan(true, true));
-        $("gennote2").appendChild(document.createElement("br"));
-        $("gennote2").appendChild(b);
-      }
-      loadIdeas();
-      return;
-    }
-    /* already_running is not a failure: a scan someone else started is in
-       flight, so fall through and poll it rather than resetting the button. */
-    setProgress({...r, status:"running"});
-    if(!pollTimer) pollTimer=setInterval(function(){ if(!document.hidden) pollScan(); }, 2500);
-  }catch(e){
-    $("genbtn2").disabled=false;
-    universeUpdate({status:"error"});
-    /* Don't relabel to "Generate from universe" on a network failure: a cached
-       scan may well still exist on the server, and relabelling made the next
-       press send force=false, which then came back "cached" and looked like a
-       second, different failure. */
-    $("genbtn2").textContent = force ? "Refresh universe scan" : "Generate from universe";
-    $("gennote2").textContent = API_BASE.includes("localhost")
-      ? "Engine not connected. Set API_BASE"
-      : "Couldn’t reach the engine after three tries. It sleeps when idle and restarts on deploy; try again in a minute.";
   }
 }
 
@@ -5120,14 +4529,6 @@ document.querySelectorAll(".hint [data-t]").forEach(b=>b.addEventListener("click
   if(e.metaKey||e.ctrlKey||e.shiftKey||e.button) return;
   e.preventDefault(); analyse(b.dataset.t);
 }));
-document.querySelectorAll("#hzseg .hz[data-h], #hzseg2 .hz[data-h]").forEach(b=>b.addEventListener("click",()=>{
-  horizon = b.dataset.h;
-  if(window.AltahaPicks) window.AltahaPicks.remember(horizon);
-  ideasAddress(horizon);
-  markHorizon();
-  loadIdeas();
-}));
-markHorizon();
 
 /* ── Page wiring ────────────────────────────────────────────────────────
    These listeners were, in an earlier pass, accidentally nested INSIDE the
@@ -5149,8 +4550,6 @@ document.addEventListener("click", ev=>{
 });
 document.addEventListener("keydown", ev=>{ if(ev.key==="Escape") closeMore(); });
 
-/* Ideas toolbar */
-$("thintoggle").addEventListener("click", ()=>{ includeThin = !includeThin; loadIdeas(); });
 
 
 /* The planner itself is planner.js and planner-math.js. What stays here is
@@ -5398,7 +4797,6 @@ $("showfull").addEventListener("click",()=>{
 TABS.forEach(t=>$("tab-"+t).addEventListener("click",()=>switchTab(t)));
 $("rgo").addEventListener("click",()=>getResults());
 $("rtk").addEventListener("keydown",e=>{ if(e.key==="Enter") getResults(); });
-$("genbtn2").addEventListener("click",()=>startScan($("genbtn2").textContent.includes("Refresh"), false));
 /* -- Full-window chart mode: ?chart=SYMBOL opens a TradingView-style tab -- */
 const fcParams = new URLSearchParams(location.search);
 const fcSymParam = (fcParams.get("chart") || "").trim().toUpperCase().replace(/[^A-Z0-9&.\-]/g, "");
@@ -5424,16 +4822,6 @@ if(fcSymParam){
   fcChart.load(fcSymParam, RANGE_KEYS.includes(rq) ? rq : "1D");
 }
 
-(async()=>{ try{
-  const s = (await jget(`${API_BASE}/scan/status`)).body || {};
-  if(s.status === "running"){
-    $("genbtn2").disabled = true; $("genbtn2").textContent = "Scanning…";
-    setProgress(s); pollTimer = setInterval(function(){ if(!document.hidden) pollScan(); }, 2500);
-  } else if(s.scanned_at){
-    universeUpdate({...s, status:"cached"});
-    $("genbtn2").textContent = "Refresh universe scan";
-  }
-}catch(e){} })();
 </script>
 <script src="analytics.js" defer></script>
 <script src="auth.js" defer></script>
@@ -5442,10 +4830,10 @@ if(fcSymParam){
 <script>AltahaBoot.late(9)</script>
 <!-- The pick lists and the alerts' decisions, which the home page draws
      from. Before nav.js: it opens the page an address names as soon as it
-     runs, and the Stock picks page reads the remembered list from picks.js. -->
+     runs, and it asks picks.js which door an old list address belongs behind. -->
 <script src="alerts-logic.js?v=20261202-swing" defer></script>
-<script src="picks.js?v=20261202-b" defer></script>
-<script src="nav.js?v=20261202-desk" defer></script>
+<script src="picks.js?v=20261202-c" defer></script>
+<script src="nav.js?v=20261202-c" defer></script>
 <script>AltahaBoot.late(10)</script>
 <script src="motion.js" defer></script>
 <script>AltahaBoot.late(11)</script>
@@ -5455,8 +4843,8 @@ if(fcSymParam){
 <!-- The desk that draws Ideas, the home page, from picks.js and
      alerts-logic.js (both above nav.js). Before doors.js, which hands the
      Ideas view to it. -->
-<script src="ideas-desk.js?v=20261202-swing" defer></script>
-<script src="doors.js?v=20261202-desk" defer></script>
+<script src="ideas-desk.js?v=20261202-d" defer></script>
+<script src="doors.js?v=20261202-c" defer></script>
 <script>AltahaBoot.late(13)</script>
 <script src="experience.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(14)</script>

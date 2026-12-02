@@ -18,7 +18,7 @@
       '<div class="hh-cta"><a class="hh-btn hh-btn-gold" href="./?go=research" data-hh-go="search">Research a stock <span aria-hidden="true">↗</span></a>'+
       '<a class="hh-btn" href="./?go=allocate" data-hh-go="allocate">Plan allocation <span aria-hidden="true">→</span></a></div>'+
       '<p class="hh-note">Stocks, portfolios and allocation. One connected view.</p>'+
-      '<div class="hh-explore"><span>Start exploring</span><a href="./?go=ideas" data-hh-go="ideas">Find stock ideas ↗</a><a href="./?go=portfolio" data-hh-go="portfolio">Review my portfolio ↗</a></div></section>'+
+      '<div class="hh-explore"><span>Start exploring</span><a href="./?go=ideahub" data-hh-go="ideas">Find stock ideas ↗</a><a href="./?go=portfolio" data-hh-go="portfolio">Review my portfolio ↗</a></div></section>'+
       '<div class="hh-visual"><svg aria-hidden="true" class="hh-connections" viewBox="0 0 520 440" focusable="false">'+
       '<ellipse class="hh-orbit-line" cx="260" cy="218" rx="196" ry="158"/><ellipse class="hh-orbit-line" cx="260" cy="218" rx="134" ry="106"/>'+
       '<g class="hh-wires"><path d="M120 103C220 103 170 218 260 218S330 342 415 342"/><path d="M419 112C320 112 350 218 260 218S190 346 100 346"/></g>'+
@@ -41,7 +41,7 @@
       var a=e.target.closest('[data-hh-go]');if(!a)return;
       var destination=a.dataset.hhGo;
       if(destination!=='search'){
-        var targets={allocate:['allocate','allocate'],portfolio:['portfolio','portfolio'],ideas:['discover','ideas']};
+        var targets={allocate:['allocate','allocate'],portfolio:['portfolio','portfolio'],ideas:['research','ideahub']};
         if(window.AltahaNav&&targets[destination]){e.preventDefault();window.AltahaNav.go(targets[destination][0],targets[destination][1],true);}return;
       }
       e.preventDefault();

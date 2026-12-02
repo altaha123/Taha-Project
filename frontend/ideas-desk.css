@@ -180,6 +180,9 @@
 }
 .idk-seeall:hover{ text-decoration:underline; text-underline-offset:3px }
 .idk-seeall:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:3px; border-radius:var(--r-xs) }
+.idk-chev{ display:inline-grid }
+.idk-chev svg{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; transition:transform var(--t-fast) var(--ease) }
+.idk-chev.up svg{ transform:rotate(180deg) }
 .idk-arrow{ width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 .idk-note{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-muted) }
 .idk-quiet{ margin:0; font-size:var(--fs-body); color:var(--text-secondary) }

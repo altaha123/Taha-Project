@@ -121,7 +121,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
      slowed down here so it always comes second. */
   await page.route('**/nav.js*', async r => { await new Promise(res => setTimeout(res, 600)); await r.continue(); });
   for (const [go, view] of [['portfolio', 'view-portfolio'], ['discover', 'view-today'],
-                            ['allocate', 'view-allocate'], ['research', 'view-ideahub'], ['ideas', 'view-ideas'],
+                            ['allocate', 'view-allocate'], ['research', 'view-ideahub'], ['ideas', 'view-ideahub'],
                             ['live', 'view-ideahub']]) {
     await page.goto('http://127.0.0.1:8768/?go=' + go, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.AltahaNav);
@@ -439,7 +439,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
     assert.equal(owners[t], undefined, `${t} is owned by both ${owners[t]} and ${s.id}`);
     owners[t] = s.id;
   }));
-  ['ideas', 'screener', 'charts', 'results', 'investors', 'funds', 'filings', 'concalls',
+  ['screener', 'charts', 'results', 'investors', 'funds', 'filings', 'concalls',
    'social', 'vocab', 'calls', 'portfolio', 'planner', 'live', 'deals', 'flows', 'special',
    'wow', 'options', 'allocate', 'score', 'query', 'lenses',
    'today', 'ideahub', 'money', 'strategies', 'priceaction'].forEach(t => {
@@ -454,7 +454,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   ['deals', 'flows', 'wow', 'special', 'results', 'filings', 'options', 'screener'].forEach(t =>
     assert.equal(owners[t], 'discover', `${t} belongs behind Market`));
   // Alerts moved to Ideas: the calls are its Intraday door, and the full page is its Alerts desk.
-  ['ideas', 'live', 'query', 'lenses', 'priceaction', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
+  ['live', 'query', 'lenses', 'priceaction', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
     assert.equal(owners[t], 'research', `${t} belongs behind Ideas`));
   ['portfolio', 'allocate', 'planner'].forEach(t => assert.equal(owners[t], 'portfolio', `${t} belongs behind Portfolio`));
   /* Setups ("Opportunities now") was removed as a tool: Market's own page
@@ -464,89 +464,31 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.equal(owners.factors, undefined, 'the removed Factors tool is still on the map');
   ['score', 'vocab', 'social'].forEach(t => assert.equal(owners[t], 'me', `${t} belongs in Me`));
 
+  /* The Stock picks page, and the universe-scan card above it, were removed:
+     Ideas' own page shows every list. Asked for the old way, Ideas opens;
+     and no floating scan popup is left to lead back to a page that is gone. */
   await page.evaluate(() => window.AltahaNav.go('research', 'ideas', true));
-  assert.ok(await page.locator('#view-ideas').isVisible());
-  // Since #134 the planets are the week (Mon–Fri), each opening that
-  // session's synopsis; scan progress is carried by the meter alone. These
-  // lines still counted planets lit as scan checkpoints, so the step went red
-  // on main the moment the planets changed meaning.
-  assert.equal(await page.locator('.su-planet').count(), 5, 'one planet per weekday');
-  assert.deepEqual(await page.locator('.su-planet b').allInnerTexts(), ['MON','TUE','WED','THU','FRI']);
-  await page.evaluate(() => window.AltahaUniverse.update({status:'running',done:50,total:100,scored:42}));
-  assert.equal(await page.locator('.su-progress').evaluate(el => el.value), 50);
-  assert.match(await page.locator('.su-detail').innerText(), /50 \/ 100/);
-  await page.evaluate(() => window.AltahaUniverse.update({status:'done'}));
-  assert.equal(await page.locator('.su-progress').evaluate(el => el.value), 100);
-  await page.evaluate(() => window.AltahaUniverse.update({status:'done',stopped_early:true}));
-  assert.match(await page.locator('.su-status').innerText(), /stopped before completion/);
-  await page.evaluate(() => window.AltahaUniverse.update({status:'error'}));
-  await page.evaluate(() => window.AltahaUniverse.update({status:'cached'}));
-  assert.match(await page.locator('.su-status').innerText(), /saved/);
-  // Motion allowed first, so the assertion below is a comparison rather than a
-  // sentence that would pass just as happily against a stylesheet that never
-  // animated anything.
-  // The one planet animation left is the opened day's pulse, so that is what
-  // is asserted under both motion settings.
-  const wed = page.locator('.su-planet').nth(2);
-  await wed.click();
-  assert.equal(await wed.getAttribute('aria-expanded'), 'true');
-  assert.equal(
-    await wed.locator('i').evaluate(el => getComputedStyle(el).animationName), 'su-pulse',
-    'the planet must animate when motion is allowed, or the next assertion proves nothing');
+  await page.locator('#view-ideahub .idk-door').first().waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#view-ideas, #scan-universe, #su-dock, .su-planet').count(), 0, 'the removed Stock picks page left something behind');
+  assert.equal(await page.evaluate(() => typeof window.AltahaUniverse), 'undefined', 'the scan card is still loaded');
+  assert.equal(owners.ideas, undefined, 'the removed Stock picks page is still on the map');
 
-  await page.emulateMedia({reducedMotion:'reduce'});
-  // .su-sweep was removed in 9dd183c and the checkpoint pulse in #134; the
-  // intent is unchanged: under prefers-reduced-motion nothing in the scan
-  // animates, which universe-scan.css enforces with `.scan-universe *`.
-  assert.equal(await wed.locator('i').evaluate(el => getComputedStyle(el).animationName), 'none');
-  await wed.click();
-  assert.equal(await wed.getAttribute('aria-expanded'), 'false');
-  await page.emulateMedia({reducedMotion:'no-preference'});
-
-  // Exercise the real start/poll controller with mocked backend checkpoints.
-  let phase = 'running';
-  const discovered = {symbol:'TEST',name:'Test company',score:72.4,sector:'Industrials',finding:'Setup: Momentum'};
-  await page.route('**/scan/start*', route => route.fulfill({json:{started:true,status:'running',run_id:123,total:100,done:0,scored:0,discoveries:[],planet_batches:[]}}));
-  await page.route('**/scan/status*', route => route.fulfill({json:{status:phase,run_id:123,total:100,done:phase==='done'?100:50,scored:15,elapsed_seconds:65,discoveries:[discovered],planet_batches:[{number:1,count:15,rows:[discovered]}]}}));
-  await page.evaluate(() => startScan(true,false));
-  assert.equal(await page.locator('#scan-results').isVisible(),false);
-  await page.evaluate(() => pollScan());
-  await page.locator('.su-card').first().waitFor();
-  assert.match(await page.locator('.su-card').first().innerText(), /TEST/);
-  assert.equal(await page.locator('header.wrap').isVisible(),false,'scan view retains the empty header');
-  for (const width of [390,768,1280]) {
-    await page.setViewportSize({width,height:900});
-    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false,'live scan overflows at '+width);
-    await page.screenshot({path:path.join(output, width+'-live-universe.png'),fullPage:true});
-  }
-  await page.locator('.su-card summary').first().click();
-  assert.match(await page.locator('.su-card').first().innerText(), /Setup: Momentum/);
-  await page.locator('.su-motion').click();
-  assert.equal(await page.locator('#scan-universe').evaluate(el=>el.classList.contains('su-paused')),true);
-  await page.locator('.su-planet').nth(2).click();
-  const day = page.locator('.su-day');
-  await day.waitFor();
-  assert.match(await day.getAttribute('aria-label'), /Wednesday/);
-  assert.match(await day.innerText(), /Nifty rose 0\.8% to 25,150\./);
-  assert.match(await day.innerText(), /FII \/ FPI[\s\S]*−₹3,694 cr/);
-  // A day with no session on record says so rather than inventing one.
-  await page.locator('.su-planet').nth(0).click();
-  await page.waitForFunction(() => /Monday/.test(document.querySelector('.su-day')?.getAttribute('aria-label') || ''));
-  assert.match(await page.locator('.su-day').innerText(), /No session on record/);
-  await page.locator('.su-day-x').click();
-  assert.equal(await page.locator('.su-planet[aria-expanded=true]').count(), 0);
-  await page.evaluate(() => window.AltahaNav.go('discover','screener',true));
-  await page.locator('#su-dock').waitFor();
-  phase='done'; await page.evaluate(() => pollScan());
-  assert.match(await page.locator('#su-dock').innerText(), /Scan complete/);
-  await page.locator('#su-dock').click();
-  assert.equal(await page.locator('#scan-results').isVisible(),true);
-  assert.equal(await page.locator('#su-dock').isVisible(),false);
-  await page.evaluate(() => window.AltahaUniverse.update({status:'running',run_id:124,total:100,done:0,discoveries:[],planet_batches:[]}));
-  assert.equal(await page.locator('.su-card').count(),0,'old run leaked into fresh scan');
-  await page.evaluate(() => window.AltahaUniverse.update({status:'error'}));
+  /* A fresh scan is the owner's, started from Ideas' page, and its progress
+     is a bar there. Without the admin key there is no button. */
+  assert.equal(await page.locator('#view-ideahub [data-own="scan"]').count(), 0, 'Run a fresh scan is shown without the admin key');
+  await page.evaluate(() => localStorage.setItem('altaha-admin-key', 'test-key'));
+  let scanAsked = 0;
+  await page.route('**/scan/start*', route => { scanAsked++; return route.fulfill({ json: { started: true, status: 'running', total: 100, done: 0 } }); });
+  await page.route('**/scan/status*', route => route.fulfill({ json: { status: 'running', total: 100, done: 50 } }));
+  await page.evaluate(() => window.AltahaIdeasDesk.open('fundamentals'));  // redraw, with the key in place
+  await page.locator('#view-ideahub [data-own="scan"]').click();
+  await page.locator('#view-ideahub .idk-scan-prog').waitFor({ state: 'visible' });
+  assert.equal(scanAsked, 1, 'the scan was not asked for once');
+  assert.match(page.url(), /#ideas\/fundamentals$|\/$|#research\/ideahub$/, 'starting a scan left Ideas');
+  assert.equal(await page.locator('#view-ideahub').isVisible(), true, 'starting a scan opened another page');
   await page.unroute('**/scan/status*');
   await page.unroute('**/scan/start*');
+  await page.evaluate(() => localStorage.removeItem('altaha-admin-key'));
 
   /* ── 3 · Every address the site has published still opens something ──── */
 
@@ -557,8 +499,17 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
               `${hash} no longer opens #${viewId}`);
   }
   await shows('#screener', 'view-screener');
-  await shows('#ideas', 'view-ideas');
-  await shows('#research/ideas', 'view-ideas');
+  // The removed Stock picks page's addresses open Ideas, at the list they name.
+  await shows('#ideas', 'view-ideahub');
+  await shows('#research/ideas', 'view-ideahub');
+  await shows('#ideas/long', 'view-ideahub');
+  assert.deepEqual(await page.evaluate(() => { const s = window.AltahaIdeasDesk.state(); return [s.pillar, s.chosen.fundamentals, location.hash]; }),
+                   ['fundamentals', 'long', '#ideas/fundamentals/long'], '#ideas/long did not open Long term on the desk');
+  await shows('#research/ideas/flow', 'view-ideahub');
+  assert.deepEqual(await page.evaluate(() => { const s = window.AltahaIdeasDesk.state(); return [s.pillar, s.chosen.technicals, location.hash]; }),
+                   ['technicals', 'flow', '#ideas/technicals/flow'], '#research/ideas/flow did not open Money flow on the desk');
+  await shows('#ideas/week', 'view-ideahub');
+  assert.equal(await page.evaluate(() => window.AltahaIdeasDesk.state().chosen.fundamentals), 'month', 'an old list name did not open the list that replaced it');
   // The Tracker became the Track record, one page with the dated calls.
   await shows('#portfolio/tracker', 'view-calls');
   await shows('#research/tracker', 'view-calls');
@@ -621,7 +572,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await page.evaluate(() => window.AltahaNav.go('research', null, true));
   await page.locator('#view-ideahub .idk-door').first().waitFor({ state: 'visible' });
   assert.equal(await page.locator('#view-ideahub .idk-door').count(), 3);
-  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 11);
+  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 10);
   await page.evaluate(() => window.AltahaNav.go('portfolio', null, true));
   await page.locator('#view-money .dr-pfhero').waitFor({ state: 'visible' });
   assert.match(page.url(), /#portfolio\/money$/);

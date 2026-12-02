@@ -155,21 +155,21 @@ input, select, textarea{ font-family:var(--font-sans); font-size:var(--fs-input)
 .hzrow > .hz.active{ background:var(--highlight-subtle); border-color:transparent; color:var(--highlight-text) }
 .hzrow > .hz.active small{ color:inherit; opacity:.74 }
 
-/* `#genbtn` and `#pf_go` were dressed by id; `#genbtn2` and the Planner's twin
-   were not, and shipped as system buttons. */
-#genbtn, #genbtn2, #pf_go, #rgo, #optgo{
+/* `#genbtn` and `#pf_go` were dressed by id; the Planner's twin was not, and
+   shipped as a system button. */
+#genbtn, #pf_go, #rgo, #optgo{
   font-family:var(--font-sans); font-weight:500; font-size:var(--fs-body);
   letter-spacing:normal; cursor:pointer;
 }
-#genbtn2, #pf_go{
+#pf_go{
   height:var(--control-h); padding:0 var(--sp-6);
   background:var(--accent); color:var(--on-accent); border:1px solid transparent;
   border-radius:var(--ty-pill);
   transition:background-color var(--t-fast) var(--ease);
 }
-#genbtn2:hover:not(:disabled), #pf_go:hover:not(:disabled){ background:var(--accent-hover) }
-#genbtn2:disabled, #pf_go:disabled{ opacity:.45; cursor:default }
-#genbtn2:focus-visible, #pf_go:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+#pf_go:hover:not(:disabled){ background:var(--accent-hover) }
+#pf_go:disabled{ opacity:.45; cursor:default }
+#pf_go:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
 
 /* The holdings table's column headings wrapped to three lines because the
    optional-field hint was set in the same uppercase mono as the heading. */
@@ -184,7 +184,6 @@ input, select, textarea{ font-family:var(--font-sans); font-size:var(--fs-input)
 #view-results .searchrow,
 #view-options .searchrow,
 #view-vocab .searchrow{ margin-inline:0 }
-#view-ideas .ideas-note,
 #view-live .ideas-note,
 #view-filings .ideas-note,
 #view-tracker .ideas-note{ margin-inline:0; text-align:left }
