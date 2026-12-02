@@ -42,6 +42,21 @@
      #ideas/intraday[/select|classic]
    and the old ones: #discover/live, #live and ?go=live open Intraday.
 
+   RUNNING THINGS (the owner)
+   Every reader sees when the lists were last ranked. A browser holding the
+   admin key (localStorage 'altaha-admin-key', the one the Alerts page and
+   the Stock picks page already use; "Owner" at the foot of the page sets
+   it) also gets the buttons that run things: a fresh universe scan on the
+   Fundamentals and Technicals doors (/scan/start, which ranks every list),
+   and the live scanner's Start and Scan once on the Intraday door. A
+   refusal (a scan already cached, too little memory) is said in words with
+   the one override it allows, as the Stock picks page does.
+
+   TELEGRAM
+   The Intraday door carries the join button for the public channel, from
+   the server's own link (/breakouts/status telegram.join_url), and only
+   ever a t.me address.
+
    NOTHING HERE IS A RECOMMENDATION
    Lists and calls are measurements. Every word describes; none advises.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -123,7 +138,10 @@
     ['forum.html', 'Forum', '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5.6a3.2 3.2 0 0 1 0 5.8M17.6 15.2c1.8.6 3 2.2 3.4 4.8"/>']
   ];
 
+  var TG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9-8.2c.4-.4-.1-.6-.6-.2L6.3 13.2 1.5 11.7c-1-.3-1.1-1 .2-1.5L20.6 3c.9-.3 1.6.2 1.3 1.3Z"/></svg>';
+  var KEY_STORE = 'altaha-admin-key';
   var STAR = '<svg class="idk-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.5.8-4.8 4.5 1.2 6.4L12 17.3l-5.7 3.1 1.2-6.4-4.8-4.5 6.5-.8z"/></svg>';
+  var RUN = '<svg class="idk-run" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>';
   var ARROW = '<svg class="idk-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
 
   /* ── Small helpers ────────────────────────────────────────────────────── */
@@ -185,7 +203,10 @@
     alertsBusy: false,
     skew: 0,            // the server's clock minus this one
     timer: null,
-    on: false           // Ideas is the page on screen
+    on: false,          // Ideas is the page on screen
+    scan: { status: 'idle', done: 0, total: 0, note: '', offer: '', timer: null },
+    ownerMsg: '',       // the last owner action's answer, kept until the next
+    ownerBusy: ''       // the owner button waiting on the server
   };
 
   /* ── Addresses ────────────────────────────────────────────────────────── */
@@ -234,6 +255,141 @@
     }
   }
 
+  /* ── The owner ────────────────────────────────────────────────────────── */
+
+  function ownerKey() { try { return localStorage.getItem(KEY_STORE) || ''; } catch (e) { return ''; } }
+  function isOwner() { return !!ownerKey(); }
+  /* One call that needs the key. A key the server refuses is forgotten, and
+     the page says so rather than prompting again in a loop. */
+  function ownerCall(path, method) {
+    var k = ownerKey();
+    if (!k) return Promise.resolve({ ok: false, status: 401, body: {} });
+    return fetch(API + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(k), { method: method || 'GET' })
+      .then(function (res) {
+        return res.json().catch(function () { return {}; }).then(function (body) {
+          if (res.status === 401) { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
+          return { ok: res.ok, status: res.status, body: body || {} };
+        });
+      })
+      .catch(function () { return { ok: false, status: 0, body: {} }; });
+  }
+  var KEY_REFUSED = 'That admin key was not accepted. Press Owner at the foot of the page to enter it again.';
+
+  /* When the lists were ranked, for everybody; the scan button, for the owner. */
+  function scanBarHTML(p) {
+    var P = picks(), first = null;
+    p.lists.forEach(function (k) { var d = S.lists[k]; if (!first && d && d.scanned_at) first = d; });
+    var when = first && P && P.updatedText ? P.updatedText(first) : '';
+    var sc = S.scan, run = sc.status === 'running';
+    var pct = run && sc.total ? Math.round(sc.done / sc.total * 100) : 0;
+    return '<div class="idk-scanbar" id="idk-scanbar" aria-live="polite">' +
+      '<p class="idk-scan-when">' + p.lists.length + ' strategies · ranked after every close' + (when ? ' · ' + esc(when) : '') + '</p>' +
+      (isOwner() ? '<div class="idk-owner-tools">' +
+        (run
+          ? '<span class="idk-scan-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>' +
+            '<span class="idk-owner-msg">Scanning' + (sc.total ? ' ' + sc.done.toLocaleString('en-IN') + ' of ' + sc.total.toLocaleString('en-IN') : '') + '…</span>'
+          : '<button type="button" class="idk-ownbtn" data-own="scan">' + RUN + 'Run a fresh scan</button>') +
+        (sc.note ? '<span class="idk-owner-msg">' + esc(sc.note) + '</span>' : '') +
+        (sc.offer === 'force' ? '<button type="button" class="idk-ownbtn is-quiet" data-own="scan-force">Scan again anyway</button>' : '') +
+        (sc.offer === 'anyway' ? '<button type="button" class="idk-ownbtn is-quiet" data-own="scan-anyway">Scan anyway (may restart the site)</button>' : '') +
+      '</div>' : '') +
+    '</div>';
+  }
+  function paintScan() {
+    var bar = $('idk-scanbar');
+    if (bar && S.pillar !== 'intraday') bar.outerHTML = scanBarHTML(pillar(S.pillar));
+  }
+
+  /* A fresh universe scan: every list is ranked again. */
+  function startScan(mode) {
+    var sc = S.scan;
+    sc.note = ''; sc.offer = ''; sc.status = 'running'; sc.done = 0; sc.total = 0;
+    paintScan();
+    var qs = mode === 'anyway' ? '?force=true&ignore_memory=true' : mode === 'force' ? '?force=true' : '';
+    ownerCall('/scan/start' + qs).then(function (r) {
+      var b = r.body || {};
+      if (r.ok && (b.started || b.reason === 'already_running')) {
+        sc.done = b.done || 0; sc.total = b.total || 0;
+        pollScan();
+        return;
+      }
+      sc.status = 'idle';
+      if (r.status === 401) sc.note = KEY_REFUSED;
+      else if (b.reason === 'cached') { sc.note = 'Today’s scan is already in, so the lists are current.'; sc.offer = 'force'; }
+      else if (b.reason === 'low_memory') {
+        sc.note = 'Too little memory free to scan safely' + (finite(b.headroom_mb) ? ' (' + Math.round(b.headroom_mb) + ' MB free, a scan needs about ' + Math.round(b.needs_headroom_mb) + ' MB)' : '') + '.';
+        sc.offer = 'anyway';
+      }
+      else sc.note = b.message || b.detail || (r.status ? 'The engine refused to start a scan (HTTP ' + r.status + ').' : 'The engine could not be reached. It may be waking up; try again in a minute.');
+      paintScan();
+    });
+  }
+  function pollScan() {
+    clearTimeout(S.scan.timer);
+    S.scan.timer = setTimeout(function () {
+      getJSON('/scan/status', 15000).then(function (st) {
+        var sc = S.scan;
+        if (st && st.status === 'running') {
+          sc.done = st.done || 0; sc.total = st.total || 0;
+          paintScan(); pollScan();
+          return;
+        }
+        sc.status = 'idle';
+        if (!st) { sc.note = 'Lost touch with the scan. It may still be running; the lists refresh after it ends.'; paintScan(); return; }
+        sc.note = st.error ? 'The scan stopped: ' + st.error
+          : st.stopped_early ? (st.stopped_reason || 'The scan stopped before the end.') : 'Scan finished. The lists are fresh.';
+        // Every list is ranked by the scan: ask for each again, past the cache.
+        PILLARS.forEach(function (p) { p.lists.forEach(function (k) { loadList(k, true, true); }); });
+        paintScan();
+      });
+    }, 3000);
+  }
+
+  /* The live scanner, on the Intraday door. */
+  function ownerLive(action) {
+    S.ownerBusy = action; S.ownerMsg = '';
+    paintPanel(false);
+    ownerCall(action === 'live-start' ? '/intraday/start' : '/intraday/scan', 'POST').then(function (r) {
+      var b = r.body || {};
+      S.ownerBusy = '';
+      S.ownerMsg = r.status === 401 ? KEY_REFUSED
+        : !r.ok ? (b.detail || (r.status ? 'The scanner refused (HTTP ' + r.status + ').' : 'The scanner could not be reached.'))
+        : action === 'live-start' ? 'Scanner started, watching ' + (b.watchlist_size || 0) + ' stocks.'
+        : b.count ? b.count + (b.count === 1 ? ' call' : ' calls') + ' fired on that pass.' : 'One pass made. No call fired.';
+      loadAlerts().then(schedule);
+    });
+  }
+  function ownerLiveHTML() {
+    if (!isOwner()) return '';
+    var a = S.alerts, running = !!(a && a.d && a.d.running);
+    return '<div class="idk-owner" aria-live="polite"><span class="idk-owner-tag">Owner</span>' +
+      '<span class="idk-owner-state"><i class="idk-pulse' + (running ? '' : ' is-off') + '" aria-hidden="true"></i>Scanner ' + (running ? 'running' : 'stopped') + '</span>' +
+      '<button type="button" class="idk-ownbtn" data-own="live-start"' + (S.ownerBusy ? ' disabled' : '') + '>' + RUN +
+        (S.ownerBusy === 'live-start' ? 'Starting…' : running ? 'Restart live scanner' : 'Start live scanner') + '</button>' +
+      '<button type="button" class="idk-ownbtn is-quiet" data-own="live-scan"' + (S.ownerBusy ? ' disabled' : '') + '>' +
+        (S.ownerBusy === 'live-scan' ? 'Scanning…' : 'Scan once now') + '</button>' +
+      (S.ownerMsg ? '<span class="idk-owner-msg">' + esc(S.ownerMsg) + '</span>' : '') +
+    '</div>';
+  }
+
+  /* The join button for the public Telegram channel: the server's link, and
+     only a t.me one. */
+  function tgURL() {
+    var tg = (S.alerts && S.alerts.b && S.alerts.b.telegram) || {};
+    return /^https:\/\/(t|telegram)\.me\/[A-Za-z0-9_+\-]{5,64}$/.test(tg.join_url || '') ? tg.join_url : '';
+  }
+  function telegramHTML() {
+    var url = tgURL();
+    if (!url) {
+      return isOwner() ? '<p class="idk-owner-msg idk-tg-missing">No Telegram join button yet: set TELEGRAM_PUBLIC_CHAT_ID to the channel’s @name on Render.</p>' : '';
+    }
+    return '<a class="idk-tg" href="' + esc(url) + '" target="_blank" rel="noopener">' +
+      '<span class="idk-tg-ic">' + TG + '</span>' +
+      '<span class="idk-tg-t"><b>Get every call on Telegram</b><small>Free. ★ Select and Classic calls the moment they fire. Opens Telegram, then tap Join.</small></span>' +
+      '<span class="idk-tg-go">Join channel ' + ARROW + '</span>' +
+    '</a>';
+  }
+
   /* ── The page ─────────────────────────────────────────────────────────── */
 
   function shell() {
@@ -246,7 +402,8 @@
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
       toolsHTML() +
-      '<p class="idk-disc">Lists and alerts are measurements, not recommendations. The past does not promise the future.</p>' +
+      '<p class="idk-disc">Lists and alerts are measurements, not recommendations. The past does not promise the future. ' +
+        '<button type="button" class="idk-ownerlink" data-own="owner">Owner</button></p>' +
     '</div>';
   }
 
@@ -339,20 +496,22 @@
       '<b>' + Math.round(t.up_pct) + '/100</b> up · <b class="' + tone(t.avg_pct) + '">' + signed(t.avg_pct) + '</b> avg</span>';
   }
 
+  /* A list as a compact tile: its name and how long it is held on one line,
+     its count and its record on the next. What the list is, in a sentence,
+     is under the picks heading, and the picks themselves are just below, so
+     the tile does not repeat either. */
   function stratHTML(key, i, pid) {
     var s = STRATS[key], d = S.lists[key], on = S.chosen[pid] === key;
     var rows = d && d.rows ? d.rows : [];
-    var count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i>'
-      : d === false ? '—' : plural(rows.length, 'pick', 'picks');
-    var tick = rows.slice(0, 3).map(function (r) { return '<span class="idk-tick">' + esc(r.symbol) + '</span>'; }).join('');
-    if (d && d.available !== false && !rows.length) tick = '<span class="idk-tick-none">' + esc(d.empty_text ? 'None this scan' : 'Nothing passed this scan') + '</span>';
-    return '<button type="button" class="idk-strat' + (on ? ' on' : '') + '" data-list="' + key + '" aria-pressed="' + on + '" style="--i:' + i + '">' +
-      '<span class="idk-strat-top"><span class="idk-hold">' + esc(s.hold) + '</span><span class="idk-count">' + count + '</span></span>' +
+    var count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i> picks'
+      : d === false ? '— picks' : plural(rows.length, 'pick', 'picks');
+    return '<button type="button" class="idk-strat' + (on ? ' on' : '') + '" data-list="' + key + '" aria-pressed="' + on + '" style="--i:' + i + '"' +
+      ' title="' + esc(s.line) + '">' +
       (SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>' : '') +
-      '<span class="idk-strat-name">' + esc(s.label) + '</span>' +
-      '<span class="idk-strat-line">' + esc(s.line) + '</span>' +
-      proofHTML(d) +
-      '<span class="idk-ticks">' + tick + '</span>' +
+      '<span class="idk-strat-main">' +
+        '<span class="idk-strat-row"><span class="idk-strat-name">' + esc(s.label) + '</span><span class="idk-hold">' + esc(s.hold) + '</span></span>' +
+        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + proofHTML(d) + '</span>' +
+      '</span>' +
     '</button>';
   }
 
@@ -385,7 +544,8 @@
   function picksHTML(key) {
     var s = STRATS[key], d = S.lists[key], P = picks();
     var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
-      '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2></div>' +
+      '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
+      '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' +
       '<p class="idk-picks-meta">' + (d && P && P.updatedText ? esc(P.updatedText(d)) + ' · ' : '') + 'Held ' + esc(s.hold.replace(/^~ /, 'about ')) + '</p></header>';
     var body;
     if (d === undefined || d === null) {
@@ -411,7 +571,7 @@
   function listPanel(p) {
     var key = S.chosen[p.id];
     var grid = p.id === 'technicals' ? 'idk-strats is-five' : 'idk-strats is-three';
-    return '<div class="' + grid + '" role="group" aria-label="' + esc(p.name) + ' strategies">' +
+    return scanBarHTML(p) + '<div class="' + grid + '" role="group" aria-label="' + esc(p.name) + ' strategies">' +
       p.lists.map(function (k, i) { return stratHTML(k, i, p.id); }).join('') + '</div>' +
       '<div id="idk-picks">' + picksHTML(key) + '</div>';
   }
@@ -559,7 +719,7 @@
   function intradayPanel() {
     var L = logic(), a = S.alerts;
     if (!L || !a) {
-      return '<div class="idk-tape is-wait"><p class="idk-quiet">' + (S.alertsTried
+      return ownerLiveHTML() + '<div class="idk-tape is-wait"><p class="idk-quiet">' + (S.alertsTried
         ? 'The alerts could not be reached just now. This tries again every minute. ' +
           '<button type="button" class="idk-retry" data-retry="alerts">Try again</button>'
         : '<i class="idk-wait" aria-hidden="true"></i> Connecting to the scanner…') + '</p></div>';
@@ -567,7 +727,7 @@
     var rows = (a.d && a.d.alerts_today) || [];
     var c = alertCounts();
     var guest = signedOut();
-    var out = '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + laneSwitch(c);
+    var out = ownerLiveHTML() + '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + telegramHTML() + laneSwitch(c);
     var items = L.items(rows, S.lane);
     var first = L.firstCall && L.firstCall(a.b && a.b.lanes) || '9:25 am';
     out += '<div class="idk-calls" id="idk-calls" role="tabpanel" aria-labelledby="idk-lane-' + S.lane + '">';
@@ -646,11 +806,11 @@
 
   /* ── Data ─────────────────────────────────────────────────────────────── */
 
-  function loadList(key, force) {
+  function loadList(key, force, fresh) {
     var P = picks();
     if (!P || !P.load || (S.asked[key] && !force)) return;
     S.asked[key] = true;
-    P.load(key).then(function (d) {
+    P.load(key, !!fresh).then(function (d) {
       S.lists[key] = d || false;
       if (!d) S.asked[key] = false;
       paintDoors();
@@ -663,6 +823,7 @@
           if (had) { var n = S.host.querySelector('.idk-strat[data-list="' + key + '"]'); if (n) n.focus(); }
         }
         if (S.chosen[p.id] === key) { paintPicks(); loadQuotes(key); }
+        paintScan();
       }
     });
   }
@@ -778,6 +939,8 @@
       if (strat) { chooseList(strat.dataset.list); return; }
       var lane = t.closest('.idk-seg-b');
       if (lane) { chooseLane(lane.dataset.lane); return; }
+      var own = t.closest('[data-own]');
+      if (own) { ownerAction(own.dataset.own); return; }
       var retry = t.closest('[data-retry]');
       if (retry) {
         var k = retry.dataset.retry;
@@ -816,6 +979,23 @@
       if (to.dataset.pillar) choosePillar(to.dataset.pillar, true);
       else if (to.dataset.lane) { chooseLane(to.dataset.lane); var b = $('idk-lane-' + to.dataset.lane); if (b) b.focus(); }
     });
+  }
+
+  function ownerAction(what) {
+    if (what === 'scan') startScan('');
+    else if (what === 'scan-force') startScan('force');
+    else if (what === 'scan-anyway') startScan('anyway');
+    else if (what === 'live-start' || what === 'live-scan') ownerLive(what);
+    else if (what === 'owner') {
+      if (isOwner()) {
+        if (window.confirm('Sign out of owner mode on this browser?')) { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
+      } else {
+        var k = window.prompt('Admin key (the ADMIN_KEY set on Render):') || '';
+        if (k) { try { localStorage.setItem(KEY_STORE, k.trim()); } catch (e) {} }
+      }
+      S.ownerMsg = ''; S.scan.note = ''; S.scan.offer = '';
+      paintAll(false);
+    }
   }
 
   /* Ideas came on screen, or went off it. */

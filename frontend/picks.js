@@ -556,9 +556,10 @@
   var API = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE
     : ((typeof window !== 'undefined' && window.API_BASE) || 'https://taha-project.onrender.com');
 
-  function load(key) {
+  /* `fresh`: ask again even inside the two minutes, as after a new scan. */
+  function load(key, fresh) {
     var hit = cache[key];
-    if (hit && Date.now() - hit.at < FRESH_MS) return Promise.resolve(hit.data);
+    if (!fresh && hit && Date.now() - hit.at < FRESH_MS) return Promise.resolve(hit.data);
     var ctl = null, timer = null;
     try { ctl = new AbortController(); } catch (e) {}
     if (ctl) timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000);
