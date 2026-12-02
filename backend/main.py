@@ -7104,6 +7104,18 @@ def cron_tick():
         _start_digest_clock()
     except Exception:
         pass
+    # WOW orders are read when the page is opened; on a day nobody opens it
+    # a new order would never reach Telegram. So the tick reads them too,
+    # on weekdays while companies file (feed() reads at most every 10
+    # minutes, behind the answer, and posts each new WOW order once).
+    wow_reading = False
+    if wow_orders is not None and getattr(wow_orders, "WOW_TELEGRAM", "off") != "off":
+        try:
+            t = intraday.now_ist()
+            if t.weekday() < 5 and 8 <= t.hour < 22:
+                wow_reading = bool(wow_orders.feed(days=7).get("reading"))
+        except Exception:
+            pass
     fired, marked = [], 0
     if intraday.market_open() and intraday._state["running"]:
         try:
@@ -7131,7 +7143,7 @@ def cron_tick():
     return {"awake": True, "scanner_running": intraday._state["running"],
             "revived": revived, "market_open": intraday.market_open(),
             "fired_now": len(fired), "outcomes_marked": marked,
-            "forward_returns_labelled": labelled}
+            "forward_returns_labelled": labelled, "wow_reading": wow_reading}
 
 
 _autostart_intraday()

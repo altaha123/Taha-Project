@@ -668,6 +668,27 @@ def test_select_confirming_an_earlier_classic_call_is_a_short_line(loop, clock):
     assert sel["tg_card"] is False and sel["tg_public"] is False
 
 
+def test_a_group_on_full_cards_hears_the_confirm_and_the_follow_ups(loop, clock, monkeypatch):
+    d, n, set_engine = loop
+    group = []
+    n.public_full = lambda: True
+    n.send_group = lambda t: group.append(t) or True
+    monkeypatch.setattr(intraday, "ALERT_UPDATES_TG", "target")
+    logged().append(call(symbol="X", time="10:02", level=100.0, tg_card=True, tg_public=True))
+    set_engine([[call(symbol="X", time="10:20", level=100.05, score=85, engine="select",
+                      entry=100.7, stop=100.0, target=102.1)]])
+    clock.set(10, 20)
+    intraday.scan_once()
+    assert len(n.plain) == 1 and group == n.plain            # the same line, both chats
+    logged().append(call(symbol="WIN", time="10:25", tg_card=True, tg_public=True))
+    logged().append(call(symbol="MINE", time="10:25", tg_card=True, tg_public=False))
+    clock.set(10, 30)
+    d.quotes.update(quotes(WIN=102.6, MINE=102.6))
+    intraday.scan_once()
+    assert [t for t in n.plain if "hit the target" in t] and len(n.plain) == 3
+    assert len(group) == 2 and "<b>WIN</b>" in group[1]      # not MINE: the group never saw it
+
+
 @pytest.mark.parametrize("lanes", [("select",), "select"])     # a tuple, or the env's text
 def test_a_select_only_public_channel_gets_the_select_call_and_never_twice(loop, clock, monkeypatch, lanes):
     _d, n, set_engine = loop
@@ -725,6 +746,7 @@ def test_a_classic_only_day_routes_exactly_as_before(loop, clock):
 def test_send_batch_posts_public_rows_and_a_public_only_batch(monkeypatch):
     posts = []
     monkeypatch.setattr(alerts, "TG_PUBLIC", "@chan")
+    monkeypatch.setattr(alerts, "TG_PUBLIC_STYLE", "facts")
     monkeypatch.setattr(alerts, "TG_CHAT", "me")
     monkeypatch.setattr(alerts, "WA_TOKEN", "")
     monkeypatch.setattr(alerts, "_post", lambda chat, text, html_mode=True: posts.append((chat, text)) or (True, "sent"))
@@ -738,6 +760,28 @@ def test_send_batch_posts_public_rows_and_a_public_only_batch(monkeypatch):
     posts.clear()
     alerts.send_batch([call(symbol=f"S{k}") for k in range(7)])
     assert [c for c, _t in posts].count("@chan") == 5        # still at most five
+
+
+def test_the_group_gets_the_owners_card_word_for_word(monkeypatch):
+    posts = []
+    monkeypatch.setattr(alerts, "TG_PUBLIC", "@chan")
+    monkeypatch.setattr(alerts, "TG_PUBLIC_STYLE", "full")
+    monkeypatch.setattr(alerts, "TG_CHAT", "me")
+    monkeypatch.setattr(alerts, "WA_TOKEN", "")
+    monkeypatch.setattr(alerts, "_post", lambda chat, text, html_mode=True: posts.append((chat, text)) or (True, "sent"))
+    monkeypatch.setitem(alerts._LAST, "last_hash", None)
+    rows = [call(symbol="AAA"), call(symbol="BBB", engine="select")]
+    assert alerts.send_batch(rows) is True
+    assert [c for c, _t in posts] == ["me", "@chan"]
+    assert posts[0][1] == posts[1][1]                        # one text, two chats
+    assert "Stop loss" in posts[1][1] and "Target" in posts[1][1]
+    posts.clear()
+    alerts.send_batch([call(symbol=f"S{k}") for k in range(7)])
+    assert [c for c, _t in posts] == ["me", "@chan"] and posts[0][1] == posts[1][1]
+    posts.clear()
+    assert alerts.send_group("x") is True and posts == [("@chan", "x")]
+    monkeypatch.setattr(alerts, "TG_PUBLIC", "")
+    assert alerts.public_full() is False and alerts.send_group("x") is False
 
 
 # ---------------------------------------------------------------------------

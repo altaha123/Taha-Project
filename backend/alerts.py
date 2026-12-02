@@ -51,7 +51,9 @@ are short one-liners, private only, and off unless ALERT_UPDATES_TG asks.
 Environment (unchanged):
     TELEGRAM_BOT_TOKEN        from @BotFather
     TELEGRAM_CHAT_ID          your own chat
-    TELEGRAM_PUBLIC_CHAT_ID   optional public channel, facts only
+    TELEGRAM_PUBLIC_CHAT_ID   optional group or channel
+    TELEGRAM_PUBLIC_STYLE     full (default): the group gets the owner's cards
+                              facts: the older facts-only card
 """
 
 import hashlib
@@ -68,6 +70,12 @@ TG_PUBLIC = os.environ.get("TELEGRAM_PUBLIC_CHAT_ID", "").strip()
 # public chat id is a channel username (@name) the link is built from it.
 # Set this for a private channel's invite link (https://t.me/+...).
 TG_JOIN = os.environ.get("TELEGRAM_CHANNEL_URL", "").strip()
+# What the group gets for a breakout call:
+#   full   the very card the owner's chat gets: buy, stop loss, target (default)
+#   facts  the older facts-only card: what broke, on what volume, the price
+# Publishing entry, stop and target to a public audience is research advice
+# in SEBI's eyes; "facts" is the setting for a group that is not registered.
+TG_PUBLIC_STYLE = (os.environ.get("TELEGRAM_PUBLIC_STYLE", "").strip().lower() or "full")
 
 WA_TOKEN = os.environ.get("WHATSAPP_TOKEN", "").strip()
 WA_PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID", "").strip()
@@ -115,6 +123,19 @@ def join_url():
         if v.startswith("@") and _re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", v[1:]):
             return "https://t.me/" + v[1:]
     return None
+
+
+def public_full() -> bool:
+    """True when the group gets the same call cards as the owner's chat."""
+    return bool(TG_PUBLIC) and TG_PUBLIC_STYLE != "facts"
+
+
+def send_group(text: str) -> bool:
+    """One message to the group, as it is. False when no group is set."""
+    if not TG_PUBLIC or not text:
+        return False
+    ok, _detail = _post(TG_PUBLIC, text)
+    return ok
 
 
 def configured() -> bool:
@@ -582,6 +603,75 @@ def format_day_result(day, alerts):
 
 
 # ---------------------------------------------------------------------------
+# WOW order wins (wow_orders.py): an order big against the company that won it
+# ---------------------------------------------------------------------------
+
+def _crore(v):
+    """450 -> '₹450 cr', 3712.4 -> '₹3,712 cr', 12.35 -> '₹12.35 cr'."""
+    try:
+        v = float(v)
+    except (TypeError, ValueError):
+        return ""
+    return "₹" + (f"{v:,.0f}" if v >= 100 else f"{v:,.2f}".rstrip("0").rstrip(".")) + " cr"
+
+
+def format_wow(r):
+    """
+    One WOW order for Telegram: who won it, how big it is, and how big that
+    is against the company. Every figure is from the company's own filing or
+    the screener's tables, as on the WOW orders page. Returns '' for a row
+    missing the numbers the message is about.
+    """
+    sym = r.get("symbol")
+    if not sym or not r.get("value_cr") or r.get("pct_of_market_cap") is None:
+        return ""
+    lines = [f"🏆 <b>{_e(sym)}</b> · WOW order win"]
+    if r.get("company"):
+        lines.append(_e(r["company"]))
+    lines.append(RULE)
+    val = _crore(r["value_cr"])
+    if r.get("currency_converted"):
+        val += " (converted from dollars)"
+    lines.append(f"💼 Order  <b>{_e(val)}</b>")
+    if r.get("market_cap_cr"):
+        lines.append(f"🏢 Company's market value  {_e(_crore(r['market_cap_cr']))}")
+    lines.append(f"📊 Order = <b>{float(r['pct_of_market_cap']):.1f}%</b> of market value")
+    if r.get("months_of_sales"):
+        yr = f" ({r['sales_year']})" if r.get("sales_year") else ""
+        lines.append(_e(f"📅 About {r['months_of_sales']:g} months of sales{yr}"))
+    lines.append(RULE)
+    for icon, key, label in (("👤", "customer", "From"), ("🛠", "nature", "For"),
+                             ("⏳", "period", "By")):
+        if r.get(key):
+            lines.append(f"{icon} {label}: " + _e(str(r[key])[:160]))
+    if r.get("outsized"):
+        lines.append("⚠️ " + _e("Larger than the whole company: check the filing."))
+    pdf = str(r.get("pdf") or "")
+    if pdf.startswith("https://"):
+        lines.append(f'📄 <a href="{html.escape(pdf, quote=True)}">The filing</a>')
+    tags = " ".join(t for t in (_hashtag(sym), "#OrderWin", "#WOW") if t)
+    lines += ["", _e(tags),
+              "<i>Altaha Screener · from the company's filing, not a recommendation.</i>"]
+    return "\n".join(lines)
+
+
+def send_wow(r) -> bool:
+    """Post one WOW order to the group, and to the owner's chat. True when
+    at least one of them received it."""
+    text = format_wow(r)
+    if not text:
+        return False
+    ok = False
+    if TG_PUBLIC:
+        ok = _post(TG_PUBLIC, text)[0] or ok
+    if TG_CHAT:
+        sent, detail = _post(TG_CHAT, text)
+        _mark(sent, detail)
+        ok = sent or ok
+    return ok
+
+
+# ---------------------------------------------------------------------------
 # Transport
 # ---------------------------------------------------------------------------
 
@@ -698,9 +788,15 @@ def send_batch(rows: list, index_pct=None, total_today=None, clock=None,
         ok, detail = _post(TG_CHAT, text)
         _mark(ok, detail)
 
-    if TG_PUBLIC:
-        for a in public[:5]:
-            _post(TG_PUBLIC, format_public(a))
+    if TG_PUBLIC and public:
+        if public_full():
+            # The group reads exactly what the owner's chat reads: the same
+            # digest, built by the same function, one message per pass.
+            _post(TG_PUBLIC, format_digest(public, index_pct=index_pct,
+                                           total_today=total_today, clock=clock))
+        else:
+            for a in public[:5]:
+                _post(TG_PUBLIC, format_public(a))
     if WA_TOKEN:
         for a in rows[:3]:
             send_whatsapp(a)
@@ -719,6 +815,7 @@ def health() -> dict:
         "channel": "telegram" if (TG_TOKEN and TG_CHAT) else
                    ("whatsapp" if WA_TOKEN else "none"),
         "public_channel": bool(TG_PUBLIC),
+        "public_style": "full" if public_full() else "facts",
         "join_url": join_url(),
         "last_ok": _LAST["ok"],
         "last_at": _LAST["at"],
@@ -769,12 +866,15 @@ def test(sample: dict = None) -> dict:
     ok, detail = send_telegram("<i>Test message, not a real alert.</i>\n\n" +
                                format_digest([sample], index_pct=0.42,
                                              total_today=1, clock="09:28"))
-    public = format_public(sample)
+    public = ("<i>Test message, not a real alert.</i>\n\n" +
+              format_digest([sample], index_pct=0.42, total_today=1, clock="09:28")
+              if public_full() else format_public(sample))
     pub_ok, pub_detail = (None, "not configured")
     if TG_PUBLIC:
         pub_ok, pub_detail = _post(TG_PUBLIC, public)
     return {"telegram_configured": bool(TG_TOKEN and TG_CHAT),
             "public_channel_configured": bool(TG_PUBLIC),
+            "public_style": "full" if public_full() else "facts",
             "whatsapp_configured": bool(WA_TOKEN and WA_PHONE_ID and WA_TO),
             "token_shape": (f"{TG_TOKEN.split(':')[0]}:***" if ":" in TG_TOKEN
                             else ("MALFORMED: no colon in token" if TG_TOKEN else "missing")),

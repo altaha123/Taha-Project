@@ -889,6 +889,10 @@ def scan(days: int = 7, force: bool = False) -> dict:
             reread()
         except Exception:
             pass
+        try:
+            announce(rows)
+        except Exception as e:
+            print(f"[wow] telegram: {type(e).__name__}: {e}", flush=True)
         with _lock:
             _cache.update({"at": time.time(), "rows": rows, "note": note})
         return _payload(rows, note)
@@ -1205,6 +1209,13 @@ def _db():
                         day     TEXT PRIMARY KEY,
                         seen_at TEXT NOT NULL
                     )""")
+                # Which orders have been posted to Telegram, so a restart or
+                # a second scan never posts one twice.
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS posted (
+                        key       TEXT PRIMARY KEY,
+                        posted_at TEXT NOT NULL
+                    )""")
                 conn.commit()
                 _db_ready["done"] = True
         yield conn
@@ -1433,3 +1444,74 @@ def backfill(days: int = 45, max_days: int = 120) -> dict:
             mark_covered([day])
     return {"ok": True, "days": days, "orders_seen": seen,
             "newly_recorded": recorded, "pdfs_read": pdfs}
+
+
+# ---------------------------------------------------------------------------
+# Telegram: each new WOW order, once
+# ---------------------------------------------------------------------------
+
+# "off" stops the posts. Needs TELEGRAM_BOT_TOKEN and a chat or group id.
+WOW_TELEGRAM = (os.environ.get("WOW_TELEGRAM", "").strip().lower() or "on")
+# Only orders filed this recently are posted: the first scan after a deploy
+# must not post a week of old orders at once.
+WOW_TELEGRAM_DAYS = int(os.environ.get("WOW_TELEGRAM_DAYS", "1") or 1)
+WOW_TELEGRAM_MAX = 5          # per scan, a guard against a misread flood
+
+
+def _claim(key: str) -> bool:
+    """True for the first caller to claim this order, False after."""
+    try:
+        with _db() as conn:
+            cur = conn.execute("INSERT OR IGNORE INTO posted (key, posted_at) VALUES (?,?)",
+                               (key, dt.datetime.now(IST).isoformat()))
+            conn.commit()
+            return bool(cur.rowcount)
+    except Exception:
+        return False
+
+
+def _unclaim(key: str):
+    try:
+        with _db() as conn:
+            conn.execute("DELETE FROM posted WHERE key = ?", (key,))
+            conn.commit()
+    except Exception:
+        pass
+
+
+def announce(rows, send=None, today: dt.date = None) -> int:
+    """
+    Post the WOW orders in `rows` that have not been posted yet. Only what
+    a share card would stand behind (_shareable) and only recent filings.
+    A send that fails is unclaimed, so the next scan tries again. Returns
+    how many were posted.
+    """
+    if WOW_TELEGRAM == "off":
+        return 0
+    if send is None:
+        try:
+            import alerts as notify
+        except Exception:
+            return 0
+        if not (notify.TG_TOKEN and (notify.TG_PUBLIC or notify.TG_CHAT)):
+            return 0
+        send = notify.send_wow
+    today = today or dt.datetime.now(IST).date()
+    since = (today - dt.timedelta(days=max(0, WOW_TELEGRAM_DAYS))).isoformat()
+    fresh = [r for r in rows or []
+             if r.get("wow") and _shareable(r) and (r.get("date") or "") >= since]
+    posted = 0
+    for r in fresh[:WOW_TELEGRAM_MAX]:
+        key = _key(r)
+        if not _claim(key):
+            continue
+        ok = False
+        try:
+            ok = bool(send(r))
+        except Exception:
+            ok = False
+        if ok:
+            posted += 1
+        else:
+            _unclaim(key)
+    return posted
