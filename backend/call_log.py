@@ -69,6 +69,8 @@ DATA_DIR/call_log.db, SQLite in WAL mode, standard library only. A call's
 opening date and price are written once and never updated.
 """
 
+from __future__ import annotations
+
 import bisect
 import csv
 import datetime as dt
@@ -93,7 +95,7 @@ IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 # replaced. The old keys stay valid so the calls already in the log keep
 # their labels: this week and momentum were folded into the month and
 # long-term lists in December 2026, and short and medium before them.
-PICK_HORIZONS = ("month", "long")
+PICK_HORIZONS = ("month", "results", "long", "breakout", "technical", "quick", "flow", "emerging")
 # The month and long-term lists kept their keys when they were rebuilt to read
 # company filings (December 2026), so every call already in the log under
 # those keys was made by the price lists they replaced. The first start of
@@ -104,7 +106,10 @@ REKEYED = {"month": "month_old", "long": "long_old"}
 RETIRED_HORIZONS = ("week", "momentum") + tuple(REKEYED.values())
 LEGACY_HORIZONS = ("short", "medium")
 HORIZONS = PICK_HORIZONS + RETIRED_HORIZONS + LEGACY_HORIZONS
-HORIZON_LABEL = {"month": "Swing / This month", "long": "Long-term compounders",
+HORIZON_LABEL = {"month": "Swing / This month", "results": "After results",
+                 "long": "Long-term compounders", "breakout": "Breakouts",
+                 "technical": "Trend pullbacks", "quick": "Swing dips",
+                 "flow": "Money flow", "emerging": "Emerging",
                  "week": "This week", "momentum": "Momentum",
                  "month_old": "This month (earlier list)", "long_old": "Long term (earlier list)",
                  "short": "Short term", "medium": "Medium term"}
@@ -674,12 +679,16 @@ def open_index(horizon: str, prices: dict | None = None) -> dict:
     """{(SYMBOL, setup_key): compact call} for the open calls of one horizon.
     What the Ideas list uses to say how long each row has been there."""
     prices = {str(k).upper(): _num(v) for k, v in (prices or {}).items()}
+    now = dt.datetime.now(dt.timezone.utc)
     out = {}
     for c in _connect().execute("SELECT * FROM calls WHERE status='open' AND horizon=?", (horizon,)):
         now_px = prices.get(c["symbol"], c["last_price"])
+        start = _parse(c["called_at"])
+        days = max(0, (now - start).days) if start else None
         out[(c["symbol"], c["setup_key"] or "")] = {
             "id": c["id"], "called": when(c["called_at"]), "called_price": c["called_price"],
             "called_stance": c["called_stance"], "scans_seen": c["scans_seen"],
+            "days": days, "is_new": (c["scans_seen"] or 0) <= 1,
             "entry": c["entry"], "stop": c["stop"],
             "move_pct": _pct(now_px, c["called_price"])}
     return out

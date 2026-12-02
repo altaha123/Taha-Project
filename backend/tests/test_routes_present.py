@@ -152,6 +152,7 @@ GET     /health
 GET     /health/memory
 GET     /holders
 GET     /ideas
+GET     /ideas/confluence
 GET     /ideas/context
 GET     /ideas/export.csv
 GET     /index/catalog

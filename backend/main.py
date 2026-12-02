@@ -1424,18 +1424,24 @@ def _live_record(horizon):
         since = call_log.recipe_since(horizon, _running_recipe())
         if since is None:
             return None
-        rows = (call_log.listing(horizon=horizon, since=since, limit=1000) or {}).get("rows") or []
+        rows = (call_log.listing(horizon=horizon, since=since, limit=1000,
+                                 prices=_scan_prices(_state["payload"])) or {}).get("rows") or []
     except Exception:
         return None
     priced = [r for r in rows if r.get("move_pct") is not None]
     closed = [r for r in priced if r.get("status") == "closed"]
+    opened = [r for r in priced if r.get("status") != "closed"]
+    best = max(opened, key=lambda r: r["move_pct"]) if opened else None
     return {
         "calls": len(rows),
         "closed": len(closed),
         "closed_up": sum(1 for r in closed if r["move_pct"] > 0),
         "closed_avg_pct": round(sum(r["move_pct"] for r in closed) / len(closed), 2) if closed else None,
-        "open": len(priced) - len(closed),
-        "open_up": sum(1 for r in priced if r.get("status") != "closed" and r["move_pct"] > 0),
+        "open": len(opened),
+        "open_up": sum(1 for r in opened if r["move_pct"] > 0),
+        "open_avg_pct": round(sum(r["move_pct"] for r in opened) / len(opened), 2) if opened else None,
+        "best_open": ({"symbol": best["symbol"], "move_pct": best["move_pct"], "days": best.get("days")}
+                      if best and best.get("move_pct", 0) > 0 else None),
         "since": min((r["called"]["date"] for r in rows if r.get("called")), default=None),
     }
 
@@ -1578,6 +1584,31 @@ def ideas_context(horizon: str = "short"):
         return {"available": False,
                 "message": "Market context feeds are unavailable right now."}
     return to_native({"available": True, **ctx})
+
+
+@app.get("/ideas/confluence")
+def ideas_confluence(limit: int = 8):
+    """
+    Stocks where two or more Ideas desks agree today (e.g., Long Term + Money
+    Flow, or a pick list confirmed by a live Select / Swing alert), plus a
+    compact daily pulse across all eight lists. Never 500s.
+    """
+    p = _state["payload"]
+    if not p:
+        return to_native({"available": False, "rows": [], "pulse": None})
+    try:
+        live = []
+        try:
+            st = intraday.status() if intraday is not None else None
+            if isinstance(st, dict):
+                live = list(st.get("alerts_today") or []) + list(st.get("open_swing") or [])
+        except Exception:
+            live = []
+        out = ideas_engine.confluence(p, live_alerts=live, limit=max(1, min(int(limit), 20)))
+        return to_native({**out, "disclaimer": DISCLAIMER})
+    except Exception as e:
+        return to_native({"available": False, "rows": [], "pulse": None,
+                          "error": f"{type(e).__name__}: {str(e)[:200]}"})
 
 
 # ---------------------------------------------------------------------------
