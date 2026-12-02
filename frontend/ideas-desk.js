@@ -83,12 +83,12 @@
     { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Chart Setups',
       sub: '1–4 months · Breakouts, dips & flow', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
     { id: 'intraday', num: '03', name: 'Intraday Alerts', short: 'Alerts', pill: 'Live',
-      sub: 'Today only · Select & Classic', lists: [], unit: '' }
+      sub: 'Live · Select, Swing & Classic', lists: [], unit: '' }
   ];
   var IDS = PILLARS.map(function (p) { return p.id; });
   /* The removed Stock picks page's addresses: #ideas, #ideas/<list>, #research/ideas[/<list>]. */
   var OLD_PICKS = /^#(?:research\/ideas(?:\/|$)|ideas(?:$|\/(?!fundamentals|technicals|intraday)))/;
-  var LANES = ['select', 'classic'];
+  var LANES = ['select', 'swing', 'classic'];
 
   /* One line each, in plain words, faithful to the server's own description
      of the list (leaders.LISTS). The hold is the one each list was tested on.
@@ -243,7 +243,7 @@
   }
   function addressFor() {
     var a = '#ideas/' + S.pillar;
-    if (S.pillar === 'intraday') return a + (S.lane === 'classic' ? '/classic' : '');
+    if (S.pillar === 'intraday') return a + (S.lane && S.lane !== 'select' ? '/' + S.lane : '');
     var first = pillar(S.pillar).lists[0];
     return a + (S.chosen[S.pillar] !== first ? '/' + S.chosen[S.pillar] : '');
   }
@@ -443,14 +443,26 @@
     return known ? n : null;
   }
 
+  function allAlertRows(d) {
+    var L = logic(), today = (d && d.alerts_today) || [];
+    var extra = (d && d.open_swing) || [];
+    if (!L || !extra.length) return today;
+    var seen = {};
+    today.forEach(function (r) { if (r && r.symbol) seen[L.keyOf(r)] = true; });
+    return today.concat(extra.filter(function (r) { return r && r.symbol && !seen[L.keyOf(r)]; }));
+  }
+
   function alertCounts() {
     var L = logic(), a = S.alerts;
     if (!L || !a || !a.d) return null;
     var rows = a.d.alerts_today || [];
+    var all = allAlertRows(a.d);
+    var isSw = function (r) { return !!(L.isSwing && L.isSwing(r)); };
     return {
       fired: L.countCalls(rows),
       select: rows.filter(L.isSelect).length,
-      classic: rows.filter(function (r) { return r && r.symbol && !L.isSelect(r); }).length,
+      swing: all.filter(isSw).length,
+      classic: rows.filter(function (r) { return r && r.symbol && !L.isSelect(r) && !isSw(r); }).length,
       open: !!a.d.market_open,
       live: !!(a.d.market_open && a.d.running !== false)
     };
@@ -467,8 +479,9 @@
         ? '<span class="idk-door-pill is-live"><i class="idk-pulse" aria-hidden="true"></i>Live · ' + c.fired + ' fired</span>'
         : c ? '<span class="idk-door-pill">Market closed · ' + c.fired + ' today</span>'
         : '<span class="idk-door-pill">' + (S.alertsTried ? 'Not reachable' : 'Connecting') + '</span>';
-      foot = c ? '<span class="idk-door-count"><span class="idk-st-mini">★</span> ' + c.select + ' Select · ' + c.classic + ' Classic</span>'
-               : '<span class="idk-door-count">★ Select · Classic</span>';
+      foot = c ? '<span class="idk-door-count"><span class="idk-st-mini">★</span> ' + c.select + ' Select' +
+                   (c.swing ? ' · ' + c.swing + ' Swing' : '') + ' · ' + c.classic + ' Classic</span>'
+               : '<span class="idk-door-count">★ Select · Swing · Classic</span>';
     } else {
       var n = listTotal(p);
       foot = '<span class="idk-door-count">' + (n === null ? '<i class="idk-wait" aria-hidden="true"></i>' : n) + ' ' + p.unit + '</span>';
@@ -660,15 +673,28 @@
   }
 
   function callHTML(it, sample) {
-    var L = logic(), a = it.rec, sel = L.isSelect(a), sell = a.direction === 'DOWN';
+    var L = logic(), a = it.rec, sel = L.isSelect(a), swg = !!(L.isSwing && L.isSwing(a)), sell = a.direction === 'DOWN';
     var st = L.liveState(a, nowMs());
     var pnl = st.pnl, ltp = st.price || (finite(a.live_price) ? a.live_price : null);
     var pn = L.partnerNote(it);
-    return '<article class="idk-call' + (sel ? ' is-select' : '') + (L.isStopped(a) ? ' is-stopped' : '') + '">' +
+    var clues = [];
+    var trMap = { strong_up: 'Strong uptrend', up: 'Daily uptrend', strong_down: 'Strong downtrend', down: 'Daily downtrend' };
+    if (a.daily_trend && trMap[a.daily_trend]) clues.push(trMap[a.daily_trend]);
+    if (finite(a.coil_ratio) && Number(a.coil_ratio) <= 0.78) clues.push('Tight coil');
+    if (finite(a.rsi14)) clues.push('RSI ' + Math.round(Number(a.rsi14)));
+    if (!sell && finite(a.leader_score) && Number(a.leader_score) >= 70) clues.push('Leader ' + Math.round(Number(a.leader_score)));
+    if (!sell && finite(a.deliv_pct) && finite(a.deliv_mult) && Number(a.deliv_mult) >= 1.5 && Number(a.deliv_pct) >= 45) {
+      clues.push('Delivery ' + Math.round(Number(a.deliv_pct)) + '%');
+    }
+    if (a.filing && a.filing.caution) clues.push('⚠️ News caution');
+    var laneTag = swg ? '<span class="idk-lane is-select">📈 Swing · 5–' + (L.num(a.hold_days) || 15) + 'd</span>'
+      : sel ? '<span class="idk-lane is-select">' + STAR + ' Select</span>'
+      : '<span class="idk-lane">Classic</span>';
+    return '<article class="idk-call' + (sel || swg ? ' is-select' : '') + (L.isStopped(a) ? ' is-stopped' : '') + '">' +
       '<header class="idk-call-h">' +
         '<a class="idk-call-sym" href="stock.html?ticker=' + encodeURIComponent(a.symbol) + '">' + esc(a.symbol) + '</a>' +
         '<span class="idk-side ' + (sell ? 'is-sell' : 'is-buy') + '">' + (sell ? 'SELL' : 'BUY') + '</span>' +
-        (sel ? '<span class="idk-lane is-select">' + STAR + ' Select</span>' : '<span class="idk-lane">Classic</span>') +
+        laneTag +
         badge(st) +
       '</header>' +
       '<div class="idk-call-m">' +
@@ -678,6 +704,7 @@
           (finite(a.score) ? ' · Score ' + Math.round(a.score) : '') + '</span>' +
       '</div>' +
       railHTML(a, st) +
+      (clues.length ? '<p class="idk-call-pair">' + esc(clues.join(' · ')) + '</p>' : '') +
       (pn ? '<p class="idk-call-pair">' + (pn.lane === 'select' ? STAR + ' ' : '') + esc(pn.text) + '</p>' : '') +
       (sample ? '<p class="idk-call-pair">A call that has finished, shown as a sample.</p>' : '') +
     '</article>';
@@ -695,15 +722,16 @@
     var dots = L.tlDots(rows, { now: now, gap: 2.4 }).filter(function (d) { return nowPos === null || d.left <= nowPos + 0.05; });
     function track(lane) {
       var mine = dots.filter(function (d) { return d.lane === lane; });
-      return '<div class="idk-tl-track is-' + lane + '">' +
-        '<span class="idk-tl-lbl">' + (lane === 'select' ? STAR + ' Select' : 'Classic') + '</span>' +
+      var lbl = lane === 'select' ? STAR + ' Select' : lane === 'swing' ? '📈 Swing' : 'Classic';
+      return '<div class="idk-tl-track is-' + (lane === 'swing' ? 'select' : lane) + '">' +
+        '<span class="idk-tl-lbl">' + lbl + '</span>' +
         '<span class="idk-tl-line">' +
           (lane === 'select' ? bands.map(function (b) {
             return '<span class="idk-tl-band' + (b.current ? ' is-now' : '') + '" style="left:' + b.left + '%;width:' + b.width + '%" title="' +
               esc(b.label + ': ' + b.used + ' of ' + b.cap + ' Select slots used') + '"></span>';
           }).join('') : '') +
           mine.map(function (d) {
-            var mark = lane === 'select' ? STAR : '<i></i>';
+            var mark = lane === 'select' || lane === 'swing' ? STAR : '<i></i>';
             var lift = d.stack ? ' style="left:' + d.left + '%;--lift:' + d.stack + '"' : ' style="left:' + d.left + '%"';
             return guest
               ? '<span class="idk-tl-dot is-' + d.tone + '"' + lift + ' aria-hidden="true">' + mark + '</span>'
@@ -712,12 +740,13 @@
           (nowPos !== null ? '<span class="idk-tl-now" style="left:' + nowPos + '%"></span>' : '') +
         '</span></div>';
     }
+    var hasSwing = dots.some(function (d) { return d.lane === 'swing'; });
     var hours = L.tlHours().map(function (h) {
       // Every other hour is dropped on a phone (ideas-desk.css), where they would touch.
       var odd = !h.edge && ['10:00', '12:00', '14:00', '15:00'].indexOf(h.t) >= 0;
       return '<span class="' + (h.edge ? 'is-' + h.edge : '') + (odd ? ' is-minor' : '') + '" style="left:' + h.left + '%">' + h.label + '</span>';
     }).join('');
-    return '<div class="idk-tl">' + track('select') + track('classic') +
+    return '<div class="idk-tl">' + track('select') + (hasSwing ? track('swing') : '') + track('classic') +
       '<div class="idk-tl-hours" aria-hidden="true"><span class="idk-tl-lbl"></span><span class="idk-tl-line">' + hours + '</span></div></div>';
   }
 
@@ -732,22 +761,25 @@
     var status = c.live ? 'Live now' : c.open ? 'Paused' : 'Market closed';
     return '<header class="idk-tape-h">' +
       '<p class="idk-tape-t"><i class="idk-pulse' + (c.live ? '' : ' is-off') + '" aria-hidden="true"></i>' +
-        '<b>Today’s Intraday Tape</b><span>' + esc(status) + (stocks ? ' · Watching ' + stocks.toLocaleString('en-IN') + ' stocks' : '') + '</span></p>' +
+        '<b>Today’s Live Tape</b><span>' + esc(status) + (stocks ? ' · Watching ' + stocks.toLocaleString('en-IN') + ' stocks' : '') + '</span></p>' +
       '<p class="idk-tape-c"><span class="idk-st-mini">★</span> Select: <b>' + c.select + '</b> fired' + esc(slot) +
+        (c.swing ? ' · 📈 Swing: <b>' + c.swing + '</b> open' : '') +
         ' · Classic: <b>' + c.classic + '</b> fired</p>' +
     '</header>';
   }
 
   function laneSwitch(c) {
-    var cap = S.lane === 'select' ? 'Curated high-conviction setups · Paced across 3 sessions'
+    var cap = S.lane === 'select' ? 'Curated intraday setups aligned with daily trend & Nifty · 9:30 am to 2:00 pm'
+      : S.lane === 'swing' ? 'Positional 5–15 day breakouts · daily-close stop · 9:45 am to 3:10 pm'
       : 'Every live breakout and intraday call as it fires';
     return '<div class="idk-lanes">' +
       '<div class="idk-seg" role="tablist" aria-label="Alert lane">' +
         LANES.map(function (l) {
-          var on = S.lane === l, n = l === 'select' ? c.select : c.classic;
+          var on = S.lane === l, n = l === 'select' ? c.select : l === 'swing' ? c.swing : c.classic;
+          var label = l === 'select' ? STAR + ' Select' : l === 'swing' ? '📈 Swing' : 'Classic';
           return '<button type="button" role="tab" class="idk-seg-b' + (on ? ' on' : '') + '" id="idk-lane-' + l + '" data-lane="' + l + '"' +
             ' aria-selected="' + on + '" aria-controls="idk-calls" tabindex="' + (on ? '0' : '-1') + '">' +
-            (l === 'select' ? STAR + ' Select' : 'Classic') + ' <span class="idk-seg-n">(' + n + ')</span></button>';
+            label + ' <span class="idk-seg-n">(' + n + ')</span></button>';
         }).join('') +
       '</div><p class="idk-lane-cap">' + esc(cap) + '</p></div>';
   }
@@ -761,18 +793,20 @@
         : '<i class="idk-wait" aria-hidden="true"></i> Connecting to the scanner…') + '</p></div>';
     }
     var rows = (a.d && a.d.alerts_today) || [];
+    var pool = S.lane === 'swing' ? allAlertRows(a.d) : rows;
     var c = alertCounts();
     var guest = signedOut();
     var out = ownerLiveHTML() + '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + telegramHTML() + laneSwitch(c);
-    var items = L.items(rows, S.lane);
-    var first = L.firstCall && L.firstCall(a.b && a.b.lanes) || '9:25 am';
+    var items = L.items(pool, S.lane);
+    var first = L.firstCall && L.firstCall(a.b && a.b.lanes) || '9:30 am';
+    var laneName = S.lane === 'select' ? '★ Select' : S.lane === 'swing' ? '📈 Swing' : 'Classic';
     out += '<div class="idk-calls" id="idk-calls" role="tabpanel" aria-labelledby="idk-lane-' + S.lane + '">';
     if (guest) {
-      out += guestHTML(rows, c);
+      out += guestHTML(pool, c);
     } else if (!items.length) {
       out += '<p class="idk-quiet idk-calls-empty">' + (c.open
-        ? 'No ' + (S.lane === 'select' ? '★ Select' : 'Classic') + ' call yet today. Calls fire from ' + esc(first) + ' as levels break on heavy volume.'
-        : 'No ' + (S.lane === 'select' ? '★ Select' : 'Classic') + ' call today. The next session opens at 9:15 am; calls fire from ' + esc(first) + '.') + '</p>';
+        ? 'No ' + laneName + ' call yet today. Calls fire from ' + esc(first) + ' as levels break on heavy volume.'
+        : 'No ' + laneName + ' call today. The next session opens at 9:15 am; calls fire from ' + esc(first) + '.') + '</p>';
     } else {
       out += '<div class="idk-call-grid">' + items.map(function (it) { return callHTML(it, false); }).join('') + '</div>';
     }
@@ -808,7 +842,7 @@
   function signinHref() {
     var file = (location.pathname.split('/').pop() || 'index.html');
     if (!/^[a-z][a-z0-9-]*\.html$/.test(file)) file = 'index.html';
-    return 'signin.html?next=' + encodeURIComponent(file + '#ideas/intraday' + (S.lane === 'classic' ? '/classic' : ''));
+    return 'signin.html?next=' + encodeURIComponent(file + '#ideas/intraday' + (S.lane && S.lane !== 'select' ? '/' + S.lane : ''));
   }
 
   /* ── Drawing the workspace ────────────────────────────────────────────── */

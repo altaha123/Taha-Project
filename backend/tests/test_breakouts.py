@@ -319,9 +319,18 @@ def test_what_ships_is_what_the_replay_chose():
     fresh = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fresh)
     assert {k: getattr(fresh, k) for k in SHIPPED} == SHIPPED
-    # Select keeps its own start and its own 15-second look.
+    assert fresh.LANES == ("classic", "select", "swing")
+    # Upgraded ★ Select: 09:30–14:00, 60s hold, 6/day (2/2/2), daily trend + MA wall + Nifty VWAP + wick + burst.
     s = fresh._cfg("select")
-    assert (s["START_MIN"], s["CONFIRM_PASSES"], s["CONFIRM_MIN_GAP_SEC"]) == (10, 2, 15.0)
+    assert (s["START_MIN"], s["END_MIN"], s["CONFIRM_PASSES"], s["CONFIRM_MIN_GAP_SEC"]) == (15, 285, 2, 60.0)
+    assert (s["MAX_DAY"], s["SLOT_OPEN"], s["SLOT_MID"], s["SLOT_PM"]) == (6, 2, 2, 2)
+    assert s["DAILY_TREND"] and s["MA_WALL"] and s["INDEX_VWAP"]
+    assert s["WICK_MAX"] == 0.45 and s["MOM5_MIN"] == 0.05 and s["MIN_BURST_CR"] == 0.4
+    # New 📈 Swing lane: positional 5–15d structural breakouts only.
+    sw = fresh._cfg("swing")
+    assert sw["ALLOWED_KINDS"] == ("BASE", "HIGH52", "HIGH20")
+    assert sw["DAILY_TREND"] == "strict" and sw["MA_WALL"] and not sw["SHORTS"]
+    assert (sw["MIN_RISK"], sw["MAX_RISK"], sw["STOP_ATR"], sw["RR"], sw["HOLD_DAYS"]) == (2.5, 6.5, 1.0, 2.5, 15)
 
 
 def test_as_shipped_a_break_is_a_call_once_it_has_held_a_minute(monkeypatch):
@@ -757,12 +766,14 @@ def test_calls_run_until_three_pm():
 STEP = dt.timedelta(seconds=20)
 
 
-def _lv(up=None, dn=None, sector=None, atr=2.0):
-    return {"c": 108.0, "atr": atr, "v": 1_000_000, "sector": sector, "base": {"n": 80, "w": 12.1},
-            "up": up if up is not None else [{"l": 110.0, "k": "PDH", "s": 2, "also": []},
-                                              {"l": 111.0, "k": "BASE", "s": 4, "also": ["HIGH20"]}],
-            "dn": dn if dn is not None else [{"l": 105.0, "k": "PDL", "s": 2, "also": []},
-                                              {"l": 99.0, "k": "BASE_DN", "s": 4, "also": []}]}
+def _lv(up=None, dn=None, sector=None, atr=2.0, **extra):
+    row = {"c": 108.0, "atr": atr, "v": 1_000_000, "sector": sector, "base": {"n": 80, "w": 12.1},
+           "up": up if up is not None else [{"l": 110.0, "k": "PDH", "s": 2, "also": []},
+                                             {"l": 111.0, "k": "BASE", "s": 4, "also": ["HIGH20"]}],
+           "dn": dn if dn is not None else [{"l": 105.0, "k": "PDL", "s": 2, "also": []},
+                                             {"l": 99.0, "k": "BASE_DN", "s": 4, "also": []}]}
+    row.update(extra)
+    return row
 
 
 def _arm_many(levels):
@@ -795,6 +806,8 @@ def brk(px, vol, **kw):
 @pytest.fixture
 def select_only(monkeypatch):
     monkeypatch.setattr(bo, "LANES", ("select",))
+    # Mechanic tests below advance by STEP = 20s; shipped 60s hold is pinned separately.
+    monkeypatch.setitem(bo.SELECT, "CONFIRM_MIN_GAP_SEC", 15.0)
 
 
 def test_select_waits_one_more_pass_for_the_break_to_hold(select_only):
@@ -823,7 +836,9 @@ def test_select_forgets_a_break_that_falls_back_inside(select_only):
     assert [a["kind"] for a in fired] == ["BO_BASE"]
 
 
-def test_the_opening_burst_cannot_spend_the_whole_day(select_only):
+def test_the_opening_burst_cannot_spend_the_whole_day(select_only, monkeypatch):
+    monkeypatch.setitem(bo.SELECT, "SLOT_OPEN", 3)
+    monkeypatch.setitem(bo.SELECT, "MAX_DAY", 8)
     names = [f"S{k}" for k in range(6)] + ["LATER"]
     _arm_many({s: _lv() for s in names})
     t, vol = play(names, at(9, 35), 5)
@@ -859,7 +874,8 @@ def test_the_opening_burst_cannot_spend_the_whole_day(select_only):
     assert [s["used"] for s in p["slots"]] == [3, 1, 0] and p["used_today"] == 4
 
 
-def test_three_breaks_in_one_sector_send_its_leader_first(select_only):
+def test_three_breaks_in_one_sector_send_its_leader_first(select_only, monkeypatch):
+    monkeypatch.setitem(bo.SELECT, "SLOT_OPEN", 3)
     names = ["P0", "P1", "P2"]
     _arm_many({s: _lv(sector="Power") for s in names})
     t, vol = play(names, at(9, 35), 5)
@@ -1077,6 +1093,7 @@ def test_every_classic_call_carries_what_selects_filters_would_say():
 
 def test_each_lane_reads_its_own_calls_from_the_log(monkeypatch):
     monkeypatch.setattr(bo, "LANES", ("classic", "select"))
+    monkeypatch.setitem(bo.SELECT, "CONFIRM_MIN_GAP_SEC", 15.0)
     called = lambda engine: [{"date": "2026-11-17", "time": "09:58", "symbol": "NEAR", "kind": "BO_BASE",
                               "direction": "UP", "engine": engine, "window": "open"}]
     _arm()
@@ -1102,7 +1119,7 @@ def test_the_radar_shows_one_row_per_stock_with_both_lanes_reasons(monkeypatch):
     assert st["gates"]["select"]["volume"] == 1 and st["gates"]["classic"]["volume"] == 1
     for key in ("lanes", "pacing", "session", "profiles", "checkpoint", "sectors_live", "money_flow"):
         assert key in st
-    assert st["lanes"]["select"]["window"] == "09:25–14:45"
+    assert st["lanes"]["select"]["window"] == "09:30–14:00"
     assert st["rules"]["window"] == "09:20 to 15:00, one alert per stock per direction a day"
 
 
@@ -1113,10 +1130,10 @@ def test_the_page_reads_the_select_budget_in_words():
             "window": "mid"},
            {"date": "2026-11-17", "time": "11:05", "symbol": "C", "kind": "BO_BASE"}]    # classic
     p = bo.pacing(log=log, now=at(11, 42))
-    assert p["session"]["key"] == "mid" and p["used_today"] == 2 and p["cap_day"] == 8
+    assert p["session"]["key"] == "mid" and p["used_today"] == 2 and p["cap_day"] == 6
     assert [s["used"] for s in p["slots"]] == [1, 1, 0]
-    assert p["line"] == "Mid-morning session · 1/3 ★ slots used · Live 11:42 IST"
-    assert bo.pacing(now=at(9, 20))["line"] == "Opening minutes · ★ Select starts 9:25 am · Live 09:20 IST"
+    assert p["line"] == "Mid-morning session · 1/2 ★ slots used · Live 11:42 IST"
+    assert bo.pacing(now=at(9, 20))["line"] == "Opening minutes · ★ Select starts 9:30 am · Live 09:20 IST"
     saturday = dt.datetime(2026, 11, 21, 11, 0, tzinfo=IST)
     assert bo.pacing(now=saturday)["line"] == "Market closed · back at 9:15 am"
 
@@ -1225,6 +1242,7 @@ def _two_stock_vwap_day():
 
 def test_a_vwap_reclaim_on_a_quote_without_vwap_waits_and_the_pass_goes_on(monkeypatch):
     monkeypatch.setattr(bo, "LANES", ("classic", "select"))
+    monkeypatch.setitem(bo.SELECT, "CONFIRM_MIN_GAP_SEC", 15.0)
     t, vol, kw = _two_stock_vwap_day()
     log = []
     log += bo.check_live({"VW1": quote(114.1, vol + 60_000, **kw), "NEAR": quote(108.5, vol + 1_000)},
@@ -1509,3 +1527,121 @@ def test_a_checkpoint_from_before_the_gap_was_kept_still_loads():
     L["armed"][("NEAR", "UP")][111.0]["c"] = 1020.0
     back = bo._lane_from(bo._lane_blob(L))
     assert back["armed"][("NEAR", "UP")][111.0]["c"] == 1020.0 and back["rconf"] == L["rconf"]
+
+
+# ---------------------------------------------------------------------------
+# Upgraded ★ Select indicators & new 📈 Swing positional lane
+# ---------------------------------------------------------------------------
+
+def test_read_daily_computes_trend_rsi_coil_and_moving_averages():
+    up_closes = list(np.linspace(100, 160, 220))
+    r_up = bo.read_daily(frame(up_closes), drop_partial=False)
+    assert r_up["trend"] == "strong_up"
+    assert r_up["ema20"] > r_up["sma50"] > r_up["sma200"]
+    assert 60 <= r_up["rsi14"] <= 100
+    assert r_up["coil"] is not None and r_up["ret20"] > 0
+
+    dn_closes = list(np.linspace(160, 100, 220))
+    r_dn = bo.read_daily(frame(dn_closes), drop_partial=False)
+    assert r_dn["trend"] == "strong_down"
+    assert r_dn["rsi14"] <= 40
+
+
+def test_select_blocks_counter_trend_overhead_ma_wall_and_nifty_vwap(select_only):
+    # 1. Counter-trend long (stock in daily downtrend) is blocked.
+    _arm_many({"NEAR": _lv(trend="strong_down")})
+    t, vol = quiet_tape(at(9, 55), 5)
+    assert bo.check_live(brk(111.3, vol + 60_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "trend"
+
+    # 2. Overhead 50-DMA wall right above the breakout blocks the call.
+    _arm_many({"NEAR": _lv(trend="up", sma50=111.6)})
+    t, vol = quiet_tape(at(9, 55), 5)
+    assert bo.check_live(brk(111.3, vol + 60_000), now=t) == []
+    w = bo.status(now=t)["waiting"][0]
+    assert w["code"] == "ma_wall" and "50-DMA" in w["why"]
+
+    # 3. Nifty trading clearly below its intraday VWAP blocks Select longs.
+    _arm_many({"NEAR": _lv(trend="strong_up")})
+    t, vol = quiet_tape(at(9, 55), 5)
+    assert bo.check_live(brk(111.3, vol + 60_000), now=t, index_vwap_pct=-0.30) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "index_vwap"
+
+
+def test_select_blocks_rejection_wick_and_thin_rupee_burst(select_only):
+    # 1. Stock spiked to 112.1 and faded back to 111.3 (0.72% pullback > 0.45% WICK_MAX).
+    _arm_many({"NEAR": _lv(trend="strong_up")})
+    t, vol = quiet_tape(at(9, 55), 5)
+    bo.check_live(brk(112.1, vol + 30_000), now=t)
+    assert bo.check_live(brk(111.3, vol + 70_000), now=t + STEP) == []
+    assert bo.status(now=t + STEP)["waiting"][0]["code"] == "wick"
+
+    # 2. Thin 5-min rupee turnover (< 0.4 cr) is blocked on a lower-priced/small burst.
+    _arm_many({"NEAR": _lv(trend="strong_up", v=50_000)})
+    t, vol = quiet_tape(at(9, 55), 5, per_pass=100)
+    # 10,000 shares * Rs 111.3 = Rs 0.11 cr < 0.4 cr even though RVOL surge > 2.5x.
+    assert bo.check_live(brk(111.3, vol + 10_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "burst"
+
+
+def test_select_awards_coil_leader_and_delivery_bonuses(select_only):
+    _arm_many({"NEAR": _lv(trend="strong_up", coil=0.68, leader=84, rsi14=63.0)})
+    bo.set_delivery({"NEAR": {"pct": 62.5, "mult": 2.1}}, "2026-11-17")
+    t, vol = quiet_tape(at(9, 55), 5)
+    assert bo.check_live(brk(111.3, vol + 60_000), now=t, index_vwap_pct=0.25) == []
+    fired = bo.check_live(brk(111.4, vol + 70_000), now=t + STEP, index_vwap_pct=0.25)
+    assert len(fired) == 1
+    a = fired[0]
+    assert a["daily_trend"] == "strong_up" and a["coil_ratio"] == 0.68
+    assert a["leader_score"] == 84 and a["deliv_pct"] == 62.5 and a["deliv_mult"] == 2.1
+    assert a["score_parts"]["trend"] == 6.0 and a["score_parts"]["coil"] == 6.0
+    assert a["score_parts"]["leader"] == 6.0 and a["score_parts"]["delivery"] == 5.0
+
+
+def test_swing_lane_fires_positional_breakout_with_atr_stop_and_2_5r_target(monkeypatch):
+    monkeypatch.setattr(bo, "LANES", ("swing",))
+    monkeypatch.setitem(bo.SWING, "CONFIRM_MIN_GAP_SEC", 15.0)
+    _arm_many({"NEAR": _lv(atr=3.2, trend="strong_up", rsi14=62.0, coil=0.70,
+                           leader=82, ema20=106.5, sma50=102.0, sma200=94.0)})
+    # Full-day volume needs to exceed PACE_FLOOR (1.3x) as well as 5-min surge (1.8x).
+    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    fired = bo.check_live(brk(111.5, vol + 100_000), now=t + STEP)
+    assert len(fired) == 1
+    a = fired[0]
+    assert a["engine"] == "swing" and a["call"] == "SWING" and a["horizon"] == "swing"
+    assert a["hold_days"] == 15 and a["rr"] == 2.5
+    assert 2.5 <= a["risk_pct"] <= 6.5
+    assert a["stop"] == pytest.approx(106.5 * 0.995, abs=0.05)   # 20-EMA positional stop
+    risk = a["entry"] - a["stop"]
+    assert a["target"] == pytest.approx(a["entry"] + 2.5 * risk, abs=0.05)
+    assert "Hold 5–15 days" in a["why"]
+
+
+def test_swing_lane_rejects_pdh_downtrend_overbought_rsi_and_low_leader(monkeypatch):
+    monkeypatch.setattr(bo, "LANES", ("swing",))
+    monkeypatch.setitem(bo.SWING, "CONFIRM_MIN_GAP_SEC", 15.0)
+    # 1. Plain PDH is NOT an allowed Swing setup (only BASE / HIGH52 / HIGH20).
+    pdh_only = {"up": [{"l": 111.0, "k": "PDH", "s": 2, "also": []}], "dn": []}
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, leader=80, **pdh_only)})
+    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    assert bo.check_live(brk(111.4, vol + 100_000), now=t + STEP) == []
+
+    # 2. Mixed/downtrend stock is blocked by strict daily trend.
+    _arm_many({"NEAR": _lv(atr=3.0, trend="mixed", rsi14=62.0, leader=80)})
+    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "trend"
+
+    # 3. Overbought daily RSI (> 78) is blocked.
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=83.0, leader=80)})
+    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "rsi"
+
+    # 4. Weak market leader rank (< 50) is blocked.
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, leader=32)})
+    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "leader"

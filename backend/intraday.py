@@ -209,11 +209,11 @@ _UPDATE_EVENTS = {"off": (), "target": ("target",), "t1": ("t1", "target"),
                   "all": ("t1", "target", "stop")}
 
 
-def _lanes(text, default="classic,select"):
-    """'classic,select' -> ('classic', 'select'). 'none' is no lane at all."""
+def _lanes(text, default="classic,select,swing"):
+    """'classic,select,swing' -> ('classic', 'select', 'swing'). 'none' is no lane at all."""
     raw = str(text if text is not None else "").strip().lower() or default
     want = raw.replace(" ", "").split(",")
-    return tuple(n for n in ("classic", "select") if n in want)
+    return tuple(n for n in ("classic", "select", "swing") if n in want)
 
 
 # Which lanes the public channel hears from. One break is still posted once.
@@ -221,10 +221,10 @@ TELEGRAM_PUBLIC_LANES = _lanes(os.environ.get("TELEGRAM_PUBLIC_LANES"))
 # Two calls are one break when they are the same stock, the same side, and
 # their levels sit within this many percent of each other.
 PAIR_PCT = _f("ALERT_PAIR_PCT", 0.15)
-# A runaway guard on the Select lane, far above its own budget (8 a day by
-# default, paced inside breakouts.py). It never binds unless that pacing
-# breaks, and then it keeps a bug from becoming fifty messages.
+# A runaway guard on the Select and Swing lanes, far above their own budgets
+# (paced inside breakouts.py). Never binds unless that pacing breaks.
 SELECT_HARD_CAP = _i("SELECT_HARD_CAP", 24)
+SWING_HARD_CAP = _i("SWING_HARD_CAP", 10)
 # Full sessions only, for a volume profile: 60 of the day's 75 bars.
 PROFILE_MIN_BARS = _i("PROFILE_MIN_BARS", 60)
 # The background jobs call Dhan once per stock; dhan_source already holds
@@ -280,9 +280,15 @@ def _today():
 # ---------------------------------------------------------------------------
 
 def _engine(a):
-    """Which lane made an alert. Rows logged before there were two lanes
+    """Which lane made an alert. Rows logged before there were multiple lanes
     carry no engine: they are Classic."""
     return (a.get("engine") or "classic") if isinstance(a, dict) else "classic"
+
+
+def _is_swing(a):
+    """Whether an alert is a multi-day positional Swing call."""
+    return (isinstance(a, dict)
+            and (_engine(a) == "swing" or a.get("horizon") == "swing" or a.get("call") == "SWING"))
 
 
 def _is_bo(a):
@@ -947,18 +953,29 @@ def _ltp(q):
 
 
 def _open_symbols():
-    """Today's calls still being tracked, so their stocks ride on the bulk
-    quote even if they have left the watch list. Same one request."""
+    """Today's open calls (plus open multi-day Swing calls from recent days),
+    so their stocks ride on the bulk quote even if they left the watch list.
+    Same one request."""
     today = _today()
-    return [a["symbol"] for a in _state["alerts"]
-            if a.get("date") == today and a.get("live_outcome") is None
-            and a.get("entry") is not None and a.get("symbol")]
+    cutoff = (now_ist().date() - dt.timedelta(days=40)).isoformat()
+    out = []
+    for a in _state["alerts"]:
+        if a.get("entry") is None or not a.get("symbol"):
+            continue
+        if _is_swing(a):
+            if (a.get("outcome") is None and a.get("live_outcome") is None
+                    and cutoff <= str(a.get("date") or "") <= today):
+                out.append(a["symbol"])
+        elif a.get("date") == today and a.get("live_outcome") is None:
+            out.append(a["symbol"])
+    return out
 
 
 def _track_live(snap, now=None):
     """
-    Mark every open call of the day to this pass's quote. Returns the
-    follow-ups due, as (alert, event) pairs, for the caller to send.
+    Mark every open call of the day (and open multi-day Swing calls) to this
+    pass's quote. Returns the follow-ups due, as (alert, event) pairs, for the
+    caller to send.
 
     A call is open while it has an entry, a stop and a target, fired at or
     before `now`, and has no live result yet. For each, from the last traded
@@ -968,10 +985,13 @@ def _track_live(snap, now=None):
       t1_hit, t1_time                    the half-book level (one risk) traded
       live_outcome                       STOP, else TARGET, else at the first
                                          pass from 15:15, OPEN_AT_CLOSE
+    Swing calls hold across sessions (5–15 days) and exit on a daily close
+    below stop — so they are NOT stopped on intraday wicks and NOT squared off
+    at 15:15; live tracking only closes a Swing call on TARGET.
     live_exit is the stop or target level itself (the order that would have
     filled), or the 15:15 price. The stop is checked first, as the candle
     reconciliation does. `outcome` is never touched: that is the verdict
-    mark_outcomes() writes from the 5-minute candles after the close.
+    mark_outcomes() writes from the 5-minute or daily candles after the close.
 
     The log is saved at once on any of those events, else at most every
     LIVE_SAVE_SEC. A follow-up is flagged (tg_t1 / tg_target / tg_stop) and
@@ -980,16 +1000,26 @@ def _track_live(snap, now=None):
     """
     now = now or now_ist()
     today = now.date().isoformat()
+    cutoff = (now.date() - dt.timedelta(days=40)).isoformat()
     hhmm = now.strftime("%H:%M")
     closing = now.time() >= SQUARE_OFF
     want = _UPDATE_EVENTS[_updates_mode()]
     follow, moved, tracked = [], False, 0
     with _lock:
         for a in _state["alerts"]:
-            if a.get("date") != today or a.get("live_outcome") is not None:
-                continue
-            if str(a.get("time") or "99:99") > hhmm:
-                continue                    # fired after this quote was taken
+            swing = _is_swing(a)
+            if swing:
+                ad = str(a.get("date") or "")
+                if (a.get("outcome") is not None or a.get("live_outcome") is not None
+                        or not (cutoff <= ad <= today)):
+                    continue
+                if ad == today and str(a.get("time") or "99:99") > hhmm:
+                    continue
+            else:
+                if a.get("date") != today or a.get("live_outcome") is not None:
+                    continue
+                if str(a.get("time") or "99:99") > hhmm:
+                    continue                    # fired after this quote was taken
             entry, stop, target = _flt(a.get("entry")), _flt(a.get("stop")), _flt(a.get("target"))
             if not entry or stop is None or target is None or entry <= 0:
                 continue
@@ -999,8 +1029,8 @@ def _track_live(snap, now=None):
             px = _ltp(snap.get(a.get("symbol")))
             if px is None:
                 # No quote on the closing pass: the last price seen stands in
-                # for the close, rather than leaving the call open all night.
-                if not (closing and _flt(a.get("live_price"))):
+                # for the close, rather than leaving an intraday call open all night.
+                if swing or not (closing and _flt(a.get("live_price"))):
                     continue
                 px = _flt(a["live_price"])
             tracked += 1
@@ -1027,12 +1057,18 @@ def _track_live(snap, now=None):
                     a["t1_hit"], a["t1_time"] = True, hhmm
                     events.append("t1")
             out = exit_ = None
-            if sign * (px - stop) <= 0:
-                out, exit_ = "STOP", stop
-            elif sign * (px - target) >= 0:
-                out, exit_ = "TARGET", target
-            elif closing:
-                out, exit_ = "OPEN_AT_CLOSE", px
+            if swing:
+                # Multi-day positional call: do not stop on intraday wicks or
+                # square off at 3:15 pm. Only close live if target fills.
+                if sign * (px - target) >= 0:
+                    out, exit_ = "TARGET", target
+            else:
+                if sign * (px - stop) <= 0:
+                    out, exit_ = "STOP", stop
+                elif sign * (px - target) >= 0:
+                    out, exit_ = "TARGET", target
+                elif closing:
+                    out, exit_ = "OPEN_AT_CLOSE", px
             if out:
                 a["live_outcome"], a["live_time"], a["live_exit"] = out, hhmm, round(exit_, 2)
                 a["live_pnl_pct"] = round(sign * (exit_ - entry) / entry * 100, 2)
@@ -1115,6 +1151,61 @@ def _regime(snap):
     return None
 
 
+def _regime_vwap(snap):
+    """Index proxy % above or below its own intraday VWAP, or None."""
+    q = snap.get(INDEX_PROXY)
+    if not q:
+        return None
+    try:
+        px = float(q.get("ltp") or 0)
+        vw = float(q.get("vwap") or 0)
+        if px > 0 and vw > 0:
+            return round((px - vw) / vw * 100, 2)
+    except Exception:
+        pass
+    return None
+
+
+_BULLISH_FILINGS = frozenset(("Order win", "Buyback", "Bonus / Split", "Capacity / capex", "Dividend"))
+_BEARISH_FILINGS = frozenset(("Regulatory action", "Pledge"))
+
+
+def _apply_filing_score(a, tag):
+    """Attach a filing tag to an alert and adjust its score directionally.
+    Never mutates the caller's tag dict. Bad filings (regulatory actions,
+    pledges, downgrades, resignations) penalize UP breakouts and mark a
+    plain-English caution flag instead of blindly boosting them."""
+    t = dict(tag)
+    up = a.get("direction", "UP") == "UP"
+    cat = str(t.get("category") or "")
+    line = str(t.get("line") or "").lower()
+    hi = t.get("importance") in ("critical", "high")
+    delta = 0
+    if cat in _BULLISH_FILINGS:
+        if up:
+            delta = 8 if hi else 5
+        else:
+            delta = -4
+            t["caution"] = True
+    elif cat in _BEARISH_FILINGS and "release of pledge" not in line:
+        if up:
+            delta = -10
+            t["caution"] = True
+        else:
+            delta = 6
+    elif cat in ("Credit rating", "Management change") and any(
+            w in line for w in ("downgrade", "resign", "cessation", "demise")):
+        if up:
+            delta = -6
+            t["caution"] = True
+        else:
+            delta = 5
+    else:
+        delta = 5 if hi else 3
+    a["filing"] = t
+    a["score"] = max(0, min(100, int((a.get("score") or 0) + delta)))
+
+
 _pass_lock = threading.Lock()
 
 
@@ -1179,7 +1270,9 @@ def _scan_pass():
             pass
 
     regime_pct = _regime(snap)
+    regime_vwap = _regime_vwap(snap)
     _state["regime"] = regime_pct
+    _state["regime_vwap"] = regime_vwap
 
     # The calls already made are marked to this quote before new ones are
     # looked for, so a call never marks itself on the pass that made it.
@@ -1188,7 +1281,7 @@ def _scan_pass():
     except Exception:
         follow = []
     try:
-        return _new_calls(snap, syms, regime_pct)
+        return _new_calls(snap, syms, regime_pct, index_vwap_pct=regime_vwap)
     finally:
         # Their follow-ups go out last, after this pass has looked for new
         # calls and sent their cards. Each send can wait out Telegram's rate
@@ -1199,7 +1292,7 @@ def _scan_pass():
             _send_update(a_, event)
 
 
-def _new_calls(snap, syms, regime_pct):
+def _new_calls(snap, syms, regime_pct, index_vwap_pct=None):
     """The rest of a pass, on the quote just taken: new calls, legacy and
     breakout, capped, joined with filings, logged and sent."""
     # Opening range: capture live between 09:30-09:40, else backfill once.
@@ -1249,8 +1342,9 @@ def _new_calls(snap, syms, regime_pct):
         try:
             bo_today = [a for a in _alerts_today() if _is_bo(a)]
             done = {(a["symbol"], a.get("direction", "UP")) for a in bo_today
-                    if _engine(a) != "select"}
-            fired.extend(_check_breakouts(snap, regime_pct, done, bo_today))
+                    if _engine(a) == "classic"}
+            fired.extend(_check_breakouts(snap, regime_pct, done, bo_today,
+                                          index_vwap_pct=index_vwap_pct))
         except Exception as e:
             _state["error"] = "breakouts: " + str(e)[:140]
 
@@ -1258,16 +1352,15 @@ def _new_calls(snap, syms, regime_pct):
 
     # THE JOIN. Volume on its own says something happened. Volume with a filing
     # eleven minutes old says what. No retail tool in India puts these two facts
-    # in the same message, and it costs one dictionary lookup.
+    # in the same message, and it costs one dictionary lookup. Scored
+    # directionally so negative filings warn rather than boost a buy.
     if fired and ann is not None:
         try:
             ann.poll_if_stale()
             for a_ in fired:
                 t = ann.tag(a_["symbol"], minutes=120)
                 if t:
-                    a_["filing"] = t
-                    a_["score"] = min(100, a_["score"] + (8 if t["importance"] in
-                                                          ("critical", "high") else 3))
+                    _apply_filing_score(a_, t)
         except Exception:
             pass
 
@@ -1285,26 +1378,29 @@ def _new_calls(snap, syms, regime_pct):
     return fired
 
 
-def _check_breakouts(snap, index_pct, done, log):
-    """One engine pass. `log` goes only to an engine that takes it."""
+def _check_breakouts(snap, index_pct, done, log, index_vwap_pct=None):
+    """One engine pass. Optional args go only to an engine that accepts them."""
     fn = breakouts.check_live
+    kw = {"index_pct": index_pct, "fired": done}
     if _accepts(fn, "log"):
-        return list(fn(snap, index_pct=index_pct, fired=done, log=log) or [])
-    return list(fn(snap, index_pct=index_pct, fired=done) or [])
+        kw["log"] = log
+    if index_vwap_pct is not None and _accepts(fn, "index_vwap_pct"):
+        kw["index_vwap_pct"] = index_vwap_pct
+    return list(fn(snap, **kw) or [])
 
 
 def _cap(fired):
     """
     The daily cap, best first — on Classic and the legacy volume alerts
     only. Better to miss the 16th idea than to train yourself to ignore the
-    notification. ★ Select is paced inside breakouts.py (slots per part of
-    the session, per pass, per sector), so its calls pass straight through,
-    under nothing but SELECT_HARD_CAP, a guard against that pacing breaking.
+    notification. ★ Select and 📈 Swing are paced inside breakouts.py, so
+    their calls pass straight through under nothing but their runaway guards.
     """
     today = _alerts_today()
-    rest = [a for a in fired if _engine(a) != "select"]
+    rest = [a for a in fired if _engine(a) not in ("select", "swing")]
     sel = [a for a in fired if _engine(a) == "select"]
-    room = MAX_ALERTS_DAY - sum(1 for a in today if _engine(a) != "select")
+    swg = [a for a in fired if _engine(a) == "swing"]
+    room = MAX_ALERTS_DAY - sum(1 for a in today if _engine(a) not in ("select", "swing"))
     if room <= 0:
         rest = []
     elif len(rest) > room:
@@ -1312,7 +1408,10 @@ def _cap(fired):
     if SELECT_HARD_CAP > 0:
         left = SELECT_HARD_CAP - sum(1 for a in today if _engine(a) == "select")
         sel = sorted(sel, key=lambda a: -(a.get("score") or 0))[:max(left, 0)]
-    return rest + sel
+    if SWING_HARD_CAP > 0:
+        left_sw = SWING_HARD_CAP - sum(1 for a in today if _engine(a) == "swing")
+        swg = sorted(swg, key=lambda a: -(a.get("score") or 0))[:max(left_sw, 0)]
+    return rest + sel + swg
 
 
 # ---------------------------------------------------------------------------
@@ -1364,9 +1463,9 @@ def _route(fired, earlier):
     Everything else is a full card, as before.
     """
     lanes = _public_lanes()
-    classic_new = [a for a in fired if _is_bo(a) and _engine(a) != "select"]
+    classic_new = [a for a in fired if _is_bo(a) and _engine(a) == "classic"]
     select_new = [a for a in fired if _is_bo(a) and _engine(a) == "select"]
-    classic_old = [a for a in earlier if _is_bo(a) and _engine(a) != "select"]
+    classic_old = [a for a in earlier if _is_bo(a) and _engine(a) == "classic"]
     select_old = [a for a in earlier if _is_bo(a) and _engine(a) == "select"]
 
     carried = {}        # id(classic row) -> the select row whose card carries it
@@ -1474,6 +1573,9 @@ def _heartbeat():
             sel = _select_brief(st)
             if sel and _accepts(notify.format_day_open, "select"):
                 kw["select"] = sel
+            swg = _swing_brief(st)
+            if swg and _accepts(notify.format_day_open, "swing"):
+                kw["swing"] = swg
             # When Classic's calls come, from the engine's own settings: the
             # sentence used to say 9:20 whatever they were.
             classic = (st.get("lanes") or {}).get("classic") or {}
@@ -1492,8 +1594,19 @@ def _select_brief(st):
     if not lane.get("enabled"):
         return None
     frm, _sep, to = str(lane.get("window") or "").replace("-", "–").partition("–")
-    return {"cap_day": lane.get("cap_day") or 8,
-            "from": frm.strip() or "09:25", "to": to.strip() or "14:45"}
+    return {"cap_day": lane.get("cap_day") or 6,
+            "from": frm.strip() or "09:30", "to": to.strip() or "14:00"}
+
+
+def _swing_brief(st):
+    """The 📈 Swing lane's day, for the morning message; None when off."""
+    lane = ((st or {}).get("lanes") or {}).get("swing") or {}
+    if not lane.get("enabled"):
+        return None
+    frm, _sep, to = str(lane.get("window") or "").replace("-", "–").partition("–")
+    return {"cap_day": lane.get("cap_day") or 3,
+            "hold_days": lane.get("hold_days") or 15,
+            "from": frm.strip() or "09:45", "to": to.strip() or "15:10"}
 
 
 MARKS_FILE = os.path.join(DATA_DIR, "intraday_marks.json")
@@ -1839,10 +1952,58 @@ def _money_flow_job(setter, day):
     return len(m)
 
 
+@_quiet("delivery")
+def _ensure_delivery(now=None, sync=False):
+    """
+    Recent NSE delivery % and delivery-rupee multiple per stock, read from
+    special.delivery_trends() once a trading day (08:00 to 15:30). Zero Dhan
+    calls: reads the cached exchange delivery panels.
+    """
+    if breakouts is None:
+        return False
+    setter = getattr(breakouts, "set_delivery", None)
+    if not setter:
+        return False
+    now = now or now_ist()
+    mins = now.hour * 60 + now.minute
+    if now.weekday() >= 5 or not (480 <= mins <= 930):
+        return False
+    day = now.date().isoformat()
+    j = _job("delivery")
+    if j["day"] == day:
+        return False
+    t = j.get("thread")
+    if t is not None and t.is_alive():
+        return False
+    j["day"] = day
+    return _spawn("delivery", _delivery_job, setter, day, sync=sync)
+
+
+def _delivery_job(setter, day):
+    import special
+    res = special.delivery_trends(limit=100) or {}
+    if not res.get("available"):
+        return 0
+    m = {}
+    views = res.get("views") or {}
+    for bucket in ("today", "week", "quiet"):
+        for r in (views.get(bucket) or {}).get("rows") or []:
+            sym = str(r.get("symbol") or "").strip().upper()
+            pct, mult = r.get("deliv_pct"), r.get("mult")
+            if not sym or pct is None or mult is None:
+                continue
+            prev = m.get(sym)
+            if prev is None or float(mult) > prev["mult"]:
+                m[sym] = {"pct": float(pct), "mult": float(mult)}
+    if m:
+        setter(m, day)
+    return len(m)
+
+
 def _ensure_background(now=None):
     """Start whichever background job is due. Never raises."""
     for name, fn in (("profiles", _ensure_bo_profiles), ("orb", _ensure_orb),
-                     ("money_flow", _ensure_money_flow)):
+                     ("money_flow", _ensure_money_flow), ("delivery", _ensure_delivery)):
         try:
             fn(now)
         except Exception as e:
@@ -1902,17 +2063,16 @@ def _pnl_pct(a, last=None):
 def call_record(rows=None):
     """
     The breakout calls' record in plain terms, for the Alerts page: for each
-    of the two kinds of call, how many were made, how many hit the target,
-    how many hit the stop loss, and the average profit or loss per call in
-    percent. Alerts from the older volume scanner are not counted — they
-    were a different system.
+    kind of call, how many were made, how many hit the target, how many hit
+    the stop loss, and the average profit or loss per call in percent. Alerts
+    from the older volume scanner are not counted — they were a different system.
 
     `rows` defaults to every logged Classic call, archive included — the
     record it always was. Pass one lane's rows for that lane's record.
     """
     if rows is None:
-        rows = [a for a in _all_alerts() if _engine(a) != "select"]
-    groups = {"INTRADAY": [], "CONSOLIDATION": []}
+        rows = [a for a in _all_alerts() if _engine(a) not in ("select", "swing")]
+    groups = {"INTRADAY": [], "CONSOLIDATION": [], "SWING": []}
     for a in rows:
         if not str(a.get("kind", "")).startswith("BO_"):
             continue
@@ -1922,7 +2082,8 @@ def call_record(rows=None):
         if pct is None:
             pct = _pnl_pct(a)
         if pct is not None:
-            groups.setdefault(a.get("call") or "INTRADAY", []).append((a, pct))
+            grp = "SWING" if _is_swing(a) else (a.get("call") or "INTRADAY")
+            groups.setdefault(grp, []).append((a, pct))
 
     def summary(rows):
         n = len(rows)
@@ -1934,8 +2095,11 @@ def call_record(rows=None):
                 "closed": sum(1 for a, _p in rows if a["outcome"] == "OPEN_AT_CLOSE"),
                 "profitable": sum(1 for _a, p in rows if p > 0),
                 "avg_pct": round(sum(p for _a, p in rows) / n, 2)}
-    return {"intraday": summary(groups["INTRADAY"]),
-            "consolidation": summary(groups["CONSOLIDATION"])}
+    out = {"intraday": summary(groups["INTRADAY"]),
+           "consolidation": summary(groups["CONSOLIDATION"])}
+    if groups["SWING"]:
+        out["swing"] = summary(groups["SWING"])
+    return out
 
 
 def _first_touch(up, stop, target, bars):
@@ -1956,6 +2120,96 @@ def _first_touch(up, stop, target, bars):
     return "OPEN_AT_CLOSE"
 
 
+def _bar_day(ts):
+    try:
+        return ts.date().isoformat()
+    except Exception:
+        s = str(ts or "")
+        return s[:10] if len(s) >= 10 and s[4] == "-" else None
+
+
+def _row_for_day(df, day):
+    """The daily bar matching `day`, falling back to the last bar if dates are absent."""
+    if df is None or df.empty:
+        return None
+    try:
+        for i in range(len(df) - 1, -1, -1):
+            if _bar_day(df.index[i]) == day:
+                return df.iloc[i]
+    except Exception:
+        pass
+    return df.iloc[-1]
+
+
+def _mark_swing_alert(a, df, today):
+    """Reconcile a multi-day positional Swing alert against daily bars.
+    Stops only on a daily CLOSE through the stop (never an intraday wick).
+    Targets fill on intraday High (from day 2 onwards) or Close (on entry day).
+    Expires at OPEN_AT_CLOSE after `hold_days` sessions. Returns True if closed."""
+    if a.get("live_outcome") == "TARGET":
+        tgt = _flt(a.get("target"))
+        if tgt is not None:
+            with _lock:
+                a["outcome"] = "TARGET"
+                a["closed_at"] = round(tgt, 2)
+                a["approx"] = False
+                a["source"] = "live"
+                a["r"] = _r_multiple(a, tgt)
+                a["pnl_pct"] = _pnl_pct(a, tgt)
+            return True
+    if df is None or df.empty:
+        return False
+    entry_day = str(a.get("date") or "")
+    entry, stop, target = _flt(a.get("entry")), _flt(a.get("stop")), _flt(a.get("target"))
+    if not entry or stop is None or target is None:
+        return False
+    up = a.get("direction", "UP") == "UP"
+    sign = 1 if up else -1
+    hold_days = int(a.get("hold_days") or 15)
+    rows = []
+    for i in range(len(df)):
+        bd = _bar_day(df.index[i])
+        if bd is not None and entry_day <= bd <= today:
+            rows.append((bd, df.iloc[i]))
+    if not rows:
+        return False
+    sessions = 0
+    last_close = None
+    for bd, row in rows:
+        sessions += 1
+        hi, lo, cl = float(row["High"]), float(row["Low"]), float(row["Close"])
+        last_close = cl
+        hit_stop = (cl <= stop) if up else (cl >= stop)
+        if bd == entry_day:
+            hit_tgt = (cl >= target) if up else (cl <= target)
+        else:
+            hit_tgt = (hi >= target) if up else (lo <= target)
+        out = None
+        if hit_stop:
+            out = "STOP"
+        elif hit_tgt:
+            out = "TARGET"
+        elif sessions >= hold_days:
+            out = "OPEN_AT_CLOSE"
+        if out:
+            exit_px = target if out == "TARGET" else cl
+            with _lock:
+                a["swing_days"] = sessions
+                a["outcome"] = out
+                a["closed_at"] = round(exit_px, 2)
+                a["approx"] = False
+                a["source"] = "daily"
+                a["r"] = _r_multiple(a, exit_px)
+                a["pnl_pct"] = _pnl_pct(a, exit_px)
+            return True
+    if last_close is not None:
+        with _lock:
+            a["swing_days"] = sessions
+            a["last_price"] = round(last_close, 2)
+            a["unrealized_pct"] = round(sign * (last_close - entry) / entry * 100, 2)
+    return False
+
+
 def mark_outcomes():
     """
     Mark open alerts target-hit, stopped-out, or open-at-close.
@@ -1971,20 +2225,40 @@ def mark_outcomes():
     and came back through its stop at 14:00 was recorded as a stop loss: the
     record counted wins as losses whenever the stock later gave the move back.
 
-    With no 5-minute candles for the call, a result the live tracker saw is
-    used (approx, source "live") before the daily bar: the daily bar's high
-    and low include the hours before the call, the tracker's do not. Each
-    marked row says where its result came from: "candles", "live", "daily".
+    Swing calls are held 5–15 sessions and judged on daily candles: daily close
+    for stops, intraday high for targets, or session-N close at expiry.
+
+    With no 5-minute candles for an intraday call, a result the live tracker
+    saw is used (approx, source "live") before the daily bar. Each marked row
+    says where its result came from: "candles", "live", "daily".
     """
     open_alerts = [a for a in _state["alerts"] if a.get("outcome") is None]
     if not open_alerts:
         return 0
     today = _today()
     cutoff = (now_ist().date() - dt.timedelta(days=10)).isoformat()
+    swing_cutoff = (now_ist().date() - dt.timedelta(days=40)).isoformat()
     done = 0
+
+    swing_open = [a for a in open_alerts if _is_swing(a) and str(a.get("date") or "") >= swing_cutoff]
+    for s in sorted({a["symbol"] for a in swing_open if a.get("symbol")}):
+        try:
+            df = dhan.daily_ohlcv(s, days=45)
+        except Exception:
+            df = None
+        for a in swing_open:
+            if a.get("symbol") != s:
+                continue
+            try:
+                if _mark_swing_alert(a, df, today):
+                    done += 1
+            except Exception:
+                continue
 
     by_day = {}
     for a in open_alerts:
+        if _is_swing(a):
+            continue
         if str(a.get("date") or "") >= cutoff:
             by_day.setdefault(a["date"], []).append(a)
 
@@ -2038,9 +2312,9 @@ def mark_outcomes():
                             continue
                     if hi is None:
                         df = dhan.daily_ohlcv(s, days=15)
-                        if df is None or df.empty:
+                        row = _row_for_day(df, day)
+                        if row is None:
                             continue
-                        row = df.iloc[-1]
                         hi, lo, last = (float(row["High"]), float(row["Low"]),
                                         float(row["Close"]))
                         approx = True
@@ -2198,7 +2472,7 @@ def stats():
     each lane's, `calls_by_engine` each lane's plain counts, and `by_shadow`
     asks of Classic's trades whether Select's filters would have helped."""
     rows = _all_alerts()
-    mine = [a for a in rows if _engine(a) != "select"]
+    mine = [a for a in rows if _engine(a) not in ("select", "swing")]
     done = _closed(mine)
 
     by_signal, by_hour, by_rvol, by_score, by_dir = {}, {}, {}, {}, {}
@@ -2216,6 +2490,7 @@ def stats():
 
     classic = [a for a in mine if _is_bo(a)]
     select = [a for a in rows if _engine(a) == "select"]
+    swing = [a for a in rows if _engine(a) == "swing"]
     cdone = _closed(classic)
     return {
         "by_signal": {k: _bucket(v) for k, v in by_signal.items()},
@@ -2230,11 +2505,13 @@ def stats():
                  "a stop is -1R, and a trade still open at 15:15 counts for wherever it stood. "
                  "Positive expectancy makes money even under a 50% win rate. Under about 30 "
                  "trades a row is noise; after that, switch off the kinds that lose."),
-        "engines": {"classic": _lane_stats(classic), "select": _lane_stats(select)},
+        "engines": {"classic": _lane_stats(classic), "select": _lane_stats(select),
+                    "swing": _lane_stats(swing)},
         "by_window": _grouped(cdone, _window_key, order=_WINDOWS),
         "by_setup": _grouped(cdone, _setup_key),
         "by_shadow": _by_shadow(cdone),
-        "calls_by_engine": {"classic": call_record(classic), "select": call_record(select)},
+        "calls_by_engine": {"classic": call_record(classic), "select": call_record(select),
+                            "swing": call_record(swing)},
     }
 
 
@@ -2365,6 +2642,16 @@ def _pacing(rows, now):
 def status():
     now = now_ist()
     today = _alerts_today()
+    today_str = now.date().isoformat()
+    swing_cutoff = (now.date() - dt.timedelta(days=40)).isoformat()
+    swing_today = sum(1 for a in today if _engine(a) == "swing")
+    lanes = {"classic": sum(1 for a in today if _engine(a) not in ("select", "swing")),
+             "select": sum(1 for a in today if _engine(a) == "select")}
+    if swing_today:
+        lanes["swing"] = swing_today
+    open_swing = [a for a in _state["alerts"]
+                  if _is_swing(a) and a.get("outcome") is None and a.get("live_outcome") is None
+                  and swing_cutoff <= str(a.get("date") or "") <= today_str][::-1]
     return _native({
         "running": _state["running"],
         "market_open": market_open(),
@@ -2374,8 +2661,11 @@ def status():
         "profiles_built": len(_state["profiles"]),
         "profiles_pending": len(_state["warm_pending"]),
         "index_change_pct": _state["regime"],
-        # Newest first, both lanes, with the live fields.
+        "index_vwap_pct": _state.get("regime_vwap"),
+        # Newest first, all lanes, with the live fields.
         "alerts_today": today[::-1],
+        "open_swing": open_swing[:15],
+        "swing_today": swing_today,
         "top_rvol_now": _state["top_rvol"][:8],
         "profiles_given_up": sum(1 for n in _state["warm_fail"].values() if n >= 2),
         "in_alert_window": (market_open()
@@ -2390,8 +2680,7 @@ def status():
         # The server's own time, to the second: the page judges whether a
         # call's live_at is still fresh by it, not by the reader's clock.
         "now": now.isoformat(timespec="seconds"),
-        "lanes": {"classic": sum(1 for a in today if _engine(a) != "select"),
-                  "select": sum(1 for a in today if _engine(a) == "select")},
+        "lanes": lanes,
         "updates_tg": _updates_mode(),
         "live_tracked": _live_count(today, now),
     })

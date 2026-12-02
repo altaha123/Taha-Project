@@ -166,8 +166,14 @@
 
   /* ── the two lanes ──────────────────────────────────────────────────── */
 
-  function engineOf(a) { return a && a.engine === 'select' ? 'select' : 'classic'; }
+  function engineOf(a) {
+    if (!a) return 'classic';
+    if (a.engine === 'select') return 'select';
+    if (a.engine === 'swing' || a.horizon === 'swing' || a.call === 'SWING') return 'swing';
+    return 'classic';
+  }
   function isSelect(a) { return engineOf(a) === 'select'; }
+  function isSwing(a) { return engineOf(a) === 'swing'; }
 
   /* One call's identity. The lane is part of it: both lanes can call the
      same stock, the same way, in the same minute. */
@@ -184,7 +190,9 @@
      side. Each record pairs at most once. */
   function pairs(rows) {
     var classic = [], select = [], byClassic = {}, bySelect = {};
-    (rows || []).forEach(function (a) { if (a && a.symbol) (isSelect(a) ? select : classic).push(a); });
+    (rows || []).forEach(function (a) {
+      if (a && a.symbol && !isSwing(a)) (isSelect(a) ? select : classic).push(a);
+    });
     var same = function (c, s) {
       return c.symbol === s.symbol && (c.direction === 'DOWN') === (s.direction === 'DOWN') &&
              (!c.date || !s.date || c.date === s.date);
@@ -229,15 +237,16 @@
     var p = pairs(rows), out = [];
     (rows || []).forEach(function (a) {
       if (!a || !a.symbol) return;
-      var sel = isSelect(a), k = keyOf(a);
+      var eng = engineOf(a), sel = eng === 'select', swg = eng === 'swing', k = keyOf(a);
       if (lane === 'select' && !sel) return;
-      if (lane === 'classic' && sel) return;
-      var pair = (sel ? p.bySelect[k] : p.byClassic[k]) || null;
-      if (lane !== 'select' && lane !== 'classic' && pair) {
+      if (lane === 'classic' && eng !== 'classic') return;
+      if (lane === 'swing' && !swg) return;
+      var pair = swg ? null : ((sel ? p.bySelect[k] : p.byClassic[k]) || null);
+      if (lane !== 'select' && lane !== 'classic' && lane !== 'swing' && pair) {
         var main = sel ? primary(pair, a) : primary(a, pair);
         if (main !== a) return;                        // folded into its partner's card
       }
-      out.push({ key: k, rec: a, pair: pair, lane: sel ? 'select' : 'classic' });
+      out.push({ key: k, rec: a, pair: pair, lane: eng });
     });
     return out;
   }
@@ -314,10 +323,11 @@
     var stale = isStale(a, nowMs), seen = stale ? clock12(a.live_at) : '';
     if (a.outcome === 'TARGET' || a.outcome === 'STOP' || a.outcome === 'OPEN_AT_CLOSE') {
       var fp = num(a.pnl_pct);
+      var closeLbl = isSwing(a) ? ('Closed after ' + (num(a.swing_days) || num(a.hold_days) || 15) + 'd') : 'Closed at 3:15 pm';
       return {
         key: 'final', outcome: a.outcome, pnl: fp,
         tone: a.outcome === 'TARGET' ? 'won' : a.outcome === 'STOP' ? 'lost' : fp > 0 ? 'won' : fp < 0 ? 'lost' : 'flat',
-        label: { TARGET: 'Hit the target', STOP: 'Hit the stop loss', OPEN_AT_CLOSE: 'Closed at 3:15 pm' }[a.outcome]
+        label: { TARGET: 'Hit the target', STOP: 'Hit the stop loss', OPEN_AT_CLOSE: closeLbl }[a.outcome]
       };
     }
     if (a.live_outcome === 'TARGET') return { key: 'target', tone: 'won', label: 'TARGET HIT ✓', pnl: pnl, at: a.live_time || null };
@@ -375,7 +385,8 @@
   /* What the score is made of, for the score pill's tooltip: the parts
      breakouts.py added up, the ones that counted, biggest first. */
   var PART_WORDS = { volume: 'volume', level: 'level', risk: 'risk', range: 'tight range', index: 'index',
-                     strength: 'strength', sector: 'sector', flow: 'money flow', book: 'order book' };
+                     strength: 'strength', sector: 'sector', flow: 'money flow', book: 'order book',
+                     trend: 'daily trend', coil: 'tight coil', leader: 'market leader', delivery: 'delivery buying' };
   function scoreTitle(a) {
     var sc = num(a && a.score);
     if (sc === null) return '';
@@ -393,7 +404,7 @@
   var SHADOW_WORDS = { rpos: 'not near the day’s extreme', extended: 'too far past VWAP', book: 'order book against it',
                        sector: 'sector against it', pdh: 'yesterday’s level on its own' };
   function shadowWords(a) {
-    if (!a || !Array.isArray(a.shadow) || isSelect(a)) return null;
+    if (!a || !Array.isArray(a.shadow) || isSelect(a) || isSwing(a)) return null;
     return a.shadow.map(function (c) { return SHADOW_WORDS[c] || String(c); });
   }
 
@@ -427,19 +438,19 @@
   function normFilter(f) {
     f = f && typeof f === 'object' ? f : {};
     return {
-      lane: f.lane === 'select' || f.lane === 'classic' ? f.lane : 'all',
+      lane: f.lane === 'select' || f.lane === 'classic' || f.lane === 'swing' ? f.lane : 'all',
       side: f.side === 'BUY' || f.side === 'SELL' ? f.side : null,
       active: f.active === true,
       score: f.score === true
     };
   }
 
-  /* Pressing a pill. The lane pills are one choice of three; BUY and SELL
+  /* Pressing a pill. The lane pills are mutually exclusive; BUY and SELL
      are one choice of two that can also be neither; Active and Score 75+
      each switch on and off. Returns a new filter. */
   function press(f, pill) {
     var n = normFilter(f);
-    if (pill === 'all' || pill === 'select' || pill === 'classic') n.lane = pill;
+    if (pill === 'all' || pill === 'select' || pill === 'classic' || pill === 'swing') n.lane = pill;
     else if (pill === 'buy' || pill === 'sell') { var s = pill.toUpperCase(); n.side = n.side === s ? null : s; }
     else if (pill === 'active') n.active = !n.active;
     else if (pill === 'score') n.score = !n.score;
@@ -449,7 +460,7 @@
   /* What a pill's aria-pressed says. */
   function pressed(f, pill) {
     var n = normFilter(f);
-    if (pill === 'all' || pill === 'select' || pill === 'classic') return n.lane === pill;
+    if (pill === 'all' || pill === 'select' || pill === 'classic' || pill === 'swing') return n.lane === pill;
     if (pill === 'buy') return n.side === 'BUY';
     if (pill === 'sell') return n.side === 'SELL';
     if (pill === 'active') return n.active;
@@ -477,6 +488,7 @@
   function describe(f) {
     var n = normFilter(f), bits = [];
     if (n.lane === 'select') bits.push('★ Select');
+    if (n.lane === 'swing') bits.push('📈 Swing');
     if (n.lane === 'classic') bits.push('Classic');
     if (n.active) bits.push('Active');
     if (n.side) bits.push(n.side);
@@ -591,7 +603,7 @@
     return (rows || []).filter(function (a) { return a && a.symbol && mins(a.time) !== null; })
       .slice().sort(function (x, y) { return mins(x.time) - mins(y.time); })
       .map(function (a) {
-        var lane = engineOf(a), left = tlPos(a.time), lv = levels[lane], k = 0;
+        var lane = engineOf(a), left = tlPos(a.time), lv = levels[lane === 'classic' ? 'classic' : 'select'], k = 0;
         while (k < lv.length && left - lv[k] < gap) k++;
         if (k > 2) {
           k = 0;
@@ -604,10 +616,10 @@
           ? { TARGET: 'target hit', STOP: 'stopped out', OPEN_AT_CLOSE: 'closed at 3:15 pm' }[st.outcome]
           : STATE_WORDS[st.key] || 'live';
         return {
-          key: keyOf(a), lane: lane, star: lane === 'select', left: left, stack: k, tone: tone,
+          key: keyOf(a), lane: lane, star: lane === 'select' || lane === 'swing', left: left, stack: k, tone: tone,
           time: a.time, symbol: a.symbol,
           label: clock12(a.time) + ', ' + (a.direction === 'DOWN' ? 'Sell ' : 'Buy ') + a.symbol + ', ' +
-                 (lane === 'select' ? 'Select' : 'Classic') + ', ' + words   // read aloud: no star glyph
+                 (lane === 'swing' ? 'Swing' : lane === 'select' ? 'Select' : 'Classic') + ', ' + words
         };
       });
   }
@@ -631,20 +643,28 @@
      stock got through the checks (volume is the first, the order book the
      last before the score), the nearer it is. */
   var REASONS = {
-    confirm:  { label: 'Confirming', tone: 'hl', rank: 0 },
-    cap:      { label: 'Slots full', tone: 'warn', rank: 1 },
-    score:    { label: 'Score short', tone: 'info', rank: 2 },
-    volume:   { label: 'Needs volume', tone: 'info', rank: 3 },
-    book:     { label: 'Sellers heavier', labelDn: 'Buyers heavier', tone: 'muted', rank: 4 },
-    room:     { label: 'No room to target', tone: 'muted', rank: 5 },
-    risk:     { label: 'Stop too wide', tone: 'muted', rank: 6 },
-    spent:    { label: 'Already moved', tone: 'muted', rank: 7 },
-    sector:   { label: 'Sector against', tone: 'muted', rank: 8 },
-    index:    { label: 'Index against', tone: 'muted', rank: 9 },
-    rpos:     { label: 'Low in its range', labelDn: 'High in its range', tone: 'muted', rank: 10 },
-    extended: { label: 'Stretched', tone: 'muted', rank: 11 },
-    vwap:     { label: 'Wrong side of VWAP', tone: 'muted', rank: 12 },
-    novwap:   { label: 'No VWAP on the quote', tone: 'muted', rank: 13 }
+    confirm:    { label: 'Confirming', tone: 'hl', rank: 0 },
+    cap:        { label: 'Slots full', tone: 'warn', rank: 1 },
+    score:      { label: 'Score short', tone: 'info', rank: 2 },
+    volume:     { label: 'Needs volume', tone: 'info', rank: 3 },
+    book:       { label: 'Sellers heavier', labelDn: 'Buyers heavier', tone: 'muted', rank: 4 },
+    ma_wall:    { label: '50/200-DMA overhead', labelDn: '50/200-DMA below', tone: 'muted', rank: 5 },
+    room:       { label: 'No room to target', tone: 'muted', rank: 5 },
+    risk:       { label: 'Stop too wide', tone: 'muted', rank: 6 },
+    spent:      { label: 'Already moved', tone: 'muted', rank: 7 },
+    wick:       { label: 'Faded from high', labelDn: 'Bounced from low', tone: 'muted', rank: 7 },
+    momentum:   { label: 'Not expanding', tone: 'muted', rank: 8 },
+    burst:      { label: 'Low rupee flow', tone: 'muted', rank: 8 },
+    sector:     { label: 'Sector against', tone: 'muted', rank: 8 },
+    index_vwap: { label: 'Nifty below VWAP', labelDn: 'Nifty above VWAP', tone: 'muted', rank: 9 },
+    index:      { label: 'Index against', tone: 'muted', rank: 9 },
+    trend:      { label: 'Against daily trend', tone: 'muted', rank: 9 },
+    rsi:        { label: 'RSI outside zone', tone: 'muted', rank: 10 },
+    leader:     { label: 'Not a market leader', tone: 'muted', rank: 10 },
+    rpos:       { label: 'Low in its range', labelDn: 'High in its range', tone: 'muted', rank: 10 },
+    extended:   { label: 'Stretched', tone: 'muted', rank: 11 },
+    vwap:       { label: 'Wrong side of VWAP', tone: 'muted', rank: 12 },
+    novwap:     { label: 'No VWAP on the quote', tone: 'muted', rank: 13 }
   };
 
   function reason(code, dir) {
@@ -741,7 +761,9 @@
     return {
       classic: record(by.classic || (stats && stats.calls)),
       select: record(by.select),
-      hasSelect: !!by.select
+      swing: record(by.swing),
+      hasSelect: !!by.select,
+      hasSwing: !!by.swing
     };
   }
 
@@ -791,7 +813,12 @@
     volume: 'Volume not there yet', vwap: 'Wrong side of VWAP', score: 'Score below the bar',
     rpos: 'Not near the day’s extreme', sector: 'Sector not moving with it', extended: 'Too far past VWAP',
     book: 'Order book leaning against it', confirm: 'Did not hold for a second pass', risk: 'Stop too wide',
-    room: 'No room to the next level', index: 'Index against it', spent: 'Already moved too far today',
+    room: 'No room to the next level', ma_wall: '50-DMA or 200-DMA wall overhead',
+    index: 'Index against it', index_vwap: 'Nifty on the wrong side of its day average',
+    trend: 'Fighting the daily trend (20/50-DMA)', wick: 'Faded back from its 15-min high/low',
+    momentum: '5-minute price not expanding with the break', burst: '5-minute rupee turnover too thin',
+    rsi: 'Daily RSI outside healthy breakout zone', leader: 'Market leader rank below minimum',
+    spent: 'Already moved too far today',
     cap: 'Held back by the slot budget', pdh: 'Yesterday’s high or low on its own',
     novwap: 'No VWAP on the quote yet'
   };
@@ -815,7 +842,7 @@
     num: num, mins: mins, clock12: clock12, span12: span12, firstCall: firstCall,
     money: money, pct: pct, rmult: rmult,
     ist: ist, callAt: callAt, ago: ago,
-    engineOf: engineOf, isSelect: isSelect, keyOf: keyOf, pairs: pairs, primary: primary, items: items,
+    engineOf: engineOf, isSelect: isSelect, isSwing: isSwing, keyOf: keyOf, pairs: pairs, primary: primary, items: items,
     partnerNote: partnerNote, countCalls: countCalls, dayCounts: dayCounts,
     liveAt: liveAt, isStale: isStale, liveState: liveState, isActive: isActive, isLive: isLive, isWin: isWin,
     isStopped: isStopped, rail: rail,

@@ -117,13 +117,13 @@
             background:none; cursor:pointer; display:grid; place-items:center; color:var(--text-secondary);
             transition:transform var(--t-fast) var(--ease) }
 .la-tl-dot.classic{ top:62px }
-.la-tl-dot.select{ top:36px }
+.la-tl-dot.select, .la-tl-dot.swing{ top:36px }
 .la-tl-dot.s1{ transform:translateY(-7px) }
 .la-tl-dot.s2{ transform:translateY(7px) }
 .la-tl-dot.classic::before{ content:""; width:10px; height:10px; box-sizing:border-box; border-radius:50%;
                             border:2px solid currentColor; background:var(--surface) }
 .la-tl-dot svg{ width:16px; height:16px; fill:var(--surface); stroke:currentColor; stroke-width:2; stroke-linejoin:round }
-.la-tl-dot.select.open{ color:var(--highlight) }
+.la-tl-dot.select.open, .la-tl-dot.swing.open{ color:var(--highlight) }
 .la-tl-dot.t1, .la-tl-dot.won{ color:var(--gain) }
 .la-tl-dot.lost{ color:var(--loss) }
 .la-tl-dot.flat{ color:var(--text-muted) }
