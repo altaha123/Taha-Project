@@ -5,10 +5,12 @@
    should I look at?" with a picture of a planet. So what this pins is mostly
    about the first screen, and none of it throws when it breaks:
 
-     · the Ideas door shows picks on the first screen, above the scan. Three
-       lists by holding time (Swing / This month, After results, Long term)
-       share one row equally, five by chart setup sit under them, and a
-       first visit opens on Swing / This month
+     · Ideas is the home page (ideas-desk.js): three doors, and the
+       Fundamentals door open with its three lists (Swing / This month,
+       After results, Long term) as three equal cards, and the first list's
+       picks on the first screen. The Technicals & Charts door holds the five
+       setup lists, the one called Technicals shown as Trend Pullbacks.
+       Every visit opens the same way: Fundamentals, Swing / This month
      · a choice or a link from before the lists changed (this week,
        momentum, trade, position) opens the list that replaced it, and
        storage that throws costs nothing but the memory of the choice
@@ -59,7 +61,11 @@ const STUDIED = {
 const TARGET = { target_pct: 12, sold: { up_pct: 58.4, avg_pct: 1.92 }, held: { up_pct: 56.2, avg_pct: 2.31 } };
 const HOLD = ['month', 'results', 'long'];
 const HOLD_LABELS = ['Swing / This month', 'After results', 'Long term'];
-const SETUP_LABELS = ['Breakouts', 'Technicals', 'Swing dips', 'Money flow', 'Emerging'];
+const SETUP_LABELS = ['Breakouts', 'Trend pullbacks', 'Swing dips', 'Money flow', 'Emerging'];
+const SETUPS = ['breakout', 'technical', 'quick', 'flow', 'emerging'];
+/* The same lists as the desk's cards name them. */
+const DESK_HOLD = ['Swing / This Month', 'After Results', 'Long Term'];
+const DESK_SETUPS = ['Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging'];
 const CHIPS = ['~ 2–4 weeks', '~ 1 month', '~ 1 year'];
 /* Advice words the new copy never uses. */
 const ADVICE = /\b(buy|sell|should|recommend)/i;
@@ -153,110 +159,105 @@ function thirds(tabs, where) {
   assert.ok(tabs[1].left > tabs[0].right - 1 && tabs[2].left > tabs[1].right - 1, `${where}: the tabs overlap`);
 }
 
-/* Every pick on a list by holding time: its facts, its prices, its words. */
-async function checkCards(panel, key) {
+/* The top five of a list on the desk: the server's order, its price, its
+   target and exit, and its first fact. */
+async function checkRows(desk, key) {
   const fix = FIX[key];
   const shown = v => (Math.round(v * 100) / 100 >= 1000 ? Math.round(v) : v);
   const n = Math.min(5, fix.rows.length);
-  assert.equal(await panel.locator('.pk-card').count(), n, `${key}: the door shows the top five`);
+  const rows = desk.locator('.idk-row');
+  assert.equal(await rows.count(), n, `${key}: the desk shows the top five`);
   for (let i = 0; i < n; i++) {
-    const card = panel.locator('.pk-card').nth(i), row = fix.rows[i];
-    assert.equal(await card.getAttribute('data-t'), row.symbol, `${key}: the door reordered the list`);
-    const facts = await card.locator('.pk-why span').allInnerTexts();
-    assert.ok(facts.length >= 1 && facts.length <= 4, `${row.symbol} shows ${facts.length} facts`);
-    assert.deepEqual(facts, row.why.slice(0, 4), `${row.symbol}: the facts are not the server's`);
-    facts.forEach(f => assert.doesNotMatch(f, ADVICE, `${row.symbol}: a fact gives advice: ${f}`));
-    assert.deepEqual(await card.locator('.pk-lv small').allInnerTexts(), ['Price', 'Target', 'Exit below']);
-    assert.equal(rupees(await card.locator('.pk-lv b').first().innerText()), shown(row.price), `${row.symbol} shows the wrong price`);
-    assert.equal(rupees(await card.locator('.pk-aim b').innerText()), shown(row.plan.aim), `${row.symbol} shows the wrong target`);
-    assert.equal((await card.locator('.pk-aim i').innerText()).trim(), '+' + pct(row.plan.aim_pct));
-    assert.equal(rupees(await card.locator('.pk-exit b').innerText()), shown(row.plan.stop), `${row.symbol} shows the wrong exit price`);
-    assert.equal((await card.locator('.pk-exit i').innerText()).trim(), '−' + pct(row.plan.risk_pct));
-    assert.ok(row.plan.aim > row.price && row.price > row.plan.stop);
+    const row = rows.nth(i), r = fix.rows[i];
+    assert.equal(await row.getAttribute('data-t'), r.symbol, `${key}: the desk reordered the list`);
+    assert.equal(rupees(await row.locator('.idk-row-px b').innerText()), shown(r.price), `${r.symbol} shows the wrong price`);
+    const why = r.why.filter(w => !(r.pattern && w === r.pattern))[0];
+    if (why) assert.equal((await row.locator('.idk-thesis').innerText()).trim(), why, `${r.symbol}: the thesis is not the server's`);
+    if (r.plan && r.plan.style === 'hold') {
+      if (r.plan.aim != null) assert.equal(rupees((await row.locator('.idk-badge.is-aim').innerText()).split('+')[0]), shown(r.plan.aim), `${r.symbol} shows the wrong target`);
+      assert.equal(rupees((await row.locator('.idk-badge.is-exit').innerText()).split('−')[0]), shown(r.plan.stop), `${r.symbol} shows the wrong exit price`);
+    }
+    assert.doesNotMatch(await row.innerText(), ADVICE, `${r.symbol}: the row gives advice`);
   }
 }
+/* The one-line record on a strategy card. */
+const proof = (desk, key) => desk.locator(`.idk-strat[data-list="${key}"] .idk-proof`).innerText();
+const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttribute('data-list');
 
 (async () => {
   await new Promise(resolve => server.listen(PORT, '127.0.0.1', resolve));
   const browser = await chromium.launch({
     headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 
-  /* ── 1 · The Ideas door answers its own question ──────────────────────── */
+  /* ── 1 · Ideas answers its own question, on the first screen ─────────── */
 
   let { context, page, state } = await open(browser, { width: 1280, height: 900 }, 'picks');
   await page.goto(url('#research'));
-  const panel = page.locator('#view-ideahub #dri-picks');
-  await panel.locator('.pk-card').first().waitFor({ state: 'visible' });
+  const panel = page.locator('#view-ideahub .idk');
+  await panel.locator('.idk-row').first().waitFor({ state: 'visible' });
 
-  assert.deepEqual(await panel.locator('.pk-tab').evaluateAll(ns => ns.map(n => n.getAttribute('aria-label'))),
-                   HOLD_LABELS.concat(SETUP_LABELS));
-  const holdRow = panel.locator('.pk-tabs.hold .pk-tab');
-  assert.deepEqual(await holdRow.evaluateAll(ns => ns.map(n => n.dataset.pick)), HOLD, 'the holding row is not the three lists');
-  assert.deepEqual((await holdRow.locator('small').allInnerTexts()).map(t => t.trim()), CHIPS);
-  thirds(await boxes(holdRow), 'door');
-  assert.equal(await panel.locator('.pk-tab[aria-selected="true"]').getAttribute('data-pick'), 'month',
-               'a first visit should open on Swing / This month');
-  assert.deepEqual((await panel.locator('.pk-group-h').allInnerTexts()).map(t => t.trim().toLowerCase()), ['by holding time', 'by chart setup']);
+  assert.deepEqual((await panel.locator('.idk-door .idk-long').allInnerTexts()).map(t => t.trim()),
+                   ['Fundamentals', 'Technicals & Charts', 'Intraday Alerts'], 'the three doors changed');
+  assert.equal(await panel.locator('#idk-tab-fundamentals').getAttribute('aria-selected'), 'true', 'a visit opens on Fundamentals');
+  const holdRow = panel.locator('.idk-strat');
+  assert.deepEqual(await holdRow.evaluateAll(ns => ns.map(n => n.dataset.list)), HOLD, 'Fundamentals is not the three lists');
+  assert.deepEqual((await holdRow.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_HOLD);
+  assert.deepEqual((await holdRow.locator('.idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
+  thirds(await boxes(holdRow), 'desk');
+  assert.equal(await pressed(panel), 'month', 'a first visit should open on Swing / This month');
 
-  // Picks before the scan, and on the first screen.
-  const firstCard = await panel.locator('.pk-card').first().boundingBox();
-  const scan = await page.locator('#view-ideahub .dr-universe').boundingBox();
-  assert.ok(firstCard.y < 900, `the first pick is ${Math.round(firstCard.y)}px down: not on the first screen`);
-  assert.ok(firstCard.y < scan.y, 'the scan is drawn above the picks again');
+  // Picks on the first screen.
+  const firstPick = await panel.locator('.idk-row').first().boundingBox();
+  assert.ok(firstPick.y < 900, `the first pick is ${Math.round(firstPick.y)}px down: not on the first screen`);
 
-  // What the list is, in one line, and where its record stands.
-  const month = FIX.month;
-  assert.match(await panel.locator('.pk-idea').innerText(), /Hold about a month/);
-  if (month.study_current === false) {
-    // Rebuilt since the study ran: no record, no tally of the replaced
-    // list's calls, and a plain line saying the record is being measured.
-    assert.equal(await panel.locator('.pk-record').count(), 0, 'the replaced list’s record is printed beside the new one');
-    assert.equal(await panel.locator('.pk-live').count(), 0, 'the replaced list’s live calls are printed beside the new one');
-    const measuring = await panel.locator('.pk-measuring').innerText();
-    assert.match(measuring, /being measured/);
-    assert.doesNotMatch(measuring, ADVICE);
-  } else {
-    const record = (await panel.locator('.pk-record-n b').allInnerTexts()).map(t => t.trim());
-    assert.equal(record.length, 3, 'a list by holding time shows three figures');
-    assert.equal(record[0], String(Math.round(month.tested.up_pct)), 'the "rose" figure is not the study’s');
-    assert.equal(record[1], (month.tested.avg_pct >= 0 ? '+' : '\u2212') + Math.abs(month.tested.avg_pct).toFixed(1) + '%',
-                 'the average is not the study’s');
-    assert.equal(await panel.locator('.pk-measuring').count(), 0);
-    assert.match(await panel.locator('.pk-live').innerText(), /5 of 8 closed calls rose/);
+  // Where each list's record stands, in one line.
+  for (const key of HOLD) {
+    const f = FIX[key], line = await proof(panel, key);
+    if (f.study_current === false || !f.tested) assert.match(line, /being measured/, `${key}: no record, and no line saying why`);
+    else assert.equal(line.trim(), Math.round(f.tested.up_pct) + '/100 up · ' + (f.tested.avg_pct >= 0 ? '+' : '\u2212') +
+                      Math.abs(f.tested.avg_pct).toFixed(1) + '% avg', `${key}: the record is not the study’s`);
   }
-  await checkCards(panel, 'month');
-  // The target is a mark and says so. A list not measured yet says nothing
-  // about what its test found.
-  const aim = await panel.locator('.pk-aimnote').innerText();
-  assert.match(aim, new RegExp(Math.round(month.exit_pct) + '% above the price'));
-  assert.match(aim, /not an order to sell/);
-  if (month.study_current === false) assert.doesNotMatch(aim, /In the test|was tested/, 'the target note quotes a test the list has not had');
-  // "See all" can be read: it was ink on ink, a black pill with nothing on it.
-  const seeAll = await panel.locator('.pk-all').evaluate(n => { const c = getComputedStyle(n); return [c.color, c.backgroundColor]; });
+  await checkRows(panel, 'month');
+  // "See all" can be read: it is a link in cognac, not ink on ink.
+  const seeAll = await panel.locator('.idk-seeall').evaluate(n => { const c = getComputedStyle(n); return [c.color, c.backgroundColor]; });
   assert.notEqual(seeAll[0], seeAll[1], 'the "See all" button is the same colour as its own text');
   const doorText = await panel.innerText();
   assert.doesNotMatch(doorText, /\bWAIT\b|R:R|Stop loss|BUY RANGE/i, 'the old trade plan is back on the door');
   assert.doesNotMatch(doorText, /This week|Momentum/, 'a replaced list is still named on the door');
+  // Its doors and its lists describe; the one line that says "not
+  // recommendations" is the disclaimer under them.
+  assert.doesNotMatch(await panel.locator('#idk-doors, #idk-panel').evaluateAll(ns => ns.map(n => n.innerText).join(' ')), ADVICE,
+                      'the desk gives advice');
   await page.screenshot({ path: path.join(output, 'door-desktop.png') });
 
-  /* ── 2 · Tabs switch the list, and the choice is remembered ───────────── */
+  // The second door: the five setup lists, each with its sketch. None is
+  // called "Technicals" inside a door called Technicals & Charts.
+  await panel.locator('#idk-tab-technicals').click();
+  await panel.locator('.idk-strat[data-list="breakout"]').waitFor();
+  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), SETUPS);
+  assert.deepEqual((await panel.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_SETUPS);
+  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 5, 'a setup lost its sketch');
+  assert.match(page.url(), /#ideas\/technicals$/);
+  await panel.locator('#idk-tab-fundamentals').click();
+  await panel.locator('.idk-strat[data-list="month"]').waitFor();
 
-  await panel.locator('.pk-tab[data-pick="results"]').click();
-  await panel.locator(`.pk-card[data-t="${FIX.results.rows[0].symbol}"]`).waitFor();
-  await checkCards(panel, 'results');
+  /* ── 2 · Cards switch the list, and the choice is remembered ──────────── */
+
+  await panel.locator('.idk-strat[data-list="results"]').click();
+  await panel.locator(`.idk-row[data-t="${FIX.results.rows[0].symbol}"]`).waitFor();
+  await checkRows(panel, 'results');
   assert.equal(await stored(page), 'results');
+  assert.match(page.url(), /#ideas\/fundamentals\/results$/);
 
-  await panel.locator('.pk-tab[data-pick="long"]').click();
-  await panel.locator(`.pk-card[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
-  assert.match(await panel.locator('.pk-idea').innerText(), /Hold about a year/);
-  await checkCards(panel, 'long');
-  assert.equal(await panel.locator('.pk-live').count(), 0, 'no live line until five calls have closed');
+  await panel.locator('.idk-strat[data-list="long"]').click();
+  await panel.locator(`.idk-row[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
+  await checkRows(panel, 'long');
   assert.ok(state.asked.includes('long'));
   assert.equal(await stored(page), 'long');
 
   /* ── 3 · "See all" opens the same list, stocks first ──────────────────── */
 
-  await panel.locator('.pk-all').click();
+  await panel.locator('.idk-seeall[data-see]').click();
   await page.locator('#view-ideas').waitFor({ state: 'visible' });
   await page.locator('#idearows .idea').first().waitFor();
   assert.match(page.url(), /#research\/ideas$/);
@@ -436,7 +437,7 @@ async function checkCards(panel, key) {
   await page.locator('#hzseg .hz[data-h="month"]').click();
   await page.locator(`#idearows .idea[data-t="${FIX.month.rows[0].symbol}"]`).waitFor();
   assert.match(await page.locator('#idearows .pk-plan').first().innerText(), /about a month/);
-  assert.match(await page.locator('#idearows .pk-plan').first().innerText(), new RegExp('−' + Math.round(month.exit_pct) + '%'));
+  assert.match(await page.locator('#idearows .pk-plan').first().innerText(), new RegExp('−' + Math.round(FIX.month.exit_pct) + '%'));
   assert.equal(await stored(page), 'month');
   // Every fact, and every part of every ledger, on the three lists describes:
   // the labels the page gives the parts, and what each part measured.
@@ -451,13 +452,19 @@ async function checkCards(panel, key) {
     }
   }
 
-  // And the choice survives a reload, on the door too.
+  // The Stock picks page keeps the choice; the home page always opens the
+  // same way, on Swing / This month, so a reader learns one first screen.
   await page.locator('#hzseg .hz[data-h="long"]').click();
   await page.locator(`#idearows .idea[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
   await page.goto(url('#research'));
   await page.reload();
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  assert.equal(await page.locator('#dri-picks .pk-tab[aria-selected="true"]').getAttribute('data-pick'), 'long');
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  assert.equal(await pressed(page.locator('#view-ideahub')), 'month');
+  // An address can still name a list on the desk.
+  await page.goto(url('#ideas/fundamentals/long'));
+  await page.reload();
+  await page.locator(`#view-ideahub .idk-row[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
+  assert.equal(await pressed(page.locator('#view-ideahub')), 'long');
   assert.deepEqual(state.errors, [], 'the page threw');
   await context.close();
 
@@ -466,18 +473,23 @@ async function checkCards(panel, key) {
   // replaced it, and is kept that way.
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'picks'));
-  await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
+  await page.goto(url('#research/ideas'));
+  await page.locator('#idearows .idea').first().waitFor();
   for (const [old, now] of [['week', 'month'], ['momentum', 'long'], ['trade', 'month'], ['position', 'long'], ['WEEK', 'month']]) {
     await page.evaluate(v => localStorage.setItem('altaha-pick-list', v), old);
     state.asked = [];
     await page.reload();
-    await page.locator(`#dri-picks .pk-card[data-t="${FIX[now].rows[0].symbol}"]`).waitFor();
-    assert.equal(await page.locator('#dri-picks .pk-tab[aria-selected="true"]').getAttribute('data-pick'), now,
+    await page.locator(`#idearows .idea[data-t="${FIX[now].rows[0].symbol}"]`).waitFor();
+    assert.equal(await page.locator('#hzseg .hz.on, #hzseg2 .hz.on').getAttribute('data-h'), now,
                  `a stored "${old}" did not open ${now}`);
     assert.equal(await stored(page), now, `a stored "${old}" was not rewritten`);
-    assert.ok(!state.asked.includes(old), `the door asked the server for "${old}"`);
+    assert.ok(!state.asked.includes(old) && !state.asked.includes(old.toLowerCase()), `the page asked the server for "${old}"`);
   }
+  // An old list's name in a desk address opens the list that replaced it there.
+  await page.goto('about:blank');
+  await page.goto(url('#ideas/fundamentals/week'));
+  await page.locator(`#view-ideahub .idk-row[data-t="${FIX.month.rows[0].symbol}"]`).waitFor();
+  assert.equal(await pressed(page.locator('#view-ideahub')), 'month');
   // An address naming an old list opens the one that replaced it, and the
   // address says so.
   for (const [hash, now] of [['#ideas/week', 'month'], ['#research/ideas/momentum', 'long'], ['#ideas/position', 'long'],
@@ -513,10 +525,10 @@ async function checkCards(panel, key) {
     Storage.prototype.setItem = function (k, v) { if (k === 'altaha-pick-list') throw new Error('blocked'); return set.call(this, k, v); };
   });
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  assert.equal(await page.locator('#dri-picks .pk-tab[aria-selected="true"]').getAttribute('data-pick'), 'month');
-  await page.locator('#dri-picks .pk-tab[data-pick="long"]').click();
-  await page.locator(`#dri-picks .pk-card[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  assert.equal(await pressed(page.locator('#view-ideahub')), 'month');
+  await page.locator('#view-ideahub .idk-strat[data-list="long"]').click();
+  await page.locator(`#view-ideahub .idk-row[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
   await page.goto(url('#research/ideas'));
   await page.locator('#idearows .idea').first().waitFor();
   assert.deepEqual(state.errors, [], 'the page threw when storage refused');
@@ -526,21 +538,24 @@ async function checkCards(panel, key) {
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'studied'));
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  const studied = (await page.locator('#dri-picks .pk-record-n b').allInnerTexts()).map(t => t.trim());
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  // On the desk, one line per list: the study's own two figures.
+  for (const key of HOLD) {
+    await page.locator(`#view-ideahub .idk-strat[data-list="${key}"] .idk-proof b`).first().waitFor();
+    assert.equal((await proof(page.locator('#view-ideahub'), key)).trim(),
+                 Math.round(STUDIED.up_pct) + '/100 up · +' + STUDIED.avg_pct.toFixed(1) + '% avg', `${key}: the record is not the study’s`);
+  }
+  // The whole record is on the list's own page.
+  await page.locator('#view-ideahub .idk-seeall[data-see]').click();
+  await page.locator('#idearows .idea').first().waitFor();
+  const studied = (await page.locator('#pickhead .pk-record-n b').allInnerTexts()).map(t => t.trim());
   assert.deepEqual(studied, [String(Math.round(STUDIED.up_pct)), '+' + STUDIED.avg_pct.toFixed(1) + '%',
                              '+' + STUDIED.index_avg_pct.toFixed(1) + '%'], 'the record is not the study’s');
-  assert.deepEqual((await page.locator('#dri-picks .pk-record-n small').allInnerTexts()).map(t => t.trim()),
-                   ['of every 100 picks went up', 'average gain per pick, held about a month', 'the market over the same time']);
-  assert.equal(await page.locator('#dri-picks .pk-measuring').count(), 0);
-  assert.match(await page.locator('#dri-picks .pk-live').innerText(), /5 of 8 closed calls rose/);
-  await page.locator('#dri-picks .pk-how summary').click();
-  const how = await page.locator('#dri-picks .pk-how').innerText();
+  assert.equal(await page.locator('#pickhead .pk-measuring').count(), 0);
+  await page.locator('#pickhead .pk-how summary').click();
+  const how = await page.locator('#pickhead .pk-how').innerText();
   assert.match(how, /Before costs and tax/); assert.match(how, /2018-21/); assert.match(how, /2022-26/);
   assert.match(how, new RegExp(STUDIED.picks.toLocaleString('en-IN')), 'the number of tested picks is missing');
-  const sold = await page.locator('#dri-picks .pk-aimnote').innerText();
-  assert.ok(sold.includes(`${TARGET.sold.up_pct} of 100`) && sold.includes(`+${TARGET.sold.avg_pct.toFixed(2)}%`),
-            'the target note does not give the study’s figures for selling there');
   assert.deepEqual(state.errors, [], 'the page threw on a measured list');
   await context.close();
 
@@ -551,17 +566,16 @@ async function checkCards(panel, key) {
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'measuring'));
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  assert.equal(await page.locator('#dri-picks .pk-record').count(), 0, 'the replaced list’s record is printed beside the new one');
-  assert.equal(await page.locator('#dri-picks .pk-live').count(), 0, 'the replaced list’s calls are printed beside the new one');
-  const measuring = await page.locator('#dri-picks .pk-measuring').innerText();
-  assert.match(measuring, /record is being measured/);
-  assert.doesNotMatch(measuring, ADVICE);
-  assert.doesNotMatch(await page.locator('#dri-picks .pk-aimnote').innerText(), /In the test|was tested/,
-                      'the target note quotes a test the list has not had');
-  await page.locator('#dri-picks .pk-tab[data-pick="long"]').click();
-  await page.locator(`#dri-picks .pk-card[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
-  await page.locator('#dri-picks .pk-all').click();
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  for (const key of HOLD) {
+    await page.locator(`#view-ideahub .idk-strat[data-list="${key}"] .idk-proof`).filter({ hasText: /measured/ }).waitFor();
+    assert.equal(await page.locator(`#view-ideahub .idk-strat[data-list="${key}"] .idk-proof b`).count(), 0,
+                 `${key}: the replaced list’s record is printed beside the new one`);
+  }
+  assert.doesNotMatch(await page.locator('#view-ideahub .idk').innerText(), /closed calls rose/, 'the replaced list’s calls are printed beside the new one');
+  await page.locator('#view-ideahub .idk-strat[data-list="long"]').click();
+  await page.locator(`#view-ideahub .idk-row[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
+  await page.locator('#view-ideahub .idk-seeall[data-see]').click();
   await page.locator(`#idearows .idea[data-t="${FIX.long.rows[0].symbol}"]`).waitFor();
   assert.equal(await page.locator('#pickhead .pk-record').count(), 0);
   assert.match(await page.locator('#pickhead .pk-measuring').innerText(), /being measured/);
@@ -578,9 +592,9 @@ async function checkCards(panel, key) {
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'legacy'));
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  assert.match(await page.locator('#dri-picks .pk-quiet').first().innerText(), /after the next scan/);
-  assert.equal(await page.locator('#dri-picks .pk-record').count(), 0, 'an untested list is showing a tested record');
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  await page.locator('#view-ideahub .idk-strat[data-list="month"] .idk-proof').filter({ hasText: /old way/ }).waitFor();
+  assert.equal(await page.locator('#view-ideahub .idk-proof b').count(), 0, 'an untested list is showing a tested record');
   await page.goto(url('#research/ideas'));
   await page.locator('#idearows .idea').first().waitFor();
   assert.equal(await page.locator('#idearows .idea').count(), FIX.legacy.rows.length);
@@ -596,14 +610,10 @@ async function checkCards(panel, key) {
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'oldrecipe'));
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  assert.equal(await page.locator('#dri-picks .pk-record').count(), 0, 'a record was printed beside an older recipe');
-  assert.match(await page.locator('#dri-picks .pk-body').innerText(), /previous recipe/);
-  assert.equal(await page.locator('#dri-picks .pk-measuring').count(), 0, 'two lines say why there is no record');
-  // Nor does the target note say what the test found, or that it found nothing.
-  for (const note of await page.locator('#dri-picks .pk-aimnote').allInnerTexts()) {
-    assert.doesNotMatch(note, /In the test|was tested|not tested/, 'the target note spoke for a record that is withheld');
-  }
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  await page.locator('#view-ideahub .idk-strat[data-list="month"] .idk-proof').filter({ hasText: /previous recipe/ }).waitFor();
+  assert.equal(await page.locator('#view-ideahub .idk-proof b').count(), 0, 'a record was printed beside an older recipe');
+  assert.doesNotMatch(await page.locator('#view-ideahub .idk').innerText(), /being measured/, 'two lines say why there is no record');
   await page.goto(url('#research/ideas'));
   await page.locator('#idearows .idea').first().waitFor();
   assert.equal(await page.locator('#pickhead .pk-record').count(), 0);
@@ -621,9 +631,11 @@ async function checkCards(panel, key) {
   const between = FIX.results_empty.empty_text;
   assert.match(between, /Companies report again from about \d+ \w+|reporting now/, 'the fixture does not name the next season');
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-idea').waitFor();
-  assert.equal(await page.locator('#dri-picks .pk-card').count(), 0);
-  assert.ok((await page.locator('#dri-picks .pk-body').innerText()).includes(between), 'the door does not say when the list fills in');
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  await page.locator('#view-ideahub .idk-strat[data-list="results"]').click();
+  await page.locator('#view-ideahub .idk-picks .idk-quiet').waitFor();
+  assert.equal(await page.locator('#view-ideahub .idk-row').count(), 0);
+  assert.ok((await page.locator('#view-ideahub .idk-picks').innerText()).includes(between), 'the desk does not say when the list fills in');
   await page.goto(url('#research/ideas'));
   await page.locator('#idearows .ideas-note').waitFor();
   assert.equal((await page.locator('#idearows .ideas-note').innerText()).trim(), between);
@@ -636,9 +648,6 @@ async function checkCards(panel, key) {
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'weak'));
   await page.addInitScript(() => localStorage.setItem('altaha-pick-list', 'technical'));
-  await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  assert.match(await page.locator('#dri-picks .pk-market').innerText(), /not held back/);
   await page.goto(url('#research/ideas'));
   await page.locator('#idearows .idea').first().waitFor();
   assert.match(await page.locator('#pickhead .pk-market').innerText(), /under its 200-day average/);
@@ -651,32 +660,34 @@ async function checkCards(panel, key) {
 
   ({ context, page, state } = await open(browser, { width: 1280, height: 900 }, 'down'));
   await page.goto(url('#research'));
-  const retry = page.locator('#dri-picks .pk-retry');
+  const retry = page.locator('#view-ideahub .idk-picks .idk-retry');
   await retry.waitFor({ state: 'visible' });
-  assert.match(await page.locator('#dri-picks .pk-quiet').innerText(), /could not be loaded/);
+  assert.match(await page.locator('#view-ideahub .idk-picks .idk-quiet').innerText(), /could not be loaded/);
   state.mode = 'picks';
   await retry.click();
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  // The rest of the door is still there: every other tool stays reachable.
-  assert.ok(await page.locator('#view-ideahub .dr-tool').count() >= 4);
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  // The rest of the page is still there: every other tool stays reachable.
+  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 11);
   await context.close();
 
   /* ── 6 · A 390px phone ─────────────────────────────────────────────────── */
 
   ({ context, page, state } = await open(browser, { width: 390, height: 800 }, 'picks'));
   await page.goto(url('#research'));
-  await page.locator('#dri-picks .pk-card').first().waitFor();
-  const tabs = await boxes(page.locator('#dri-picks .pk-tab'));
-  assert.equal(tabs.length, 8);
+  await page.locator('#view-ideahub .idk-row').first().waitFor();
+  // The three doors are one row of three pills, every one on the screen and big enough to tap.
+  const tabs = await boxes(page.locator('#view-ideahub .idk-door'));
+  assert.equal(tabs.length, 3);
   tabs.forEach((t, i) => {
-    assert.ok(t.left >= 0 && t.right <= 390, `tab ${i + 1} runs off a phone screen (${Math.round(t.right)}px)`);
-    assert.ok(t.h >= 38, `tab ${i + 1} is ${Math.round(t.h)}px tall: too small to tap`);
+    assert.ok(t.left >= 0 && t.right <= 390, `door ${i + 1} runs off a phone screen (${Math.round(t.right)}px)`);
+    assert.ok(t.h >= 38, `door ${i + 1} is ${Math.round(t.h)}px tall: too small to tap`);
+    assert.ok(Math.abs(t.top - tabs[0].top) < 1, `door ${i + 1} is not on the row`);
   });
-  thirds(await boxes(page.locator('#dri-picks .pk-tabs.hold .pk-tab')), 'door on a phone');
-  // A phone keeps each list's holding time, and the first list's short name.
-  assert.deepEqual((await page.locator('#dri-picks .pk-tabs.hold .pk-tab').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()),
-                   ['Swing ' + CHIPS[0], 'After results ' + CHIPS[1], 'Long term ' + CHIPS[2]]);
-  assert.ok((await page.locator('#dri-picks .pk-card').first().boundingBox()).y < 800, 'no pick on a phone’s first screen');
+  assert.deepEqual((await page.locator('#view-ideahub .idk-door .idk-short').allInnerTexts()).map(t => t.trim()),
+                   ['Fundamentals', 'Charts', 'Alerts']);
+  // The three lists stack, each with its holding time.
+  assert.deepEqual((await page.locator('#view-ideahub .idk-strat .idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
+  assert.ok((await page.locator('#view-ideahub .idk-row').first().boundingBox()).y < 800, 'no pick on a phone’s first screen');
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the door scrolls sideways on a phone');
   await page.screenshot({ path: path.join(output, 'door-phone.png') });
 
@@ -720,9 +731,9 @@ async function checkCards(panel, key) {
   for (const mode of ['studied', 'measuring']) {
     ({ context, page, state } = await open(browser, { width: 390, height: 800 }, mode));
     await page.goto(url('#research'));
-    await page.locator('#dri-picks .pk-card').first().waitFor();
-    assert.equal(await page.locator('#dri-picks .pk-record').count(), mode === 'studied' ? 1 : 0);
-    const card = (await page.locator('#dri-picks .pk-card').first().boundingBox()).y;
+    await page.locator('#view-ideahub .idk-row').first().waitFor();
+    await page.locator('#view-ideahub .idk-strat[data-list="month"] .idk-proof').filter({ hasText: mode === 'studied' ? /avg/ : /measured/ }).waitFor();
+    const card = (await page.locator('#view-ideahub .idk-row').first().boundingBox()).y;
     assert.ok(card < 800, `${mode}: the first pick is ${Math.round(card)}px down a phone`);
     await page.goto(url('#research/ideas'));
     await page.locator(`#idearows .idea[data-t="${FIX.month.rows[0].symbol}"]`).waitFor();
@@ -736,7 +747,7 @@ async function checkCards(panel, key) {
 
   await browser.close();
   server.close();
-  console.log('picks: door, three lists by holding time, old names and addresses, measuring and measured records, full list, ' +
+  console.log('picks: the Ideas desk, three lists by holding time, old names and addresses, measuring and measured records, full list, ' +
               'figures and ledger, results list, setups, weak market, old scan, older recipe, unreachable API and phone all hold');
 })().catch(err => {
   console.error(err && err.stack || err);

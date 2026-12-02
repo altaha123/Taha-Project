@@ -1023,6 +1023,11 @@
   function openIdeas() {
     var v = $('view-ideahub');
     if (!v) return;
+    /* Ideas is the home page now, and the Ideas desk (ideas-desk.js) draws
+       it: three doors, Fundamentals, Technicals & Charts and Intraday Alerts.
+       The page below is what it replaced, kept for a browser that has not
+       got that file. */
+    if (window.AltahaIdeasDesk) { window.AltahaIdeasDesk.mount(v); return; }
     if (!I.built) {
       v.innerHTML = ideasShell();
       I.built = true;

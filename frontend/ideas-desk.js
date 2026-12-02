@@ -1,0 +1,872 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Altaha — the Ideas desk (the home page)
+
+   WHAT THIS IS
+   The first screen of the site. A visitor should understand the whole app in
+   two seconds, so it asks one question ("Where do you want to look today?")
+   and offers three answers, each a door with the same shape:
+
+     01 Fundamentals         the three lists read off the company's filings
+     02 Technicals & Charts  the five lists read off the chart or the money
+     03 Intraday Alerts      today's calls, in two lanes: ★ Select and Classic
+
+   A door opens its own workspace under the three (3 → 5 → 2). Fundamentals
+   and Technicals show one card per list and, under the cards, the chosen
+   list's top-ranked picks. Intraday shows the day's tape, a switch between
+   the two lanes, and the calls.
+
+   It always opens on Fundamentals with the first list's picks already
+   showing. It does not change door with the time of day: a page that moves
+   on its own is a page nobody learns.
+
+   WHERE THE NUMBERS COME FROM
+   The picks are picks.js's own requests (/ideas?horizon=…), so this page and
+   the Stock picks tab can never describe the same list differently. A tested
+   record is printed only where the server sends one; a list being measured
+   says so. The price and the day's move beside a pick are /watchlist/quotes,
+   the feed Market's watchlist already reads. The calls are /intraday/status
+   and /breakouts/status, read and judged with alerts-logic.js, the same
+   decisions the full Alerts page makes. Nothing is invented, and a figure
+   that cannot be read is a dash, never a zero.
+
+   SIGNED OUT
+   Alerts are for members (gate.js). Signed out, the Intraday door is not a
+   locked box: it shows the day's counts, the tape's marks without names, one
+   call that has already finished (yesterday's news by the time anyone reads
+   it), two blurred stand-ins drawn from nothing, and a way to sign in. A call
+   still in play is never written into the page for a signed-out reader.
+
+   ADDRESSES (nav.js reads them; this file keeps them current)
+     #ideas/fundamentals[/month|results|long]
+     #ideas/technicals[/breakout|technical|quick|flow|emerging]
+     #ideas/intraday[/select|classic]
+   and the old ones: #discover/live, #live and ?go=live open Intraday.
+
+   NOTHING HERE IS A RECOMMENDATION
+   Lists and calls are measurements. Every word describes; none advises.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+(function () {
+  'use strict';
+  if (window.AltahaIdeasDesk) return;
+
+  var API = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE
+    : (window.API_BASE || 'https://taha-project.onrender.com');
+
+  /* ── The three doors and what is behind them ──────────────────────────── */
+
+  var PILLARS = [
+    { id: 'fundamentals', num: '01', name: 'Fundamentals', short: 'Fundamentals', pill: '3 Strategies',
+      sub: 'Months to 1 year · Quality & earnings', lists: ['month', 'results', 'long'], unit: 'active picks' },
+    { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Chart Setups',
+      sub: '1–4 months · Breakouts, dips & flow', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
+    { id: 'intraday', num: '03', name: 'Intraday Alerts', short: 'Alerts', pill: 'Live',
+      sub: 'Today only · Select & Classic', lists: [], unit: '' }
+  ];
+  var IDS = PILLARS.map(function (p) { return p.id; });
+  var LANES = ['select', 'classic'];
+
+  /* One line each, in plain words, faithful to the server's own description
+     of the list (leaders.LISTS). The hold is the one each list was tested on.
+     "Technicals" shows as Trend Pullbacks, so a door called Technicals never
+     has a list called Technicals inside it; its key is unchanged. */
+  var STRATS = {
+    month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in industries money favours, ranked higher after a pullback this month.' },
+    results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
+    long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
+    breakout:  { label: 'Breakouts', hold: '~ 3 months', line: 'A base that tightened, broken on heavy volume, before the stock is stretched.' },
+    technical: { label: 'Trend Pullbacks', hold: '~ 3 months', line: 'Rising-trend leaders that pulled back to their 20-day average and turned up.' },
+    quick:     { label: 'Swing Dips', hold: '~ 1 month', line: 'Market leaders sold off hard for a few days, still holding their 50-day average.' },
+    flow:      { label: 'Money Flow', hold: '~ 3 months', line: 'The strongest stocks in the three sectors money is rotating into.' },
+    emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed six to eighteen months, near their highs and ahead of the market.' }
+  };
+
+  /* A small sketch of each chart setup. Drawn in currentColor-free classes
+     (.k-gain, .k-loss, .k-hl, .k-mute) so the stylesheet colours them from
+     the theme's tokens, in both themes. */
+  var SKETCH = {
+    breakout:
+      '<rect class="k-box" x="5" y="17" width="31" height="15" rx="2"/>' +
+      '<path class="k-mute" d="M7 28l5-7 5 6 5-7 5 6 5-6 3 3"/>' +
+      '<path class="k-gain" d="M35 24l8-11 5 3 10-11"/><path class="k-gain" d="M52 5h6v6"/>',
+    technical:
+      '<path class="k-hl k-dash" d="M4 35C18 33 32 26 60 9"/>' +
+      '<path class="k-gain" d="M4 31l8-9 6 4 8-10 6 6 7 4 6-9 7-7 8-6"/>' +
+      '<circle class="k-dot" cx="39" cy="26" r="2.6"/>',
+    quick:
+      '<path class="k-hl k-dash" d="M4 30h56"/>' +
+      '<path class="k-mute" d="M4 11l9-3 8 4"/><path class="k-loss" d="M21 12l9 16"/>' +
+      '<path class="k-gain" d="M30 28l9-11 7 3 12-11"/><circle class="k-dot" cx="30" cy="28" r="2.6"/>',
+    flow:
+      '<rect class="k-bar0" x="6" y="27" width="7" height="8" rx="1.5"/>' +
+      '<rect class="k-bar0" x="17" y="23" width="7" height="12" rx="1.5"/>' +
+      '<rect class="k-bar1" x="28" y="18" width="7" height="17" rx="1.5"/>' +
+      '<rect class="k-bar2" x="39" y="12" width="7" height="23" rx="1.5"/>' +
+      '<rect class="k-bar2" x="50" y="5" width="7" height="30" rx="1.5"/>',
+    emerging:
+      '<path class="k-mute k-dash" d="M4 8h56"/>' +
+      '<path class="k-gain" d="M4 35c10 0 16-2 23-8s12-12 20-15 9-2 11-2"/>' +
+      '<circle class="k-dot" cx="58" cy="10" r="2.6"/>'
+  };
+
+  var TOOLS = [
+    ['query', 'Screener', '<path d="M3.5 5h17l-6.6 7.8V19l-3.8 1.6v-7.8z"/>'],
+    ['ideas', 'Universe scan', '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'],
+    ['lenses', 'Investor styles', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><path d="M12 4v4M12 16v4M4 12h4M16 12h4"/>'],
+    ['investors', 'Who owns what', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>'],
+    ['calls', 'Track record', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><circle cx="12" cy="12" r="1"/>'],
+    ['funds', 'Fund houses', '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
+    ['priceaction', 'Price action', '<path d="M3 12h3.5l2.2-6 3.4 12 2.6-7.5 1.4 1.5H21"/>'],
+    ['charts', 'Charts', '<path d="M7 4v3M7 17v3M17 4v3M17 17v3"/><rect x="4.5" y="7" width="5" height="10" rx="1"/><rect x="14.5" y="7" width="5" height="10" rx="1"/>'],
+    ['strategies', 'Strategy lab', '<path d="M9 3h6M10 3v6.5L4.6 18.4A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.4-2.6L14 9.5V3"/><path d="M7.5 15h9"/>'],
+    ['concalls', 'Concalls', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14h4"/>'],
+    ['forum.html', 'Forum', '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5.6a3.2 3.2 0 0 1 0 5.8M17.6 15.2c1.8.6 3 2.2 3.4 4.8"/>']
+  ];
+
+  var STAR = '<svg class="idk-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.5.8-4.8 4.5 1.2 6.4L12 17.3l-5.7 3.1 1.2-6.4-4.8-4.5 6.5-.8z"/></svg>';
+  var ARROW = '<svg class="idk-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+
+  /* ── Small helpers ────────────────────────────────────────────────────── */
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function finite(v) { return v != null && v !== '' && isFinite(Number(v)); }
+  function px(v) {
+    if (!finite(v)) return '—';
+    var n = Number(v), dp = n >= 1000 ? 0 : 2;
+    return '₹' + n.toLocaleString('en-IN', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  }
+  function signed(v, dp) {
+    if (!finite(v)) return '—';
+    var n = Number(v);
+    return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toFixed(dp == null ? 1 : dp) + '%';
+  }
+  function tone(v) { return !finite(v) ? '' : Number(v) > 0 ? 'up' : Number(v) < 0 ? 'dn' : ''; }
+  function arrowed(v) {
+    if (!finite(v)) return '—';
+    var n = Number(v);
+    return (n > 0 ? '▲ ' : n < 0 ? '▼ ' : '') + signed(v);
+  }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+  function pillar(id) { for (var i = 0; i < PILLARS.length; i++) if (PILLARS[i].id === id) return PILLARS[i]; return PILLARS[0]; }
+  function picks() { return window.AltahaPicks || null; }
+  function logic() { return window.AltahaAlertsLogic || null; }
+  function signedOut() { return document.documentElement.classList.contains('gate-out'); }
+  function calm() {
+    try { if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true; } catch (e) {}
+    return document.documentElement.getAttribute('data-motion') === 'off';
+  }
+  function getJSON(path, ms) {
+    var ctl = null, timer = null;
+    try { ctl = new AbortController(); } catch (e) {}
+    if (ctl) timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, ms || 20000);
+    return fetch(API + path, ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { if (timer) clearTimeout(timer); return r.ok ? r.json() : null; })
+      .catch(function () { if (timer) clearTimeout(timer); return null; });
+  }
+
+  /* ── State ────────────────────────────────────────────────────────────── */
+
+  var S = {
+    host: null,
+    pillar: 'fundamentals',
+    chosen: { fundamentals: 'month', technicals: 'breakout' },
+    lane: 'select',
+    lists: {},          // key → /ideas answer, or false once it failed
+    asked: {},          // key → a request is out
+    quotes: {},         // symbol → /watchlist/quotes row
+    quoteAsked: {},     // symbol → asked at (ms)
+    alerts: null,       // { d, b, at } from the last good read
+    alertsTried: false, // a read has finished, good or not
+    alertsBusy: false,
+    skew: 0,            // the server's clock minus this one
+    timer: null,
+    on: false           // Ideas is the page on screen
+  };
+
+  /* ── Addresses ────────────────────────────────────────────────────────── */
+
+  /* What an address asks this page for: a door, and in it a list or a lane.
+     Null when the address says nothing about this page. */
+  function parse(hash, search) {
+    var p = String(hash || '').replace(/^#/, '').split('/');
+    if (p[0] === 'ideas' && IDS.indexOf(p[1]) >= 0) return { pillar: p[1], sub: p[2] || null };
+    if ((p[0] === 'live' && !p[1]) || (p[1] === 'live' && p[0] !== 'research')) return { pillar: 'intraday', sub: null };
+    var go = '';
+    try { go = (new URLSearchParams(search || '').get('go') || '').toLowerCase(); } catch (e) {}
+    if (!p[0] && go === 'live') return { pillar: 'intraday', sub: null };
+    return null;
+  }
+  function fromSub(sub) {
+    if (!sub) return null;
+    var p = String(sub).split('/');
+    return IDS.indexOf(p[0]) >= 0 ? { pillar: p[0], sub: p[1] || null } : null;
+  }
+  function addressFor() {
+    var a = '#ideas/' + S.pillar;
+    if (S.pillar === 'intraday') return a + (S.lane === 'classic' ? '/classic' : '');
+    var first = pillar(S.pillar).lists[0];
+    return a + (S.chosen[S.pillar] !== first ? '/' + S.chosen[S.pillar] : '');
+  }
+  /* Written in place (no new history entry per tap), and only while Ideas is
+     the page on screen, so a choice made here never rewrites another page's
+     address. nav.js reads the same shapes back. */
+  function writeAddress() {
+    if (!S.on) return;
+    var h = addressFor();
+    if (location.hash !== h) {
+      try { history.replaceState(history.state, '', h); } catch (e) {}
+    }
+    document.body.classList.remove('at-home');
+  }
+  function apply(want) {
+    if (!want) return;
+    S.pillar = want.pillar;
+    if (want.pillar === 'intraday') {
+      if (LANES.indexOf(want.sub) >= 0) S.lane = want.sub;
+    } else if (want.sub) {
+      var key = picks() && picks().resolve ? picks().resolve(want.sub) : want.sub;
+      if (pillar(want.pillar).lists.indexOf(key) >= 0) S.chosen[want.pillar] = key;
+    }
+  }
+
+  /* ── The page ─────────────────────────────────────────────────────────── */
+
+  function shell() {
+    return '<div class="idk">' +
+      '<header class="idk-hero">' +
+        '<p class="idk-eyebrow">Altaha Ideas Desk</p>' +
+        '<h1 class="idk-title">Where do you want to look today?</h1>' +
+        '<p class="idk-lede">Three desks. Lists are ranked after every close; alerts fire live through the session.</p>' +
+      '</header>' +
+      '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
+      '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
+      toolsHTML() +
+      '<p class="idk-disc">Lists and alerts are measurements, not recommendations. The past does not promise the future.</p>' +
+    '</div>';
+  }
+
+  function toolsHTML() {
+    return '<nav class="idk-tools" aria-labelledby="idk-tools-h">' +
+      '<h2 class="idk-tools-h" id="idk-tools-h">More research tools</h2>' +
+      '<div class="idk-toolrow">' + TOOLS.map(function (t) {
+        var ic = '<svg viewBox="0 0 24 24" aria-hidden="true">' + t[2] + '</svg>';
+        return /\.html$/.test(t[0])
+          ? '<a class="idk-tool" href="' + t[0] + '">' + ic + '<span>' + esc(t[1]) + '</span></a>'
+          : '<button type="button" class="idk-tool" data-goto="research/' + t[0] + '">' + ic + '<span>' + esc(t[1]) + '</span></button>';
+      }).join('') + '</div></nav>';
+  }
+
+  /* ── The three doors ──────────────────────────────────────────────────── */
+
+  function listTotal(p) {
+    var n = 0, known = 0;
+    p.lists.forEach(function (k) {
+      var d = S.lists[k];
+      if (d && d.available !== false) { n += (d.rows || []).length; known++; }
+    });
+    return known ? n : null;
+  }
+
+  function alertCounts() {
+    var L = logic(), a = S.alerts;
+    if (!L || !a || !a.d) return null;
+    var rows = a.d.alerts_today || [];
+    return {
+      fired: L.countCalls(rows),
+      select: rows.filter(L.isSelect).length,
+      classic: rows.filter(function (r) { return r && r.symbol && !L.isSelect(r); }).length,
+      open: !!a.d.market_open,
+      live: !!(a.d.market_open && a.d.running !== false)
+    };
+  }
+
+  function doorHTML(p) {
+    var on = p.id === S.pillar;
+    var pill = '<span class="idk-door-pill">' + esc(p.pill) + '</span>', foot;
+    if (p.id === 'intraday') {
+      var c = alertCounts();
+      pill = c && c.live
+        ? '<span class="idk-door-pill is-live"><i class="idk-pulse" aria-hidden="true"></i>Live · ' + c.fired + ' fired</span>'
+        : c ? '<span class="idk-door-pill">Market closed · ' + c.fired + ' today</span>'
+        : '<span class="idk-door-pill">' + (S.alertsTried ? 'Not reachable' : 'Connecting') + '</span>';
+      foot = c ? '<span class="idk-door-count"><span class="idk-st-mini">★</span> ' + c.select + ' Select · ' + c.classic + ' Classic</span>'
+               : '<span class="idk-door-count">★ Select · Classic</span>';
+    } else {
+      var n = listTotal(p);
+      foot = '<span class="idk-door-count">' + (n === null ? '<i class="idk-wait" aria-hidden="true"></i>' : n) + ' ' + p.unit + '</span>';
+    }
+    return '<button type="button" role="tab" class="idk-door' + (on ? ' on' : '') + '" id="idk-tab-' + p.id + '" data-pillar="' + p.id + '"' +
+      ' aria-selected="' + on + '" aria-controls="idk-panel" tabindex="' + (on ? '0' : '-1') + '">' +
+      '<span class="idk-door-top"><span class="idk-door-num" aria-hidden="true">' + p.num + '</span>' + pill + '</span>' +
+      '<span class="idk-door-name"><span class="idk-long">' + esc(p.name) + '</span>' +
+        '<span class="idk-short">' + (p.id === 'intraday' ? '<i class="idk-pulse" aria-hidden="true"></i>' : '') + esc(p.short) + '</span></span>' +
+      '<span class="idk-door-sub">' + esc(p.sub) + '</span>' +
+      '<span class="idk-door-foot">' + foot + '<span class="idk-door-open">Open ' + (on ? '↓' : '→') + '</span></span>' +
+    '</button>';
+  }
+
+  function paintDoors() {
+    var box = $('idk-doors');
+    if (!box) return;
+    var had = document.activeElement && box.contains(document.activeElement) ? document.activeElement.dataset.pillar : null;
+    box.innerHTML = PILLARS.map(doorHTML).join('');
+    if (had) { var b = $('idk-tab-' + had); if (b) b.focus(); }
+  }
+
+  /* ── Fundamentals and Technicals: the strategy cards ──────────────────── */
+
+  /* The tested record, as one line: only where the server sends one. */
+  function proofHTML(d) {
+    var P = picks();
+    if (d === false) return '<span class="idk-proof is-quiet">Could not load</span>';
+    if (!d) return '<span class="idk-proof is-quiet"><i class="idk-wait" aria-hidden="true"></i> Loading the record</span>';
+    if (d.available === false) return '<span class="idk-proof is-quiet">No scan yet</span>';
+    if (P && P.isTested && !P.isTested(d)) return '<span class="idk-proof is-quiet">Ranked the old way</span>';
+    var t = d.tested;
+    /* Withheld, and why: a scan ranked before a recipe changed carries the
+       old recipe's ranks; a list rebuilt since the study ran is still being
+       replayed. Neither is given a record that belongs to another list. */
+    if (d.recipe_current === false) return '<span class="idk-proof is-quiet">Ranked with the previous recipe</span>';
+    if (!t || !finite(t.up_pct) || d.study_current === false) {
+      return '<span class="idk-proof is-quiet">Tested record being measured</span>';
+    }
+    return '<span class="idk-proof" title="When tested on NSE prices: of every 100 picks, how many went up, and the average result per pick">' +
+      '<b>' + Math.round(t.up_pct) + '/100</b> up · <b class="' + tone(t.avg_pct) + '">' + signed(t.avg_pct) + '</b> avg</span>';
+  }
+
+  function stratHTML(key, i, pid) {
+    var s = STRATS[key], d = S.lists[key], on = S.chosen[pid] === key;
+    var rows = d && d.rows ? d.rows : [];
+    var count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i>'
+      : d === false ? '—' : plural(rows.length, 'pick', 'picks');
+    var tick = rows.slice(0, 3).map(function (r) { return '<span class="idk-tick">' + esc(r.symbol) + '</span>'; }).join('');
+    if (d && d.available !== false && !rows.length) tick = '<span class="idk-tick-none">' + esc(d.empty_text ? 'None this scan' : 'Nothing passed this scan') + '</span>';
+    return '<button type="button" class="idk-strat' + (on ? ' on' : '') + '" data-list="' + key + '" aria-pressed="' + on + '" style="--i:' + i + '">' +
+      '<span class="idk-strat-top"><span class="idk-hold">' + esc(s.hold) + '</span><span class="idk-count">' + count + '</span></span>' +
+      (SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>' : '') +
+      '<span class="idk-strat-name">' + esc(s.label) + '</span>' +
+      '<span class="idk-strat-line">' + esc(s.line) + '</span>' +
+      proofHTML(d) +
+      '<span class="idk-ticks">' + tick + '</span>' +
+    '</button>';
+  }
+
+  /* ── The ranked picks under the cards ─────────────────────────────────── */
+
+  function rowHTML(r, i) {
+    var q = S.quotes[String(r.symbol || '').toUpperCase()] || null;
+    var plan = r.plan || {}, held = plan.style === 'hold';
+    var price = q && finite(q.ltp) ? q.ltp : r.price;
+    var chg = q && finite(q.change_pct) ? q.change_pct : null;
+    var why = (r.why || []).filter(function (w) { return !(r.pattern && w === r.pattern); })[0] || '';
+    var score = finite(r.conviction) ? Math.round(r.conviction) : null;
+    return '<li><a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
+      '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
+      '<span class="idk-row-id"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' +
+        '<span class="idk-row-name">' + esc(r.name || r.symbol) + '</span></span>' +
+      '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
+        (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
+        (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') + '</span>' +
+      '<span class="idk-row-px"><b>' + px(price) + '</b>' +
+        '<small class="' + tone(chg) + '">' + (chg === null ? (q ? '—' : 'at the scan') : arrowed(chg) + ' today') + '</small></span>' +
+      '<span class="idk-row-score" title="Altaha Score on this list, out of 100">' + (score === null ? '—' : score) + '<small>Score</small></span>' +
+      '<span class="idk-row-plan">' +
+        (held && finite(plan.aim) ? '<span class="idk-badge is-aim">Target ' + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
+        (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
+      '</span>' +
+    '</a></li>';
+  }
+
+  function picksHTML(key) {
+    var s = STRATS[key], d = S.lists[key], P = picks();
+    var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
+      '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2></div>' +
+      '<p class="idk-picks-meta">' + (d && P && P.updatedText ? esc(P.updatedText(d)) + ' · ' : '') + 'Held ' + esc(s.hold.replace(/^~ /, 'about ')) + '</p></header>';
+    var body;
+    if (d === undefined || d === null) {
+      body = '<ol class="idk-rows is-skel" aria-hidden="true">' + [0, 1, 2, 3, 4].map(function () { return '<li><span class="idk-skel"></span></li>'; }).join('') + '</ol>';
+    } else if (d === false) {
+      body = '<p class="idk-quiet">The picks could not be loaded. If the site has been idle it takes about thirty seconds to wake. ' +
+        '<button type="button" class="idk-retry" data-retry="' + key + '">Try again</button></p>';
+    } else if (d.available === false) {
+      body = '<p class="idk-quiet">No scan has run yet, so there are no picks to show.</p>';
+    } else if (!(d.rows || []).length) {
+      body = '<p class="idk-quiet">' + esc(d.empty_text || 'Nothing passed every test in this scan.') + '</p>';
+    } else {
+      body = (d.staleness && d.staleness.warn ? '<p class="idk-stale">' + esc(d.staleness.text || 'This list is old.') + '</p>' : '') +
+        '<ol class="idk-rows">' + d.rows.slice(0, 5).map(rowHTML).join('') + '</ol>';
+    }
+    var n = d && d.rows ? d.rows.length : 0;
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body +
+      (n ? '<footer class="idk-picks-f"><button type="button" class="idk-seeall" data-see="' + key + '">See all ' + n + ' picks ' + ARROW + '</button>' +
+        '<span class="idk-note">Target marks a good result; the exit is the price that ends the idea.</span></footer>' : '') +
+    '</section>';
+  }
+
+  function listPanel(p) {
+    var key = S.chosen[p.id];
+    var grid = p.id === 'technicals' ? 'idk-strats is-five' : 'idk-strats is-three';
+    return '<div class="' + grid + '" role="group" aria-label="' + esc(p.name) + ' strategies">' +
+      p.lists.map(function (k, i) { return stratHTML(k, i, p.id); }).join('') + '</div>' +
+      '<div id="idk-picks">' + picksHTML(key) + '</div>';
+  }
+
+  /* ── Intraday ─────────────────────────────────────────────────────────── */
+
+  function nowMs() { return Date.now() + S.skew; }
+
+  /* The status of a call, as one short badge. */
+  function badge(st) {
+    var m = {
+      live: ['ACTIVE', 'is-info'], none: ['ACTIVE', 'is-info'], last: ['NO FRESH PRICE', 'is-quiet'],
+      t1: ['T1 HIT', 'is-gain'], target: ['TARGET HIT', 'is-gain'], stop: ['STOPPED', 'is-loss'],
+      closed: ['CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet']
+    }[st.key];
+    if (st.key === 'final') {
+      m = st.outcome === 'TARGET' ? ['TARGET HIT', 'is-gain'] : st.outcome === 'STOP' ? ['STOPPED', 'is-loss']
+        : ['CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet'];
+    }
+    m = m || ['ACTIVE', 'is-info'];
+    return '<span class="idk-badge ' + m[1] + '">' + m[0] + '</span>';
+  }
+
+  /* Stop → trigger → half-book → target, on one line, with where the price
+     is now. Positions are in risk units (the stop is −1R, the trigger 0, the
+     half-book +1R, the target +RR), the same scale as the Alerts page. */
+  function railHTML(a, st) {
+    var L = logic(), rr = (L && L.num(a.rr)) || 2;
+    var at = function (x) { return Math.round(Math.max(0, Math.min(1, (x + 1) / (rr + 1))) * 1000) / 10; };
+    var rl = st.key === 'final' ? null : (L ? L.rail(a) : null);
+    var e = at(0), t1 = at(1);
+    var nowPos = rl ? rl.now : null;
+    var fill = nowPos === null ? '' : '<span class="idk-rail-fill ' + (nowPos >= e ? 'up' : 'dn') + '" style="left:' + Math.min(e, nowPos) + '%;width:' + Math.abs(nowPos - e).toFixed(1) + '%"></span>';
+    var words = 'Stop ' + px(a.stop) + ', trigger ' + px(a.entry) + ', half-book ' + px(a.t1) + ', target ' + px(a.target) +
+      (nowPos === null ? '' : ', now ' + (rl.r >= 0 ? rl.r.toFixed(1) + 'R in its favour' : Math.abs(rl.r).toFixed(1) + 'R against it'));
+    return '<div class="idk-rail" role="img" aria-label="' + esc(words) + '">' +
+      '<span class="idk-rail-track"></span>' + fill +
+      '<span class="idk-rail-tick is-sl" style="left:0%"></span>' +
+      '<span class="idk-rail-tick" style="left:' + e + '%"></span>' +
+      '<span class="idk-rail-tick is-t1' + (a.t1_hit ? ' hit' : '') + '" style="left:' + t1 + '%"></span>' +
+      '<span class="idk-rail-tick is-tg" style="left:100%"></span>' +
+      (nowPos === null ? '' : '<span class="idk-rail-now ' + (rl.r >= 0 ? 'up' : 'dn') + '" style="left:' + nowPos + '%"></span>') +
+    '</div>' +
+    '<div class="idk-rail-l" aria-hidden="true">' +
+      '<span style="left:0%"><b>SL</b>' + px(a.stop) + '</span>' +
+      '<span style="left:' + e + '%"><b>Trig</b>' + px(a.entry) + '</span>' +
+      '<span style="left:' + t1 + '%"><b>T1</b>' + px(a.t1) + '</span>' +
+      '<span style="left:100%"><b>Tgt</b>' + px(a.target) + '</span>' +
+    '</div>';
+  }
+
+  function callHTML(it, sample) {
+    var L = logic(), a = it.rec, sel = L.isSelect(a), sell = a.direction === 'DOWN';
+    var st = L.liveState(a, nowMs());
+    var pnl = st.pnl, ltp = st.price || (finite(a.live_price) ? a.live_price : null);
+    var pn = L.partnerNote(it);
+    return '<article class="idk-call' + (sel ? ' is-select' : '') + (L.isStopped(a) ? ' is-stopped' : '') + '">' +
+      '<header class="idk-call-h">' +
+        '<a class="idk-call-sym" href="stock.html?ticker=' + encodeURIComponent(a.symbol) + '">' + esc(a.symbol) + '</a>' +
+        '<span class="idk-side ' + (sell ? 'is-sell' : 'is-buy') + '">' + (sell ? 'SELL' : 'BUY') + '</span>' +
+        (sel ? '<span class="idk-lane is-select">' + STAR + ' Select</span>' : '<span class="idk-lane">Classic</span>') +
+        badge(st) +
+      '</header>' +
+      '<div class="idk-call-m">' +
+        '<span class="idk-call-pnl ' + tone(pnl) + '">' + (finite(pnl) ? arrowed(pnl) : '—') + '</span>' +
+        '<span class="idk-call-ltp">' + (ltp ? 'LTP ' + px(ltp) : '') + '</span>' +
+        '<span class="idk-call-when">' + esc(a.setup || (sell ? 'Breakdown' : 'Breakout')) + ' · ' + esc(L.clock12(a.time) || a.time || '') +
+          (finite(a.score) ? ' · Score ' + Math.round(a.score) : '') + '</span>' +
+      '</div>' +
+      railHTML(a, st) +
+      (pn ? '<p class="idk-call-pair">' + (pn.lane === 'select' ? STAR + ' ' : '') + esc(pn.text) + '</p>' : '') +
+      (sample ? '<p class="idk-call-pair">A call that has finished, shown as a sample.</p>' : '') +
+    '</article>';
+  }
+
+  /* The day from 9:15 to 3:30 on two tracks: ★ Select above, Classic below.
+     Nothing is drawn past now. A signed-out reader gets the marks without
+     names. */
+  function tapeHTML(rows, guest) {
+    var L = logic(), now = nowMs();
+    var nowPos = L.tlNow(now);
+    var a = S.alerts, pace = a && a.d && (a.d.pacing || (a.b && a.b.pacing)) || null;
+    var off = L.selectOff(pace, a && a.b && a.b.lanes);
+    var bands = off ? [] : L.tlBands(pace, rows);
+    var dots = L.tlDots(rows, { now: now, gap: 2.4 }).filter(function (d) { return nowPos === null || d.left <= nowPos + 0.05; });
+    function track(lane) {
+      var mine = dots.filter(function (d) { return d.lane === lane; });
+      return '<div class="idk-tl-track is-' + lane + '">' +
+        '<span class="idk-tl-lbl">' + (lane === 'select' ? STAR + ' Select' : 'Classic') + '</span>' +
+        '<span class="idk-tl-line">' +
+          (lane === 'select' ? bands.map(function (b) {
+            return '<span class="idk-tl-band' + (b.current ? ' is-now' : '') + '" style="left:' + b.left + '%;width:' + b.width + '%" title="' +
+              esc(b.label + ': ' + b.used + ' of ' + b.cap + ' Select slots used') + '"></span>';
+          }).join('') : '') +
+          mine.map(function (d) {
+            var mark = lane === 'select' ? STAR : '<i></i>';
+            var lift = d.stack ? ' style="left:' + d.left + '%;--lift:' + d.stack + '"' : ' style="left:' + d.left + '%"';
+            return guest
+              ? '<span class="idk-tl-dot is-' + d.tone + '"' + lift + ' aria-hidden="true">' + mark + '</span>'
+              : '<span class="idk-tl-dot is-' + d.tone + '"' + lift + ' title="' + esc(d.label) + '" role="img" aria-label="' + esc(d.label) + '">' + mark + '</span>';
+          }).join('') +
+          (nowPos !== null ? '<span class="idk-tl-now" style="left:' + nowPos + '%"></span>' : '') +
+        '</span></div>';
+    }
+    var hours = L.tlHours().map(function (h) {
+      // Every other hour is dropped on a phone (ideas-desk.css), where they would touch.
+      var odd = !h.edge && ['10:00', '12:00', '14:00', '15:00'].indexOf(h.t) >= 0;
+      return '<span class="' + (h.edge ? 'is-' + h.edge : '') + (odd ? ' is-minor' : '') + '" style="left:' + h.left + '%">' + h.label + '</span>';
+    }).join('');
+    return '<div class="idk-tl">' + track('select') + track('classic') +
+      '<div class="idk-tl-hours" aria-hidden="true"><span class="idk-tl-lbl"></span><span class="idk-tl-line">' + hours + '</span></div></div>';
+  }
+
+  function tapeHead(c, rows) {
+    var L = logic(), a = S.alerts;
+    var stocks = a && a.b && a.b.usable ? L.num(a.b.stocks) : null;
+    var pace = a && a.d && (a.d.pacing || (a.b && a.b.pacing)) || null;
+    var bands = L.selectOff(pace, a && a.b && a.b.lanes) ? [] : L.tlBands(pace, rows);
+    var cur = null;
+    bands.forEach(function (b, i) { if (b.current) cur = { i: i, b: b }; });
+    var slot = cur ? ' (session ' + (cur.i + 1) + ' of ' + bands.length + ', ' + cur.b.used + '/' + cur.b.cap + ' slots)' : '';
+    var status = c.live ? 'Live now' : c.open ? 'Paused' : 'Market closed';
+    return '<header class="idk-tape-h">' +
+      '<p class="idk-tape-t"><i class="idk-pulse' + (c.live ? '' : ' is-off') + '" aria-hidden="true"></i>' +
+        '<b>Today’s Intraday Tape</b><span>' + esc(status) + (stocks ? ' · Watching ' + stocks.toLocaleString('en-IN') + ' stocks' : '') + '</span></p>' +
+      '<p class="idk-tape-c"><span class="idk-st-mini">★</span> Select: <b>' + c.select + '</b> fired' + esc(slot) +
+        ' · Classic: <b>' + c.classic + '</b> fired</p>' +
+    '</header>';
+  }
+
+  function laneSwitch(c) {
+    var cap = S.lane === 'select' ? 'Curated high-conviction setups · Paced across 3 sessions'
+      : 'Every live breakout and intraday call as it fires';
+    return '<div class="idk-lanes">' +
+      '<div class="idk-seg" role="tablist" aria-label="Alert lane">' +
+        LANES.map(function (l) {
+          var on = S.lane === l, n = l === 'select' ? c.select : c.classic;
+          return '<button type="button" role="tab" class="idk-seg-b' + (on ? ' on' : '') + '" id="idk-lane-' + l + '" data-lane="' + l + '"' +
+            ' aria-selected="' + on + '" aria-controls="idk-calls" tabindex="' + (on ? '0' : '-1') + '">' +
+            (l === 'select' ? STAR + ' Select' : 'Classic') + ' <span class="idk-seg-n">(' + n + ')</span></button>';
+        }).join('') +
+      '</div><p class="idk-lane-cap">' + esc(cap) + '</p></div>';
+  }
+
+  function intradayPanel() {
+    var L = logic(), a = S.alerts;
+    if (!L || !a) {
+      return '<div class="idk-tape is-wait"><p class="idk-quiet">' + (S.alertsTried
+        ? 'The alerts could not be reached just now. This tries again every minute. ' +
+          '<button type="button" class="idk-retry" data-retry="alerts">Try again</button>'
+        : '<i class="idk-wait" aria-hidden="true"></i> Connecting to the scanner…') + '</p></div>';
+    }
+    var rows = (a.d && a.d.alerts_today) || [];
+    var c = alertCounts();
+    var guest = signedOut();
+    var out = '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + laneSwitch(c);
+    var items = L.items(rows, S.lane);
+    var first = L.firstCall && L.firstCall(a.b && a.b.lanes) || '9:25 am';
+    out += '<div class="idk-calls" id="idk-calls" role="tabpanel" aria-labelledby="idk-lane-' + S.lane + '">';
+    if (guest) {
+      out += guestHTML(rows, c);
+    } else if (!items.length) {
+      out += '<p class="idk-quiet idk-calls-empty">' + (c.open
+        ? 'No ' + (S.lane === 'select' ? '★ Select' : 'Classic') + ' call yet today. Calls fire from ' + esc(first) + ' as levels break on heavy volume.'
+        : 'No ' + (S.lane === 'select' ? '★ Select' : 'Classic') + ' call today. The next session opens at 9:15 am; calls fire from ' + esc(first) + '.') + '</p>';
+    } else {
+      out += '<div class="idk-call-grid">' + items.map(function (it) { return callHTML(it, false); }).join('') + '</div>';
+    }
+    out += '</div>';
+    out += '<p class="idk-full"><button type="button" class="idk-seeall" data-goto="research/live">Open the full alerts desk ' + ARROW + '</button>' +
+      '<span class="idk-note">The record, the stocks testing a level right now, and Telegram alerts.</span></p>';
+    return out;
+  }
+
+  /* Signed out: the counts and the tape are above; here, one finished call
+     and two blurred stand-ins that carry no data at all. */
+  function guestHTML(rows, c) {
+    var L = logic();
+    var done = L.items(rows, S.lane).filter(function (it) {
+      var r = it.rec;
+      return r && (r.outcome || r.live_outcome);
+    });
+    var sample = done.length ? done[done.length - 1] : null;
+    var fake = '<article class="idk-call is-blur" aria-hidden="true"><header class="idk-call-h"><span class="idk-fake w1"></span><span class="idk-fake w2"></span><span class="idk-fake w3"></span></header>' +
+      '<div class="idk-call-m"><span class="idk-fake w2"></span><span class="idk-fake w3"></span></div><div class="idk-rail"><span class="idk-rail-track"></span></div>' +
+      '<div class="idk-fake-rows"><span class="idk-fake w1"></span><span class="idk-fake w1"></span><span class="idk-fake w1"></span></div></article>';
+    return '<div class="idk-call-grid">' +
+        (sample ? callHTML(sample, true) : '<p class="idk-quiet">A finished call appears here as a sample once today’s first call has closed.</p>') +
+        fake + fake +
+      '</div>' +
+      '<div class="idk-unlock" role="region" aria-labelledby="idk-unlock-t">' +
+        '<div><p class="idk-unlock-t" id="idk-unlock-t">Sign in to unlock live ★ Select &amp; Classic calls, stop/target rails &amp; Telegram alerts</p>' +
+        '<p class="idk-note">' + c.select + ' Select and ' + c.classic + ' Classic calls today. No password: we email you a six-digit code. It is free.</p></div>' +
+        '<a class="idk-signin" href="' + esc(signinHref()) + '">Sign in</a>' +
+      '</div>';
+  }
+
+  function signinHref() {
+    var file = (location.pathname.split('/').pop() || 'index.html');
+    if (!/^[a-z][a-z0-9-]*\.html$/.test(file)) file = 'index.html';
+    return 'signin.html?next=' + encodeURIComponent(file + '#ideas/intraday' + (S.lane === 'classic' ? '/classic' : ''));
+  }
+
+  /* ── Drawing the workspace ────────────────────────────────────────────── */
+
+  function paintPanel(animate) {
+    var panel = $('idk-panel');
+    if (!panel) return;
+    var p = pillar(S.pillar);
+    var focus = document.activeElement && panel.contains(document.activeElement)
+      ? (document.activeElement.dataset.list ? '[data-list="' + document.activeElement.dataset.list + '"]'
+        : document.activeElement.dataset.lane ? '[data-lane="' + document.activeElement.dataset.lane + '"]' : null) : null;
+    panel.setAttribute('aria-labelledby', 'idk-tab-' + p.id);
+    panel.className = 'idk-panel is-' + p.id + (animate && !calm() ? ' is-enter' : '');
+    panel.innerHTML = p.id === 'intraday' ? intradayPanel() : listPanel(p);
+    if (focus) { var f = panel.querySelector(focus); if (f) f.focus(); }
+    /* An entrance starts at opacity 0. If something pauses animations (an
+       extension, a browser setting the media query misses), that start
+       would be the end; so once every entrance has played, they go. */
+    clearTimeout(panel._idkEnter);
+    if (/is-enter/.test(panel.className)) panel._idkEnter = setTimeout(function () { panel.classList.remove('is-enter'); }, 1200);
+  }
+
+  /* Only the picks under the cards, when the chosen list or its quotes change. */
+  function paintPicks() {
+    var host = $('idk-picks');
+    if (!host || S.pillar === 'intraday') return;
+    host.innerHTML = picksHTML(S.chosen[S.pillar]);
+  }
+
+  function paintAll(animate) { paintDoors(); paintPanel(animate); }
+
+  /* ── Data ─────────────────────────────────────────────────────────────── */
+
+  function loadList(key, force) {
+    var P = picks();
+    if (!P || !P.load || (S.asked[key] && !force)) return;
+    S.asked[key] = true;
+    P.load(key).then(function (d) {
+      S.lists[key] = d || false;
+      if (!d) S.asked[key] = false;
+      paintDoors();
+      var p = pillar(S.pillar);
+      if (p.lists.indexOf(key) >= 0) {
+        var card = S.host && S.host.querySelector('.idk-strat[data-list="' + key + '"]');
+        if (card) {
+          var had = document.activeElement === card;
+          card.outerHTML = stratHTML(key, p.lists.indexOf(key), p.id);
+          if (had) { var n = S.host.querySelector('.idk-strat[data-list="' + key + '"]'); if (n) n.focus(); }
+        }
+        if (S.chosen[p.id] === key) { paintPicks(); loadQuotes(key); }
+      }
+    });
+  }
+
+  function loadPillar(id) {
+    pillar(id).lists.forEach(function (k) { loadList(k); });
+  }
+
+  /* The day's price beside the top picks: one request for the five. */
+  function loadQuotes(key) {
+    var d = S.lists[key];
+    if (!d || !d.rows || !d.rows.length) return;
+    var now = Date.now();
+    var want = d.rows.slice(0, 5).map(function (r) { return String(r.symbol || '').toUpperCase(); })
+      .filter(function (s) { return s && !(S.quoteAsked[s] && now - S.quoteAsked[s] < 60000); });
+    if (!want.length) return;
+    want.forEach(function (s) { S.quoteAsked[s] = now; });
+    getJSON('/watchlist/quotes?symbols=' + encodeURIComponent(want.join(',')), 30000).then(function (q) {
+      ((q && q.rows) || []).forEach(function (r) { if (r && r.symbol) S.quotes[String(r.symbol).toUpperCase()] = r; });
+      if (S.chosen[S.pillar] === key) paintPicks();
+    });
+  }
+
+  function loadAlerts() {
+    if (S.alertsBusy) return Promise.resolve();
+    S.alertsBusy = true;
+    return Promise.all([getJSON('/intraday/status'), getJSON('/breakouts/status')]).then(function (res) {
+      S.alertsBusy = false;
+      S.alertsTried = true;
+      var d = res[0], b = res[1];
+      if (d) {
+        var told = Date.parse(d.now || '');
+        if (isFinite(told)) S.skew = told - Date.now();
+        S.alerts = { d: d, b: b, at: Date.now() };
+      }
+      paintDoors();
+      if (S.pillar === 'intraday') paintPanel(false);
+    });
+  }
+
+  /* While Ideas is on screen: every 15 seconds with the Intraday door open
+     during the session, every minute otherwise (the door's count), and not
+     at all while the tab is hidden or another page is on screen. */
+  function schedule() {
+    clearTimeout(S.timer);
+    S.timer = null;
+    if (!S.on) return;
+    var open = S.alerts && S.alerts.d && S.alerts.d.market_open;
+    var L = logic();
+    var ms = S.pillar === 'intraday' && open ? (L ? L.pollDelay(true, true) : 15000) : 60000;
+    S.timer = setTimeout(tick, ms);
+  }
+  function tick() {
+    if (!S.on) return;
+    if (document.hidden) { schedule(); return; }
+    if (!logic()) { schedule(); return; }
+    loadAlerts().then(schedule);
+  }
+
+  /* ── Choosing ─────────────────────────────────────────────────────────── */
+
+  function choosePillar(id, focusTab) {
+    if (IDS.indexOf(id) < 0) return;
+    var changed = id !== S.pillar;
+    S.pillar = id;
+    paintAll(changed);
+    if (focusTab) { var t = $('idk-tab-' + id); if (t) t.focus(); }
+    if (id === 'intraday') { if (!S.alerts || Date.now() - S.alerts.at > 15000) loadAlerts().then(schedule); else schedule(); }
+    else { loadPillar(id); loadQuotes(S.chosen[id]); }
+    writeAddress();
+    announce();
+    if (window.AltahaTrack && changed) window.AltahaTrack('ideas_pillar', { pillar: id });
+  }
+
+  function chooseList(key) {
+    var p = pillar(S.pillar);
+    if (p.lists.indexOf(key) < 0) return;
+    S.chosen[p.id] = key;
+    if (picks() && picks().remember) picks().remember(key);
+    S.host.querySelectorAll('.idk-strat').forEach(function (b) {
+      var on = b.dataset.list === key;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    paintPicks();
+    loadList(key);
+    loadQuotes(key);
+    writeAddress();
+  }
+
+  function chooseLane(lane) {
+    if (LANES.indexOf(lane) < 0) return;
+    S.lane = lane;
+    paintPanel(false);
+    writeAddress();
+    announce();
+  }
+
+  /* The phone bar's Alerts button lights while this door is open. */
+  function announce() {
+    try { window.dispatchEvent(new CustomEvent('altaha:pillar', { detail: { pillar: S.pillar, lane: S.lane } })); } catch (e) {}
+  }
+
+  /* ── Wiring ───────────────────────────────────────────────────────────── */
+
+  function wire(host) {
+    host.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target : null;
+      if (!t) return;
+      var door = t.closest('.idk-door');
+      if (door) { choosePillar(door.dataset.pillar, false); return; }
+      var strat = t.closest('.idk-strat');
+      if (strat) { chooseList(strat.dataset.list); return; }
+      var lane = t.closest('.idk-seg-b');
+      if (lane) { chooseLane(lane.dataset.lane); return; }
+      var retry = t.closest('[data-retry]');
+      if (retry) {
+        var k = retry.dataset.retry;
+        if (k === 'alerts') { S.alertsTried = false; paintPanel(false); loadAlerts().then(schedule); }
+        else { S.lists[k] = null; paintPicks(); loadList(k, true); }
+        return;
+      }
+      var see = t.closest('[data-see]');
+      if (see) {
+        if (picks() && picks().remember) picks().remember(see.dataset.see);
+        if (window.AltahaNav) window.AltahaNav.go('research', 'ideas', true);
+        return;
+      }
+      var row = t.closest('.idk-row');
+      if (row && window.AltahaOpenStock && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+        e.preventDefault();
+        window.AltahaOpenStock(row.dataset.t, 'ideas-desk');
+      }
+    });
+
+    /* A tablist moves with the arrow keys, Home and End, and the tab it
+       lands on opens (automatic activation: each panel is quick to draw). */
+    host.addEventListener('keydown', function (e) {
+      var tab = e.target.closest && e.target.closest('[role="tab"]');
+      if (!tab || !host.contains(tab)) return;
+      var list = tab.closest('[role="tablist"]');
+      var tabs = [].slice.call(list.querySelectorAll('[role="tab"]'));
+      var i = tabs.indexOf(tab), n = tabs.length, next = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (i + 1) % n;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (i - 1 + n) % n;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = n - 1;
+      if (next < 0) return;
+      e.preventDefault();
+      var to = tabs[next];
+      if (to.dataset.pillar) choosePillar(to.dataset.pillar, true);
+      else if (to.dataset.lane) { chooseLane(to.dataset.lane); var b = $('idk-lane-' + to.dataset.lane); if (b) b.focus(); }
+    });
+  }
+
+  /* Ideas came on screen, or went off it. */
+  function onNavigate(e) {
+    var d = (e && e.detail) || {};
+    var here = d.tab === 'ideahub';
+    if (!here) { S.on = false; clearTimeout(S.timer); return; }
+    var want = fromSub(d.sub) || parse(location.hash, location.search);
+    var wasOn = S.on;
+    S.on = true;
+    if (!S.host) return;
+    if (want && (want.pillar !== S.pillar || want.sub)) {
+      apply(want);
+      paintAll(wasOn);
+      if (S.pillar !== 'intraday') { loadPillar(S.pillar); loadQuotes(S.chosen[S.pillar]); }
+      announce();
+    }
+    if (d.sub && want) writeAddress();
+    if (!wasOn) tick();
+  }
+
+  function mount(host) {
+    if (!host) return;
+    if (S.host === host && host.querySelector('.idk')) return;
+    S.host = host;
+    var asked = parse(location.hash, location.search);
+    apply(asked);
+    S.on = host.style.display !== 'none';
+    // An old Alerts address (#discover/live, #live) is shown as the one it opened.
+    if (asked && !/^#ideas\//.test(location.hash) && location.hash) writeAddress();
+    host.innerHTML = shell();
+    wire(host);
+    paintAll(false);
+    S.on = host.style.display !== 'none';
+    // The door opened first fills first; the others follow, so every door's
+    // count is there by the time a reader looks across.
+    loadPillar(S.pillar);
+    loadQuotes(S.chosen[S.pillar]);
+    var later = function () { PILLARS.forEach(function (p) { if (p.lists.length) loadPillar(p.id); }); };
+    if ('requestIdleCallback' in window) window.requestIdleCallback(later, { timeout: 2500 }); else setTimeout(later, 1500);
+    loadAlerts().then(schedule);
+    announce();
+  }
+
+  window.addEventListener('altaha:navigate', onNavigate);
+  window.addEventListener('altaha-auth', function () { if (S.host && S.pillar === 'intraday') paintPanel(false); });
+  document.addEventListener('visibilitychange', function () { if (S.on && !document.hidden) tick(); });
+
+  window.AltahaIdeasDesk = {
+    mount: mount, parse: parse, PILLARS: PILLARS, STRATS: STRATS,
+    state: function () { return { pillar: S.pillar, lane: S.lane, chosen: { fundamentals: S.chosen.fundamentals, technicals: S.chosen.technicals } }; },
+    open: function (id, sub) { apply({ pillar: id, sub: sub || null }); if (S.host) choosePillar(S.pillar, false); }
+  };
+})();

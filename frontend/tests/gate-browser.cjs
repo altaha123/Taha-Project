@@ -27,8 +27,11 @@ const server = http.createServer((req, res) => {
   } catch (_) { res.writeHead(404).end(); }
 });
 
+/* The full Alerts page is behind Ideas now (#research/live); the calls
+   themselves are Ideas' Intraday door, which shows a signed-out reader a
+   teaser instead of a card (section 1b). */
 const GATED = [
-  ['discover', 'live', 'Alerts'],
+  ['research', 'live', 'Alerts'],
   ['discover', 'deals', 'Big trades'],
   ['discover', 'special', 'Delivery trends'],
   ['research', 'lenses', 'Investor styles'],
@@ -36,6 +39,19 @@ const GATED = [
   ['research', 'funds', 'Fund houses'],
   ['research', 'strategies', 'Strategy lab']
 ];
+
+/* Today's calls: one still in play (LIVECO) and one that has finished
+   (DONECO). A signed-out reader may see the finished one as a sample, never
+   the one in play. */
+function intraday() {
+  const date = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  const row = (symbol, time, extra) => Object.assign({ date, time, symbol, direction: 'UP', engine: 'select',
+    entry: 100, stop: 98, t1: 102, target: 104, rr: 2, score: 80, setup: 'Base breakout' }, extra);
+  return { now: date + 'T11:20:00+05:30', market_open: true, running: true, alerts_today: [
+    row('LIVECO', '11:02', { live_price: 101, live_pnl_pct: 1, live_at: '11:19:50' }),
+    row('DONECO', '09:40', { live_outcome: 'TARGET', live_pnl_pct: 4, live_time: '10:30' })
+  ] };
+}
 
 (async () => {
   await new Promise(resolve => server.listen(8779, '127.0.0.1', resolve));
@@ -54,6 +70,7 @@ const GATED = [
       if (u.hostname === '127.0.0.1') return route.continue();
       if (['script', 'font', 'stylesheet', 'image'].includes(route.request().resourceType())) return route.abort();
       if (u.pathname === '/auth/me') return route.fulfill({ json: { email: 'reader@example.com' } });
+      if (u.pathname === '/intraday/status') return route.fulfill({ json: intraday() });
       return route.fulfill({ json: { available: false, rows: [], symbols: [], book: [], items: [],
                                      sectors: [], rankings: [], status: 'idle' } });
     });
@@ -99,6 +116,32 @@ const GATED = [
     // The card goes to the sign-in page.
     await page.locator('#ag-go').click();
     await page.waitForURL(/signin\.html\?next=index\.html%23discover%2Fdeals/);
+    await ctx.close();
+  }
+
+  /* ── 1b · Where Alerts used to be: Ideas' Intraday door ──────────────────
+     Signed out it is a teaser, not a locked box: the day's counts, one call
+     that has finished, blurred stand-ins and a way to sign in. A call still
+     in play is never written into the page. Signed in, the calls. */
+  for (const signedIn of [false, true]) {
+    const ctx = await context(signedIn);
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(String(e.stack || e)));
+    await page.goto(base + '#discover/live', { waitUntil: 'domcontentloaded' });
+    await page.locator('#idk-tab-intraday[aria-selected="true"]').waitFor({ state: 'visible' });
+    await page.locator('#view-ideahub .idk-call').first().waitFor({ state: 'visible' });
+    assert.equal(await shown(page, '#altaha-gate'), false, 'the Intraday door is not a sign-in card');
+    const html = await page.locator('#view-ideahub').innerHTML();
+    if (signedIn) {
+      assert.match(html, /LIVECO/, 'signed in, the call in play is shown');
+      assert.equal(await page.locator('.idk-unlock').count(), 0);
+    } else {
+      assert.doesNotMatch(html, /LIVECO/, 'a call still in play reached the page signed out');
+      assert.match(html, /DONECO/, 'the finished call is shown as a sample');
+      assert.equal(await page.locator('.idk-call.is-blur').count(), 2);
+      const href = await page.locator('.idk-unlock .idk-signin').getAttribute('href');
+      assert.equal(decodeURIComponent(href.split('next=')[1]), 'index.html#ideas/intraday');
+    }
     await ctx.close();
   }
 

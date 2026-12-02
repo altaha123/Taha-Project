@@ -223,13 +223,10 @@
 <link rel="stylesheet" href="watchlists.css?v=20261121-fill">
 <link rel="stylesheet" href="strategy-lab.css?v=20261121-type">
 <link rel="stylesheet" href="price-action.css?v=20261201">
-<link rel="stylesheet" href="picks.css?v=20261127-three">
-<script src="picks.js?v=20261127-review"></script>
 <script src="universe-voyage.js?v=20261120-seo"></script>
 <script src="universe-scan.js?v=20261121-type"></script>
 </template>
 <template id="later-9">
-<script src="alerts-logic.js?v=20261201-first-call" defer></script>
 <script src="charts.js" defer></script>
 <script src="portfolio-intelligence.js" defer></script>
 <script src="portfolio-story.js" defer></script>
@@ -1310,7 +1307,7 @@
 <link rel="stylesheet" href="premium-plus.css?v=20261124-logos">
 <link rel="stylesheet" href="altaha-polish.css">
 <link rel="stylesheet" href="altaha-skin.css">
-<link rel="stylesheet" href="shell.css?v=20261124-logos">
+<link rel="stylesheet" href="shell.css?v=20261202-desk">
 <link rel="stylesheet" href="home.css">
 <script>AltahaBoot.late(4)</script>
 <link rel="stylesheet" href="experience.css?v=20261015-doors">
@@ -1393,6 +1390,10 @@
 </script>
 <script>AltahaBoot.late(7)</script>
 <link rel="stylesheet" href="doors.css?v=20261121-type">
+<!-- Ideas is the home page (ideas-desk.js), so the pick lists' styles and
+     the desk's own are part of the first screen, not loaded after it. -->
+<link rel="stylesheet" href="picks.css?v=20261127-three">
+<link rel="stylesheet" href="ideas-desk.css?v=20261202">
 <script>AltahaBoot.late(8)</script>
 </head>
 <body>
@@ -1493,9 +1494,10 @@
   </nav>
   </div>
 
-  <!-- The three doors (doors.js). Market is the landing view. -->
-  <div id="view-today" class="dr-view" aria-label="Market"></div>
-  <div id="view-ideahub" class="dr-view" style="display:none" aria-label="Ideas"></div>
+  <!-- The three doors (doors.js). Ideas is the landing view, drawn by
+       ideas-desk.js; Market is one tap away. -->
+  <div id="view-today" class="dr-view" style="display:none" aria-label="Market"></div>
+  <div id="view-ideahub" class="dr-view" aria-label="Ideas"></div>
   <div id="view-money" class="dr-view" style="display:none" aria-label="Portfolio"></div>
   <!-- The track record: every idea, dated, and its return since (calls.js).
        It was two pages, Call log and Tracker; the Tracker's own view is gone
@@ -1875,7 +1877,7 @@
       <div class="pk-group"><span class="pk-group-h" aria-hidden="true">By chart setup</span>
       <div class="pk-tabs page setups" id="hzseg2" role="tablist" aria-label="Setup">
         <button type="button" role="tab" class="pk-tab hz" data-h="breakout"><span>Breakouts</span><small>~ 3 months</small></button>
-        <button type="button" role="tab" class="pk-tab hz" data-h="technical"><span>Technicals</span><small>~ 3 months</small></button>
+        <button type="button" role="tab" class="pk-tab hz" data-h="technical" aria-label="Trend pullbacks"><span><i>Trend </i>pullbacks</span><small>~ 3 months</small></button>
         <button type="button" role="tab" class="pk-tab hz" data-h="quick"><span><i>Swing </i>dips</span><small>~ a month</small></button>
         <button type="button" role="tab" class="pk-tab hz" data-h="flow"><span><i>Money </i>flow</span><small>~ 3 months</small></button>
         <button type="button" role="tab" class="pk-tab hz" data-h="emerging"><span>Emerging</span><small>~ 4 months</small></button>
@@ -5417,16 +5419,25 @@ if(fcSymParam){
 <script src="premium.js" defer></script>
 <script src="premium-plus.js?v=20261124-logos" defer></script>
 <script>AltahaBoot.late(9)</script>
-<script src="nav.js?v=20261127-ideas" defer></script>
+<!-- The pick lists and the alerts' decisions, which the home page draws
+     from. Before nav.js: it opens the page an address names as soon as it
+     runs, and the Stock picks page reads the remembered list from picks.js. -->
+<script src="alerts-logic.js?v=20261202-desk" defer></script>
+<script src="picks.js?v=20261202-desk" defer></script>
+<script src="nav.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(10)</script>
 <script src="motion.js" defer></script>
 <script>AltahaBoot.late(11)</script>
-<script src="shell.js?v=20261127-three" defer></script>
+<script src="shell.js?v=20261202-desk" defer></script>
 <script src="home.js" defer></script>
 <script>AltahaBoot.late(12)</script>
-<script src="doors.js?v=20261127-three" defer></script>
+<!-- The desk that draws Ideas, the home page, from picks.js and
+     alerts-logic.js (both above nav.js). Before doors.js, which hands the
+     Ideas view to it. -->
+<script src="ideas-desk.js?v=20261202" defer></script>
+<script src="doors.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(13)</script>
-<script src="experience.js?v=20261121-type" defer></script>
+<script src="experience.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(14)</script>
 <script src="home-motion.js?v=20260923-always-on" defer></script>
 <script src="home-hero.js?v=20260922-explore" defer></script>
@@ -5456,7 +5467,10 @@ if(fcSymParam){
       var t = document.getElementById("tab-" + go);
       /* nav.js routes ?go= itself now; clicking a tab it has already opened
          would only open it a second time and read its feeds twice. */
-      if (t) setTimeout(function(){ if (!t.classList.contains("active")) t.click(); }, 60);
+      /* ?go=live is the Intraday door on Ideas now (nav.js); the old Alerts
+         tab would take the reader away from it. */
+      if (t && go === "live") {}
+      else if (t) setTimeout(function(){ if (!t.classList.contains("active")) t.click(); }, 60);
       else {
         /* Not every tab is markup. Charts is inserted into the nav by
            charts.js once its bundle has mounted, so there is no #tab-charts

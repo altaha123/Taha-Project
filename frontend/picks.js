@@ -85,7 +85,10 @@
     /* Rebuilt December 2026 (research/setups_lab.py --v2): held long enough
        for the large winners, so the holds below are the tested ones. */
     { key: 'breakout',  label: 'Breakouts',    group: 'setup', hold: 'about 3 months' },
-    { key: 'technical', label: 'Technicals',   group: 'setup', hold: 'about 3 months' },
+    /* Shown as Trend pullbacks: what the list is (rising-trend leaders back
+       at their 20-day average), and never "Technicals" inside the home
+       page's Technicals & Charts door. The key, the API's, is unchanged. */
+    { key: 'technical', label: 'Trend pullbacks', lead: 'Trend ', short: 'pullbacks', group: 'setup', hold: 'about 3 months' },
     { key: 'quick',     label: 'Swing dips',   lead: 'Swing ', short: 'dips', group: 'setup', hold: 'about a month' },
     { key: 'flow',      label: 'Money flow',   lead: 'Money ', short: 'flow', group: 'setup', hold: 'about 3 months' },
     { key: 'emerging',  label: 'Emerging',     group: 'setup', hold: 'about 4 months' }
@@ -656,7 +659,7 @@
 
   var api = {
     LISTS: LISTS, ALIASES: ALIASES, DEFAULT: DEFAULT, valid: valid, resolve: resolve, chosen: chosen,
-    remember: remember, fromAddress: fromAddress, factorLabel: factorLabel,
+    remember: remember, fromAddress: fromAddress, factorLabel: factorLabel, load: load, cardHTML: cardHTML,
     isTested: isTested, whyHTML: whyHTML, planHTML: planHTML, recordHTML: recordHTML, studyHTML: studyHTML,
     recipeHTML: recipeHTML, liveHTML: liveHTML, updatedText: updatedText, mount: mount, signed: signed, inr: inr,
     resultsHTML: resultsHTML, orderHTML: orderHTML, flowHTML: flowHTML, chartHTML: chartHTML, marketHTML: marketHTML,

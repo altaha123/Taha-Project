@@ -1,11 +1,12 @@
 /* Run with Playwright available: node frontend/tests/late-load-browser.cjs
 
-   The homepage shows Market, and Market is drawn by a dozen of the page's
+   The homepage shows Ideas (December 2026: ideas-desk.js, with picks.js and
+   alerts-logic.js), and it and the header are drawn by a dozen of the page's
    sixty scripts and half of its stylesheets. The rest sit in <template>
-   elements in index.html and load after Market is on show (see WHAT LOADS
+   elements in index.html and load after Ideas is on show (see WHAT LOADS
    FIRST there). Everything that can go wrong with that is silent:
 
-     - a file Market needs is put in a <template>, and the first screen
+     - a file the first screen needs is put in a <template>, and the first screen
        changes under the reader when it lands
      - a tool is opened before its script has arrived, and stays empty
      - the later scripts run in a different order from the one written
@@ -123,18 +124,18 @@ function picture(){
       html.indexOf('<script>AltahaBoot.declared()</script>')<html.indexOf('<link rel="stylesheet"',html.lastIndexOf('</template>')),
       'the groups are declared before the first stylesheet, so nothing holds up asking for them');
     for(const f of laterFiles)assert(fs.existsSync(path.join(root,f.split('?')[0])),f+' is on disk');
-    for(const f of ['nav.js','shell.js','doors.js','shell.css','doors.css'])
-      assert.equal(laterFiles.some(l=>l.split('?')[0]===f),false,f+' draws Market and loads first');
+    for(const f of ['nav.js','shell.js','doors.js','shell.css','doors.css','ideas-desk.js','ideas-desk.css','picks.js','picks.css','alerts-logic.js'])
+      assert.equal(laterFiles.some(l=>l.split('?')[0]===f),false,f+' draws the first screen and loads first');
     assert.equal(/<head>[\s\S]*<script[^>]+src="https?:[^"]*lightweight-charts[\s\S]*<\/head>/.test(html),false,'no charting library in the head');
 
     for(const [url,viewport] of [['/',{width:1280,height:800}],['/?utm_source=newsletter&utm_medium=email',{width:390,height:844}]]){
-      /* The homepage: Market is shown before a single later file has arrived. */
+      /* The homepage: Ideas is shown before a single later file has arrived. */
       const {context,page,errors,asked}=await open(url,{viewport});
       assert.equal(await page.evaluate(()=>window.AltahaBoot.plain),true,url+' is the homepage');
       assert(Math.abs(await page.evaluate(()=>Date.now())-EVENING)<60000,url+': the page has the clock it was given');
       await revealed(page);
-      assert.equal(await page.evaluate(()=>window.AltahaBoot.ready),false,url+': Market is on show before the later files are in');
-      assert.equal(await page.evaluate(()=>!!document.getElementById('view-today').firstChild&&document.body.classList.contains('sh-on')),true,url+': Market is drawn');
+      assert.equal(await page.evaluate(()=>window.AltahaBoot.ready),false,url+': Ideas is on show before the later files are in');
+      assert.equal(await page.evaluate(()=>!!document.querySelector('#view-ideahub .idk-door')&&document.body.classList.contains('sh-on')),true,url+': Ideas is drawn');
       const arrived=await page.evaluate(()=>performance.getEntriesByType('resource').filter(e=>e.responseEnd>0).map(e=>new URL(e.name).pathname));
       assert.deepEqual(arrived.filter(p=>isLaterIn(p)),[],url+': no later file had arrived');
       assert.equal(asked.some(u=>/lightweight-charts/.test(u)),false,url+': no charting library asked for');
@@ -155,7 +156,7 @@ function picture(){
       const written=[...whole.matchAll(/<link rel="stylesheet" href="([^"?]+)/g)].map(m=>m[1]).filter(h=>!/^https?:/.test(h));
       assert.deepEqual(order,written,url+': stylesheets stand in the order written');
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('sh-wait')),false,url+': nothing was waiting');
-      assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-today')).display!=='none'),true,url+': still on Market');
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-ideahub')).display!=='none'),true,url+': still on Ideas');
       assert.deepEqual(twice(asked),[],url+': nothing is fetched twice');
       /* The three fonts the first screen is set in are preloaded on every
          page (tokens.css): a ticker symbol that swapped face after the first
@@ -171,18 +172,18 @@ function picture(){
     for(const [how,ask,view,alive] of [
       ['a call',()=>{window.AltahaNav.go('portfolio','portfolio',true);},'view-portfolio','AltahaPortfolio'],
       ['a link',()=>{location.hash='#research/query';},'view-query','AltahaQuery'],
-      ['a card on Market',()=>{document.querySelector('#view-today [data-goto="discover/deals"]').click();},'view-deals','AltahaDeals']]){
+      ["a tool on Ideas",()=>{document.querySelector('#view-ideahub [data-goto="research/calls"]').click();},'view-calls','AltahaCalls']]){
       const {context,page,errors}=await open('/');
       await revealed(page);
-      await page.waitForSelector('#view-today [data-goto="discover/deals"]');
+      await page.waitForSelector('#view-ideahub [data-goto="research/calls"]');
       await page.evaluate(ask);
       assert.equal(await page.evaluate(()=>window.AltahaBoot.ready),false,how+': asked before the later files were in');
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('sh-wait')),true,how+': the page says it is fetching');
-      assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-today')).display!=='none'),true,how+': Market stays until the tool can open');
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-ideahub')).display!=='none'),true,how+': Ideas stays until the tool can open');
       await ready(page);
       await page.waitForFunction(id=>getComputedStyle(document.getElementById(id)).display!=='none',view,{timeout:5000});
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('sh-wait')),false,how+': the wait is over');
-      assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-today')).display),'none',how+': Market has made way');
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-ideahub')).display),'none',how+': Ideas has made way');
       assert.equal(await page.evaluate(name=>typeof window[name],alive),'object',how+': '+alive+' is there to fill the view');
       if(how==='a call')assert.equal(await page.evaluate(()=>location.hash),'#portfolio',how+': the address names the tool');
       await page.waitForTimeout(400);
@@ -198,7 +199,7 @@ function picture(){
         window.AltahaNav.go('research','lenses',true);window.AltahaNav.go('discover','deals',true);});
       await ready(page);
       await page.waitForFunction(()=>getComputedStyle(document.getElementById('view-deals')).display!=='none',null,{timeout:5000});
-      assert.deepEqual(await page.evaluate(()=>window.__opened.filter(t=>t!=='today')),['lenses','deals'],'each is opened once, in the order asked');
+      assert.deepEqual(await page.evaluate(()=>window.__opened.filter(t=>t!=='ideahub')),['lenses','deals'],'each is opened once, in the order asked');
       assert.deepEqual(errors,[],'two asks: no script errors');
       await context.close();
     }
@@ -293,7 +294,7 @@ function picture(){
       assert.deepEqual(errors,[],'?chart=: no script errors');
       await context.close();
     }
-    console.log('late load: Market first, every other tool behind it, in the order written');
+    console.log('late load: Ideas first, every other tool behind it, in the order written');
   }finally{
     await browser.close();
     server.close();
