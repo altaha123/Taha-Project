@@ -1084,8 +1084,9 @@ after a deploy, a scan that failed) they are rebuilt from Dhan automatically.
 Telegram" button once the public channel is set: create a public channel in
 Telegram, add your bot as an administrator, and set
 `TELEGRAM_PUBLIC_CHAT_ID=@yourchannel` on Render (or `TELEGRAM_CHANNEL_URL`
-for a private channel's invite link). A group works the same way: add the
-bot to it and set its chat id (a negative number such as `-1001234567890`).
+for a private channel's invite link). A public group works the same way:
+add the bot to it and set `TELEGRAM_PUBLIC_CHAT_ID=@yourgroup` (a private
+group has no @name; use its numeric chat id, such as `-1001234567890`).
 The group receives the same call card as `TELEGRAM_CHAT_ID`, word for word
 (buy/sell, stop loss, target), plus the "Select confirms" lines and, when
 `ALERT_UPDATES_TG` is on, the target/stop follow-ups of calls it was shown.
