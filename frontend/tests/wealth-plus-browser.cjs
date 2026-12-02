@@ -3,9 +3,11 @@
    from the real compute_book(), insights and all.
 
    What this is guarding — every one of these fails without a sound:
-     · INSIGHTS SHOW THE SERVER'S NUMBERS: the health score, the tiles under
-       the hero, the tax estimate and the revenue pace are the fixture's, and
-       none of the four tabs reads NaN or undefined.
+     · INSIGHTS IS ONE PAGE OF THE SERVER'S NUMBERS: a row per sector with the
+       book's weight beside the market's news, the stock ideas and the
+       client-by-client losses to book before 31 March are the fixture's, a
+       headline carrying markup is text, and a harvest message names the
+       client's own stocks. Nothing on it writes.
      · COMMISSION IS CHARGED ON WHAT THE MANAGER SAYS: switching to booked
        profit asks first, then sends that one term for every client.
      · A PROFIT BOOKED IS CONGRATULATED: a sale typed in at a profit opens
@@ -28,8 +30,8 @@
      · SOMEBODY ELSE'S DESK: every request carries ?desk=, a viewer is shown
        no way to add anything, and a write never leaves the browser.
      · SEARCH FINDS A CLIENT: Ctrl+K, a name, Enter, and their page is open.
-     · A GOAL IS SAVED AS TYPED, and a client's Tax and Health tabs open.
-     · A CLIENT'S OWN VIEW shows their tax and never the manager's Health tab.
+     · A GOAL IS SAVED AS TYPED.
+     · A CLIENT'S OWN VIEW cannot change their goal.
      · WHAT IS TYPED IS TEXT: a member's email carrying markup never runs.
      · A PHONE FITS: no sideways scroll on any new view. */
 const fs = require('node:fs'), path = require('node:path'),
@@ -40,6 +42,7 @@ const root = path.resolve('frontend'), output = path.resolve('test-results/wealt
 fs.mkdirSync(output, { recursive: true });
 const BOOK = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/wealth-demo.json'), 'utf8'));
 const NEWS = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/wealth-news.json'), 'utf8'));
+const PULSE = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/wealth-pulse.json'), 'utf8'));
 const ROLES = [{ id: 'viewer', label: 'Viewer', hint: 'Sees everything, changes nothing.' },
                { id: 'partner', label: 'Partner', hint: 'Works the desk with you.' }];
 
@@ -87,6 +90,7 @@ async function wire(context, state) {
     if (p === '/auth/me') return route.fulfill({ json: { email: 'nadia@example.com' } });
     if (p === '/wealth/demo') return route.fulfill({ json: BOOK });
     if (p === '/wealth/demo/news' || p === '/wealth/news') return route.fulfill({ json: NEWS });
+    if (p === '/wealth/demo/pulse' || p === '/wealth/pulse') return route.fulfill({ json: state.pulse || PULSE });
     if (!p.startsWith('/wealth/')) return route.fulfill({ status: 404, json: { detail: 'not here' } });
     if (m === 'GET') state.gets.push({ p, desk });
     else state.writes.push({ m, p, desk, body: m === 'DELETE' && !req.postData() ? {} : body() });
@@ -187,48 +191,57 @@ async function clean(page, label) {
       await page.waitForSelector('.wd-glance');
       const tiles = await page.locator('.wd-glance .wd-gt').allInnerTexts();
       assert.equal(tiles.length, 4, 'four tiles under the hero');
-      assert.ok(tiles[3].includes(String(I.health.score)), 'the health tile carries the server\'s score');
+      const lossToBook = BOOK.clients.reduce((s, c) => s + (c.tax ? c.tax.harvest_total : 0), 0);
+      assert.ok(/31 mar/i.test(tiles[3]) && tiles[3].replace(/[^\d.]/g, '').length > 0, 'the fourth tile is the losses to book by 31 March');
+      assert.ok(lossToBook > 0);
       assert.ok(/win/.test(tiles[1]) && tiles[1].includes(String(I.booked.wins)), 'the booked tile counts the year\'s wins');
-      assert.equal(await page.locator('.wd-cals li').count(), Math.min(3, I.calendar.length));
+      assert.equal(await page.locator('.wd-cals li').count(), Math.min(3, I.calendar.filter(e => e.kind === 'fee' || e.kind === 'fy').length));
       assert.ok(await page.locator('#wd-heat .wd-tile').count() >= 10, 'the heat map has a tile per stock');
       await clean(page, 'overview');
 
+      // Insights: one page, no tabs within it.
+      state.pulse = JSON.parse(JSON.stringify(PULSE));
+      state.pulse.sectors[0].headlines.unshift({ symbol: 'SBIN', text: '<img src=x onerror=window.__xss=1> Profit up', kind: 'Results', at: '2026-11-05T05:00:00+00:00', url: 'https://www.bseindia.com/x.pdf', held: true, hot: true });
       await page.click('.wd-tab[data-go=insights]');
-      await page.waitForSelector('.wd-ring.xl');
-      assert.equal((await page.textContent('.wd-ring.xl b')).trim(), String(I.health.score), 'the book\'s health is the server\'s');
-      assert.equal(await page.locator('.wd-parts li').count(), I.health.parts.length);
-      assert.equal(await page.locator('.wd-radar circle').count(), I.health.parts.length, 'the web has a point for each part');
-      assert.equal(await page.locator('.wd-fitcard').count(), I.suitability.length, 'one risk card per client with holdings');
-      await clean(page, 'insights/health');
-      await page.screenshot({ path: `${output}/insights-health.png`, fullPage: true });
+      await page.waitForSelector('.wd-sx');
+      assert.equal(await page.locator('#wd-pulse .wd-seg').count(), 0, 'no tabs inside Insights');
+      const shownSectors = PULSE.sectors.filter(r => r.weight > 0.05 || r.news > 0).slice(0, 12);
+      assert.equal(await page.locator('.wd-sx').count(), shownSectors.length, 'a row per sector the book holds or the news is about');
+      const hot = PULSE.sectors.filter(r => r.tag === 'in_news_light').map(r => r.sector);
+      assert.ok(hot.length && (await page.innerText('.wd-sxhot')).includes(hot[0]), 'a sector in the news that the book barely holds is called out');
+      await page.locator('.wd-sx summary').first().click();
+      await page.waitForSelector('.wd-sx[open] .wd-heads li');
+      assert.equal(await page.evaluate(() => window.__xss), undefined, 'a headline carrying markup did not run');
+      assert.equal(await page.locator('.wd-idea').count(), PULSE.ideas.buy.length, 'a card per idea');
+      assert.deepEqual(await page.locator('.wd-idea .n b').allInnerTexts(), PULSE.ideas.buy.map(x => x.symbol));
+      assert.equal(await page.locator('.wd-hv').count(), PULSE.harvest.clients.length, 'a card per client with losses to book');
+      assert.equal((await page.textContent('.wd-count b')).trim(), String(PULSE.harvest.days_left), 'the days left to 31 March');
+      await clean(page, 'insights');
+      await page.screenshot({ path: `${output}/insights.png`, fullPage: true });
 
-      await page.click('[data-go="insights/growth"]');
-      await page.waitForSelector('.wd-bridge');
-      await clean(page, 'insights/growth');
-      assert.equal(await page.locator('.wd-flow').count(), 12, 'twelve months of money in and out');
+      // Tell a client: their own stocks, their own saving.
+      const first = PULSE.harvest.clients[0];
+      await page.click(`.wd-hv [data-act=harvest-tell][data-id="${first.id}"]`);
+      await page.waitForSelector('#wd-modal [data-wa-text]');
+      const msg = await page.inputValue('#wd-modal [data-wa-text]');
+      first.stocks.forEach(x => assert.ok(msg.includes(x.symbol), 'the message names ' + x.symbol));
+      assert.ok(/31 March/.test(msg), 'and the date');
+      await page.click('#wd-modal [data-close]');
 
-      await page.click('[data-go="insights/tax"]');
-      await page.waitForSelector('.wd-hero .wd-big');
-      const tax = (await page.evaluate(() => document.querySelector('.wd-hero .wd-big').firstChild.textContent)).replace(/[^\d]/g, '');
-      assert.equal(tax, String(Math.round(I.tax.est_tax)), 'the tax estimate is the server\'s');
-      assert.equal(await page.locator('.wd-table tbody tr').count(), I.tax.clients.length);
-      await clean(page, 'insights/tax');
+      // An idea becomes a call in one tap, the stock filled in.
+      await page.click('.wd-idea [data-act=idea-call]');
+      await page.waitForSelector('#wd-modal [name=symbol]');
+      assert.equal(await page.inputValue('#wd-modal [name=symbol]'), PULSE.ideas.buy[0].symbol);
+      await page.click('#wd-modal [data-close]');
 
-      // The X-ray: one row per stock, and a stock's window names its holders.
-      await page.click('[data-go="insights/xray"]');
-      await page.waitForSelector('.wd-xray');
-      const symbols = new Set();
-      BOOK.clients.forEach(c => c.holdings.forEach(h => symbols.add(h.symbol)));
-      assert.equal(await page.locator('.wd-xray tbody tr').count(), symbols.size, 'one X-ray row per stock held');
-      await clean(page, 'insights/xray');
-      await page.fill('#wd-xq', 'hal');
-      assert.equal(await page.locator('.wd-xray tbody tr').count(), 1, 'the X-ray search narrows to the stock');
-      await page.click('.wd-xray tbody tr');
+      // A tile of the heat map names who holds the stock.
+      await page.click('.wd-tab[data-go=overview]');
+      await page.waitForSelector('#wd-heat .wd-tile');
+      await page.click('#wd-heat .wd-tile[data-sym="HAL"]');
       await page.waitForSelector('#wd-modal[open]');
       const holders = BOOK.clients.filter(c => c.holdings.some(h => h.symbol === 'HAL')).map(c => c.name);
       const shown = await page.locator('#wd-modal tbody tr b').allInnerTexts();
       assert.deepEqual(shown.sort(), holders.slice().sort(), 'the window lists exactly who holds HAL');
-      await page.screenshot({ path: `${output}/xray-modal.png` });
       await page.click('#wd-modal [data-close]');
       assert.equal(state.writes.length, 0, 'looking at insights writes nothing');
       await ctx.close();
@@ -413,17 +426,9 @@ async function clean(page, label) {
       assert.ok(page.url().endsWith('#client/' + ayesha.id), 'Enter opens their page');
       await page.screenshot({ path: `${output}/client.png`, fullPage: true });
 
-      // Health: the score and the six parts; Tax: the server's working.
-      await page.click('[data-ctab=analysis]');
-      await page.waitForSelector('.wd-ring.xl');
-      assert.equal((await page.textContent('.wd-ring.xl b')).trim(), String(ayesha.health.score));
+      // Four tabs, no more; the goal is on the page.
+      assert.deepEqual(await page.locator('[data-ctab]').evaluateAll(n => n.map(x => x.dataset.ctab)), ['holdings', 'ledger', 'fees', 'profile']);
       assert.ok((await page.innerText('#wd-view')).includes(ayesha.goal_view.name), 'their goal is on the page');
-      await clean(page, 'client health');
-      await page.click('[data-ctab=tax]');
-      await page.waitForSelector('.wd-receipt');
-      assert.equal(await page.locator('.wd-receipt .wd-step').count(), ayesha.tax.steps.length, 'every step of the tax working');
-      await clean(page, 'client tax');
-      await page.screenshot({ path: `${output}/client-tax.png`, fullPage: true });
 
       // A goal is saved as typed.
       await page.click('.wd-goal [data-act=goal]');
@@ -523,7 +528,7 @@ async function clean(page, label) {
       await ctx.close();
     }
 
-    // ── A client's own view: their tax, never the manager's reading ────
+    // ── A client's own view ─────────────────────────────────────────────
     {
       const mine = JSON.parse(JSON.stringify(BOOK.clients[0]));
       ['notes', 'tags', 'portal', 'alerts', 'errors', 'health', 'risk_fit', 'concentration'].forEach(k => delete mine[k]);
@@ -534,13 +539,11 @@ async function clean(page, label) {
       page.on('pageerror', e => errors.push(`portal: ${e.message}`));
       await page.goto(`${base}/wealth.html`);
       await page.waitForSelector('.wd-chero');
-      assert.equal(await page.locator('[data-ctab=analysis]').count(), 0, 'a client has no Health tab');
-      assert.equal(await page.locator('.wd-hchip').count(), 0, 'and no health chip');
-      assert.equal(await page.locator('.wd-goal [data-act=goal]').count(), 0, 'and cannot change the goal');
-      await page.click('[data-ctab=tax]');
+      assert.equal(await page.locator('.wd-goal [data-act=goal]').count(), 0, 'a client cannot change their goal');
+      await page.click('[data-ctab=fees]');
       await page.waitForSelector('.wd-receipt');
-      assert.equal(await page.locator('[data-act=export]').count(), 0, 'no export of everybody\'s gains');
-      await clean(page, 'portal tax');
+      assert.equal(await page.locator('[data-act=win], [data-act=settle]').count(), 0, 'and has no buttons on their fees');
+      await clean(page, 'portal fees');
       await ctx.close();
     }
 
@@ -548,7 +551,7 @@ async function clean(page, label) {
     {
       const state = fresh();
       const { ctx, page } = await open(state, 'overview', { width: 390, height: 844 });
-      for (const h of ['overview', 'insights/health', 'insights/growth', 'insights/xray', 'insights/tax', 'client/1/analysis', 'client/1/tax', 'client/1/fees', 'fees', 'settings']) {
+      for (const h of ['overview', 'insights', 'client/1', 'client/1/fees', 'fees', 'settings']) {
         await page.evaluate(x => { location.hash = '#' + x; }, h);
         await page.waitForTimeout(350);
         await noSideways(page, h);
@@ -561,7 +564,7 @@ async function clean(page, label) {
     }
 
     assert.deepEqual(errors, [], 'no script errors');
-    console.log('wealth desk plus: insights, X-ray, commission, congratulations, sharing, moving, backup, offers, a viewer\'s desk, search, goals, a client\'s view and a phone all pass');
+    console.log('wealth desk plus: insights, ideas, losses to book, commission, congratulations, sharing, moving, backup, offers, a viewer\'s desk, search, goals, a client\'s view and a phone all pass');
   } finally {
     await browser.close();
     server.close();

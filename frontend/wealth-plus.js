@@ -3,12 +3,13 @@
    WHAT IS HERE
    Everything the desk does beyond keeping the book (wealth.js keeps the book):
 
-   · INSIGHTS (#insights): the book's health out of 100 with its six parts,
-     the risk it carries and each client's risk beside their profile, where
-     the growth came from, who the revenue depends on, every stock across
-     every client (the X-ray), and the tax centre.
-   · A CLIENT'S HEALTH AND TAX TABS, and their goal.
-   · THE MORNING BRIEF, what is coming up, and the heat map on the overview.
+   · INSIGHTS (#insights), one page: the book's money by sector beside how
+     much of the market's news is about each sector, stock ideas from the
+     Altaha Score, and client by client the losses to book before 31 March.
+   · COMMISSION on booked profit, and a congratulation for every profit
+     booked, sent on WhatsApp.
+   · A CLIENT'S GOAL, the tiles under the overview's hero, what is coming
+     up, and the heat map.
    · SHARE: let another email into the desk as a viewer or a partner; MOVE the
      whole desk to another email (it is offered, and moves when they accept);
      BACKUP the desk to one file and restore it anywhere.
@@ -33,7 +34,6 @@
       initials = K.initials, logo = K.logo, plural = K.plural, toast = K.toast, ic = K.ic, api = K.api, go = K.go,
       pv = K.pv, kpi = K.kpi, field = K.field, opt = K.opt, modal = K.modal, closeModal = K.closeModal;
 
-    var TAX_NOTE = 'An estimate for planning. Listed shares on FIFO lots, at the rates in force from 23 July 2024: 20% short-term, 12.5% long-term above ₹1,25,000 a year, before surcharge and cess. Their chartered accountant has the last word.';
 
     function ins() { return (S.book && S.book.insights) || null; }
     function access() { return (S.book && S.book.access) || { role: 'owner', owner: true, can_write: true }; }
@@ -90,17 +90,8 @@
         '<span><b>' + Math.round(s) + '</b>' + (cls === 'sm' ? '' : '<small>of 100</small>') + '</span></span>';
     }
 
-    function healthBadge(c) {
-      var h = c.health;
-      if (!h || c.status === 'closed') return '';
-      return '<span class="wd-hb ' + grade(h.score) + '" title="Portfolio health ' + h.score + ' of 100 · ' + esc(h.grade) + '">' + h.score + '</span>';
-    }
-
-    function healthChip(c) {
-      var h = c.health;
-      if (!h) return '';
-      return '<button type="button" class="wd-chip dark wd-hchip ' + grade(h.score) + '" data-ctab="analysis" title="Open the health check">' + ic('pulse') + 'Health ' + h.score + ' · ' + esc(h.grade) + '</button>';
-    }
+    function healthBadge() { return ''; }
+    function healthChip() { return ''; }
 
     function goalLine(c) {
       var g = c.goal_view;
@@ -157,22 +148,20 @@
 
     /* ── The overview: brief, what is coming up, the heat map ───────────── */
 
-    var CAL_ICON = { fee: 'bill', tax: 'clock', goal: 'flag', fy: 'cal' };
-
-    /* A folded-away explanation: the working is one tap off, not on the page. */
-    function how(text) {
-      return '<details class="wd-howto"><summary>' + ic('spark') + 'How this is worked out</summary><p>' + text + '</p></details>';
-    }
+    var CAL_ICON = { fee: 'bill', fy: 'cal' };
 
     function glanceTile(go, cls, label, big, sub, art) {
       return '<button type="button" class="wd-gt ' + cls + ' wd-rise" data-go="' + go + '">' + (art || '') +
         '<span class="k">' + label + '</span><b class="pv">' + big + '</b><span class="s">' + sub + '</span></button>';
     }
 
+    function lossToBook() { return live().reduce(function (s, c) { return s + num(c.tax && c.tax.harvest_total); }, 0); }
+    function harvestClients() { return live().filter(function (c) { return num(c.tax && c.tax.harvest_total) >= 100; }).length; }
+
     function briefRow() {
       var i = ins();
       if (!i || !S.book || !live().length) return '';
-      var t = S.book.totals, h = i.health, bk = i.booked || {}, mv = i.movers || {};
+      var t = S.book.totals, bk = i.booked || {}, mv = i.movers || {};
       var chips = (mv.up || []).slice(0, 2).map(function (x) { return '<i class="u">' + esc(x.symbol) + ' ' + esc(pct(x.pct, 1)) + '</i>'; })
         .concat((mv.down || []).slice(0, 2).map(function (x) { return '<i class="d">' + esc(x.symbol) + ' ' + esc(pct(x.pct, 1)) + '</i>'; })).join('');
       var toBill = num(t.accrued), paid = num(t.collected_fy), due = num(t.due), all = Math.max(1, toBill + paid + due);
@@ -183,12 +172,12 @@
         glanceTile('fees', 'gold', 'Commission to bill', esc(short(toBill)),
           '<span class="wd-pipe" aria-hidden="true"><i class="a" style="width:' + (100 * paid / all).toFixed(1) + '%"></i><i class="b" style="width:' + (100 * due / all).toFixed(1) + '%"></i><i class="c" style="width:' + (100 * toBill / all).toFixed(1) + '%"></i></span>' +
           esc(short(paid)) + ' received this year') +
-        (h ? glanceTile('insights/health', 'ring', 'Book health', h.score + '<small> / 100</small>', esc(h.grade), ring(h.score, 'sm')) : '');
-      var cal = (i.calendar || []).slice(0, 3).map(function (e) {
+        glanceTile('insights', 'gold2', 'Losses to book · 31 Mar', esc(short(lossToBook())), plural(harvestClients(), 'client') + ' could save tax');
+      var cal = (i.calendar || []).filter(function (e) { return e.kind === 'fee' || e.kind === 'fy'; }).slice(0, 3).map(function (e) {
         var p = String(e.date).split('-');
-        return '<li><button type="button" class="wd-cal" data-go="' + (e.client_id ? 'client/' + e.client_id + (e.kind === 'fee' ? '/fees' : e.kind === 'tax' ? '/tax' : '/analysis') : 'insights/tax') + '">' +
+        return '<li><button type="button" class="wd-cal" data-go="' + (e.client_id ? 'client/' + e.client_id + '/fees' : 'insights') + '">' +
           '<span class="d"><b>' + (+p[2]) + '</b><small>' + MON[+p[1] - 1] + '</small></span>' +
-          '<span class="t"><span class="pv">' + esc(e.kind === 'fee' ? e.name + ': period ends' : e.kind === 'tax' ? e.name + ': a lot turns long-term' : e.kind === 'goal' ? e.name + ': goal due' : 'Financial year ends') + '</span>' +
+          '<span class="t"><span class="pv">' + esc(e.kind === 'fee' ? e.name + ': period ends' : 'Financial year ends') + '</span>' +
           '<small>' + ic(CAL_ICON[e.kind] || 'cal') + (e.days === 0 ? 'Today' : e.days === 1 ? 'Tomorrow' : 'In ' + e.days + ' days') + '</small></span></button></li>';
       }).join('');
       return '<div class="wd-glance">' + tiles + '</div>' +
@@ -279,339 +268,153 @@
 
     /* ── Insights ────────────────────────────────────────────────────────── */
 
-    /* The six parts of a health score as a web: full marks reach the rim. */
-    function radar(parts) {
-      var n = parts.length, cx = 160, cy = 122, R = 78;
-      if (n < 3) return '';
-      function pt(i, f) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; return [cx + R * f * Math.cos(a), cy + R * f * Math.sin(a)]; }
-      function poly(f) { return parts.map(function (_, i) { var p = pt(i, f); return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' '); }
-      var shape = parts.map(function (p, i) { var q = pt(i, Math.max(0.06, p.max ? num(p.got) / p.max : 0)); return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ');
-      return '<svg class="wd-radar" viewBox="0 0 320 244" role="img" aria-label="' + esc(parts.map(function (p) { return p.label + ' ' + (Math.round(num(p.got) * 10) / 10) + ' of ' + p.max; }).join(', ')) + '">' +
-        [1, 0.66, 0.33].map(function (f) { return '<polygon class="g" points="' + poly(f) + '"/>'; }).join('') +
-        parts.map(function (_, i) { var p = pt(i, 1); return '<line class="g" x1="' + cx + '" y1="' + cy + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '"/>'; }).join('') +
-        '<polygon class="s" points="' + shape + '"/>' +
-        parts.map(function (p, i) {
-          var q = pt(i, Math.max(0.06, p.max ? num(p.got) / p.max : 0)), l = pt(i, 1.24), f = p.max ? num(p.got) / p.max : 0;
-          var anchor = Math.abs(l[0] - cx) < 8 ? 'middle' : l[0] > cx ? 'start' : 'end';
-          return '<circle class="d ' + (f >= 0.65 ? 'g' : f >= 0.45 ? 'f' : 'p') + '" cx="' + q[0].toFixed(1) + '" cy="' + q[1].toFixed(1) + '" r="4"><title>' + esc(p.label + ': ' + (p.note || '')) + '</title></circle>' +
-            '<text class="l" x="' + l[0].toFixed(1) + '" y="' + (l[1] + 2).toFixed(1) + '" text-anchor="' + anchor + '">' + esc(p.label) + '</text>' +
-            '<text class="v" x="' + l[0].toFixed(1) + '" y="' + (l[1] + 15).toFixed(1) + '" text-anchor="' + anchor + '">' + Math.round(100 * f) + '%</text>';
-        }).join('') + '</svg>';
-    }
-
-    /* A half-dial: calm on the left, wild on the right, a needle for where
-       this portfolio sits. `vol` is yearly swings in per cent. */
-    function gauge(vol, level, cls) {
-      var cx = 110, cy = 104, R = 82, has = finite(vol);
-      function at(deg) { var a = Math.PI * (1 + deg / 180); return [cx + R * Math.cos(a), cy + R * Math.sin(a)]; }
-      function arc(d0, d1, k) { var a = at(d0), b = at(d1); return '<path class="z ' + k + '" d="M' + a[0].toFixed(1) + ' ' + a[1].toFixed(1) + ' A' + R + ' ' + R + ' 0 0 1 ' + b[0].toFixed(1) + ' ' + b[1].toFixed(1) + '"/>'; }
-      // 0-12% low, 12-20% medium, 20-32% and beyond high: 180 degrees in all.
-      var deg = !has ? 0 : vol <= 12 ? vol / 12 * 66 : vol <= 20 ? 66 + (vol - 12) / 8 * 54 : 120 + Math.min(1, (vol - 20) / 12) * 60;
-      var word = level === 3 ? 'High' : level === 2 ? 'Medium' : level === 1 ? 'Low' : '—';
-      return '<div class="wd-gauge ' + (cls || '') + '" role="img" aria-label="' + esc(has ? word + ' risk, ' + num(vol).toFixed(1) + '% yearly swings' : 'Risk not measured yet') + '">' +
-        '<svg viewBox="0 0 220 118" aria-hidden="true">' + arc(0, 64, 'g') + arc(68, 118, 'f') + arc(122, 180, 'p') +
-        (has ? '<g class="n" style="--deg:' + deg.toFixed(1) + 'deg"><line x1="' + cx + '" y1="' + cy + '" x2="' + (cx - R + 16) + '" y2="' + cy + '"/></g>' : '') +
-        '<circle class="hub" cx="' + cx + '" cy="' + cy + '" r="6"/></svg>' +
-        '<span><b>' + word + '</b><small>' + (has ? num(vol).toFixed(1) + '% yearly swings' : 'not measured yet') + '</small></span></div>';
-    }
-
-    function partsHTML(h) {
-      return '<ol class="wd-parts">' + (h.parts || []).map(function (p, n) {
-        var f = p.max ? 100 * num(p.got) / p.max : 0;
-        return '<li title="' + esc(p.note || '') + '"><div class="h"><b>' + esc(p.label) + '</b><span>' + esc(p.value || '') + '</span><em>' + (Math.round(num(p.got) * 10) / 10) + '<small> / ' + p.max + '</small></em></div>' +
-          '<div class="wd-track ' + (f >= 65 ? 'g' : f >= 45 ? 'f' : 'p') + '"><i style="width:' + f.toFixed(1) + '%;--i:' + n + '"></i></div></li>';
-      }).join('') + '</ol>';
-    }
-
     function stat(label, value, sub, cls) {
       return '<div class="wd-stat"><small>' + esc(label) + '</small><b class="' + (cls || '') + '">' + value + '</b><span>' + sub + '</span></div>';
     }
 
-    function riskStats(r, c) {
-      if (!r) return '';
-      return '<div class="wd-stats">' +
-        stat('Deepest fall', esc(pct(r.max_dd_pct, 1)), r.max_dd_on ? 'by ' + esc(dshort(r.max_dd_on)) : 'from its peak', num(r.max_dd_pct) < -0.05 ? 'dn' : '') +
-        stat('Worst day', esc(pct(r.worst.pct, 2)), pv(esc(signed(r.worst.amount, 0))), 'dn') +
-        stat('Best day', esc(pct(r.best.pct, 2)), pv(esc(signed(r.best.amount, 0))), 'up') +
-        (c ? stat('Largest stock', finite(c.top1_pct) ? num(c.top1_pct).toFixed(0) + '%' : '—', 'top five ' + (finite(c.top5_pct) ? num(c.top5_pct).toFixed(0) + '%' : '—')) : '') +
-        '</div>';
-    }
-
-    var RISK_HOW = 'Risk is measured on today’s holdings, walked back over the last thirty sessions, so money added or taken out is not counted as a gain or a loss. Low is yearly swings under 12%, medium under 20%, high above that; one stock over 35% of a portfolio lifts it a notch. Thirty sessions is a short ruler: a prompt to look, not a verdict.';
-    var HEALTH_HOW = 'Six things a manager would check by hand: how many names really carry the portfolio (25), the largest holding (20), the value-weighted Altaha Score of what is held (20), the largest sector (15), idle cash (10) and the recent fall from its peak (10). Hover a part for its reading. A score, not advice.';
-
-    var FIT = { above: ['Runs hot', 'warn'], below: ['Calmer', ''], match: ['In line', 'ok'] };
-
-    function fitChip(f) {
-      if (!f || !f.fit) return '<span class="wd-muted">Not measured yet</span>';
-      var w = FIT[f.fit] || ['', ''];
-      return '<span class="wd-chip ' + w[1] + '">' + esc(w[0]) + '</span>';
-    }
-
-    function levelOf(r) { return !r || !finite(r.vol_pct) ? null : r.vol_pct < 12 ? 1 : r.vol_pct < 20 ? 2 : 3; }
-
-    function healthTab(i) {
-      var h = i.health, html = '';
-      if (!h) {
-        return '<div class="wd-empty"><h3>Nothing to measure yet</h3><p>Add what your clients hold and every portfolio is scored out of 100.</p></div>';
-      }
-      html += '<div class="wd-trio3"><div class="wd-panel wd-rise wd-scorecard"><h3>Book health</h3>' + ring(h.score, 'xl') +
-          '<p class="wd-verdict ' + grade(h.score) + '">' + esc(h.grade) + '</p><p class="wd-lede">Weakest: <b>' + esc(h.weakest.label.toLowerCase()) + '</b></p></div>' +
-        '<div class="wd-panel wd-rise" style="--i:1"><h3>What it is made of</h3>' + radar(h.parts || []) + '</div>' +
-        '<div class="wd-panel wd-rise wd-scorecard" style="--i:2"><h3>Risk carried</h3>' + gauge(i.risk && i.risk.vol_pct, levelOf(i.risk), 'lg') + riskStats(i.risk, i.concentration) + '</div></div>';
-      html += '<div class="wd-panel wd-rise" style="--i:3;margin-top:16px"><h3>The six parts</h3>' + partsHTML(h) + how(HEALTH_HOW) + '</div>';
-
-      var hot = (i.suitability || []).filter(function (s) { return s.fit === 'above'; }).length;
-      var cards = (i.suitability || []).map(function (s, n) {
-        return '<button type="button" class="wd-fitcard c-' + esc(s.color) + ' wd-rise' + (s.fit === 'above' ? ' hot' : '') + '" style="--i:' + n + '" data-go="client/' + s.id + '/analysis">' +
-          '<span class="top">' + av(s) + '<span class="n"><b class="pv">' + esc(s.name) + '</b><small><span>' + esc(s.profile || '') + '</span> profile</small></span>' + fitChip(s) + '</span>' +
-          '<span class="mid">' + (finite(s.health) ? ring(s.health, 'sm') : '') + gauge(s.vol_pct, s.level, 'sm') + '</span></button>';
-      }).join('');
-      html += '<div class="wd-sec"><div><h2>Client by client</h2><p>' +
-        (hot ? '<b>' + plural(hot, 'portfolio') + ' ' + (hot === 1 ? 'runs' : 'run') + ' hotter than the client’s profile.</b>' : 'Nobody runs hotter than their profile.') + '</p></div></div>' +
-        (cards ? '<div class="wd-fitgrid">' + cards + '</div>' : '<div class="wd-empty"><p style="margin:0">No client holds anything yet.</p></div>') + how(RISK_HOW);
-
-      var q = i.quality || {};
-      if ((q.weak || []).length) {
-        html += '<div class="wd-panel" style="margin-top:16px"><h3>Weakest names held <small>Altaha Score under 40</small></h3><div class="wd-bars">' + q.weak.map(function (w) {
-          return '<div class="wd-barrow"><div class="nm">' + logo(w.symbol, 'sm') + '<b><a href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '">' + esc(w.symbol) + '</a></b><small>' + plural(num(w.holders), 'client') + '</small></div>' +
-            '<div></div><div class="v pv">' + esc(short(w.value)) + '<small>score ' + Math.round(num(w.score)) + '</small></div></div>';
-        }).join('') + '</div></div>';
-      }
-      return html;
-    }
-
-    function flowBars(months) {
-      var max = 0;
-      months.forEach(function (m) { max = Math.max(max, num(m.inflow), num(m.outflow)); });
-      if (max <= 0) return '<div class="wd-empty" style="padding:22px"><p style="margin:0">No money has moved in or out in the last twelve months.</p></div>';
-      var outs = months.some(function (m) { return num(m.outflow) > 0.5; });
-      return '<div class="wd-flows' + (outs ? '' : ' noout') + '" role="img" aria-label="Money in and out, last twelve months">' + months.map(function (m, n) {
-        return '<div class="wd-flow" title="' + esc(K.monthLabel(m.month) + ': in ' + inr(m.inflow, 0) + ', out ' + inr(m.outflow, 0)) + '">' +
-          '<span class="in"><i style="height:' + (100 * num(m.inflow) / max).toFixed(1) + '%;--i:' + n + '"></i></span>' +
-          '<span class="out"><i style="height:' + (100 * num(m.outflow) / max).toFixed(1) + '%;--i:' + n + '"></i></span>' +
-          '<small>' + K.monthLabel(m.month) + '</small></div>';
-      }).join('') + '</div><div class="wd-key"><span><i style="background:var(--chart-3)"></i>Money in</span><span><i style="background:var(--chart-6)"></i>Money out</span></div>';
-    }
-
-    /* What made money pulls right, what cost money pulls left, on one scale. */
-    function tug(winners, losers) {
-      var rows = winners.concat(losers);
-      if (!rows.length) return '<p class="wd-muted" style="margin:0">Nothing has made or lost money yet.</p>';
-      var max = Math.max.apply(null, rows.map(function (x) { return Math.abs(num(x.pnl)); })) || 1;
-      return '<div class="wd-tug">' + rows.map(function (x, n) {
-        var w = (100 * Math.abs(num(x.pnl)) / max).toFixed(1), up = num(x.pnl) >= 0;
-        return '<button type="button" class="row" data-act="xray" data-sym="' + esc(x.symbol) + '"' + (x.held === false ? ' disabled' : '') + '>' +
-          '<span class="l">' + (up ? '' : '<b class="pv dn">' + esc(short(x.pnl)) + '</b><i class="d" style="width:' + w + '%;--i:' + n + '"></i>') + '</span>' +
-          '<span class="m">' + esc(x.symbol) + '</span>' +
-          '<span class="r">' + (up ? '<i class="u" style="width:' + w + '%;--i:' + n + '"></i><b class="pv up">' + esc(short(x.pnl)) + '</b>' : '') + '</span></button>';
-      }).join('') + '</div>';
-    }
-
-    function growthTab(i) {
-      var g = i.growth || {}, r = i.revenue || {}, a = i.attribution || {};
-      var cap = Math.max(0, num(g.capital)), prof = num(g.profit);
-      var html = '<div class="wd-grid2"><div class="wd-panel wd-rise"><h3>Where the book came from</h3>' +
-        K.donut([{ label: 'Clients put in', value: cap, color: 'var(--chart-5)' }, { label: prof >= 0 ? 'It has earned' : 'It has lost', value: Math.abs(prof), color: prof >= 0 ? 'var(--gain)' : 'var(--loss)' }], short(g.aum), 'the book today') +
-        '<div class="wd-bridge"><div><small>Put in</small><b class="pv">' + esc(short(g.capital)) + '</b></div>' +
-          '<div><small>' + (prof >= 0 ? 'Earned' : 'Lost') + '</small><b class="pv ' + (prof >= 0 ? 'up' : 'dn') + '">' + esc(short(Math.abs(prof))) + '</b></div>' +
-          '<div><small>New money, 12 months</small><b class="pv">' + esc(short(g.net_12m)) + '</b></div></div></div>' +
-        '<div class="wd-panel wd-rise" style="--i:1"><h3>New money, month by month</h3>' + flowBars(g.months || []) + '</div></div>';
-
-      html += '<div class="wd-panel wd-rise" style="--i:2"><h3>What made money, and what cost it <small>' + pv(esc(signed(num(a.made) + num(a.lost), 0))) + ' in all</small></h3>' +
-        tug(a.winners || [], a.losers || []) + how('Profit on paper and booked, for every stock across every client, since each was bought. Dividends and charges are not in it. Tap a stock for who holds it.') + '</div>';
-
-      var by = (r.by_client || []).filter(function (x) { return num(x.accrued) + num(x.billed_12m) > 0.5; });
-      html += '<div class="wd-sec"><div><h2>Your revenue</h2></div><button type="button" class="wd-btn" data-go="fees">Commission ›</button></div>' +
-        '<div class="wd-kpis four">' +
-          kpi('Run-rate', pv(esc(short(r.run_rate))), 'a year, at this pace', 'coins', 'c-gold', 0) +
-          kpi('Fee yield', finite(r.yield_pct) ? num(r.yield_pct).toFixed(2) + '%' : '—', 'of the book, a year', 'up', 'c-green', 1) +
-          kpi('Per client', pv(esc(short(r.per_client))), 'average, a year', 'users', 'c-blue', 2) +
-          kpi('Top three clients', finite(r.top3_pct) ? Math.round(r.top3_pct) + '%' : '—', 'of your revenue', 'alert', 'c-rose', 3) + '</div>';
-      if (by.length) {
-        html += '<div class="wd-panel"><h3>Who it comes from <small>billed in twelve months, plus what is accruing</small></h3>' +
-          '<div class="wd-revbar" role="img" aria-label="Share of revenue by client">' + by.map(function (x, n) {
-            return '<i class="c-' + esc(x.color) + '" style="flex:' + Math.max(0.5, num(x.share_pct)).toFixed(1) + ';--i:' + n + '" title="' + esc(x.name + ': ' + Math.round(num(x.share_pct)) + '%') + '"></i>';
-          }).join('') + '</div><div class="wd-revlist">' + by.map(function (x) {
-            return '<button type="button" class="c-' + esc(x.color) + '" data-go="client/' + x.id + '/fees"><i></i><span class="pv">' + esc(x.name) + '</span><b>' + Math.round(num(x.share_pct)) + '%</b>' +
-              '<small class="pv">' + esc(short(num(x.accrued) + num(x.billed_12m))) + '</small></button>';
-          }).join('') + '</div>' + how('The run-rate is this period’s accrual stretched to a year. A profit share is earned in good quarters and not in bad ones, so it is a pace, never a forecast.') + '</div>';
-      }
-      return html;
-    }
-
-    function xrayTable() {
-      var q = S.xq.trim().toLowerCase();
-      var rows = xrows().filter(function (r) {
-        return !q || [r.symbol, r.name, r.sector].concat(r.holders.map(function (h) { return h.name; })).join(' ').toLowerCase().indexOf(q) >= 0;
-      });
-      var key = { value: function (r) { return -r.value; }, clients: function (r) { return -r.holders.length; }, pnl: function (r) { return -num(r.pnl_pct); },
-                  today: function (r) { return -num(r.change_pct); }, score: function (r) { return -num(r.score); },
-                  name: function (r) { return r.symbol; } }[S.xsort] || function (r) { return -r.value; };
-      rows.sort(function (a, b) { var x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
-      if (!rows.length) return '<div class="wd-empty"><p style="margin:0">No stock matches that.</p></div>';
-      var n = live().filter(function (c) { return (c.holdings || []).length; }).length;
-      return '<div class="wd-table-wrap"><table class="wd-table wd-xray"><thead><tr><th scope="col">Stock</th><th scope="col">Held by</th><th scope="col">Shares</th><th scope="col">Avg cost</th>' +
-        '<th scope="col">Price</th><th scope="col">Value</th><th scope="col">Of the book</th><th scope="col">P&amp;L</th></tr></thead><tbody>' + rows.map(function (r) {
-          var who = r.holders.slice(0, 4).map(function (h) { return '<span class="wd-av sm c-' + esc(h.color) + '" title="' + esc(h.name) + '">' + esc(initials(h.name)) + '</span>'; }).join('');
-          return '<tr class="wd-rowgo" data-act="xray" data-sym="' + esc(r.symbol) + '" tabindex="0" role="button" aria-label="Who holds ' + esc(r.symbol) + '">' +
-            '<td class="wd-sym"><div class="wd-symrow">' + logo(r.symbol) + '<div style="min-width:0"><b>' + esc(r.symbol) + '</b>' + K.scoreChip(r.score) + '<small>' + esc(r.name || r.sector || '') + '</small></div></div></td>' +
-            '<td><span class="wd-stack">' + who + '</span><small>' + r.holders.length + ' of ' + n + '</small></td>' +
-            '<td>' + esc(qty(r.qty)) + '</td><td>' + esc(px(r.avg)) + '</td>' +
-            '<td>' + (finite(r.ltp) ? esc(px(r.ltp)) + '<small class="' + tone(r.change_pct) + '">' + esc(pct(r.change_pct)) + '</small>' : '<span class="wd-muted">no price</span>') + '</td>' +
-            '<td class="pv">' + esc(inr(r.value, 0)) + '</td>' +
-            '<td><span class="wd-w" style="--w:' + Math.min(100, num(r.weight) * 3).toFixed(1) + '%"><i></i>' + (finite(r.weight) ? r.weight.toFixed(1) + '%' : '—') + '</span></td>' +
-            '<td class="' + tone(r.pnl) + '"><span class="pv">' + esc(signed(r.pnl, 0)) + '</span><small class="' + tone(r.pnl) + '">' + esc(pct(r.pnl_pct, 1)) + '</small></td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }
-
-    function xrayTab() {
-      if (!xrows().length) return '<div class="wd-empty"><h3>Nothing held yet</h3><p>Once clients hold stocks, every one of them is here, added up across the desk.</p></div>';
-      return '<div class="wd-panel wd-rise"><h3><span>' + ic('grid') + 'Heat map</span><span class="wd-seg" role="group" aria-label="Colour by">' +
-        [['today', 'Today'], ['since', 'Since bought']].map(function (o) {
-          return '<button type="button" data-act="heat" data-v="' + o[0] + '" class="' + (S.heat === o[0] ? 'on' : '') + '" aria-pressed="' + (S.heat === o[0]) + '">' + o[1] + '</button>';
-        }).join('') + '</span></h3><div id="wd-heat">' + heatHTML() + '</div></div>' +
-        '<div class="wd-tools" style="margin-top:16px"><label class="wd-search">' + ic('search') + '<span class="wd-sr">Find a stock</span><input id="wd-xq" type="search" placeholder="Find a stock, a sector or a client who holds it" value="' + esc(S.xq) + '" autocomplete="off"></label>' +
-        '<label><span class="wd-sr">Sort</span><select class="wd-select" id="wd-xsort">' +
-        [['value', 'Largest'], ['clients', 'Most widely held'], ['pnl', 'Best since bought'], ['today', 'Today'], ['score', 'Altaha Score'], ['name', 'Name']].map(function (o) { return opt(o[0], o[1], S.xsort); }).join('') +
-        '</select></label></div><div id="wd-xtable">' + xrayTable() + '</div>';
-    }
-
+    /* Who holds one stock, from a tile of the heat map or from search. */
     function xrayModal(sym) {
       var r = xrows().filter(function (x) { return x.symbol === sym; })[0];
       if (!r) return;
-      var n = live().filter(function (c) { return (c.holdings || []).length; }).length;
       var rows = r.holders.map(function (h) {
         return '<tr><td><button type="button" class="wd-link wd-plain" data-go="client/' + h.id + '"><span class="wd-symrow">' + av(h) + '<b class="pv">' + esc(h.name) + '</b></span></button></td>' +
           '<td>' + esc(qty(h.qty)) + '</td><td>' + esc(px(h.avg)) + '</td><td class="pv">' + esc(inr(h.value, 0)) + '</td>' +
-          '<td>' + (finite(h.weight) ? num(h.weight).toFixed(1) + '%' : '—') + '</td><td class="' + tone(h.pnl) + '">' + esc(pct(h.pnl_pct, 1)) + '</td></tr>';
+          '<td class="' + tone(h.pnl) + '">' + esc(pct(h.pnl_pct, 1)) + '</td></tr>';
       }).join('');
-      var others = live().filter(function (c) { return (c.holdings || []).length && !r.holders.some(function (h) { return h.id === c.id; }); });
       modal({
-        title: esc(sym), wide: true, cancel: 'Done', noFocus: true,
-        sub: esc((r.name || '') + (r.sector ? ' · ' + r.sector : '')),
-        extra: (access().can_write ? '<button type="button" class="wd-btn" data-act="xray-call" data-sym="' + esc(sym) + '">' + ic('call') + 'New call on ' + esc(sym) + '</button>' : '') +
+        title: esc(sym), wide: true, cancel: 'Done', noFocus: true, sub: esc((r.name || '') + (r.sector ? ' · ' + r.sector : '')),
+        extra: (access().can_write ? '<button type="button" class="wd-btn" data-act="idea-call" data-sym="' + esc(sym) + '">' + ic('call') + 'New call</button>' : '') +
           '<a class="wd-btn ghost" href="stock.html?ticker=' + encodeURIComponent(sym) + '">' + ic('trade') + 'Stock page</a>',
-        body: '<div class="wd-stats three">' + stat('On the desk', pv(esc(short(r.value))), (finite(r.weight) ? r.weight.toFixed(1) + '% of the book' : '')) +
-          stat('Held by', r.holders.length + ' of ' + n, 'clients with holdings') +
-          stat('Since bought', esc(pct(r.pnl_pct, 1)), pv(esc(signed(r.pnl, 0))) + ' · avg ' + esc(px(r.avg)), tone(r.pnl) === 'dn' ? 'dn' : tone(r.pnl) === 'up' ? 'up' : '') + '</div>' +
-          '<div class="wd-table-wrap" style="margin-top:14px"><table class="wd-table"><thead><tr><th scope="col">Client</th><th scope="col">Shares</th><th scope="col">Avg cost</th><th scope="col">Value</th>' +
-          '<th scope="col">Of their portfolio</th><th scope="col">P&amp;L</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-          (others.length ? '<p class="wd-note">Not held by ' + others.slice(0, 6).map(function (c) { return '<span class="pv">' + esc(c.name) + '</span>'; }).join(', ') + (others.length > 6 ? ' and ' + (others.length - 6) + ' more' : '') + '.</p>' : '')
+        body: '<div class="wd-stats three">' + stat('On the desk', pv(esc(short(r.value))), finite(r.weight) ? r.weight.toFixed(1) + '% of the book' : '') +
+          stat('Held by', plural(r.holders.length, 'client'), '') +
+          stat('Since bought', esc(pct(r.pnl_pct, 1)), pv(esc(signed(r.pnl, 0))), tone(r.pnl) === 'dn' ? 'dn' : tone(r.pnl) === 'up' ? 'up' : '') + '</div>' +
+          '<div class="wd-table-wrap" style="margin-top:14px"><table class="wd-table"><thead><tr><th scope="col">Client</th><th scope="col">Shares</th><th scope="col">Avg cost</th>' +
+          '<th scope="col">Value</th><th scope="col">P&amp;L</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
       });
     }
 
-    function taxCentre(i) {
-      var t = i.tax || {}, rows = t.clients || [];
-      var html = '<div class="wd-hero c-gold wd-rise" style="grid-template-columns:minmax(0,1fr)"><div><p class="wd-hero-k">Tax centre · ' + esc(t.fy || '') + '</p>' +
-        '<p class="wd-big pv">' + esc(inr(t.est_tax, 0)) + '<small>estimated tax so far · ' + plural(num(t.days_left), 'day') + ' left</small></p></div>' +
-        '<div class="wd-trio"><div><small>Short-term booked</small><b class="pv">' + esc(signed(t.short, 0)) + '</b><span>taxed at 20%</span></div>' +
-        '<div><small>Long-term booked</small><b class="pv">' + esc(signed(t.long, 0)) + '</b><span>12.5% above ₹1.25 L a client</span></div>' +
-        '<div class="gold"><small>Losses worth booking</small><b class="pv">' + esc(inr(t.harvest_total, 0)) + '</b><span>' +
-          (num(t.harvest_saving) > 0.5 ? 'would save about ' + pv(esc(short(t.harvest_saving))) + ' this year' : 'nothing to set them against yet') + '</span></div></div></div>';
-      html += '<div class="wd-kpis four">' +
-        kpi('Tax-free room', pv(esc(short(t.tax_free_room))), 'long-term gains that fit the exemption', 'gift', 'c-green', 0) +
-        kpi('Turning long-term', num(t.turning), 'lots, in the next sixty days', 'clock', 'c-blue', 1) +
-        kpi('Clients with sales', rows.filter(function (r) { return Math.abs(num(r.short)) + Math.abs(num(r.long)) > 0.5; }).length, 'this financial year', 'users', 'c-violet', 2) +
-        kpi('Year ends', esc(dshort(t.fy_end)), plural(num(t.days_left), 'day') + ' left', 'cal', 'c-gold', 3) + '</div>';
-      var body = rows.map(function (r) {
-        return '<tr><td><button type="button" class="wd-link wd-plain" data-go="client/' + r.id + '/tax"><span class="wd-symrow">' + av(r) + '<b class="pv">' + esc(r.name) + '</b></span></button></td>' +
-          '<td class="pv ' + tone(r.short) + '">' + esc(signed(r.short, 0)) + '</td><td class="pv ' + tone(r.long) + '">' + esc(signed(r.long, 0)) + '</td>' +
-          '<td class="pv"><b>' + esc(inr(r.est_tax, 0)) + '</b></td><td class="pv">' + esc(inr(r.harvest_total, 0)) + (num(r.harvest_saving) > 0.5 ? '<small>saves ' + esc(short(r.harvest_saving)) + '</small>' : '') + '</td>' +
-          '<td class="pv">' + esc(inr(r.tax_free_room, 0)) + '</td><td>' + (r.turning ? '<span class="wd-chip gold">' + plural(r.turning, 'lot') + '</span>' : '<span class="wd-muted">—</span>') + '</td></tr>';
-      }).join('');
-      html += '<div class="wd-sec"><div><h2>By client</h2></div>' +
-        '<button type="button" class="wd-btn" data-act="export" data-what="gains">' + ic('download') + 'Capital gains CSV</button></div>' +
-        (body ? '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th scope="col">Client</th><th scope="col">Short-term</th><th scope="col">Long-term</th><th scope="col">Est. tax</th>' +
-          '<th scope="col">Losses to book</th><th scope="col">Tax-free room</th><th scope="col">Turning long-term</th></tr></thead><tbody>' + body + '</tbody></table></div>' :
-          '<div class="wd-empty"><p style="margin:0">No client has sold anything this financial year, and nothing is at a loss or about to turn long-term.</p></div>') +
-        how(esc(t.note || TAX_NOTE));
-      return html;
-    }
+    /* ── Insights: sectors, ideas, losses to book ───────────────────────── */
 
-    var ITAB = [['health', 'Health and risk'], ['growth', 'Growth and revenue'], ['xray', 'Stock X-ray'], ['tax', 'Tax centre']];
+    var PU = { data: null, at: 0, busy: false, err: '' };
+
+    function loadPulse(force) {
+      if (PU.busy || (!force && PU.data && Date.now() - PU.at < 120000)) return;
+      PU.busy = true;
+      api(S.mode === 'demo' ? '/wealth/demo/pulse' : '/wealth/pulse').then(function (d) { PU.data = d; PU.at = Date.now(); PU.err = ''; })
+        .catch(function (e) { PU.err = e.message || 'Insights could not be loaded.'; })
+        .then(function () {
+          PU.busy = false;
+          var box = $('wd-pulse');
+          if (box) { box.innerHTML = pulseBody(); K.countUps && K.countUps(box); }
+        });
+    }
 
     function insightsView() {
-      var i = ins();
-      if (!i) return '<div class="wd-empty"><p style="margin:0">Insights arrive with the next refresh of the book.</p></div>';
-      var body = S.itab === 'growth' ? growthTab(i) : S.itab === 'xray' ? xrayTab() : S.itab === 'tax' ? taxCentre(i) : healthTab(i);
-      return '<div class="wd-tools" style="margin-top:4px"><div class="wd-seg" role="tablist" aria-label="Insights">' + ITAB.map(function (t) {
-          return '<button type="button" role="tab" aria-selected="' + (S.itab === t[0]) + '" data-go="insights/' + t[0] + '" class="' + (S.itab === t[0] ? 'on' : '') + '">' + t[1] + '</button>';
-        }).join('') + '</div></div>' + body;
+      return '<div id="wd-pulse">' + pulseBody() + '</div>';
     }
 
-    /* ── A client: health, and tax ──────────────────────────────────────── */
-
-    function analysisTab(c) {
-      var h = c.health;
-      if (!h) {
-        return '<div class="wd-empty"><h3>Nothing to measure yet</h3><p>Once this client holds something, the portfolio is scored out of 100.</p>' +
-          '<button type="button" class="wd-btn primary" data-act="add-stocks" data-id="' + c.id + '">' + ic('plus') + 'Add stocks</button></div>' + goalPanel(c);
+    function pulseBody() {
+      var d = PU.data;
+      if (!d) {
+        return PU.err ? '<div class="wd-empty"><h3>Insights did not load</h3><p>' + esc(PU.err) + '</p><button type="button" class="wd-btn" data-act="pulse-retry">Try again</button></div>'
+          : '<div class="wd-skel"><i style="height:280px"></i><i style="height:220px"></i></div>';
       }
-      var f = c.risk_fit || {};
-      var moved = (c.holdings || []).map(function (x) { return { symbol: x.symbol, pnl: num(x.pnl) + num(x.realised), held: true }; })
-        .concat((c.closed || []).filter(function (x) { return !x.held; }).map(function (x) { return { symbol: x.symbol, pnl: num(x.pnl), held: false }; }));
-      var win = moved.filter(function (x) { return x.pnl > 0.5; }).sort(function (a, b) { return b.pnl - a.pnl; }).slice(0, 5);
-      var lose = moved.filter(function (x) { return x.pnl < -0.5; }).sort(function (a, b) { return a.pnl - b.pnl; }).slice(0, 4);
-      return '<div class="wd-trio3"><div class="wd-panel wd-scorecard"><h3>Health</h3>' + ring(h.score, 'xl') +
-          '<p class="wd-verdict ' + grade(h.score) + '">' + esc(h.grade) + '</p><p class="wd-lede">Weakest: <b>' + esc(h.weakest.label.toLowerCase()) + '</b></p></div>' +
-        '<div class="wd-panel"><h3>What it is made of</h3>' + radar(h.parts || []) + '</div>' +
-        '<div class="wd-panel wd-scorecard"><h3>Risk ' + fitChip(f) + '</h3>' + gauge(c.risk_now && c.risk_now.vol_pct, f.level, 'lg') +
-          '<p class="wd-lede">' + (/^[aeiou]/.test(c.risk || '') ? 'An' : 'A') + ' <b>' + esc(c.risk) + '</b> client</p>' + riskStats(c.risk_now, c.concentration) + '</div></div>' +
-        '<div class="wd-grid2" style="margin-top:16px"><div class="wd-panel"><h3>What made money, and what cost it</h3>' + tug(win, lose) + '</div>' + goalPanel(c) + '</div>' +
-        how(HEALTH_HOW + ' ' + RISK_HOW + ' Both are your own working: a client looking at their portfolio does not see them.');
+      return sectorPanel(d) + ideasPanel(d) + harvestPanel(d);
     }
 
-    function goalPanel(c) {
-      var g = c.goal_view;
-      if (!g) {
-        return '<div class="wd-panel"><h3>Goal</h3><p class="wd-lede" style="margin:0 0 12px">A target and a date to measure this portfolio against.</p>' +
-          '<button type="button" class="wd-btn" data-act="goal" data-id="' + c.id + '">' + ic('flag') + 'Set a goal</button></div>';
-      }
-      return '<div class="wd-panel"><h3>Goal <small>' + esc(g.name) + '</small></h3>' + goalBar(c) +
-        '<div class="wd-stats three" style="margin-top:12px">' + stat('Target', pv(esc(short(g.amount))), 'by ' + esc(day(g.by))) +
-        stat('Still to go', pv(esc(short(g.gap))), g.days_left > 0 ? plural(Math.round(g.days_left / 30.4), 'month') + ' left' : 'date passed') +
-        stat('Needs', finite(g.need_pct) ? num(g.need_pct).toFixed(1) + '%' : '—', 'a year, with nothing added') + '</div>' +
-        (num(g.monthly) > 0.5 ? how('Or about ' + pv(esc(inr(g.monthly, 0))) + ' added each month, assuming ' + num(g.assumed_pct) + '% a year. An assumption, not a promise.') : '') + '</div>';
-    }
-
-    function taxTab(c, ro) {
-      var t = c.tax;
-      if (!t) return '<div class="wd-empty"><p style="margin:0">Tax figures arrive with the next refresh.</p></div>';
-      var steps = (t.steps || []).map(function (s) {
-        return '<li class="wd-step' + (s.key === 'total' ? ' total' : '') + (num(s.value) === 0 ? ' zero' : '') + '"><span><b>' + esc(s.label) + '</b><small>' + esc(s.formula) + '</small></span>' +
-          '<span class="v pv">' + esc(s.key === 'total' ? inr(s.value) : signed(s.value)) + '</span></li>';
+    /* Your money on the left, the market's attention on the right, one row a
+       sector. Open a row for what is being said. */
+    function sectorPanel(d) {
+      var rows = (d.sectors || []).filter(function (r) { return r.weight > 0.05 || r.news > 0; }).slice(0, 12);
+      if (!rows.length) return '';
+      var maxW = Math.max.apply(null, rows.map(function (r) { return num(r.weight); }).concat([1]));
+      var maxN = Math.max.apply(null, rows.map(function (r) { return num(r.news); }).concat([1]));
+      var TAG = { in_news_light: ['Hot, and you hold little', 'hot'], in_news: ['In the news', 'news'], heavy_quiet: ['Heavy, and quiet', 'quiet'] };
+      var list = rows.map(function (r, n) {
+        var t = TAG[r.tag];
+        var heads = (r.headlines || []).map(function (h) {
+          return '<li>' + logo(h.symbol, 'sm') + '<span><b>' + esc(h.symbol) + '</b>' + (h.held ? ' <i class="wd-held">you hold it</i>' : '') +
+            '<a href="' + esc(h.url || ('stock.html?ticker=' + encodeURIComponent(h.symbol))) + '" target="_blank" rel="noopener noreferrer">' + esc(h.text) + '</a>' +
+            '<small>' + esc(h.kind) + (h.at ? ' · ' + esc(dshort(h.at)) : '') + '</small></span></li>';
+        }).join('');
+        return '<details class="wd-sx wd-rise' + (t ? ' ' + t[1] : '') + '" style="--i:' + n + '"' + (heads ? '' : ' data-empty') + '>' +
+          '<summary><span class="l"><b class="pv">' + (r.weight ? num(r.weight).toFixed(1) + '%' : 'none') + '</b>' + (r.weight ? '<i style="width:' + (100 * num(r.weight) / maxW).toFixed(1) + '%"></i>' : '') + '</span>' +
+          '<span class="m"><b>' + esc(r.sector) + '</b>' + (t ? '<em>' + t[0] + '</em>' : '') + '</span>' +
+          '<span class="r">' + (r.news ? '<i style="width:' + (100 * num(r.news) / maxN).toFixed(1) + '%"></i><b>' + r.news + '</b>' : '<b class="q">quiet</b>') +
+            (finite(r.month_pct) ? '<small class="' + tone(r.month_pct) + '">' + esc(pct(r.month_pct, 1)) + '</small>' : '') + '</span></summary>' +
+          (heads ? '<ul class="wd-heads">' + heads + '</ul>' : '') + '</details>';
       }).join('');
-      var receipt = '<div class="wd-receipt"><div class="wd-due"><div><small>Estimated tax · ' + esc(t.fy) + '</small><b class="pv">' + esc(inr(t.est_tax)) + '</b></div>' +
-        '<div style="text-align:right"><span class="wd-chip">' + plural(num(t.days_left), 'day') + ' left in the year</span>' +
-        '<div class="wd-muted" style="font-size:var(--fs-small);margin-top:6px">' + plural(num(t.sales), 'lot') + ' sold so far</div></div></div><ol class="wd-steps">' + steps + '</ol></div>';
-      var side = '<div class="wd-panel"><h3>Before the year ends</h3><ul class="wd-todo">' +
-        (num(t.harvest_total) > 0.5 ? '<li>' + ic('down') + '<span><b class="pv">' + esc(inr(t.harvest_total, 0)) + '</b> of losses could be booked' +
-          (num(t.harvest_saving) > 0.5 ? ', taking about <b class="pv">' + esc(inr(t.harvest_saving, 0)) + '</b> off this year’s tax.' : '. There is no gain to set them against yet; a loss booked now can be carried forward for eight years.') + '</span></li>' : '') +
-        (num(t.tax_free_room) > 0.5 ? '<li>' + ic('gift') + '<span><b class="pv">' + esc(inr(t.tax_free_room, 0)) + '</b> of long-term gains can be booked with no tax, inside this year’s ₹1,25,000 exemption. Unused, it is lost on ' + esc(dshort(t.fy_end)) + '.</span></li>' : '') +
-        ((t.turning || []).length ? '<li>' + ic('clock') + '<span>' + plural(t.turning.length, 'lot') + ' ' + (t.turning.length === 1 ? 'turns' : 'turn') + ' long-term within sixty days. Selling after the date is taxed at 12.5%, not 20%.</span></li>' : '') +
-        (num(t.harvest_total) <= 0.5 && num(t.tax_free_room) <= 0.5 && !(t.turning || []).length ? '<li>' + ic('check') + '<span>Nothing to do: no losses to book, no long-term gains open and nothing about to turn long-term.</span></li>' : '') +
-        '</ul><p class="wd-note">On paper today: ' + pv(esc(signed(t.unrealised_short, 0))) + ' short-term and ' + pv(esc(signed(t.unrealised_long, 0))) + ' long-term.</p></div>';
-      function list(title, sub, rows) { return '<div class="wd-panel"><h3>' + title + ' <small>' + sub + '</small></h3>' + rows + '</div>'; }
-      var booked = (t.booked || []).length ? '<div class="wd-bars">' + t.booked.map(function (b) {
-        return '<div class="wd-barrow"><div class="nm">' + logo(b.symbol, 'sm') + '<b>' + esc(b.symbol) + '</b><small>' + esc(qty(b.qty)) + ' sold</small></div><div></div>' +
-          '<div class="v pv">' + (Math.abs(num(b.short)) > 0.5 ? '<span class="' + tone(b.short) + '">' + esc(signed(b.short, 0)) + '</span> short' : '') +
-          (Math.abs(num(b.short)) > 0.5 && Math.abs(num(b.long)) > 0.5 ? ' · ' : '') +
-          (Math.abs(num(b.long)) > 0.5 ? '<span class="' + tone(b.long) + '">' + esc(signed(b.long, 0)) + '</span> long' : '') + '</div></div>';
-      }).join('') + '</div>' : '<p class="wd-muted" style="margin:0">Nothing sold this financial year.</p>';
-      var harvest = (t.harvest || []).length ? '<div class="wd-bars">' + t.harvest.map(function (h) {
-        return '<div class="wd-barrow"><div class="nm">' + logo(h.symbol, 'sm') + '<b>' + esc(h.symbol) + '</b><small>' + esc(qty(h.qty)) + ' shares below cost</small></div><div></div>' +
-          '<div class="v pv dn">' + esc(inr(-h.loss, 0)) + '<small>' + (num(h.short) > 0.5 && num(h.long) > 0.5 ? 'part short, part long-term' : num(h.long) > 0.5 ? 'long-term' : 'short-term') + '</small></div></div>';
-      }).join('') + '</div>' : '<p class="wd-muted" style="margin:0">Nothing held is below what was paid for it.</p>';
-      var turning = (t.turning || []).length ? '<div class="wd-bars">' + t.turning.map(function (x) {
-        return '<div class="wd-barrow"><div class="nm">' + logo(x.symbol, 'sm') + '<b>' + esc(x.symbol) + '</b><small>' + esc(qty(x.qty)) + ' shares · gain ' + esc(short(x.gain)) + '</small></div><div></div>' +
-          '<div class="v">' + esc(day(x.on)) + '<small>in ' + plural(x.days, 'day') + ' · saves ' + pv(esc(short(x.saving))) + '</small></div></div>';
-      }).join('') + '</div>' : '<p class="wd-muted" style="margin:0">No lot with a gain turns long-term in the next sixty days.</p>';
-      return '<div class="wd-feegrid">' + receipt + side + '</div>' +
-        '<div class="wd-grid3" style="margin-top:16px">' + list('Booked this year', esc(t.fy), booked) + list('Losses worth booking', pv(esc(inr(t.harvest_total, 0))), harvest) +
-        list('Turning long-term', 'next sixty days', turning) + '</div>' +
-        (ro ? '' : '<div class="wd-acts"><button type="button" class="wd-btn" data-act="export" data-what="gains">' + ic('download') + 'Capital gains CSV, every client</button></div>') +
-        how(esc((ins() && ins().tax && ins().tax.note) || TAX_NOTE));
+      var hot = rows.filter(function (r) { return r.tag === 'in_news_light'; });
+      return '<div class="wd-panel wd-sxp wd-rise"><h3><span>' + ic('grid') + 'Your money and the market’s attention</span><small>this week, every listed company</small></h3>' +
+        (hot.length ? '<p class="wd-sxhot">' + ic('spark') + '<span><b>' + hot.map(function (r) { return esc(r.sector); }).join(', ') + '</b> ' + (hot.length === 1 ? 'is' : 'are') +
+          ' in the news and you hold little of ' + (hot.length === 1 ? 'it' : 'them') + '.</span></p>' : '') +
+        '<div class="wd-sxhead"><span>Your money</span><span>Sector</span><span>News' + (d.momentum ? ' · month' : '') + '</span></div>' + list + '</div>';
+    }
+
+    function ideasPanel(d) {
+      var ideas = (d.ideas && d.ideas.buy) || [], review = (d.ideas && d.ideas.review) || [];
+      if (!ideas.length && !review.length) return '';
+      var can = access().can_write;
+      var cards = ideas.map(function (x, n) {
+        return '<article class="wd-idea wd-rise" style="--i:' + n + '">' +
+          '<div class="h">' + logo(x.symbol) + '<div class="n"><a href="stock.html?ticker=' + encodeURIComponent(x.symbol) + '"><b>' + esc(x.symbol) + '</b></a><small>' + esc(x.name) + '</small></div>' +
+            ring(x.score, 'sm', 'Altaha Score ' + Math.round(num(x.score))) + '</div>' +
+          '<span class="wd-chip">' + esc(x.sector) + '</span>' +
+          (x.why && x.why.length ? '<ul class="why">' + x.why.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>' : '') +
+          '<div class="a">' + (finite(x.price) ? '<span class="p">' + esc(px(x.price)) + (finite(x.change_pct) ? ' <small class="' + tone(x.change_pct) + '">' + esc(pct(x.change_pct)) + '</small>' : '') + '</span>' : '<span></span>') +
+            (can ? '<button type="button" class="wd-btn sm" data-act="idea-call" data-sym="' + esc(x.symbol) + '">' + ic('call') + 'Make a call</button>' : '') + '</div></article>';
+      }).join('');
+      var rev = review.length ? '<div class="wd-review"><b>' + ic('alert') + 'Worth a second look</b>' + review.map(function (x) {
+        return '<button type="button" class="wd-chip warn" data-act="xray" data-sym="' + esc(x.symbol) + '">' + esc(x.symbol) + ' · score ' + Math.round(num(x.score)) + '</button>';
+      }).join('') + '</div>' : '';
+      return '<div class="wd-sec"><div><h2>Stock ideas</h2><p>The best Altaha Scores you don’t hold, leaning to sectors in the news.</p></div></div>' +
+        (cards ? '<div class="wd-ideas">' + cards + '</div>' : '') + rev;
+    }
+
+    function harvestPanel(d) {
+      var h = d.harvest || {}, rows = h.clients || [];
+      var head = '<div class="wd-sec"><div><h2>Book losses before 31 March</h2><p>Sell what is below cost to cut this year’s tax. Buy it back if you still like it.</p></div>' +
+        '<div class="wd-count"><b data-count="' + num(h.days_left) + '" data-fmt="int">' + num(h.days_left) + '</b><small>days left</small></div></div>';
+      if (!rows.length) return head + '<div class="wd-allclear">' + ic('check') + '<span><b>Nothing to book.</b> No client holds anything below what they paid.</span></div>';
+      return head + '<div class="wd-harvest">' + rows.map(function (r, n) {
+        return '<article class="wd-hv c-' + esc(r.color) + ' wd-rise" style="--i:' + n + '">' +
+          '<div class="h">' + av(r) + '<b class="pv">' + esc(r.name) + '</b>' +
+            (num(r.saving) > 0.5 ? '<span class="wd-chip ok">saves ~' + esc(short(r.saving)) + '</span>' : '<span class="wd-chip">carry forward</span>') + '</div>' +
+          '<p class="big pv">' + esc(inr(r.loss, 0)) + '<small>of losses to book</small></p>' +
+          '<div class="st">' + r.stocks.map(function (x) { return '<span class="wd-chip dark">' + esc(x.symbol) + ' <b class="pv">' + esc(short(-x.loss)) + '</b></span>'; }).join('') + '</div>' +
+          '<div class="a"><button type="button" class="wd-btn sm wa" data-act="harvest-tell" data-id="' + r.id + '">' + ic('wa') + 'Tell client</button>' +
+            '<button type="button" class="wd-link" data-go="client/' + r.id + '">Open ›</button></div></article>';
+      }).join('') + '</div>' + '<p class="wd-note">' + esc(d.note || '') + '</p>';
+    }
+
+    function harvestText(r, d) {
+      var desk = (S.book && S.book.desk) || {}, L = [], first = K.firstName(r.name), h = d.harvest || {};
+      L.push('Hi' + (first ? ' ' + first : '') + ',', '');
+      L.push('Before the financial year ends on 31 March, we can book a loss on:');
+      r.stocks.forEach(function (x) { L.push('• ' + x.symbol + ': ' + inr(x.loss, 0) + ' below cost'); });
+      L.push('');
+      if (num(r.saving) > 0.5) L.push('That would cut your tax this year by about ' + inr(r.saving, 0) + '.');
+      else L.push('Losses booked now can be set off against gains for the next eight years.');
+      L.push('We can buy back the shares straight after if we still like them.', '', 'Shall I go ahead? ' + num(h.days_left) + ' days left.');
+      var sign = [desk.display_name, desk.firm].filter(Boolean).join(', ');
+      if (sign) L.push('', sign);
+      return L.join('\n');
+    }
+
+    function harvestTell(id) {
+      var d = PU.data, r = d && (d.harvest.clients || []).filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!r) return;
+      var c = K.clientById(r.id), numb = K.waNumber(c ? c.phone : r.phone), text = harvestText(r, d);
+      modal({
+        title: 'Tell ' + esc(r.name), color: r.color, cancel: 'Done', noFocus: true,
+        body: '<label class="wd-f"><span>Message <em>edit anything before you send it</em></span><textarea rows="11" data-wa-text>' + esc(text) + '</textarea></label>' +
+          '<div class="wd-wa-go"><a class="wd-btn wa" data-hv-link href="' + esc(K.waLink(numb, text)) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + (numb ? 'Send on WhatsApp' : 'Open WhatsApp') + '</a>' +
+          '<button type="button" class="wd-btn ghost" data-act="wa-copy">' + ic('copy') + '<span>Copy message</span></button></div>',
+        wire: function (form) {
+          var ta = form.querySelector('[data-wa-text]'), link = form.querySelector('[data-hv-link]');
+          ta.addEventListener('input', function () { link.href = K.waLink(numb, ta.value); });
+        }
+      });
     }
 
     /* ── Clients as a table ─────────────────────────────────────────────── */
@@ -625,7 +428,7 @@
 
     function clientTable(list) {
       return '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th scope="col">Client</th><th scope="col">Value</th><th scope="col">Return</th><th scope="col">XIRR</th>' +
-        '<th scope="col">Today</th><th scope="col">Health</th><th scope="col">Risk</th><th scope="col">Goal</th><th scope="col">Fee accrued</th></tr></thead><tbody>' + list.map(function (c) {
+        '<th scope="col">Today</th><th scope="col">Goal</th><th scope="col">Fee accrued</th></tr></thead><tbody>' + list.map(function (c) {
           var f = c.fee || {}, g = c.goal_view;
           return '<tr class="wd-rowgo" data-go="client/' + c.id + '" tabindex="0" role="link"><td><span class="wd-symrow">' + av(c) + '<span style="min-width:0"><b class="pv">' + esc(c.name) + '</b>' +
             '<small>' + esc(c.code) + (c.status !== 'active' ? ' · ' + esc(c.status) : '') + '</small></span></span></td>' +
@@ -633,8 +436,6 @@
             '<td class="' + tone(c.profit) + '">' + esc(pct(c.profit_pct, 1)) + '<small class="pv">' + esc(signed(c.profit, 0)) + '</small></td>' +
             '<td>' + (c.xirr == null ? '—' : esc(pct(c.xirr, 1))) + '</td>' +
             '<td class="' + tone(c.day_change) + '">' + esc(pct(c.day_pct)) + '</td>' +
-            '<td>' + (c.health ? '<span class="wd-hb ' + grade(c.health.score) + '">' + c.health.score + '</span>' : '—') + '</td>' +
-            '<td>' + fitChip(c.risk_fit) + '</td>' +
             '<td>' + (g ? Math.round(num(g.progress_pct)) + '%<small>' + esc(g.name) + '</small>' : '<span class="wd-muted">—</span>') + '</td>' +
             '<td class="pv"><b>' + esc(inr(f.total, 0)) + '</b></td></tr>';
         }).join('') + '</tbody></table></div>';
@@ -999,8 +800,7 @@
         add('Stock', r.symbol, (r.name || '') + ' · ' + plural(r.holders.length, 'client') + ' · ' + short(r.value), 'trade', function () { xrayModal(r.symbol); }, r.sector);
       });
       [['overview', 'Overview', 'home'], ['clients', 'Clients', 'users'], ['calls', 'Recommendations', 'target'], ['news', 'News', 'news'], ['fees', 'Commission', 'coins'],
-       ['insights/health', 'Insights: health and risk', 'pulse'], ['insights/growth', 'Insights: growth and revenue', 'up'], ['insights/xray', 'Insights: stock X-ray', 'grid'],
-       ['insights/tax', 'Insights: tax centre', 'bill'], ['settings', 'Desk settings', 'gear']].forEach(function (t) {
+       ['insights', 'Insights: sectors, ideas, losses to book', 'pulse'], ['settings', 'Desk settings', 'gear']].forEach(function (t) {
         add('Go to', t[1], '', t[2], function () { go(t[0]); });
       });
       if (acc.can_write) {
@@ -1013,7 +813,6 @@
         add('Do', 'Download a backup', 'the whole desk as one file', 'file', function () { shareModal('backup'); }, 'export restore');
       }
       add('Do', S.priv ? 'Show amounts and names' : 'Hide amounts and names', 'for screen-sharing', S.priv ? 'eye' : 'eyeoff', function () { K.setPrivacy(!S.priv); }, 'privacy blur');
-      add('Do', 'Export capital gains (CSV)', '', 'download', function () { K.exportCsv('gains'); }, 'tax');
       add('Do', 'Export holdings (CSV)', '', 'download', function () { K.exportCsv('holdings'); });
       return out;
     }
@@ -1324,6 +1123,7 @@
 
     function after() {
       if (document.querySelector('[data-activity]')) loadActivity();
+      if ($('wd-pulse')) loadPulse(false);
     }
 
     function copyText(btn) {
@@ -1394,7 +1194,9 @@
           return;
         }
         case 'xray': xrayModal(el.dataset.sym); return;
-        case 'xray-call': { closeModal(); K.recModal(null); var f = document.querySelector('#wd-modal [name=symbol]'); if (f) { f.value = el.dataset.sym; f.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+        case 'idea-call': { closeModal(); K.recModal(null); var f = document.querySelector('#wd-modal [name=symbol]'); if (f) { f.value = el.dataset.sym; f.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+        case 'harvest-tell': harvestTell(el.dataset.id); return;
+        case 'pulse-retry': PU.err = ''; loadPulse(true); var pb = $('wd-pulse'); if (pb) pb.innerHTML = pulseBody(); return;
         case 'client-update': closeModal(); if (c) updateModal(c); return;
         case 'win': { var wb = c && findBooking(c, el.dataset.key); if (wb) winModal(c, wb, false); return; }
         case 'bill-pick': billPick(); return;
@@ -1423,17 +1225,6 @@
           SH.file = { doc: doc, clients: doc.clients.length, label: ((doc.desk || {}).display_name || 'A desk') + ': ' + countsLine(doc.counts || { clients: doc.clients.length }) };
           SH.err = ''; paintShare();
         }).catch(function (x) { SH.file = null; SH.err = x.message; paintShare(); });
-      } else if (t.id === 'wd-xsort') {
-        S.xsort = t.value;
-        var box = $('wd-xtable');
-        if (box) box.innerHTML = xrayTable();
-      }
-    });
-    document.addEventListener('input', function (e) {
-      if (e.target && e.target.id === 'wd-xq') {
-        S.xq = e.target.value;
-        var box = $('wd-xtable');
-        if (box) box.innerHTML = xrayTable();
       }
     });
     /* A table row that opens something answers Enter and Space like a button. */
@@ -1446,7 +1237,7 @@
 
     return { banners: banners, deskPicker: deskPicker, modKey: modKey, insightsView: insightsView, briefRow: briefRow, heatPanel: heatPanel,
       healthBadge: healthBadge, goalLine: goalLine, layoutToggle: layoutToggle, clientTable: clientTable, healthChip: healthChip,
-      goalBar: goalBar, analysisTab: analysisTab, taxTab: taxTab, goalFields: goalFields, readGoal: readGoal, memberSettings: memberSettings,
+      goalBar: goalBar, goalFields: goalFields, readGoal: readGoal, memberSettings: memberSettings,
       sharingPanel: sharingPanel, activityPanel: activityPanel, after: after, act: act, palette: palette, xrows: xrows, squarify: squarify,
       feesTop: feesTop, bookingsPanel: bookingsPanel, celebrate: celebrate };
   };

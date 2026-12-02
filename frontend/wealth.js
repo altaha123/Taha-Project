@@ -23,13 +23,14 @@
      portfolio, read-only (#mine). Nobody else's, and no private notes.
 
    VIEWS (the hash)
-   #overview  #clients  #client/ID[/holdings|analysis|tax|ledger|fees|profile]
-   #calls  #news  #fees  #insights[/health|growth|xray|tax]  #settings  #mine
+   #overview  #clients  #client/ID[/holdings|ledger|fees|profile]
+   #calls  #news  #fees  #insights  #settings  #mine
 
    WHAT IS IN wealth-plus.js
-   Everything added on top of the book: the Insights tab, a client's Health
-   and Tax tabs, the heat map, the morning brief, sharing a desk, moving it
-   to another email, the backup file, and the search box (Ctrl or ⌘ + K).
+   Everything added on top of the book: the Insights page (sectors, ideas,
+   losses to book), booked-profit commission and the congratulation, the
+   overview's tiles and heat map, sharing a desk, moving it to another
+   email, the backup file, and the search box (Ctrl or ⌘ + K).
    It is given this file's helpers as a kit and returns the views it draws.
 
    SOMEBODY ELSE'S DESK
@@ -62,15 +63,14 @@
   var PALETTE = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)',
     'color-mix(in srgb, var(--chart-1) 50%, var(--surface))', 'color-mix(in srgb, var(--chart-2) 50%, var(--surface))',
     'color-mix(in srgb, var(--chart-3) 50%, var(--surface))', 'color-mix(in srgb, var(--chart-4) 50%, var(--surface))'];
-  var CTABS = [['holdings', 'Holdings'], ['analysis', 'Health'], ['tax', 'Tax'], ['ledger', 'Ledger'], ['fees', 'Fees'], ['profile', 'Profile']];
-  var ITABS = ['health', 'growth', 'xray', 'tax'];
+  var CTABS = [['holdings', 'Holdings'], ['ledger', 'Ledger'], ['fees', 'Fees'], ['profile', 'Profile']];
 
   var S = {
     mode: 'boot', book: null, info: null, shared: null, view: 'overview', cid: null, ctab: 'holdings',
     q: '', status: 'live', sort: 'value', recFilter: 'open', stlFilter: 'all', ledFilter: 'all',
     priv: false, polls: 0, timer: null, uni: null, step: 1, setup: {}, mine: 0, whatif: {},
     news: null, newsAt: 0, newsBusy: false, newsErr: '', newsPolls: 0, newsTimer: null, newsKind: 'all', newsClient: 0, newsBase: undefined,
-    desk: null, itab: 'health', layout: 'cards', heat: 'today', xq: '', xsort: 'value'
+    desk: null, layout: 'cards', heat: 'today'
   };
 
   /* ── Small helpers ───────────────────────────────────────────────────── */
@@ -293,11 +293,7 @@
       S.view = 'client';
       S.cid = parseInt(h[1], 10);
       S.ctab = CTABS.some(function (t) { return t[0] === h[2]; }) ? h[2] : 'holdings';
-    } else if (v === 'insights') {
-      S.view = v;
-      // "risk" is where the brief and the alerts point; it lives on the first tab.
-      S.itab = h[1] === 'risk' ? 'health' : ITABS.indexOf(h[1]) >= 0 ? h[1] : (h[1] ? 'health' : S.itab);
-    } else if (['overview', 'clients', 'calls', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
+    } else if (['overview', 'insights', 'clients', 'calls', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
       S.view = v;
     } else {
       S.view = 'overview';
@@ -692,9 +688,8 @@
     var b = S.book, alerts = (b && b.alerts || []).filter(function (a) { return ['overdue', 'unpaid', 'stop'].indexOf(a.kind) >= 0; }).length;
     var due = (b && b.clients || []).filter(function (c) { return c.status !== 'closed' && c.fee && c.fee.overdue && c.fee.total > 0.5; }).length;
     var hot = S.news && S.news.counts ? S.news.counts.material : 0;
-    var hotFit = ((b && b.insights && b.insights.suitability) || []).filter(function (x) { return x.fit === 'above'; }).length;
     var tabs = [['overview', 'Overview', 'home', alerts], ['clients', 'Clients', 'users', 0], ['calls', 'Recommendations', 'target', 0],
-                ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['insights', 'Insights', 'pulse', hotFit], ['settings', 'Desk', 'gear', 0]];
+                ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['insights', 'Insights', 'pulse', 0], ['settings', 'Desk', 'gear', 0]];
     if (S.shared && S.shared.length) tabs.push(['mine', 'Shared with me', 'share', 0]);
     var cur = S.view === 'client' ? 'clients' : S.view;
     return tabs.map(function (t) {
@@ -799,7 +794,7 @@
     }
     return '<ul class="wd-alerts">' + list.map(function (a) {
       var st = ALERT_STYLE[a.kind] || ['slate', 'bell'];
-      var to = a.rec_id ? 'calls' : a.client_id ? 'client/' + a.client_id + (a.kind === 'overdue' || a.kind === 'unpaid' || a.kind === 'below_hwm' ? '/fees' : a.kind === 'risk_fit' ? '/analysis' : '') : 'overview';
+      var to = a.rec_id ? 'calls' : a.client_id ? 'client/' + a.client_id + (a.kind === 'overdue' || a.kind === 'unpaid' || a.kind === 'below_hwm' ? '/fees' : '') : 'overview';
       return '<li><button type="button" class="wd-alert c-' + st[0] + '" data-go="' + to + '"><span class="dotc">' + ic(st[1]) + '</span><span class="pv">' + esc(a.text) + '</span><em>›</em></button></li>';
     }).join('') + '</ul>';
   }
@@ -1191,16 +1186,14 @@
     if (c.errors && c.errors.length && !ro) {
       html += '<div class="wd-demo" style="border-color:var(--dn)"><span>⚠️ <b>Something in this ledger does not add up:</b> ' + esc(c.errors[0]) + ' Check the ledger.</span></div>';
     }
-    var tabs = ro ? CTABS.filter(function (x) { return x[0] !== 'profile' && x[0] !== 'analysis'; }) : CTABS;
+    var tabs = ro ? CTABS.filter(function (x) { return x[0] !== 'profile'; }) : CTABS;
     var counts = { holdings: c.holdings.length, ledger: c.events.length };
-    var cur = ro ? (S.ctab === 'profile' || S.ctab === 'analysis' ? 'holdings' : S.ctab) : S.ctab;
+    var cur = ro ? (S.ctab === 'profile' ? 'holdings' : S.ctab) : S.ctab;
     html += '<div class="wd-subtabs c-' + esc(c.color) + '" role="tablist">' + tabs.map(function (x) {
       return '<button type="button" role="tab" aria-selected="' + (cur === x[0]) + '" class="' + (cur === x[0] ? 'on' : '') + '" data-ctab="' + x[0] + '">' +
         x[1] + (counts[x[0]] ? ' <span class="wd-muted">' + counts[x[0]] + '</span>' : '') + '</button>';
     }).join('') + '</div><div class="c-' + esc(c.color) + '">';
     if (cur === 'ledger') html += ledgerTab(c, ro);
-    else if (cur === 'analysis' && !ro) html += P.analysisTab(c);
-    else if (cur === 'tax') html += P.taxTab(c, ro);
     else if (cur === 'fees') html += feesTab(c, ro);
     else if (cur === 'profile' && !ro) html += profileTab(c);
     else html += holdingsTab(c, ro);
@@ -1605,8 +1598,8 @@
         feat('users', 'Client by client', 'Holdings, cash, profit, XIRR and a thirty-session chart for each client, and the whole book at a glance.') +
         feat('target', 'Every holding, live', 'Add all of a client’s stocks in one go or upload the broker’s statement. Each shows its average cost, today’s price and the profit.') +
         feat('coins', 'Profit share, worked out', 'High-water mark, hard or soft hurdle, fixed fee, GST, booked or on-paper, all with the working shown, settled and tracked to paid.') +
-        feat('pulse', 'Health, risk and a morning brief', 'A score out of 100 for every portfolio with its six parts shown, the risk it carries beside the client’s profile, and the book in a few plain sentences each morning.') +
-        feat('bill', 'Tax, before March', 'Short and long-term gains by lot, an estimate of the tax, losses worth booking, lots about to turn long-term and the exemption still unused.') +
+        feat('pulse', 'Sectors and ideas', 'Where your clients’ money is beside which sectors the market is talking about, and the best-scored stocks you don’t hold yet.') +
+        feat('bill', 'Profit booked, shared', 'Every profitable sale becomes a congratulation for the client on WhatsApp, with your commission worked out. Losses to book before 31 March, client by client.') +
         feat('share', 'Share it, move it, back it up', 'Let a partner or an assistant in by email, hand the whole desk to another email when you change firms, and keep the lot in one backup file.') +
       '</div>';
   }
@@ -3002,7 +2995,7 @@
   /* wealth-plus.js draws everything added on top of the book. It gets this
      file's helpers and hands back its views; were it ever missing, the desk
      still opens, without them. */
-  var KIT = { S: S, $: $, esc: esc, finite: finite, num: num, inr: inr, px: px, signed: signed, short: short, pct: pct, qty: qty,
+  var KIT = { S: S, $: $, countUps: countUps, esc: esc, finite: finite, num: num, inr: inr, px: px, signed: signed, short: short, pct: pct, qty: qty,
     tone: tone, day: day, dshort: dshort, monthLabel: monthLabel, MON: MON, today: today, initials: initials, logo: logo,
     plural: plural, toast: toast, ic: ic, api: api, go: go, reload: reload, render: render, patch: patch, clients: clients,
     clientById: clientById, recById: recById, pv: pv, spark: spark, area: area, donut: donut, kpi: kpi, field: field, opt: opt,
@@ -3012,7 +3005,7 @@
     exportCsv: exportCsv, repaintCards: repaintCards, segOn: segOn, loadBook: loadBook, DESK_KEY: DESK_KEY, isDemo: isDemo };
   var NOP = function () { return ''; };
   var P = { banners: NOP, deskPicker: NOP, modKey: function () { return 'Ctrl '; }, insightsView: NOP, briefRow: NOP, heatPanel: NOP,
-    healthBadge: NOP, goalLine: NOP, layoutToggle: NOP, clientTable: NOP, healthChip: NOP, goalBar: NOP, analysisTab: NOP, taxTab: NOP,
+    healthBadge: NOP, goalLine: NOP, layoutToggle: NOP, clientTable: NOP, healthChip: NOP, goalBar: NOP,
     goalFields: NOP, readGoal: function () { return undefined; }, memberSettings: NOP, sharingPanel: NOP, activityPanel: NOP,
     after: function () {}, act: function () {}, palette: function () {} };
   if (typeof window.AltahaWealthPlus === 'function') {

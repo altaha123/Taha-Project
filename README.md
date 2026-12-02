@@ -424,16 +424,10 @@ and sets up a desk once. From then on that account is a wealth manager's:
   received is three figures and a button. Every sale at a profit is a card
   with the manager's share and what the client keeps, and a congratulation
   that goes out on WhatsApp as a message or a picture.
-- **Insights.** A health score out of 100 for every portfolio and for the
-  book, as a ring and a six-point web; the risk each portfolio carries on a
-  dial beside the client's stated profile; where the book's growth came
-  from; who the revenue depends on; every stock added up across clients,
-  with a heat map.
-- **Tax, before March.** Short and long-term gains by FIFO lot for the
-  financial year, an estimate of the tax, losses worth booking, lots about to
-  turn long-term, the exemption still unused, and a capital-gains CSV.
-- **Goals.** A target and a date per client: how far along, what it needs a
-  year, and what a monthly top-up would have to be.
+- **Insights, on one page.** Where the money is by sector beside which
+  sectors the whole market is talking about this week, stock ideas from the
+  Altaha Score that lean towards those sectors, and client by client the
+  losses to book before 31 March, with a WhatsApp message for each.
 - **Share, move, back up.** Let another email into the desk as a viewer or a
   partner; hand the whole desk to another email (it is offered, and moves only
   when they accept); keep it all in one backup file that restores on any

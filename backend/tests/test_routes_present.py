@@ -318,6 +318,7 @@ POST    /wealth/clients/{client_id}/statement/plan
 POST    /wealth/corporate-action
 GET     /wealth/demo
 GET     /wealth/demo/news
+GET     /wealth/demo/pulse
 DELETE  /wealth/desk
 GET     /wealth/desk
 PUT     /wealth/desk
@@ -325,6 +326,7 @@ GET     /wealth/export.csv
 POST    /wealth/isin
 GET     /wealth/news
 PUT     /wealth/prices
+GET     /wealth/pulse
 POST    /wealth/recs
 DELETE  /wealth/recs/{rec_id}
 PUT     /wealth/recs/{rec_id}

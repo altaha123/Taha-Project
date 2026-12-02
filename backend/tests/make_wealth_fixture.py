@@ -25,6 +25,7 @@ import wealth as W                       # noqa: E402
 OUT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "frontend", "tests", "fixtures",
                    "wealth-demo.json")
 NEWS_OUT = os.path.join(os.path.dirname(OUT), "wealth-news.json")
+PULSE_OUT = os.path.join(os.path.dirname(OUT), "wealth-pulse.json")
 
 AS_OF = dt.date(2026, 11, 5)
 SECTORS = {"RELIANCE": "Energy", "HDFCBANK": "Banks", "ICICIBANK": "Banks", "TCS": "IT", "INFY": "IT",
@@ -114,6 +115,59 @@ def news(book=None):
                    status={"filings": {"first_load": False}})
 
 
+# The market beyond the book, for /wealth/pulse: a scored universe with names
+# the sample desk does not hold, a week of filings and press across it, and a
+# month's sector moves. Invented, like the rest; the shape is what is tested.
+OTHERS = [("AXISBANK", "Axis Bank", "Banks", 81.5), ("KOTAKBANK", "Kotak Mahindra Bank", "Banks", 77.0),
+          ("HCLTECH", "HCL Technologies", "IT", 79.2), ("WIPRO", "Wipro", "IT", 52.0),
+          ("NTPC", "NTPC", "Utilities", 84.1), ("POWERGRID", "Power Grid", "Utilities", 80.3),
+          ("TATAPOWER", "Tata Power", "Utilities", 71.0), ("CIPLA", "Cipla", "Pharma", 74.8),
+          ("DRREDDY", "Dr Reddy's", "Pharma", 69.5), ("BEL", "Bharat Electronics", "Defence", 86.0),
+          ("MARUTI", "Maruti Suzuki", "Auto", 78.4), ("M&M", "Mahindra & Mahindra", "Auto", 83.2),
+          ("NESTLEIND", "Nestle India", "FMCG", 61.0), ("DLF", "DLF", "Realty", 66.4),
+          ("ULTRACEMCO", "UltraTech Cement", "Cement", 72.9), ("ADANIPORTS", "Adani Ports", "Capital goods", 58.0)]
+
+
+def pulse(book=None):
+    import wealth_market as M
+    book = book or build()
+    q = quotes()
+    scan = [{"symbol": s, "name": NAMES[s], "sector": SECTORS[s], "position_score": q[s]["score"], "label": None,
+             "price": q[s]["ltp"], "change_pct": q[s]["change_pct"], "rankable": True} for s in sorted(q)]
+    scan += [{"symbol": s, "name": n, "sector": sec, "position_score": sc, "label": None, "price": 1000.0,
+              "change_pct": 0.4, "rankable": True} for s, n, sec, sc in OTHERS]
+
+    def at(hours):
+        return (NEWS_NOW - dt.timedelta(hours=hours)).isoformat()
+    filings = [
+        {"symbol": "NTPC", "category": "Order win", "importance": "critical", "headline": "Awarded 2,400 MW of solar capacity", "at": at(6), "pdf": "https://www.bseindia.com/x/ntpc.pdf"},
+        {"symbol": "POWERGRID", "category": "Results", "importance": "high", "headline": "Results for the quarter ended 30 September 2026", "at": at(20), "pdf": "https://www.bseindia.com/x/pg.pdf"},
+        {"symbol": "TATAPOWER", "category": "M&A", "importance": "high", "headline": "Acquisition of a transmission company", "at": at(40), "pdf": "https://www.bseindia.com/x/tp.pdf"},
+        {"symbol": "HAL", "category": "Results", "importance": "critical", "headline": "Unaudited financial results for the quarter", "at": at(5), "pdf": "https://www.bseindia.com/x/hal.pdf"},
+        {"symbol": "BEL", "category": "Order win", "importance": "high", "headline": "Orders worth Rs 1,200 crore received", "at": at(30), "pdf": "https://www.bseindia.com/x/bel.pdf"},
+        {"symbol": "AXISBANK", "category": "Credit rating", "importance": "medium", "headline": "Rating reaffirmed", "at": at(60), "pdf": "https://www.bseindia.com/x/axis.pdf"},
+        {"symbol": "SBIN", "category": "Results", "importance": "high", "headline": "<b>Profit up</b> for the quarter", "at": at(12), "pdf": "https://www.bseindia.com/x/sbi.pdf"},
+        {"symbol": "ITC", "category": "Trading window", "importance": "routine", "headline": "Closure of trading window", "at": at(3), "pdf": "https://www.bseindia.com/x/itc.pdf"},
+        {"symbol": "M&M", "category": "Results", "importance": "high", "headline": "Results for the quarter", "at": at(90), "pdf": "https://www.bseindia.com/x/mm.pdf"},
+        {"symbol": "CIPLA", "category": "Regulatory action", "importance": "high", "headline": "USFDA observations at Goa plant", "at": at(400), "pdf": "https://www.bseindia.com/x/old.pdf"},
+    ]
+    press = [{"headline": "Power stocks rally on record demand", "source": "Mint", "url": "https://news.example.com/power",
+              "when_iso": at(8), "symbols": ["NTPC", "POWERGRID"]},
+             {"headline": "Defence orders lift HAL and BEL", "source": "ET", "url": "https://news.example.com/defence",
+              "when_iso": at(15), "symbols": ["HAL", "BEL"]}]
+    momentum = {"sectors": [{"sector": k, "returns": {"1M": v}, "relative": {"1M": round(v - 1.2, 2)}} for k, v in
+                            (("Utilities", 6.8), ("Defence", 4.1), ("Banks", 1.9), ("IT", -2.4), ("FMCG", -0.6),
+                             ("Pharma", 0.8), ("Auto", 3.3), ("Energy", 1.1), ("Telecom", 2.2), ("Retail", -1.5))]}
+    real = W.today
+    W.today = lambda: AS_OF
+    try:
+        out = M.pulse(book, scan, filings, press, momentum, now=NEWS_NOW)
+    finally:
+        W.today = real
+    out["demo"] = True
+    return out
+
+
 if __name__ == "__main__":
     def clean(o):
         if isinstance(o, dict):
@@ -132,3 +186,6 @@ if __name__ == "__main__":
     with open(NEWS_OUT, "w", encoding="utf-8") as fh:
         json.dump(clean(news(book)), fh, separators=(",", ":"))
     print(NEWS_OUT, os.path.getsize(NEWS_OUT), "bytes")
+    with open(PULSE_OUT, "w", encoding="utf-8") as fh:
+        json.dump(clean(pulse(book)), fh, separators=(",", ":"))
+    print(PULSE_OUT, os.path.getsize(PULSE_OUT), "bytes")

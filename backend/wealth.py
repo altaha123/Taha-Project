@@ -2459,13 +2459,6 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
                                                         if n else ".")})
     for c in clients:
         alerts.extend(c["alerts"])
-    for c in clients:
-        fit = c.get("risk_fit") or {}
-        if fit.get("fit") == "above" and c["status"] != "closed":
-            note = {"kind": "risk_fit", "tone": "rose", "client_id": c["id"], "rank": 5,
-                    "text": f"{c['name']}'s portfolio {fit['note'][0].lower()}{fit['note'][1:]}"}
-            c["alerts"].append(note)
-            alerts.append(note)
     alerts.sort(key=lambda a: a.get("rank", 9))
 
     import wealth_insights
