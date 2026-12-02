@@ -712,6 +712,15 @@
           val.innerHTML = '';
         }
       }
+      /* Profit and loss in a column of its own on a wide screen, so neither
+         it nor the value is cut short; a narrow one keeps it under the value. */
+      var plc = row.querySelector('.pf-plc');
+      if (plc) {
+        plc.innerHTML = f.pl !== null
+          ? '<b class="' + upDn(f.pl).trim() + '">' + signed(f.pl, inr) + '</b><small class="' + upDn(f.pl).trim() + '">' +
+            signed(f.plPct, function (v) { return v.toFixed(1) + '%'; }) + '</small>'
+          : (f.value !== null ? '<b class="pf-wait">—</b><small>add avg cost</small>' : '');
+      }
       var tr = row.querySelector('.pf-trend');
       if (tr) tr.innerHTML = f.q ? spark(f.q.spark, (f.q.spark || []).length < 2 || f.q.spark[f.q.spark.length - 1] >= f.q.spark[0]) : '';
       var bar = row.querySelector('.pf-wbar');
@@ -840,6 +849,7 @@
           'aria-label="Average buy price, row ' + n + '" value="' + esc(r.buy) + '"></label>' +
         '<div class="pf-live pf-price"></div>' +
         '<div class="pf-live pf-val"></div>' +
+        '<div class="pf-live pf-plc"></div>' +
         '<div class="pf-live pf-trend"></div>' +
         '<label class="pf-field pf-field-date"><span class="pf-lbl">Bought</span><input class="pf_date" type="date" ' +
           'aria-label="Buy date, row ' + n + '" value="' + esc(r.date) + '"></label>' +
