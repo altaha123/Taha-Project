@@ -136,3 +136,17 @@ services:
         sync: false
       - key: BREVO_API_KEY
         sync: false
+
+      # Wealth Desk B2B SaaS Billing & Client Invoice Payment Links (wealth_billing.py).
+      # All optional: when Razorpay keys are unset, checkout stays in safe preview
+      # mode and invoices embed scannable UPI QR codes directly.
+      # WEALTH_BILLING_ENFORCE=off keeps existing customer desks grandfathered;
+      # set to "on" when you are ready to enforce client tier caps on new clients.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: WEALTH_BILLING_ENFORCE
+        value: "off"

@@ -31,12 +31,14 @@ AS_OF = dt.date(2026, 11, 5)
 SECTORS = {"RELIANCE": "Energy", "HDFCBANK": "Banks", "ICICIBANK": "Banks", "TCS": "IT", "INFY": "IT",
            "LT": "Capital goods", "BHARTIARTL": "Telecom", "ITC": "FMCG", "TITAN": "Consumer",
            "BAJFINANCE": "NBFC", "SUNPHARMA": "Pharma", "POLYCAB": "Capital goods", "TRENT": "Retail",
-           "HAL": "Defence", "SBIN": "Banks"}
+           "HAL": "Defence", "SBIN": "Banks", "MF:122639": "Flexi Cap MF", "MF:118989": "Mid Cap MF"}
 NAMES = {"RELIANCE": "Reliance Industries", "HDFCBANK": "HDFC Bank", "ICICIBANK": "ICICI Bank",
          "TCS": "Tata Consultancy Services", "INFY": "Infosys", "LT": "Larsen & Toubro",
          "BHARTIARTL": "Bharti Airtel", "ITC": "ITC", "TITAN": "Titan Company", "BAJFINANCE": "Bajaj Finance",
          "SUNPHARMA": "Sun Pharmaceutical", "POLYCAB": "Polycab India", "TRENT": "Trent",
-         "HAL": "Hindustan Aeronautics", "SBIN": "State Bank of India"}
+         "HAL": "Hindustan Aeronautics", "SBIN": "State Bank of India",
+         "MF:122639": "Parag Parikh Flexi Cap Fund - Direct Plan - Growth",
+         "MF:118989": "HDFC Mid-Cap Opportunities Fund - Direct Plan - Growth"}
 
 
 def sessions(n=30):

@@ -145,6 +145,25 @@
     // Is the weekly brief read, and which issue.
     weekly_brief_opened:   ['week', 'from'],
 
+    // Wealth desk: B2B SaaS funnel, workflow usage & upgrades. Never PII or amounts.
+    wealth_desk_created:      ['reg_kind'],
+    wealth_stocks_added:      ['holdings'],
+    wealth_statement_applied: ['kind', 'holdings'],
+    wealth_cas_imported:      ['equities', 'mfs'],
+    wealth_mf_added:          ['source'],
+    wealth_call_shared:       ['channel'],
+    wealth_update_shared:     ['channel'],
+    wealth_win_shared:        ['channel'],
+    wealth_invoice_opened:    ['gst'],
+    wealth_invoice_shared:    ['channel'],
+    wealth_plan_viewed:       ['from'],
+    wealth_plan_checkout:     ['plan', 'cycle'],
+    wealth_plan_upgraded:     ['plan', 'cycle'],
+    wealth_branding_saved:    ['white_label'],
+    wealth_model_rebalanced:  ['clients'],
+    wealth_boardroom_opened:  ['from'],
+    gate_signin_clicked:      ['page'],
+
     // Every non-200 the frontend sees, so the API's real error rate is known
     // from the browser's side and not only from the server's logs.
     api_error:             ['endpoint', 'status']

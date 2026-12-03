@@ -23,10 +23,10 @@
 <link rel="stylesheet" href="components.css">
 <link rel="stylesheet" href="wealth.css?v=20261202">
 <link rel="stylesheet" href="wealth-plus.css?v=20261202">
+<link rel="stylesheet" href="wealth-pro.css?v=20261203">
 <script>
   var API_BASE = "https://taha-project.onrender.com";
 </script>
-<script src="gate.js" data-page="wealth"></script>
 <script src="analytics.js" defer></script>
 <script src="auth.js" defer></script>
 </head>
@@ -36,8 +36,10 @@
     <i style="height:70px"></i><i style="height:300px"></i><i style="height:180px"></i>
   </div>
 </main>
-<!-- The client statement is drawn here and printed; nothing else prints. -->
+<!-- The client statement or GST invoice is drawn here and printed; nothing else prints. -->
 <div id="wd-print" class="wd-print" aria-hidden="true"></div>
+<!-- Boardroom Mode full-screen executive presentation deck. -->
+<div id="wd-deck" class="wd-deck" hidden role="dialog" aria-modal="true" aria-label="Boardroom presentation"></div>
 <dialog id="wd-modal" class="wd-modal" aria-labelledby="wd-mt"></dialog>
 <div id="wd-toast" class="wd-toast" role="status" aria-live="polite"></div>
 <datalist id="wd-syms"></datalist>
@@ -45,6 +47,7 @@
 <script src="shell.js?v=20261202-menu" defer></script>
 <script src="statement-import.js?v=20261105" defer></script>
 <script src="wealth-plus.js?v=20261202" defer></script>
-<script src="wealth.js?v=20261202" defer></script>
+<script src="wealth-pro.js?v=20261203" defer></script>
+<script src="wealth.js?v=20261203" defer></script>
 </body>
 </html>

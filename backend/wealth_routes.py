@@ -77,8 +77,11 @@ from fastapi.responses import Response
 
 import accounts
 import wealth as W
+import wealth_billing as WB
+import wealth_cas as WC
 import wealth_insights as WI
 import wealth_market as WM
+import wealth_mf as WMF
 import wealth_news as WN
 import wealth_share as WS
 
@@ -180,29 +183,41 @@ def _cname(user: dict, client_id) -> str:
 
 
 def _quotes(symbols) -> tuple:
-    """({SYMBOL: row}, pending, market_open). Asked a hundred at a time, the
-    most watchlist_quotes takes; it fetches what is not cached in chunks and
-    says which names are still coming."""
+    """({SYMBOL: row}, pending, market_open). Routes `MF:<code>` mutual fund
+    symbols to AMFI's daily NAV feed and equity symbols to watchlist_quotes."""
     if QUOTES is not None:
         rows = QUOTES() if callable(QUOTES) else QUOTES
         return {s: rows[s] for s in symbols if s in rows}, [], False
     if not symbols:
         return {}, [], False
+    mf_syms = [s for s in symbols if W.is_mf_symbol(s)]
+    eq_syms = [s for s in symbols if not W.is_mf_symbol(s)]
+    rows, pending, mo = {}, [], False
+    if mf_syms:
+        try:
+            mf_rows, mf_miss = WMF.nav_quotes(mf_syms)
+            rows.update(mf_rows)
+            pending.extend(mf_miss)
+        except Exception as e:                                # pragma: no cover
+            print(f"[wealth] amfi navs: {type(e).__name__}: {e}", flush=True)
+            pending.extend(mf_syms)
+    if not eq_syms:
+        return rows, pending, mo
     try:
         import watchlist_quotes as WQ
     except Exception:                                         # pragma: no cover
-        return {}, list(symbols), False
-    rows, pending, mo = {}, [], False
+        return rows, pending + list(eq_syms), False
     try:
         scan = SCAN_ROWS() or []
     except Exception:
         scan = []
-    for i in range(0, len(symbols), WQ.MAX_SYMBOLS):
+    for i in range(0, len(eq_syms), WQ.MAX_SYMBOLS):
+        chunk = eq_syms[i:i + WQ.MAX_SYMBOLS]
         try:
-            d = WQ.quotes(symbols[i:i + WQ.MAX_SYMBOLS], scan_rows=scan)
+            d = WQ.quotes(chunk, scan_rows=scan)
         except Exception as e:                                # pragma: no cover
             print(f"[wealth] quotes: {type(e).__name__}: {e}", flush=True)
-            pending.extend(symbols[i:i + WQ.MAX_SYMBOLS])
+            pending.extend(chunk)
             continue
         mo = d.get("market_open", mo)
         for r in d.get("rows") or []:
@@ -264,6 +279,7 @@ def wealth_book(authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
     book = _book(user["id"])
     book["access"] = _access(user)
+    book["billing"] = _do(WB.plan_status, user["id"])
     if user["role"] != "owner":
         WS.touch(user["id"], user["actor"])
     return book
@@ -275,7 +291,16 @@ def wealth_demo():
     today's prices, every screen working, nothing stored."""
     quotes, pending, mo = _quotes(W.sample_symbols())
     data = W.sample_data(quotes)
-    return W.compute_book(data, quotes, pending=pending, market_open=mo, demo=True)
+    book = W.compute_book(data, quotes, pending=pending, market_open=mo, demo=True)
+    book["billing"] = {
+        "plan": "firm", "plan_name": "Firm", "billing_cycle": "yearly", "status": "active",
+        "clients_used": 5, "clients_total": 5, "client_limit": 150,
+        "seats_used": 2, "seat_limit": 10, "white_label": True, "rebalancer": True,
+        "grandfathered": False, "can_add_client": True,
+        "billing_enforced": WB.billing_enforced(), "razorpay_live": WB.razorpay_configured(),
+        "demo": True,
+    }
+    return book
 
 
 # ── News and filings ────────────────────────────────────────────────────────
@@ -416,6 +441,7 @@ def _events_line(evs) -> str:
 @router.post("/wealth/clients")
 def wealth_add_client(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
+    _do(WB.check_client_quota, user["id"])
     c = _do(W.create_client, user["id"], payload)
     _note(user, "Added a client", c["name"], c["id"])
     return {"client": c}
@@ -614,27 +640,12 @@ def wealth_set_price(payload: dict = Body(...), authorization: Optional[str] = H
 
 @router.post("/wealth/corporate-action")
 def wealth_corporate_action(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
-    """A bonus or split, written into the ledger of every client who held the
-    stock the day before. Yahoo adjusts its prices for these, so without it a
-    1:1 bonus would show every holder a 50% loss."""
+    """A bonus or split, written atomically into the ledger of every client who
+    held the stock before the ex-date. Yahoo adjusts its prices for these, so
+    without it a 1:1 bonus would show every holder a 50% loss."""
     user = _manager(authorization)
-
-    def run():
-        sym = W.clean_symbol(payload.get("symbol"))
-        ev = W.clean_event({"kind": "split", "symbol": sym, "qty": payload.get("factor"),
-                            "on_date": payload.get("on_date"), "note": payload.get("note") or "Bonus / split"})
-        data = W.load(user["id"])
-        done = []
-        for c in data["clients"]:
-            st = W.replay(data["events"].get(c["id"], []), until=ev["on_date"])
-            if st.qty(sym) > 1e-6:
-                W.add_events(user["id"], c["id"], [ev])
-                done.append(c["id"])
-        if not done:
-            raise ValueError(f"No client held {sym} on {ev['on_date']}.")
-        return {"clients": done, "symbol": sym, "factor": ev["qty"]}
-
-    out = _do(run)
+    out = _do(W.apply_corporate_action, user["id"], payload.get("symbol"),
+              payload.get("factor"), payload.get("on_date"), payload.get("note") or "Bonus / split")
     _note(user, "Recorded a bonus or split", f"{out['symbol']} ×{out['factor']:g} for {len(out['clients'])} clients")
     return out
 
@@ -829,3 +840,184 @@ def wealth_restore(payload: dict = Body(...), authorization: Optional[str] = Hea
 def wealth_activity(limit: int = 60, authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
     return {"activity": _do(WS.activity, user["id"], limit)}
+
+
+# ── White-Label Branding & Client Portal Dismissal ──────────────────────────
+
+@router.put("/wealth/branding")
+def wealth_save_branding(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Save firm white-label branding, GSTIN, address, SAC code and UPI VPA (owner only)."""
+    user = _manager(authorization, owner_only=True)
+    desk = _do(W.save_branding, user["id"], payload)
+    _note(user, "Updated firm branding & GST profile")
+    return {"desk": desk, "branding": desk["branding"]}
+
+
+@router.post("/wealth/shared/{client_id}/dismiss")
+def wealth_dismiss_shared(client_id: int, authorization: Optional[str] = Header(None)):
+    """Let a signed-in client hide an unsolicited shared portfolio from their portal
+    without touching any of the manager's data."""
+    user = _user(authorization)
+    return _do(W.dismiss_shared, user["email"], client_id)
+
+
+# ── AMFI Live Mutual Funds & 1-Click CAS PDF Importer ───────────────────────
+
+@router.get("/wealth/mf/search")
+def wealth_mf_search(q: str = "", limit: int = 20, direct: bool = False):
+    """Search 14,000+ Indian AMFI mutual fund schemes by name, AMC, scheme code or ISIN."""
+    return {"rows": _do(WMF.search, q, limit, direct), "status": _do(WMF.status)}
+
+
+@router.get("/wealth/mf/status")
+def wealth_mf_status():
+    return _do(WMF.status)
+
+
+@router.post("/wealth/cas/parse")
+def wealth_cas_parse(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Decrypt & parse a CDSL / NSDL / MFCentral CAS PDF strictly in memory.
+    Neither the file nor the password is ever stored or logged."""
+    _manager(authorization)
+    p = payload if isinstance(payload, dict) else {}
+    return _do(WC.parse_cas_base64, p.get("pdf_base64") or "", p.get("password") or "")
+
+
+# ── B2B SaaS Billing (Plans, Razorpay Checkout & Webhooks) ──────────────────
+
+@router.get("/wealth/billing/plans")
+def wealth_billing_plans():
+    """Public SaaS plans, pricing (INR), state codes and live payment status."""
+    return WB.list_plans()
+
+
+@router.get("/wealth/billing/status")
+def wealth_billing_status(authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    return {"billing": _do(WB.plan_status, user["id"]), "plans": WB.list_plans()["plans"]}
+
+
+@router.post("/wealth/billing/checkout")
+def wealth_billing_checkout(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization, owner_only=True)
+    p = payload if isinstance(payload, dict) else {}
+    return _do(WB.create_checkout, user["id"], p.get("plan"), p.get("cycle") or "monthly")
+
+
+@router.post("/wealth/billing/verify")
+def wealth_billing_verify(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization, owner_only=True)
+    p = payload if isinstance(payload, dict) else {}
+    st = _do(WB.verify_payment, user["id"], p.get("order_id"), p.get("payment_id"),
+             p.get("signature"), p.get("plan"), p.get("cycle") or "monthly")
+    _note(user, "Upgraded Wealth Desk plan", f"{st['plan_name']} ({st['billing_cycle']})")
+    return {"billing": st}
+
+
+@router.post("/wealth/billing/webhook")
+async def wealth_billing_webhook(request: Request, x_razorpay_signature: Optional[str] = Header(None)):
+    """Razorpay server-to-server webhook verified with HMAC-SHA256."""
+    raw = await request.body()
+    return _do(WB.handle_webhook, raw, x_razorpay_signature or "")
+
+
+# ── GST Tax Invoice Studio & Payment Links ──────────────────────────────────
+
+@router.get("/wealth/invoices/{settlement_id}")
+def wealth_invoice(settlement_id: int, authorization: Optional[str] = Header(None)):
+    """Fetch or mint the sequential GST Tax Invoice for a settlement.
+    Accessible to the desk's manager/team AND to the client via their portal."""
+    user = _user(authorization)
+    target, _ = _other_desk(user)
+    if target is not None:
+        mgr = _manager(authorization)
+        return {"invoice": _do(WB.get_or_create_invoice, mgr["id"], settlement_id)}
+    if _do(W.has_desk, user["id"]):
+        try:
+            return {"invoice": _do(WB.get_or_create_invoice, user["id"], settlement_id)}
+        except HTTPException as e:
+            if e.status_code != 404:
+                raise
+    return {"invoice": _do(WB.get_client_invoice, user["email"], settlement_id)}
+
+
+@router.post("/wealth/invoices/{settlement_id}/paylink")
+def wealth_invoice_paylink(settlement_id: int, authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    out = _do(WB.create_paylink, user["id"], settlement_id)
+    if out.get("url"):
+        _note(user, "Created Razorpay payment link", out.get("invoice_no") or "")
+    return out
+
+
+@router.get("/wealth/demo/invoice/{settlement_id}")
+def wealth_demo_invoice(settlement_id: int):
+    """Public GST Tax Invoice + UPI QR preview for any settlement on the sample desk."""
+    quotes, pending, mo = _quotes(W.sample_symbols())
+    book = W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True)
+    return {"invoice": _do(WB.sample_invoice, settlement_id, book)}
+
+
+# ── Model Portfolios & 1-Click Multi-Client Rebalancer ──────────────────────
+
+@router.get("/wealth/models")
+def wealth_models(authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    return {"models": _do(WB.list_models, user["id"])}
+
+
+@router.post("/wealth/models")
+def wealth_create_model(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    m = _do(WB.save_model, user["id"], payload)
+    _note(user, "Created a model portfolio", m["name"])
+    return {"model": m}
+
+
+@router.put("/wealth/models/{model_id}")
+def wealth_update_model(model_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    m = _do(WB.save_model, user["id"], payload, model_id=model_id)
+    _note(user, "Updated a model portfolio", m["name"])
+    return {"model": m}
+
+
+@router.delete("/wealth/models/{model_id}")
+def wealth_delete_model(model_id: int, authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    out = _do(WB.delete_model, user["id"], model_id)
+    _note(user, "Deleted a model portfolio")
+    return out
+
+
+@router.post("/wealth/models/{model_id}/rebalance")
+def wealth_rebalance(model_id: int, payload: dict = Body(default={}), authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    models = _do(WB.list_models, user["id"])
+    model = next((m for m in models if m["id"] == model_id), None)
+    if not model:
+        raise HTTPException(404, "No such model portfolio.")
+    book = _book(user["id"])
+    need_syms = sorted({t["symbol"] for t in model["targets"]})
+    quotes, _, _ = _quotes(need_syms)
+    p = payload if isinstance(payload, dict) else {}
+    min_trade = float(p.get("min_trade_inr") or 2500.0)
+    return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))
+
+
+@router.get("/wealth/demo/models")
+def wealth_demo_models():
+    return {"models": WB.sample_models()}
+
+
+@router.post("/wealth/demo/rebalance")
+def wealth_demo_rebalance(payload: dict = Body(default={})):
+    p = payload if isinstance(payload, dict) else {}
+    models = WB.sample_models()
+    mid = int(p.get("model_id") or 1)
+    model = next((m for m in models if m["id"] == mid), models[0])
+    all_syms = sorted(set(W.sample_symbols()) | {t["symbol"] for t in model["targets"]})
+    quotes, pending, mo = _quotes(all_syms)
+    book = W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True)
+    min_trade = float(p.get("min_trade_inr") or 2500.0)
+    return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))

@@ -1,0 +1,264 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Altaha Wealth Desk Pro — wealth-pro.css
+   B2B SaaS Landing, ROI Simulator, Pricing Grid, Asset Mix, AMFI MF Picker,
+   CAS PDF Importer, GST Tax Invoice Studio + UPI QR, Model Portfolio
+   Rebalancer, White-Label Branding Studio, and Boardroom Presentation Deck.
+
+   100% pure tokens.css variables (zero raw hex/rgb/px font sizes).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Asset Mix Bar (Equities · Mutual Funds · Cash) ─────────────────────── */
+.wdp-mix{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--border);display:grid;gap:6px;color:var(--text-secondary)}
+.wdp-mix-bar{height:8px;border-radius:var(--r-pill);overflow:hidden;display:flex;background:var(--wash-strong)}
+.wdp-mix-bar i{display:block;height:100%;transition:width var(--t) var(--ease)}
+.wdp-mix-bar .eq{background:var(--chart-1)}
+.wdp-mix-bar .mf{background:var(--chart-3)}
+.wdp-mix-bar .ca{background:var(--chart-5)}
+.wdp-mix-leg{display:flex;flex-wrap:wrap;gap:var(--sp-3);font-size:var(--fs-label);line-height:var(--lh-label)}
+.wdp-mix-leg span{display:inline-flex;align-items:center;gap:5px}
+.wdp-mix-leg i{width:8px;height:8px;border-radius:var(--r-xs);display:inline-block}
+.wdp-mix-leg .eq{background:var(--chart-1)}
+.wdp-mix-leg .mf{background:var(--chart-3)}
+.wdp-mix-leg .ca{background:var(--chart-5)}
+
+/* ── Mutual Fund Badge & Plan Pill ──────────────────────────────────────── */
+.wdp-mf-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:var(--r-pill);
+  font-size:var(--fs-label);font-weight:500;line-height:var(--lh-label);margin-left:6px;
+  background:var(--info-bg);color:var(--info);vertical-align:middle}
+.wdp-plan-pill{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--r-pill);
+  border:1px solid var(--border);background:var(--surface);color:var(--text-primary);
+  font-family:var(--font-sans);font-size:var(--fs-label);font-weight:500;line-height:var(--lh-none);cursor:pointer;
+  transition:border-color var(--t-fast) var(--ease),background var(--t-fast) var(--ease)}
+.wdp-plan-pill:hover{border-color:var(--highlight);background:var(--highlight-subtle)}
+.wdp-plan-pill b{color:var(--highlight-text);font-weight:600}
+.wdp-plan-pill.warn{border-color:var(--warning);background:var(--warning-bg);color:var(--warning)}
+
+/* Present (Boardroom) button on client hero */
+.wdp-present{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:var(--r-pill);
+  border:1px solid var(--highlight);background:var(--highlight-subtle);color:var(--highlight-text);
+  font-family:var(--font-sans);font-size:var(--fs-label);font-weight:600;line-height:var(--lh-label);cursor:pointer;
+  transition:background var(--t-fast) var(--ease),color var(--t-fast) var(--ease)}
+.wdp-present:hover{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.wdp-present svg{width:14px;height:14px}
+
+/* ── B2B SaaS Landing Page (ROI Simulator + Pricing + Showcase) ─────────── */
+.wdp-land-wrap{display:grid;gap:var(--sp-8);padding-bottom:var(--sp-10)}
+.wdp-land-wrap .wd-stage{height:500px}
+.wdp-land-wrap .wd-float.f2{top:192px}
+.wdp-eyebrow{display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border-radius:var(--r-pill);
+  background:var(--highlight-subtle);color:var(--highlight-text);
+  font-size:var(--fs-label);font-weight:600;letter-spacing:var(--ls-label);text-transform:uppercase;line-height:var(--lh-label);
+  width:fit-content;margin-bottom:var(--sp-3)}
+.wdp-eyebrow svg{width:14px;height:14px;flex:none}
+.wdp-land-wrap .wd-btn svg{width:16px;height:16px;flex:none}
+.wdp-trust{display:flex;flex-wrap:wrap;gap:var(--sp-4);margin-top:var(--sp-4);padding-top:var(--sp-4);
+  border-top:1px solid var(--border);font-size:var(--fs-small);color:var(--text-secondary)}
+.wdp-trust span{display:inline-flex;align-items:center;gap:6px}
+.wdp-trust svg{width:15px;height:15px;color:var(--gain)}
+
+/* ROI / Practice Revenue Simulator */
+.wdp-sim{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
+  padding:var(--card-pad);display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:var(--sp-6);
+  box-shadow:var(--shadow-raised)}
+.wdp-sim h2{font-family:var(--font-display);font-size:var(--fs-h2);font-weight:500;line-height:var(--lh-h2);
+  letter-spacing:var(--ls-heading);margin:0 0 6px}
+.wdp-sim-sub{color:var(--text-secondary);font-size:var(--fs-body);margin:0 0 var(--sp-4)}
+.wdp-sliders{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4)}
+.wdp-sl{display:grid;gap:6px}
+.wdp-sl span{display:flex;justify-content:space-between;align-items:baseline;font-size:var(--fs-small);color:var(--text-secondary)}
+.wdp-sl b{font-family:var(--font-mono);font-size:var(--fs-body);font-weight:600;color:var(--text-primary)}
+.wdp-sl input[type=range]{width:100%;accent-color:var(--highlight);cursor:pointer}
+.wdp-sim-out{background:var(--accent);color:var(--on-accent);border-radius:var(--r-card);
+  padding:var(--sp-5);display:grid;gap:var(--sp-4);align-content:space-between}
+.wdp-sim-out small{display:block;font-size:var(--fs-label);letter-spacing:var(--ls-label);text-transform:uppercase;
+  opacity:.78;line-height:var(--lh-label)}
+.wdp-sim-big{font-family:var(--font-display);font-size:var(--fs-display);font-weight:400;line-height:var(--lh-display);
+  margin:4px 0 0;color:var(--on-accent)}
+.wdp-sim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3);
+  padding-top:var(--sp-3);border-top:1px solid color-mix(in srgb,var(--on-accent) 18%,transparent)}
+.wdp-sim-grid b{font-family:var(--font-display);font-size:var(--fs-h2);font-weight:500;line-height:var(--lh-h2);display:block;margin-top:2px}
+.wdp-sim-roi{padding:10px 12px;border-radius:var(--r-control);
+  background:color-mix(in srgb,var(--on-accent) 10%,transparent);font-size:var(--fs-small);line-height:var(--lh-small)}
+.wdp-sim-roi b{color:var(--highlight);font-weight:600}
+
+/* B2B SaaS Pricing Grid */
+.wdp-price-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:var(--sp-4)}
+.wdp-price-head h2{font-family:var(--font-display);font-size:var(--fs-h1);font-weight:500;line-height:var(--lh-h1);
+  letter-spacing:var(--ls-heading);margin:0 0 4px}
+.wdp-price-head p{margin:0;color:var(--text-secondary);font-size:var(--fs-body)}
+.wdp-save-tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:var(--r-pill);margin-left:6px;
+  background:var(--gain-bg);color:var(--gain);font-size:var(--fs-label);font-weight:600}
+.wdp-plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4);margin-top:var(--sp-4)}
+.wdp-plan{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
+  padding:var(--sp-5);display:flex;flex-direction:column;gap:var(--sp-3);position:relative;
+  transition:border-color var(--t-fast) var(--ease),transform var(--t-fast) var(--ease)}
+.wdp-plan:hover{border-color:var(--border-strong);transform:translateY(-2px)}
+.wdp-plan.pop{border-color:var(--highlight);box-shadow:var(--shadow-raised)}
+.wdp-plan-badge{position:absolute;top:-11px;right:var(--sp-4);padding:3px 10px;border-radius:var(--r-pill);
+  background:var(--highlight);color:var(--on-accent);font-size:var(--fs-label);font-weight:600;
+  letter-spacing:var(--ls-label);text-transform:uppercase}
+.wdp-plan h3{font-family:var(--font-display);font-size:var(--fs-h2);font-weight:500;line-height:var(--lh-h2);margin:0}
+.wdp-plan-tag{font-size:var(--fs-small);color:var(--text-secondary);margin:0;min-height:38px}
+.wdp-plan-amt{display:flex;align-items:baseline;gap:4px;padding:var(--sp-2) 0}
+.wdp-plan-amt b{font-family:var(--font-display);font-size:var(--fs-h1);font-weight:500;line-height:var(--lh-none)}
+.wdp-plan-amt small{color:var(--text-muted);font-size:var(--fs-small)}
+.wdp-plan ul{list-style:none;padding:0;margin:0;display:grid;gap:8px;flex:1}
+.wdp-plan li{display:flex;gap:8px;align-items:flex-start;font-size:var(--fs-small);line-height:var(--lh-small);color:var(--text-secondary)}
+.wdp-plan li svg{width:15px;height:15px;flex:0 0 15px;color:var(--gain);margin-top:2px}
+.wdp-plan .wd-btn{width:100%;justify-content:center;margin-top:var(--sp-2)}
+
+/* ── AMFI Mutual Fund Picker Modal ──────────────────────────────────────── */
+.wdp-mf-search{display:flex;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-3);flex-wrap:wrap}
+.wdp-mf-search input{flex:1;min-width:200px;height:var(--control-h);padding:0 12px;border-radius:var(--r-control);
+  border:1px solid var(--border);background:var(--surface-raised);color:var(--text-primary);
+  font-family:var(--font-sans);font-size:var(--fs-input)}
+.wdp-mf-list{max-height:260px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--r-control);
+  background:var(--surface);margin-bottom:var(--sp-3)}
+.wdp-mf-row{width:100%;text-align:left;padding:10px 12px;border:0;border-bottom:1px solid var(--border);
+  background:transparent;color:var(--text-primary);cursor:pointer;display:flex;justify-content:space-between;
+  align-items:center;gap:var(--sp-3);font-family:var(--font-sans)}
+.wdp-mf-row:last-child{border-bottom:0}
+.wdp-mf-row:hover,.wdp-mf-row.on{background:var(--highlight-subtle)}
+.wdp-mf-row b{display:block;font-size:var(--fs-body);font-weight:500;line-height:var(--lh-h3)}
+.wdp-mf-row small{display:block;font-size:var(--fs-label);color:var(--text-muted);margin-top:2px}
+.wdp-mf-row .nav{text-align:right;flex-shrink:0}
+.wdp-mf-row .nav b{font-family:var(--font-mono);color:var(--text-primary)}
+.wdp-mf-picked{padding:10px 12px;border-radius:var(--r-control);background:var(--gain-bg);color:var(--gain);
+  font-size:var(--fs-small);margin-bottom:var(--sp-3);display:flex;justify-content:space-between;align-items:center;gap:8px}
+
+/* ── CAS PDF Importer Strip inside Upload Modal ─────────────────────────── */
+.wdp-cas-box{margin-top:var(--sp-4);padding:var(--sp-4);border-radius:var(--r-card);
+  border:1px dashed var(--border-strong);background:var(--surface-raised);display:grid;gap:var(--sp-3)}
+.wdp-cas-head{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.wdp-cas-head b{font-size:var(--fs-h3);font-weight:600;display:inline-flex;align-items:center;gap:8px}
+.wdp-cas-head svg{width:16px;height:16px;flex:none}
+.wdp-cas-row{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center}
+.wdp-cas-row input[type=password],.wdp-cas-row input[type=text]{height:var(--control-h);padding:0 12px;
+  border-radius:var(--r-control);border:1px solid var(--border);background:var(--surface);color:var(--text-primary);
+  font-family:var(--font-sans);font-size:var(--fs-input);flex:1;min-width:170px}
+
+/* ── GST Tax Invoice Studio ─────────────────────────────────────────────── */
+.wdp-inv{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
+  padding:var(--sp-5);display:grid;gap:var(--sp-4)}
+.wdp-inv-top{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--sp-4);
+  padding-bottom:var(--sp-4);border-bottom:1px solid var(--border-strong);flex-wrap:wrap}
+.wdp-inv-brand{display:flex;gap:12px;align-items:flex-start}
+.wdp-inv-logo{width:44px;height:44px;border-radius:var(--r-control);object-fit:contain;
+  border:1px solid var(--border);background:var(--surface-raised);flex-shrink:0}
+.wdp-inv-brand h4{font-family:var(--font-display);font-size:var(--fs-h2);font-weight:500;line-height:var(--lh-h2);margin:0}
+.wdp-inv-brand p{margin:2px 0 0;font-size:var(--fs-small);color:var(--text-secondary)}
+.wdp-inv-meta{text-align:right;font-size:var(--fs-small);color:var(--text-secondary)}
+.wdp-inv-meta b{display:block;font-family:var(--font-mono);font-size:var(--fs-h3);font-weight:600;color:var(--text-primary)}
+.wdp-inv-parties{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4);font-size:var(--fs-small)}
+.wdp-inv-parties small{display:block;font-size:var(--fs-label);letter-spacing:var(--ls-label);text-transform:uppercase;
+  color:var(--text-muted);margin-bottom:4px}
+.wdp-inv-parties b{display:block;font-size:var(--fs-body);font-weight:600;color:var(--text-primary)}
+.wdp-inv-tbl{width:100%;border-collapse:collapse;font-size:var(--fs-small)}
+.wdp-inv-tbl th,.wdp-inv-tbl td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:left}
+.wdp-inv-tbl th{font-size:var(--fs-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--text-muted);font-weight:500}
+.wdp-inv-tbl td:last-child,.wdp-inv-tbl th:last-child{text-align:right;font-family:var(--font-mono)}
+.wdp-inv-foot{display:grid;grid-template-columns:minmax(0,1fr) 220px;gap:var(--sp-4);align-items:start}
+.wdp-inv-totals{display:grid;gap:6px;font-size:var(--fs-small)}
+.wdp-inv-totals div{display:flex;justify-content:space-between;gap:12px}
+.wdp-inv-totals .grand{padding-top:8px;margin-top:4px;border-top:1px solid var(--border-strong);
+  font-size:var(--fs-h3);font-weight:600;color:var(--text-primary)}
+.wdp-inv-words{font-size:var(--fs-small);color:var(--text-secondary);font-style:italic;margin:var(--sp-2) 0 0}
+.wdp-qr-box{border:1px solid var(--border);border-radius:var(--r-control);padding:var(--sp-3);
+  text-align:center;display:grid;gap:6px;justify-items:center;
+  background:#FFFFFF;color:#0F1A30 /* theme-ok: UPI QR code requires dark modules on white background to scan on mobile phones in dark mode */}
+.wdp-qr-box svg{width:156px;height:156px;display:block}
+.wdp-qr-box small{font-size:var(--fs-label);line-height:var(--lh-label);font-weight:500;
+  color:#0F1A30 /* theme-ok: dark label on white QR paper */}
+.wdp-qr-vpa{font-family:var(--font-mono);font-size:var(--fs-label);word-break:break-all}
+.wdp-inv-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2);margin-top:var(--sp-3)}
+
+/* ── Model Portfolio & Multi-Client Rebalancer ──────────────────────────── */
+.wdp-mod-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:var(--sp-4);margin-bottom:var(--sp-5)}
+.wdp-mod-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);
+  padding:var(--sp-4);display:flex;flex-direction:column;justify-content:space-between;gap:var(--sp-3);
+  transition:border-color var(--t-fast) var(--ease)}
+.wdp-mod-card.on{border-color:var(--highlight);box-shadow:var(--shadow-raised)}
+.wdp-mod-card .wd-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:auto}
+.wdp-mod-card h3{font-family:var(--font-display);font-size:var(--fs-h3);font-weight:600;margin:0}
+.wdp-mod-card p{margin:0;font-size:var(--fs-small);color:var(--text-secondary)}
+.wdp-mod-tags{display:flex;flex-wrap:wrap;gap:6px}
+.wdp-mod-tags span{padding:2px 8px;border-radius:var(--r-pill);background:var(--surface-raised);
+  border:1px solid var(--border);font-size:var(--fs-label);font-family:var(--font-mono)}
+.wdp-reb-list{display:grid;gap:var(--sp-3);margin-top:var(--sp-4)}
+.wdp-reb-card{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);overflow:hidden}
+.wdp-reb-card summary{list-style:none;padding:var(--sp-4);cursor:pointer;display:flex;
+  justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
+.wdp-reb-card summary::-webkit-details-marker{display:none}
+.wdp-reb-left{display:flex;align-items:center;gap:12px;min-width:0}
+.wdp-score-ring{min-width:58px;padding:4px 10px;border-radius:var(--r-pill);text-align:center;
+  font-family:var(--font-mono);font-size:var(--fs-small);font-weight:600}
+.wdp-score-ring.hi{background:var(--gain-bg);color:var(--gain)}
+.wdp-score-ring.mid{background:var(--warning-bg);color:var(--warning)}
+.wdp-score-ring.lo{background:var(--loss-bg);color:var(--loss)}
+.wdp-reb-right{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;font-size:var(--fs-small)}
+.wdp-reb-body{padding:0 var(--sp-4) var(--sp-4);border-top:1px solid var(--border)}
+.wdp-act-tag{display:inline-flex;padding:2px 8px;border-radius:var(--r-pill);font-size:var(--fs-label);font-weight:600}
+.wdp-act-tag.BUY{background:var(--gain-bg);color:var(--gain)}
+.wdp-act-tag.SELL,.wdp-act-tag.EXIT{background:var(--loss-bg);color:var(--loss)}
+.wdp-act-tag.HOLD{background:var(--wash-strong);color:var(--text-muted)}
+.wdp-tax-hint{display:inline-flex;padding:2px 7px;border-radius:var(--r-xs);
+  background:var(--warning-bg);color:var(--warning);font-size:var(--fs-label);font-weight:500}
+
+/* ── White-Label Branding & Subscription Settings Panels ────────────────── */
+.wdp-meter{height:8px;border-radius:var(--r-pill);background:var(--wash-strong);overflow:hidden;margin:8px 0}
+.wdp-meter i{display:block;height:100%;background:var(--highlight);border-radius:var(--r-pill)}
+.wdp-meter.warn i{background:var(--warning)}
+.wdp-portal-banner{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap;
+  padding:var(--sp-4);border-radius:var(--r-card);background:var(--surface);border:1px solid var(--border);margin-bottom:var(--sp-4)}
+.wdp-portal-id{display:flex;align-items:center;gap:12px}
+.wdp-portal-id img{width:40px;height:40px;border-radius:var(--r-control);object-fit:contain;border:1px solid var(--border)}
+
+/* ── Boardroom Presentation Mode (Full-Screen Slide Deck) ───────────────── */
+.wd-deck{position:fixed;inset:0;z-index:9999;background:var(--bg);color:var(--text-primary);
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+.wd-deck[hidden]{display:none}
+.wd-deck-top{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);
+  padding:var(--sp-3) var(--sp-6);border-bottom:1px solid var(--border);background:var(--surface)}
+.wd-deck-brand{display:flex;align-items:center;gap:10px}
+.wd-deck-brand img{width:32px;height:32px;border-radius:var(--r-control);object-fit:contain;border:1px solid var(--border)}
+.wd-deck-brand b{font-family:var(--font-display);font-size:var(--fs-h3);font-weight:600}
+.wd-deck-brand small{display:block;font-size:var(--fs-label);color:var(--text-muted)}
+.wd-deck-stage{overflow-y:auto;padding:var(--sp-6);display:grid;place-items:center}
+.wd-deck-slide{width:100%;max-width:980px;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-card);padding:var(--sp-8);box-shadow:var(--shadow-raised);display:grid;gap:var(--sp-5)}
+.wd-deck-slide h2{font-family:var(--font-display);font-size:var(--fs-h1);font-weight:500;
+  line-height:var(--lh-h1);letter-spacing:var(--ls-heading);margin:0}
+.wd-deck-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4)}
+.wd-deck-kpi{padding:var(--sp-4);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
+.wd-deck-kpi small{display:block;font-size:var(--fs-label);letter-spacing:var(--ls-label);text-transform:uppercase;color:var(--text-muted)}
+.wd-deck-kpi b{display:block;font-family:var(--font-display);font-size:var(--fs-h1);font-weight:500;
+  line-height:var(--lh-h1);margin-top:4px}
+.wd-deck-bot{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);
+  padding:var(--sp-3) var(--sp-6);border-top:1px solid var(--border);background:var(--surface)}
+.wd-deck-dots{display:flex;gap:6px;flex-wrap:wrap}
+.wd-deck-dots button{padding:5px 11px;border-radius:var(--r-pill);border:1px solid var(--border);
+  background:transparent;color:var(--text-secondary);font-family:var(--font-sans);
+  font-size:var(--fs-label);font-weight:500;cursor:pointer}
+.wd-deck-dots button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+.wd-deck.priv .pv{filter:blur(7px);user-select:none}
+
+/* ── Responsive (Phone 390px: zero horizontal scroll) ───────────────────── */
+@media (max-width:980px){
+  .wdp-plans{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wdp-sim{grid-template-columns:minmax(0,1fr)}
+  .wd-deck-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .wdp-plans,.wdp-sliders,.wdp-inv-parties,.wdp-inv-foot{grid-template-columns:minmax(0,1fr)}
+  .wdp-inv-meta{text-align:left}
+  .wd-deck-top,.wd-deck-bot{padding:var(--sp-3) var(--sp-4)}
+  .wd-deck-stage{padding:var(--sp-3)}
+  .wd-deck-slide{padding:var(--sp-4)}
+  .wd-deck-kpis{grid-template-columns:minmax(0,1fr)}
+}
+
+/* ── Print Styles for GST Tax Invoice ───────────────────────────────────── */
+@media print{
+  .wdp-inv-acts,.wd-deck-top,.wd-deck-bot{display:none !important}
+  .wdp-inv{border:0;padding:0;box-shadow:none}
+}

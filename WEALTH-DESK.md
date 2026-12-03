@@ -16,11 +16,18 @@ Code: `backend/wealth.py` (every rule, all the arithmetic, every statement),
 the same ledger and quotes), `backend/wealth_share.py` (who else may open a
 desk, moving it to another email, the backup file, the activity trail),
 `backend/wealth_news.py` (news and filings on the stocks held, and their
-briefs), `backend/wealth_routes.py` (HTTP only), `frontend/wealth.html`,
-`frontend/wealth.js` (the book), `frontend/wealth-plus.js` (everything on top
-of it), `frontend/wealth.css`, `frontend/wealth-plus.css`. Tests:
+briefs), `backend/wealth_mf.py` (live AMFI India mutual fund NAVs & search),
+`backend/wealth_cas.py` (in-memory CDSL/NSDL/MFCentral CAS PDF parser),
+`backend/wealth_billing.py` (B2B SaaS plans, Razorpay checkout/webhooks,
+sequential GST Tax Invoices with NPCI UPI QR, and Model Portfolio Rebalancer),
+`backend/wealth_routes.py` (HTTP only), `frontend/wealth.html`,
+`frontend/wealth.js` (the book), `frontend/wealth-plus.js` (insights, sharing &
+congratulations), `frontend/wealth-pro.js` (B2B SaaS landing, ROI simulator,
+AMFI MF picker, CAS PDF importer, GST Invoice Studio + pure-SVG UPI QR,
+Model Rebalancer, White-Label Studio, Boardroom Mode), `frontend/wealth.css`,
+`frontend/wealth-plus.css`, `frontend/wealth-pro.css`. Tests:
 `backend/tests/test_wealth.py`, `test_wealth_insights.py`,
-`test_wealth_share.py`, `test_wealth_news.py`,
+`test_wealth_share.py`, `test_wealth_news.py`, `test_wealth_saas.py`,
 `frontend/tests/wealth-browser.cjs`, `wealth-plus-browser.cjs`, fixtures from
 `backend/tests/make_wealth_fixture.py`.
 

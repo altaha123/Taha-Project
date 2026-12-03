@@ -652,7 +652,10 @@ def import_desk(user_id: int, doc: dict) -> dict:
             stl = [_clean_settlement(s) for s in raw_stl]
             clients.append((c, events, stl))
         prices = []
-        for p in (doc.get("prices") if isinstance(doc.get("prices"), list) else []):
+        raw_prices = doc.get("prices") if isinstance(doc.get("prices"), list) else []
+        if len(raw_prices) > 1000:
+            raise ValueError("A backup can carry at most 1,000 hand-set prices.")
+        for p in raw_prices:
             if not isinstance(p, dict):
                 raise ValueError("A hand-set price in the file is not readable.")
             prices.append((W.clean_symbol(p.get("symbol")), W._pos(p.get("price"), "Price", 1e7),

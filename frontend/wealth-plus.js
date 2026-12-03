@@ -333,8 +333,9 @@
       var list = rows.map(function (r, n) {
         var t = TAG[r.tag];
         var heads = (r.headlines || []).map(function (h) {
+          var safeH = h.url && /^https?:\/\//i.test(String(h.url)) ? h.url : '';
           return '<li>' + logo(h.symbol, 'sm') + '<span><b>' + esc(h.symbol) + '</b>' + (h.held ? ' <i class="wd-held">you hold it</i>' : '') +
-            '<a href="' + esc(h.url || ('stock.html?ticker=' + encodeURIComponent(h.symbol))) + '" target="_blank" rel="noopener noreferrer">' + esc(h.text) + '</a>' +
+            '<a href="' + esc(safeH || ('stock.html?ticker=' + encodeURIComponent(h.symbol))) + '" target="_blank" rel="noopener noreferrer">' + esc(h.text) + '</a>' +
             '<small>' + esc(h.kind) + (h.at ? ' · ' + esc(dshort(h.at)) : '') + '</small></span></li>';
         }).join('');
         return '<details class="wd-sx wd-rise' + (t ? ' ' + t[1] : '') + '" style="--i:' + n + '"' + (heads ? '' : ' data-empty') + '>' +

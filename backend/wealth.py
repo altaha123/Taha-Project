@@ -75,6 +75,7 @@ so the nightly backup already covers it.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import json
 import math
@@ -148,10 +149,33 @@ FEE_NOTE = (
     "compliance officer or lawyer if you are unsure."
 )
 
-SYMBOL_RE = re.compile(r"^[A-Z0-9&.\-]{1,20}$")
+SYMBOL_RE = re.compile(r"^[A-Z0-9&.\-:]{1,24}$")
 _CODE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\-_/]{0,15}$")
 _PHONE_RE = re.compile(r"^[+0-9][0-9 \-]{6,18}$")
+_GSTIN_RE = re.compile(r"^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
+_UPI_RE = re.compile(r"^[a-zA-Z0-9._\-]{2,64}@[a-zA-Z0-9]{2,32}$")
 _CTRL = re.compile(r"[\u0000-\u001f\u007f]")
+
+DEFAULT_BRANDING = {
+    "tagline": "",
+    "logo_url": "",
+    "accent": "gold",
+    "gstin": "",
+    "state_code": "",
+    "address": "",
+    "sac_code": "997152",
+    "invoice_prefix": "INV",
+    "upi_id": "",
+    "upi_name": "",
+    "bank_note": "",
+    "footer_note": "",
+    "white_label": False,
+}
+
+
+def is_mf_symbol(sym: str) -> bool:
+    """AMFI mutual fund holdings use MF:<scheme_code> (e.g. MF:122639)."""
+    return bool(sym) and str(sym).upper().startswith("MF:")
 
 
 # ---------------------------------------------------------------------------
@@ -261,23 +285,44 @@ CREATE TABLE IF NOT EXISTS wm_prices (
 _local = threading.local()
 
 
+@contextlib.contextmanager
+def _tx_immediate(conn):
+    """Acquire SQLite's write lock up front so concurrent double-clicks or
+    partner edits cannot race between reading state and writing it."""
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        conn.commit()
+    except Exception:
+        if conn.in_transaction:
+            conn.rollback()
+        raise
+
+
 def _conn():
     """The accounts connection for this thread, with this module's tables.
     Applied per connection object, because accounts.reset_for_tests swaps it."""
     conn = accounts._connect()
     if getattr(_local, "ready", None) is not conn:
         conn.executescript(SCHEMA)
-        try:
-            with conn:
-                # Added after desks were already in use: a table that exists is
-                # never re-created, so the column is added to it where missing.
-                accounts._ensure_column(conn, "wm_clients", "goal", "TEXT")
-        except Exception as e:
-            # Two threads opening an old database at once both see the column
-            # missing; the second finds it already added, which is the result
-            # both wanted.
-            if "duplicate column" not in str(e).lower():
-                raise
+        # Strictly additive migrations: existing customer rows are never
+        # dropped, rewritten or removed.
+        for tbl, col, decl in (
+            ("wm_clients", "goal", "TEXT"),
+            ("wm_clients", "gstin", "TEXT"),
+            ("wm_clients", "state_code", "TEXT"),
+            ("wm_clients", "portal_hidden", "INTEGER NOT NULL DEFAULT 0"),
+            ("wm_desks", "branding", "TEXT"),
+        ):
+            try:
+                with conn:
+                    accounts._ensure_column(conn, tbl, col, decl)
+            except Exception as e:
+                if "duplicate column" not in str(e).lower():
+                    raise
         _local.ready = conn
     return conn
 
@@ -421,18 +466,91 @@ def terms_label(t: dict) -> str:
 # The desk
 # ---------------------------------------------------------------------------
 
+def clean_branding(raw, base=None) -> dict:
+    """Firm branding, GST invoice profile and UPI payment details."""
+    b = dict(DEFAULT_BRANDING)
+    if isinstance(base, dict):
+        b.update({k: base[k] for k in DEFAULT_BRANDING if k in base})
+    if not isinstance(raw, dict):
+        return b
+    if "tagline" in raw:
+        b["tagline"] = _text(raw.get("tagline"), 120)
+    if "logo_url" in raw:
+        u = str(raw.get("logo_url") or "").strip()[:300]
+        if u:
+            if not u.lower().startswith("https://"):
+                raise ValueError("Logo URL must begin with https://.")
+            if any(c in u for c in ('"', "'", "<", ">", " ", "\n", "\r")):
+                raise ValueError("Logo URL contains unsupported characters.")
+        b["logo_url"] = u
+    if "accent" in raw:
+        ac = str(raw.get("accent") or "gold").strip().lower()
+        if ac not in COLORS:
+            raise ValueError(f"Accent must be one of: {', '.join(COLORS)}.")
+        b["accent"] = ac
+    if "gstin" in raw:
+        g = str(raw.get("gstin") or "").strip().upper().replace(" ", "")
+        if g and not _GSTIN_RE.match(g):
+            raise ValueError("GSTIN: 15 characters (e.g. 27ABCDE1234F1Z5).")
+        b["gstin"] = g
+        if g and not raw.get("state_code"):
+            b["state_code"] = g[:2]
+    if "state_code" in raw:
+        sc = str(raw.get("state_code") or "").strip()
+        if sc and not re.match(r"^\d{2}$", sc):
+            raise ValueError("State code: two digits (e.g. 27 for Maharashtra).")
+        b["state_code"] = sc
+    if "address" in raw:
+        b["address"] = _text(raw.get("address"), 240, multiline=True)
+    if "sac_code" in raw:
+        sac = str(raw.get("sac_code") or "997152").strip()
+        if sac and not re.match(r"^\d{6}$", sac):
+            raise ValueError("SAC code: six digits (e.g. 997152 for PMS, 997159 for advisory).")
+        b["sac_code"] = sac or "997152"
+    if "invoice_prefix" in raw:
+        pfx = re.sub(r"[^A-Za-z0-9\-/]", "", str(raw.get("invoice_prefix") or "INV").strip().upper())[:12]
+        b["invoice_prefix"] = pfx or "INV"
+    if "upi_id" in raw:
+        upi = str(raw.get("upi_id") or "").strip()
+        if upi and not _UPI_RE.match(upi):
+            raise ValueError("UPI ID: should look like firmname@bank (e.g. rahmanwealth@icici).")
+        b["upi_id"] = upi
+    if "upi_name" in raw:
+        b["upi_name"] = _text(raw.get("upi_name"), 60)
+    if "bank_note" in raw:
+        b["bank_note"] = _text(raw.get("bank_note"), 200)
+    if "footer_note" in raw:
+        b["footer_note"] = _text(raw.get("footer_note"), 240)
+    if "white_label" in raw:
+        b["white_label"] = bool(raw.get("white_label"))
+    return b
+
+
 def _desk_dict(row) -> dict:
     reg = REGISTRATIONS.get(row["reg_kind"]) or REGISTRATIONS["none"]
     terms = clean_terms(_jl(row["terms"], {}))
+    branding = clean_branding(_jl(row["branding"], {}) if "branding" in row.keys() else {})
     out = {"display_name": row["display_name"], "firm": row["firm"] or "",
            "reg_kind": row["reg_kind"], "registration": row["registration"] or "",
            "reg_label": reg["label"], "reg_short": reg["short"],
            "terms": terms, "terms_label": terms_label(terms),
+           "branding": branding,
            "created_at": row["created_at"], "notes": []}
     if row["reg_kind"] == "ria" and terms.get("share_pct"):
         out["notes"].append("SEBI's rules do not let a registered investment adviser charge "
                             "a share of profits. Check these default terms.")
     return out
+
+
+def save_branding(user_id: int, payload: dict) -> dict:
+    _require_desk(user_id)
+    conn = _conn()
+    cur = get_desk(user_id)
+    branding = clean_branding(payload, base=(cur or {}).get("branding"))
+    with conn:
+        conn.execute("UPDATE wm_desks SET branding=?, updated_at=? WHERE user_id=?",
+                     (json.dumps(branding), _now_iso(), user_id))
+    return get_desk(user_id)
 
 
 def get_desk(user_id: int):
@@ -514,12 +632,15 @@ def _client_row(conn, user_id: int, client_id) -> dict:
 
 def _client_dict(row) -> dict:
     terms = clean_terms(_jl(row["terms"], {}))
+    keys = row.keys()
     return {"id": row["id"], "code": row["code"], "name": row["name"],
             "email": row["email"] or "", "phone": row["phone"] or "", "city": row["city"] or "",
+            "gstin": (row["gstin"] or "") if "gstin" in keys else "",
+            "state_code": (row["state_code"] or "") if "state_code" in keys else "",
             "risk": row["risk"], "status": row["status"], "color": row["color"],
             "since": row["since"], "terms": terms, "terms_label": terms_label(terms),
             "tags": _jl(row["tags"], []), "notes": row["notes"] or "",
-            "portal": bool(row["portal"]), "goal": (_jl(row["goal"], {}) or None) if "goal" in row.keys() else None,
+            "portal": bool(row["portal"]), "goal": (_jl(row["goal"], {}) or None) if "goal" in keys else None,
             "created_at": row["created_at"]}
 
 
@@ -567,6 +688,16 @@ def _clean_client(payload: dict, cur=None, default_terms=None) -> dict:
         raise ValueError("Phone: digits, spaces, - and a leading + only.")
     out["phone"] = phone
     out["city"] = _text(payload.get("city", cur.get("city")), 40)
+    gstin = str(payload.get("gstin", cur.get("gstin")) or "").strip().upper().replace(" ", "")
+    if gstin and not _GSTIN_RE.match(gstin):
+        raise ValueError("Client GSTIN: 15 characters (e.g. 27ABCDE1234F1Z5).")
+    out["gstin"] = gstin
+    sc = str(payload.get("state_code", cur.get("state_code")) or "").strip()
+    if gstin and not sc:
+        sc = gstin[:2]
+    if sc and not re.match(r"^\d{2}$", sc):
+        raise ValueError("Client state code: two digits (e.g. 27).")
+    out["state_code"] = sc
     for key, allowed, label, fb in (("risk", RISKS, "Risk profile", "moderate"),
                                     ("status", STATUSES, "Status", "active"),
                                     ("color", COLORS, "Colour", "gold")):
@@ -609,11 +740,12 @@ def create_client(user_id: int, payload: dict) -> dict:
     if conn.execute("SELECT 1 FROM wm_clients WHERE user_id=? AND code=?", (user_id, code)).fetchone():
         raise ValueError(f"Another client already has the code {code}.")
     now = _now_iso()
-    with conn:
+    with _tx_immediate(conn):
         cur = conn.execute(
-            "INSERT INTO wm_clients(user_id, code, name, email, phone, city, risk, status, color, since, "
-            "terms, tags, notes, portal, goal, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO wm_clients(user_id, code, name, email, phone, city, gstin, state_code, risk, status, color, since, "
+            "terms, tags, notes, portal, goal, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
+             c["gstin"] or None, c["state_code"] or None,
              c["risk"], c["status"], c["color"], c["since"], json.dumps(c["terms"]),
              json.dumps(c["tags"]), c["notes"] or None, int(c["portal"]),
              json.dumps(c["goal"]) if c["goal"] else None, now, now))
@@ -630,11 +762,12 @@ def update_client(user_id: int, client_id, payload: dict) -> dict:
                          (user_id, code, row["id"])).fetchone()
     if clash:
         raise ValueError(f"Another client already has the code {code}.")
-    with conn:
+    with _tx_immediate(conn):
         conn.execute(
-            "UPDATE wm_clients SET code=?, name=?, email=?, phone=?, city=?, risk=?, status=?, color=?, "
+            "UPDATE wm_clients SET code=?, name=?, email=?, phone=?, city=?, gstin=?, state_code=?, risk=?, status=?, color=?, "
             "since=?, terms=?, tags=?, notes=?, portal=?, goal=?, updated_at=? WHERE id=? AND user_id=?",
-            (code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None, c["risk"],
+            (code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
+             c["gstin"] or None, c["state_code"] or None, c["risk"],
              c["status"], c["color"], c["since"], json.dumps(c["terms"]), json.dumps(c["tags"]),
              c["notes"] or None, int(c["portal"]), json.dumps(c["goal"]) if c["goal"] else None,
              _now_iso(), row["id"], user_id))
@@ -757,10 +890,15 @@ class State:
 
     def _cap(self, d, delta):
         self.capital += delta
+        # When a profitable client withdraws more than their original principal
+        # while keeping positions/cash invested, raw net capital goes negative.
+        # Floor the hurdle/fixed-fee capital series at the invested cost + cash
+        # still at work so fees & hurdles never collapse to ₹0.
+        eff = self.capital if self.capital >= 0 else max(self.capital, self.open_cost() + max(self.cash, 0.0))
         if self.cap_points and self.cap_points[-1][0] == d:
-            self.cap_points[-1] = (d, self.capital)
+            self.cap_points[-1] = (d, eff)
         else:
-            self.cap_points.append((d, self.capital))
+            self.cap_points.append((d, eff))
 
 
 _EPS = 1e-6
@@ -908,13 +1046,29 @@ def xirr(flows) -> float | None:
 
     lo, hi = -0.9999, 10.0
     f_lo, f_hi = npv(lo), npv(hi)
+    if abs(f_lo) < 1e-12:
+        return lo
+    if abs(f_hi) < 1e-12:
+        return hi
+    # Short-window multibaggers can exceed +1,000% annualised; widen upper bound.
     if f_lo * f_hi > 0:
-        return None
+        for cand in (25.0, 100.0, 500.0, 2000.0, 10000.0):
+            try:
+                fc = npv(cand)
+            except OverflowError:
+                break
+            if abs(fc) < 1e-12:
+                return cand
+            if f_lo * fc < 0:
+                hi, f_hi = cand, fc
+                break
+        else:
+            return None
     for _ in range(200):
         mid = (lo + hi) / 2
         f = npv(mid)
-        if abs(f) < 1e-7:
-            break
+        if abs(f) < 1e-9 or (hi - lo) < 1e-9:
+            return mid
         if f_lo * f < 0:
             hi, f_hi = mid, f
         else:
@@ -1493,6 +1647,17 @@ def isin_symbols(isins) -> dict:
         print(f"[wealth] isin map: {type(e).__name__}: {e}", flush=True)
         table, meta = {}, {"stale": True}
     hit = {c: table[c] for c in want if c in table}
+    # Also resolve Mutual Fund ISINs (INF...) via AMFI's NAV table so Excel/CSV
+    # statements containing mutual funds match automatically too.
+    mf_want = [c for c in want if c not in hit and c.startswith("INF")]
+    if mf_want:
+        try:
+            import wealth_mf
+            mf_hit = wealth_mf.isin_lookup(mf_want)
+            for c, info in mf_hit.items():
+                hit[c] = info["symbol"]
+        except Exception:
+            pass
     return {"map": hit, "missing": [c for c in want if c not in hit], "stale": bool(meta.get("stale"))}
 
 
@@ -1708,14 +1873,62 @@ def apply_rec(user_id: int, rec_id, fills: list) -> dict:
                                    "price": price, "on_date": on, "rec_id": rid,
                                    "rec_price": rec["price"], "charges": f.get("charges")}))
     done = []
-    # Validate every client first, so a call is booked for all of them or none.
-    for cid, ev in plans:
-        have = _events_for(conn, user_id, cid)
-        validate_ledger(have + [dict(clean_event(ev), id=10 ** 12)])
-    for cid, ev in plans:
-        r = add_events(user_id, cid, [ev])
-        done.append({"client_id": cid, "id": r["ids"][0], "qty": ev["qty"], "price": ev["price"]})
+    # Validate every client cumulatively inside one write transaction so a
+    # call is booked for all of them or none (never half-written).
+    with _tx_immediate(conn):
+        by_cid = {}
+        for cid, ev in plans:
+            by_cid.setdefault(cid, []).append(clean_event(ev))
+        for cid, new_evs in by_cid.items():
+            have = _events_for(conn, user_id, cid)
+            if len(have) + len(new_evs) > MAX_EVENTS:
+                raise ValueError(f"A client's ledger holds up to {MAX_EVENTS} entries.")
+            validate_ledger(have + [dict(ev, id=10 ** 12 + i) for i, ev in enumerate(new_evs)])
+        now = _now_iso()
+        for cid, ev in plans:
+            ce = clean_event(ev)
+            cur = conn.execute(
+                "INSERT INTO wm_events(user_id, client_id, kind, symbol, qty, price, amount, charges, "
+                "rec_id, rec_price, on_date, note, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (user_id, cid, ce["kind"], ce["symbol"], ce["qty"], ce["price"], ce["amount"],
+                 ce["charges"], ce["rec_id"], ce["rec_price"], ce["on_date"], ce["note"], now))
+            done.append({"client_id": cid, "id": cur.lastrowid, "qty": ce["qty"], "price": ce["price"]})
     return {"booked": done}
+
+
+def apply_corporate_action(user_id: int, symbol, factor, on_date, note="Bonus / split") -> dict:
+    """Apply a bonus or split atomically to every client holding `symbol` on
+    the day before `on_date` (avoiding same-day buy crashes and partial splits)."""
+    _require_desk(user_id)
+    sym = clean_symbol(symbol)
+    ev = clean_event({"kind": "split", "symbol": sym, "qty": factor,
+                      "on_date": on_date, "note": note or "Bonus / split"})
+    day_before = (_d(ev["on_date"]) - dt.timedelta(days=1)).isoformat()
+    conn = _conn()
+    done = []
+    with _tx_immediate(conn):
+        clients = [_client_dict(r) for r in conn.execute(
+            "SELECT * FROM wm_clients WHERE user_id=?", (user_id,))]
+        targets = []
+        for c in clients:
+            have = _events_for(conn, user_id, c["id"])
+            st = replay(have, until=day_before)
+            if st.qty(sym) > _EPS:
+                if len(have) + 1 > MAX_EVENTS:
+                    raise ValueError(f"{c['name']}'s ledger is full ({MAX_EVENTS} entries).")
+                validate_ledger(have + [dict(ev, id=10 ** 12)])
+                targets.append(c["id"])
+        if not targets:
+            raise ValueError(f"No client held {sym} before {ev['on_date']}.")
+        now = _now_iso()
+        for cid in targets:
+            conn.execute(
+                "INSERT INTO wm_events(user_id, client_id, kind, symbol, qty, price, amount, charges, "
+                "rec_id, rec_price, on_date, note, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (user_id, cid, ev["kind"], ev["symbol"], ev["qty"], ev["price"], ev["amount"],
+                 ev["charges"], ev["rec_id"], ev["rec_price"], ev["on_date"], ev["note"], now))
+            done.append(cid)
+    return {"clients": done, "symbol": sym, "factor": ev["qty"]}
 
 
 # ---------------------------------------------------------------------------
@@ -1770,7 +1983,12 @@ def settle(user_id: int, client_id, quotes: dict, as_of=None, amount=None, note=
     gst = fee["gst"] if amount in (None, "") else (
         round(billed - billed / (1 + client["terms"]["gst_pct"] / 100), 2) if client["terms"]["gst_pct"] else 0.0)
     status = "due" if billed > 0.005 else "nil"
-    with conn:
+    with _tx_immediate(conn):
+        # Re-check inside write lock so a double-click cannot bill the same period twice.
+        latest = _settlements_for(conn, user_id, row["id"])
+        if latest and on <= latest[-1]["period_end"]:
+            raise ValueError(f"The last settlement ran to {latest[-1]['period_end']}. "
+                             "Settle a later date, or undo that one first.")
         cur = conn.execute(
             "INSERT INTO wm_settlements(user_id, client_id, period_start, period_end, level_total, "
             "level_realised, computed, amount, gst, status, note, detail, created_at) "
@@ -1809,6 +2027,15 @@ def record_past(user_id: int, client_id, payload: dict) -> dict:
         lvl = val - st.capital
         how = f"value {_inr(val)} less capital {_inr(st.capital)} on {_nice(on)}"
     booked = sum(st.realised.values()) + st.dividends - st.charges
+    if payload.get("level_realised") not in (None, ""):
+        lr = _num(str(payload.get("level_realised")).replace(",", ""))
+        if lr is None:
+            raise ValueError("Booked profit level: a number (it may be negative).")
+        booked = lr
+    elif payload.get("level") not in (None, "") and client["terms"].get("basis") == "realised":
+        # When migrating a booked-profit client with a stated high-water mark,
+        # anchor level_realised to that mark so prior profits are never double-billed.
+        booked = lvl
     amt = _num(payload.get("amount")) if payload.get("amount") not in (None, "") else 0.0
     if amt is None or amt < 0:
         raise ValueError("Amount billed: a number, zero or more.")
@@ -1860,13 +2087,13 @@ def undo_settlement(user_id: int, settlement_id) -> dict:
         sid = int(settlement_id)
     except (TypeError, ValueError):
         raise LookupError("No such settlement.")
-    row = conn.execute("SELECT * FROM wm_settlements WHERE id=? AND user_id=?", (sid, user_id)).fetchone()
-    if not row:
-        raise LookupError("No such settlement.")
-    last = _settlements_for(conn, user_id, row["client_id"])[-1]
-    if last["id"] != sid:
-        raise ValueError("Only the most recent settlement can be undone; later periods were measured from it.")
-    with conn:
+    with _tx_immediate(conn):
+        row = conn.execute("SELECT * FROM wm_settlements WHERE id=? AND user_id=?", (sid, user_id)).fetchone()
+        if not row:
+            raise LookupError("No such settlement.")
+        last = _settlements_for(conn, user_id, row["client_id"])[-1]
+        if last["id"] != sid:
+            raise ValueError("Only the most recent settlement can be undone; later periods were measured from it.")
         conn.execute("DELETE FROM wm_settlements WHERE id=?", (sid,))
     return {"deleted": sid}
 
@@ -2192,8 +2419,14 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
         day += dch
         rec_ids = [l[4] for l in lots if l[4]]
         rec = recs_by_id.get(rec_ids[-1]) if rec_ids else None
+        is_mf = is_mf_symbol(sym)
+        mf_meta = _SAMPLE_MF_META.get(sym) if is_mf else None
         holdings.append({
-            "symbol": sym, "name": qt.get("name"), "sector": qt.get("sector") or ("Hand-priced" if sym in manual else None),
+            "symbol": sym, "name": qt.get("name") or (mf_meta["name"] if mf_meta else None),
+            "asset_class": "mf" if is_mf else "equity",
+            "sector": qt.get("sector") or (mf_meta["sector"] if mf_meta else ("Mutual Fund" if is_mf else ("Hand-priced" if sym in manual else None))),
+            "amc": (qt.get("amc") or (mf_meta["amc"] if mf_meta else None)) if is_mf else None,
+            "nav_date": qt.get("nav_date") if is_mf else None,
             "score": qt.get("score"), "label": qt.get("label"), "tone": qt.get("tone"),
             "qty": _r(q, 4), "avg": _r(avg), "cost": _r(cost), "rec_price": _r(rec_avg),
             "edge_pct": _r(100 * (rec_avg - avg) / rec_avg) if rec_avg else None,
@@ -2279,9 +2512,19 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
     out = dict(client)
     out.update(wealth_insights.client_extras(client, st, holdings, st.cash, value, quotes, manual, prices,
                                              on, dates, events=events, settles=settles))
+    eq_val = sum((h["value"] or 0.0) for h in holdings if h.get("asset_class") != "mf")
+    mf_val = sum((h["value"] or 0.0) for h in holdings if h.get("asset_class") == "mf")
+    cash_val = max(st.cash, 0.0)
+    asset_mix = {
+        "equity": _r(eq_val), "mf": _r(mf_val), "cash": _r(cash_val),
+        "equity_pct": _r(100 * eq_val / value, 1) if value > 0 else 0.0,
+        "mf_pct": _r(100 * mf_val / value, 1) if value > 0 else 0.0,
+        "cash_pct": _r(100 * cash_val / value, 1) if value > 0 else 0.0,
+    }
     out.update({
         "mode": "capital" if st.deposits > 0 else "holdings",
         "value": _r(value), "mv": _r(lv["mv"]), "cash": _r(st.cash), "capital": _r(st.capital),
+        "asset_mix": asset_mix,
         "deposits": _r(st.deposits), "withdrawals": _r(st.withdrawals), "topups": _r(st.topups),
         "profit": _r(profit), "booked": _r(lv["booked"]), "realised": _r(lv["realised"]),
         "unrealised": _r(lv["unrealised"]), "dividends": _r(st.dividends), "charges": _r(st.charges),
@@ -2315,8 +2558,17 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
 
     aum, day = tot("value"), tot("day_change")
     avg_cap = tot("avg_capital")
+    eq_tot = sum((c.get("asset_mix") or {}).get("equity") or 0.0 for c in live)
+    mf_tot = sum((c.get("asset_mix") or {}).get("mf") or 0.0 for c in live)
+    cash_tot = max(tot("cash"), 0.0)
     totals = {"aum": _r(aum), "capital": _r(tot("capital")), "profit": _r(tot("profit")),
               "booked": _r(tot("booked")), "unrealised": _r(tot("unrealised")), "cash": _r(tot("cash")),
+              "asset_mix": {
+                  "equity": _r(eq_tot), "mf": _r(mf_tot), "cash": _r(cash_tot),
+                  "equity_pct": _r(100 * eq_tot / aum, 1) if aum > 0 else 0.0,
+                  "mf_pct": _r(100 * mf_tot / aum, 1) if aum > 0 else 0.0,
+                  "cash_pct": _r(100 * cash_tot / aum, 1) if aum > 0 else 0.0,
+              },
               "day_change": _r(day), "day_pct": _r(100 * day / (aum - day)) if aum - day > 1 else None,
               "profit_pct": _r(100 * tot("profit") / avg_cap) if avg_cap > 1 else None,
               "clients": len(clients), "active": sum(1 for c in clients if c["status"] == "active"),
@@ -2499,14 +2751,52 @@ def shared_with(email: str) -> list:
     if not addr:
         return []
     conn = _conn()
-    rows = conn.execute("SELECT * FROM wm_clients WHERE email=? AND portal=1 AND status<>'closed'",
-                        (addr,)).fetchall()
-    out = []
+    # Match exact address and Gmail canonical equivalents (dots / +tags),
+    # skipping any unsolicited desk the client chose to hide, capped at 50.
+    gkey = accounts.gmail_key(addr) if hasattr(accounts, "gmail_key") else None
+    rows = conn.execute(
+        "SELECT * FROM wm_clients WHERE portal=1 AND status<>'closed' "
+        "AND COALESCE(portal_hidden, 0)=0 AND email IS NOT NULL LIMIT 500"
+    ).fetchall()
+    matched = []
     for r in rows:
+        re_addr = accounts.valid_email(r["email"])
+        if not re_addr:
+            continue
+        if re_addr == addr or (gkey and hasattr(accounts, "gmail_key") and accounts.gmail_key(re_addr) == gkey):
+            matched.append(r)
+            if len(matched) >= 50:
+                break
+    out = []
+    for r in matched:
         desk = get_desk(r["user_id"])
         if desk:
             out.append({"user_id": r["user_id"], "client": _client_dict(r), "desk": desk})
     return out
+
+
+def dismiss_shared(email: str, client_id: int) -> dict:
+    """Let a signed-in client hide an unsolicited shared portfolio from their view
+    without deleting any of the manager's data."""
+    addr = accounts.valid_email(email)
+    if not addr:
+        raise LookupError("No such shared portfolio.")
+    conn = _conn()
+    try:
+        cid = int(client_id)
+    except (TypeError, ValueError):
+        raise LookupError("No such shared portfolio.")
+    row = conn.execute("SELECT * FROM wm_clients WHERE id=? AND portal=1", (cid,)).fetchone()
+    if not row or not row["email"]:
+        raise LookupError("No such shared portfolio.")
+    re_addr = accounts.valid_email(row["email"])
+    gkey = accounts.gmail_key(addr) if hasattr(accounts, "gmail_key") else None
+    same = re_addr == addr or (gkey and hasattr(accounts, "gmail_key") and accounts.gmail_key(re_addr) == gkey)
+    if not same:
+        raise LookupError("No such shared portfolio.")
+    with _tx_immediate(conn):
+        conn.execute("UPDATE wm_clients SET portal_hidden=1 WHERE id=?", (cid,))
+    return {"hidden": cid}
 
 
 def client_view(entry: dict, quotes: dict, on: str = None) -> dict:
@@ -2528,8 +2818,20 @@ def client_view(entry: dict, quotes: dict, on: str = None) -> dict:
         if not e.get("auto"):
             e.pop("note", None)
     d = entry["desk"]
-    return {"desk": {k: d[k] for k in ("display_name", "firm", "reg_label", "reg_short", "registration")},
-            "client": view}
+    desk_pub = {k: d[k] for k in ("display_name", "firm", "reg_label", "reg_short", "registration")}
+    b = d.get("branding") or DEFAULT_BRANDING
+    desk_pub["branding"] = {
+        "tagline": b.get("tagline") or "",
+        "logo_url": b.get("logo_url") or "",
+        "accent": b.get("accent") or "gold",
+        "gstin": b.get("gstin") or "",
+        "address": b.get("address") or "",
+        "upi_id": b.get("upi_id") or "",
+        "upi_name": b.get("upi_name") or "",
+        "footer_note": b.get("footer_note") or "",
+        "white_label": bool(b.get("white_label")),
+    }
+    return {"desk": desk_pub, "client": view}
 
 
 def shared_symbols(entries: list) -> list:
@@ -2551,7 +2853,15 @@ def shared_symbols(entries: list) -> list:
 # book never opens on a wall of dashes.
 _SAMPLE_PRICE = {"RELIANCE": 1450, "HDFCBANK": 1950, "ICICIBANK": 1400, "TCS": 3300, "INFY": 1550,
                  "LT": 3700, "BHARTIARTL": 1950, "ITC": 420, "TITAN": 3500, "BAJFINANCE": 950,
-                 "SUNPHARMA": 1700, "POLYCAB": 7000, "TRENT": 5000, "HAL": 4600, "SBIN": 850}
+                 "SUNPHARMA": 1700, "POLYCAB": 7000, "TRENT": 5000, "HAL": 4600, "SBIN": 850,
+                 "MF:122639": 84.50, "MF:118989": 196.40}
+
+_SAMPLE_MF_META = {
+    "MF:122639": {"name": "Parag Parikh Flexi Cap Fund - Direct Plan - Growth",
+                  "amc": "PPFAS Mutual Fund", "sector": "Flexi Cap MF"},
+    "MF:118989": {"name": "HDFC Mid-Cap Opportunities Fund - Direct Plan - Growth",
+                  "amc": "HDFC Mutual Fund", "sector": "Mid Cap MF"},
+}
 
 _SAMPLE_CLIENTS = [
     # name, code, city, risk, colour, months ago, terms, capital, tags
@@ -2575,13 +2885,14 @@ _SAMPLE_CLIENTS = [
 # client index, symbol, months ago, share of capital, buy at x·ltp, rec at x·ltp
 _SAMPLE_BUYS = [
     (0, "RELIANCE", 19, .20, .86, .88), (0, "HAL", 16, .18, .70, .72), (0, "TRENT", 12, .16, 1.08, 1.05),
-    (0, "BHARTIARTL", 10, .18, .80, .82), (0, "POLYCAB", 6, .14, .90, .92),
-    (1, "HDFCBANK", 13, .25, .88, .90), (1, "ITC", 12, .15, 1.02, 1.00), (1, "TCS", 9, .20, 1.10, 1.08),
-    (1, "LT", 7, .20, .90, .91),
-    (2, "ICICIBANK", 8, .28, .92, .93), (2, "SUNPHARMA", 7, .25, .95, .95), (2, "ITC", 6, .20, 1.00, 1.01),
-    (2, "HDFCBANK", 5, .18, .97, .97),
+    (0, "BHARTIARTL", 10, .18, .80, .82), (0, "POLYCAB", 6, .14, .90, .92), (0, "MF:122639", 15, .10, .82, .82),
+    (1, "HDFCBANK", 13, .22, .88, .90), (1, "ITC", 12, .15, 1.02, 1.00), (1, "TCS", 9, .20, 1.10, 1.08),
+    (1, "LT", 7, .20, .90, .91), (1, "MF:122639", 11, .16, .84, .84),
+    (2, "ICICIBANK", 8, .25, .92, .93), (2, "SUNPHARMA", 7, .22, .95, .95), (2, "ITC", 6, .18, 1.00, 1.01),
+    (2, "HDFCBANK", 5, .15, .97, .97), (2, "MF:118989", 8, .15, .86, .86),
     (3, "TRENT", 4, .30, 1.15, 1.12), (3, "BAJFINANCE", 3, .30, .93, .94), (3, "HAL", 2, .28, .96, .95),
-    (4, "INFY", 10, .25, 1.06, 1.05), (4, "TITAN", 9, .25, .90, .92), (4, "SBIN", 8, .25, .88, .90),
+    (4, "INFY", 10, .22, 1.06, 1.05), (4, "TITAN", 9, .22, .90, .92), (4, "SBIN", 8, .22, .88, .90),
+    (4, "MF:118989", 9, .18, .85, .85),
 ]
 
 
@@ -2624,6 +2935,14 @@ def sample_data(quotes: dict, on: str = None) -> dict:
     desk = {"display_name": "Nadia Rahman", "firm": "Rahman Wealth (sample desk)", "reg_kind": "pms",
             "registration": "INP000000000", "reg_label": REGISTRATIONS["pms"]["label"],
             "reg_short": "SEBI PMS", "terms": clean_terms({}), "terms_label": terms_label(clean_terms({})),
+            "branding": clean_branding({
+                "tagline": "Long-term Indian equity & mutual fund wealth management",
+                "gstin": "27AABCR1234F1Z5", "state_code": "27",
+                "address": "Suite 1402, One BKC, Bandra Kurla Complex, Mumbai 400051",
+                "sac_code": "997152", "invoice_prefix": "RW",
+                "upi_id": "rahmanwealth@icici", "upi_name": "Rahman Wealth Advisors",
+                "white_label": True,
+            }),
             "created_at": ref.isoformat(), "notes": []}
     clients, events, settles = [], {}, {}
     eid = 1
