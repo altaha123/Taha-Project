@@ -9,7 +9,7 @@
    What this asserts:
      · the site opens on Ideas (December 2026), and the doors are exactly
        Ideas, Market and Portfolio, with Me beside them; the phone bar is
-       Ideas, Alerts, Search, Market and Portfolio
+       the same three and then Search, in one row at every width it shows
      · every old way to Alerts opens Ideas' Intraday door
      · each door's menu opens on a hover, on its arrow and from the keyboard,
        lists every tool behind the door in its groups, and gets out of the way
@@ -152,7 +152,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.deepEqual(await page.locator('.sh-door').allInnerTexts().then(x => x.map(t => t.trim())),
                    DOORS, 'the header does not show the three doors');
   assert.deepEqual(await page.locator('.ux-bottom button').evaluateAll(ns => ns.map(n => n.getAttribute('aria-label'))),
-                   ['Ideas', 'Alerts', 'Search', 'Market', 'Portfolio'], 'the phone bar does not match the doors');
+                   DOORS.concat(['Search']), 'the phone bar does not match the doors');
   // Ideas is lit in the header. On a door's own page there is no bar under
   // the header: it would only repeat the page's heading.
   await page.waitForFunction(() => document.querySelector('.sh-door.on'));
@@ -680,8 +680,22 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
 
   /* ── 6 · Nothing overflows a phone ───────────────────────────────────── */
 
-  for (const width of [390, 768, 1280]) {
+  // 980 is what a phone reports when asked for the "desktop site".
+  for (const width of [390, 768, 980, 1280]) {
     await page.setViewportSize({ width, height: 900 });
+    /* The bar is one row wherever it shows. Its marker once took a cell of
+       the grid between 721 and 1040px, and Portfolio fell to a second row. */
+    const bar = await page.evaluate(() => {
+      const el = document.querySelector('.ux-bottom');
+      if (getComputedStyle(el).display === 'none') return null;
+      const boxes = [...el.querySelectorAll('button')].map(b => b.getBoundingClientRect());
+      return { centres: boxes.map(r => Math.round(r.top + r.height / 2)), lefts: boxes.map(r => Math.round(r.left)) };
+    });
+    assert.equal(bar === null, width > 1040, `the bottom bar is ${bar ? 'shown' : 'hidden'} at ${width}`);
+    if (bar) {
+      assert.ok(Math.max(...bar.centres) - Math.min(...bar.centres) <= 2, `the bottom bar wraps at ${width}`);
+      assert.deepEqual(bar.lefts, bar.lefts.slice().sort((a, b) => a - b), `the bottom bar is out of order at ${width}`);
+    }
     for (const view of ['today', 'ideahub', 'money', 'ideas', 'allocate', 'score']) {
       await page.evaluate(v => window.AltahaNav.go(null, v, true), view);
       await page.waitForTimeout(350);
