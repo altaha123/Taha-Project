@@ -186,16 +186,19 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
                    ['live market', 'money flow', 'company news'], 'Market’s menu groups changed');
   assert.deepEqual(await menuTabs('discover'), ['options', 'deals', 'flows', 'special', 'wow', 'results', 'filings'],
                    'Market’s menu does not list every tool behind the door');
-  assert.match(await page.locator('#sh-mega-discover .sh-item[data-tab="options"]').innerText(), /open interest/i,
+  // A tool in a menu is its icon and its name; the hint is its tooltip.
+  assert.match(await page.locator('#sh-mega-discover .sh-item[data-tab="options"]').getAttribute('title'), /open interest/i,
                'a tool in the menu lost its hint');
-  // The card on the left: the door's question, the market as it stands, and
-  // nothing to open, because this is already the door's page.
+  assert.equal(await page.locator('#sh-mega-discover .sh-item .sh-txt > span').count(), 0,
+               'the hints are back in the menu as lines of text');
+  // Under the tools, one plain link to the door's own page. The card with
+  // the door's question and the index levels is gone (December 2026). This
+  // is already the door's page, and the link says so.
   const lead = page.locator('#sh-mega-discover .sh-mega-lead');
-  assert.match(await lead.innerText(), /What is happening today\?/);
-  await page.locator('#sh-mega-live .sh-mega-ix').first().waitFor({ state: 'visible' });
-  assert.match(await page.locator('#sh-mega-live').innerText(), /NIFTY 50\s+25,150\.75\s+\+1\.25%/);
+  assert.match(await lead.innerText(), /^\s*Market overview · you are here\s*$/);
+  assert.equal(await page.locator('#sh-mega-discover .sh-mega-q, #sh-mega-live').count(), 0,
+               'the question card is back in the menu');
   assert.equal(await lead.getAttribute('aria-current'), 'page');
-  assert.match(await lead.innerText(), /You are here/);
   assert.equal(await page.locator('.sh-doorcv[data-sec="discover"]').getAttribute('aria-expanded'), 'true');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, 'the menu overflows the page');
   await page.screenshot({ path: path.join(output, '1280-menu-today.png') });
@@ -206,7 +209,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.equal(await page.locator('#sh-mega-discover').isVisible(), false, 'two menus are open at once');
   assert.deepEqual(await menuTabs('research'),
                    ['live', 'query', 'lenses', 'priceaction', 'forum.html', 'research-deck.html', 'charts', 'strategies', 'concalls', 'investors', 'funds', 'live', 'calls']);
-  assert.match(await page.locator('#sh-mega-research .sh-mega-lead').innerText(), /Open Ideas/);
+  assert.match(await page.locator('#sh-mega-research .sh-mega-lead').innerText(), /^\s*Ideas overview\s*$/);
   await page.screenshot({ path: path.join(output, '1280-menu-ideas.png') });
   await page.locator('.sh-doorwrap[data-sec="portfolio"]').hover();
   await page.locator('#sh-mega-portfolio').waitFor({ state: 'visible' });
@@ -267,10 +270,15 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await page.locator('.sh-doorcv[data-sec="research"]').focus();
   await page.keyboard.press('Enter');
   await page.locator('#sh-mega-research').waitFor({ state: 'visible' });
-  assert.ok(await page.evaluate(() => document.activeElement.classList.contains('sh-mega-lead')), 'the keyboard did not land in the menu');
+  // The tools come first in the menu now, so the cursor lands on the first
+  // of them: Intraday alerts, which leads Ideas' first column.
+  assert.equal(await page.evaluate(() => document.activeElement.closest('#sh-mega-research') && document.activeElement.dataset.tab), 'live',
+               'the keyboard did not land in the menu');
   await page.keyboard.press('ArrowDown');
-  // Intraday alerts leads Ideas' first column, now that Alerts live behind Ideas.
-  assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'live');
+  // The arrow walks the tools in the order they are listed.
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.tab),
+               await page.locator('#sh-mega-research .sh-item').nth(1).getAttribute('data-tab'),
+               'the down arrow did not move to the next tool');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#sh-megawrap.open').count(), 0);
   assert.ok(await page.evaluate(() => document.activeElement.matches('.sh-doorcv[data-sec="research"]')),
@@ -328,9 +336,9 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.deepEqual(await sheetTabs('discover'), ['options', 'deals', 'flows', 'special', 'wow', 'results', 'filings']);
   assert.deepEqual(await page.locator('#sh-sheet-discover h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news']);
-  assert.match(await page.locator('#sh-sheet-discover .sh-item[data-tab="options"]').innerText(), /open interest/i,
+  assert.match(await page.locator('#sh-sheet-discover .sh-item[data-tab="options"]').getAttribute('title'), /open interest/i,
                'a tool in the sheet lost its hint');
-  assert.match(await page.locator('#sh-sheet-discover .sh-sheet-lead').innerText(), /What is happening today\?/);
+  assert.match(await page.locator('#sh-sheet-discover .sh-sheet-lead').innerText(), /^\s*Market overview · you are here\s*$/);
   assert.equal(await page.locator('#sh-sheet-discover .sh-sheet-lead').getAttribute('aria-current'), 'page');
   // It fits the screen it is on, and leaves the top of the page showing behind it.
   await page.waitForFunction(() => Math.round(document.getElementById('sh-sheet').getBoundingClientRect().bottom) === innerHeight,

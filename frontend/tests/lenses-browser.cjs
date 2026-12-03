@@ -114,7 +114,8 @@ async function viewText(page, id) {
   await bar.locator('.sh-item[data-tab="lenses"]').waitFor({ state: 'visible' });
   assert.match(await bar.locator('.sh-item[data-tab="lenses"]').innerText(), /Investor styles/);
   assert.equal(await bar.locator('.sh-item[data-tab="convergence"]').count(), 0, 'Convergence is still a tool of its own in the menu');
-  assert.match(await bar.locator('.sh-item[data-tab="lenses"]').innerText(), /agree/);
+  // The menu lists names only; what a tool is for is its tooltip.
+  assert.match(await bar.locator('.sh-item[data-tab="lenses"]').getAttribute('title'), /agree/);
   await page.screenshot({ path: path.join(output, 'menu-desktop.png') });
 
   // ── The index ──────────────────────────────────────────────────────────

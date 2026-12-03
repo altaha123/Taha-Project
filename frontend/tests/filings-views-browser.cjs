@@ -201,8 +201,13 @@ const server = http.createServer((req, res) => {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 1000 }, reducedMotion: 'reduce' });
   await context.addInitScript(() => { try { localStorage.setItem('altaha-guide-dismissed', '1'); } catch (e) {} });
+  // The order list opens on what was filed in the last seven days, counted
+  // from today. The fixture's week ends on 12 September 2026, so that is the
+  // day it is in this browser; timers still run, only the date is held.
+  await context.clock.setFixedTime(new Date('2026-09-12T17:00:00+05:30'));
   const page = await context.newPage(), errors = [];
   let wowCalls = 0, ccCalls = 0, wowPayload = wow, wowQueue = null, ccQueue = null, oneCall = null, oneOrder = null;
+  const histAsks = [];
   page.on('pageerror', e => errors.push(String(e.stack)));
 
   await context.route('**/*', route => {
@@ -213,6 +218,14 @@ const server = http.createServer((req, res) => {
       wowCalls++;
       const next = wowQueue ? (wowQueue.length > 1 ? wowQueue.shift() : wowQueue[0]) : wowPayload;
       return route.fulfill({ json: next });
+    }
+    if (u.pathname === '/wow-orders/history') {
+      // The ledger: one order from August, and one the live week already has.
+      histAsks.push(u.search);
+      return route.fulfill({ json: { available: true, recording_since: '2026-04-01', rows: [
+        Object.assign({}, wow.rows[2], { symbol: 'PASTCO', key: '9a579a579a57', company: 'Past Order Ltd',
+          at: '2026-08-20T10:00:00+05:30', date: '2026-08-20', pdf: 'https://www.bseindia.com/x/past.pdf' }),
+        wow.rows[1]] } });
     }
     if (u.pathname === '/concalls') {
       ccCalls++;
@@ -246,6 +259,50 @@ const server = http.createServer((req, res) => {
 
   const wv = page.locator('#view-wow');
   assert.equal(await wv.locator('.wo').count(), 7);
+
+  // The filters above the list work on what the page already holds: no
+  // second read of the feed, and nothing asked of the ledger for this week.
+  const bar = page.locator('#wow-filters');
+  const settle = n => page.waitForFunction(k => document.querySelectorAll('#view-wow .wo').length === k, n, { timeout: 4000 })
+    .catch(async () => assert.fail(`expected ${n} orders on the page, found ${await wv.locator('.wo').count()}`));
+  assert.equal(await bar.locator('select[data-f="period"]').inputValue(), '7', 'the list does not open on the last seven days');
+  assert.equal(await bar.locator('.wf-clear').isVisible(), false, 'Clear is offered with nothing to clear');
+  await bar.locator('select[data-f="show"]').selectOption('wow');
+  await settle(2);
+  assert.equal(await wv.locator('.wo.is-wow').count(), 2);
+  assert.equal(await bar.locator('.wf-clear').isVisible(), true);
+  await bar.locator('select[data-f="show"]').selectOption('all');
+  await bar.locator('select[data-f="minVal"]').selectOption('500');
+  await settle(1);
+  assert.match(await wv.locator('.wo').innerText(), /Road Builders Ltd/);
+  await bar.locator('select[data-f="minVal"]').selectOption('0');
+  // Filed today is the two filings dated the 12th.
+  await bar.locator('select[data-f="period"]').selectOption('1');
+  await settle(2);
+  await bar.locator('select[data-f="period"]').selectOption('7');
+  // The search reads the customer as well as the company.
+  await bar.locator('input[data-f="q"]').fill('hindalco');
+  await settle(1);
+  assert.match(await wv.locator('.wo').innerText(), /Tiny Infra Projects Ltd/);
+  // Nothing matching says so, and offers the way back.
+  await bar.locator('input[data-f="q"]').fill('no such company');
+  await settle(0);
+  assert.match(await wv.locator('.wo-empty').innerText(), /No orders this week match these filters/);
+  await wv.locator('.wf-reset').click();
+  await settle(7);
+  assert.equal(await bar.locator('input[data-f="q"]').inputValue(), '');
+  assert.equal(histAsks.length, 0, 'the ledger was read for a week the page already has');
+  // A range reaching past the week is asked of the ledger, once, by date,
+  // and an order both hold is listed once.
+  await bar.locator('select[data-f="period"]').selectOption('30');
+  await settle(8);
+  assert.deepEqual(histAsks, ['?start=2026-08-14&end=2026-09-12']);
+  assert.equal(await wv.locator('.wo', { hasText: 'Past Order Ltd' }).count(), 1);
+  assert.equal(await wv.locator('.wo', { hasText: 'Small Engineering Ltd' }).count(), 1);
+  await bar.locator('.wf-clear').click();
+  await settle(7);
+  assert.equal(await bar.locator('.wf-clear').isVisible(), false);
+  assert.equal(wowCalls, 1, 'a filter read the feed again');
   // The top of the page says what happened this week and what WOW means.
   assert.match(await wv.locator('.wo-say').innerText(), /2 orders this week are big enough to matter/i);
   assert.match(await wv.locator('.wo-rule').innerText(), /at least 10% of the company.s market cap/i);
