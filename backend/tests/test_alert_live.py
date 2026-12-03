@@ -1620,3 +1620,63 @@ def test_format_day_open_and_day_result_keep_swing_separate():
     res = alerts.format_day_result("18 Nov", rows)
     assert "1 call: 1 hit target" in res
     assert "📈 Swing: 1 positional call started today" in res and "SW1" in res and "(open)" in res
+
+
+def test_select_trail_be_protects_winner_live_and_at_eod(loop, clock, monkeypatch):
+    # 1. Default ALERT_UPDATES_TG ships as "t1" (half-book, breakeven trail & target pings).
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "intra_fresh", os.path.join(os.path.dirname(intraday.__file__), "intraday.py")
+    )
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    assert fresh.ALERT_UPDATES_TG == "t1"
+    assert "be" in fresh._UPDATE_EVENTS["t1"] and "t1" in fresh._UPDATE_EVENTS["t1"]
+
+    # 2. Live tracker: Select call with trail_be=True hits T1 (+0.8R), then pulls back to entry
+    # -> closes at cost (0.0R, trailed_be=True) instead of suffering a full -1.0R stop, and sends
+    # both the T1 half-book ping and the 🛡️ breakeven protection ping.
+    d, n, set_engine = loop
+    set_engine([[], []])
+    monkeypatch.setattr(intraday, "ALERT_UPDATES_TG", "t1")
+    a = call(symbol="BEL", engine="select", entry=100.0, stop=99.0, t1=100.8, target=101.5,
+             rr=1.5, trail_be=True)
+    logged().append(a)
+
+    clock.set(10, 15)
+    d.quotes["BEL"] = {"ltp": 100.9, "high": 100.9, "low": 99.8, "volume": 100_000, "prev_close": 99.0}
+    intraday.scan_once()
+    assert a["t1_hit"] is True and not a.get("live_outcome")
+    assert any("reached half-book" in m for m in n.plain)
+
+    clock.set(10, 25)
+    d.quotes["BEL"] = {"ltp": 99.95, "high": 100.9, "low": 99.95, "volume": 110_000, "prev_close": 99.0}
+    intraday.scan_once()
+    assert a["trailed_be"] is True
+    assert a["live_outcome"] == "OPEN_AT_CLOSE"
+    assert a["live_exit"] == 100.0 and a["live_r"] == 0.0 and a["live_pnl_pct"] == 0.0
+    assert any("🛡️" in m and "exited at cost" in m for m in n.plain)
+
+    # 3. EOD mark_outcomes(): 5-min candles touch T1 then drop below stop -> exits at cost (0.0R).
+    import pandas as pd
+    b = call(symbol="LT", engine="select", time="10:00", entry=100.0, stop=99.0, t1=100.8,
+             target=101.5, rr=1.5, trail_be=True)
+    logged().append(b)
+    idx = pd.to_datetime([
+        "2026-11-17 10:05:00",
+        "2026-11-17 10:10:00",
+        "2026-11-17 10:15:00",
+    ]).tz_localize("Asia/Kolkata")
+    bars = pd.DataFrame({
+        "Open":  [100.1, 100.9, 100.1],
+        "High":  [100.9, 101.1, 100.2],
+        "Low":   [100.0, 100.2, 98.5],
+        "Close": [100.8, 100.3, 98.8],
+    }, index=idx)
+    d.intraday_ohlcv = lambda sym, interval="5", days=1: bars if sym == "LT" else None
+    d.daily_ohlcv = lambda sym, days=15: None
+    clock.set(16, 0)
+    intraday.mark_outcomes()
+    assert b["outcome"] == "OPEN_AT_CLOSE"
+    assert b["trailed_be"] is True
+    assert b["closed_at"] == 100.0 and b["pnl_pct"] == 0.0 and b["r"] == 0.0

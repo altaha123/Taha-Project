@@ -323,17 +323,23 @@
     var stale = isStale(a, nowMs), seen = stale ? clock12(a.live_at) : '';
     if (a.outcome === 'TARGET' || a.outcome === 'STOP' || a.outcome === 'OPEN_AT_CLOSE') {
       var fp = num(a.pnl_pct);
-      var closeLbl = isSwing(a) ? ('Closed after ' + (num(a.swing_days) || num(a.hold_days) || 15) + 'd') : 'Closed at 3:15 pm';
-      return {
+      var closeLbl = a.trailed_be ? 'Exited at cost (after T1)'
+        : isSwing(a) ? ('Closed after ' + (num(a.swing_days) || num(a.hold_days) || 15) + 'd') : 'Closed at 3:15 pm';
+      var out = {
         key: 'final', outcome: a.outcome, pnl: fp,
         tone: a.outcome === 'TARGET' ? 'won' : a.outcome === 'STOP' ? 'lost' : fp > 0 ? 'won' : fp < 0 ? 'lost' : 'flat',
         label: { TARGET: 'Hit the target', STOP: 'Hit the stop loss', OPEN_AT_CLOSE: closeLbl }[a.outcome]
       };
+      if (a.trailed_be) out.trailed = true;
+      return out;
     }
     if (a.live_outcome === 'TARGET') return { key: 'target', tone: 'won', label: 'TARGET HIT ✓', pnl: pnl, at: a.live_time || null };
     if (a.live_outcome === 'STOP') return { key: 'stop', tone: 'lost', label: 'STOPPED OUT ✕', pnl: pnl, at: a.live_time || null, t1: !!a.t1_hit };
     if (a.live_outcome === 'OPEN_AT_CLOSE') {
-      return { key: 'closed', tone: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat', label: 'CLOSED 3:15 pm', pnl: pnl };
+      var res = { key: 'closed', tone: pnl > 0 ? 'won' : pnl < 0 ? 'lost' : 'flat',
+                  label: a.trailed_be ? 'EXITED AT COST (T1)' : 'CLOSED 3:15 pm', pnl: pnl };
+      if (a.trailed_be) res.trailed = true;
+      return res;
     }
     if (a.t1_hit) {
       return { key: 't1', tone: 'hl', label: 'T1 HIT · Move SL to cost', pnl: pnl, price: px, at: a.t1_time || null,
@@ -379,7 +385,9 @@
     lo = Math.min(lo === null ? 0 : lo, r, 0);
     hi = Math.max(hi === null ? 0 : hi, r, 0);
     var at = function (x) { return Math.round(clamp((x + 1) / (rr + 1), 0, 1) * 1000) / 10; };
-    return { r: r, rr: rr, now: at(r), entry: at(0), t1: at(1), lo: at(lo), hi: at(hi), best: hi, worst: lo };
+    var t1Val = num(a.t1);
+    var t1R = t1Val !== null && risk ? sign * (t1Val - entry) / risk : 1;
+    return { r: r, rr: rr, now: at(r), entry: at(0), t1: at(t1R), lo: at(lo), hi: at(hi), best: hi, worst: lo };
   }
 
   /* What the score is made of, for the score pill's tooltip: the parts
@@ -653,12 +661,16 @@
     risk:       { label: 'Stop too wide', tone: 'muted', rank: 6 },
     spent:      { label: 'Already moved', tone: 'muted', rank: 7 },
     wick:       { label: 'Faded from high', labelDn: 'Bounced from low', tone: 'muted', rank: 7 },
+    climax:     { label: 'Climax volume spike', tone: 'muted', rank: 7 },
+    chased:     { label: 'Already alerted earlier', tone: 'muted', rank: 7 },
     momentum:   { label: 'Not expanding', tone: 'muted', rank: 8 },
     burst:      { label: 'Low rupee flow', tone: 'muted', rank: 8 },
     sector:     { label: 'Sector against', tone: 'muted', rank: 8 },
+    flow:       { label: 'Lagging sector flow', labelDn: 'Leading sector flow', tone: 'muted', rank: 8 },
     index_vwap: { label: 'Nifty below VWAP', labelDn: 'Nifty above VWAP', tone: 'muted', rank: 9 },
     index:      { label: 'Index against', tone: 'muted', rank: 9 },
     trend:      { label: 'Against daily trend', tone: 'muted', rank: 9 },
+    coil:       { label: 'Volatility too loose', tone: 'muted', rank: 10 },
     rsi:        { label: 'RSI outside zone', tone: 'muted', rank: 10 },
     leader:     { label: 'Not a market leader', tone: 'muted', rank: 10 },
     rpos:       { label: 'Low in its range', labelDn: 'High in its range', tone: 'muted', rank: 10 },
@@ -818,6 +830,8 @@
     trend: 'Fighting the daily trend (20/50-DMA)', wick: 'Faded back from its 15-min high/low',
     momentum: '5-minute price not expanding with the break', burst: '5-minute rupee turnover too thin',
     rsi: 'Daily RSI outside healthy breakout zone', leader: 'Market leader rank below minimum',
+    climax: 'Climax volume spike (exhaustion risk)', chased: 'Already alerted earlier today',
+    flow: 'Sector money flow against it (Lagging/Leading)', coil: 'Daily volatility too loose (needs tight coil)',
     spent: 'Already moved too far today',
     cap: 'Held back by the slot budget', pdh: 'Yesterday’s high or low on its own',
     novwap: 'No VWAP on the quote yet'
