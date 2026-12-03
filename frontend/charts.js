@@ -301,7 +301,7 @@
   /* The workspace is two ordinary scripts: the arithmetic, then the
      workspace that uses it. It used to be fifteen string fragments joined and
      eval'd, which no stack trace, linter or reader could make sense of. */
-  var FILES = ["charts-math.js?v=20261121-tv", "charts-workspace.js?v=20261121-tv"];
+  var FILES = ["charts-math.js?v=20261121-tv", "charts-workspace.js?v=20261203-geo"];
   var i = 0;
   function next() {
     if (i >= FILES.length) {

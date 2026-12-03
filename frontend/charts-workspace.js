@@ -521,9 +521,16 @@
     if (!W.chart || !W.main) return null;
     var ts = W.chart.timeScale(), vr = ts.getVisibleLogicalRange();
     if (!vr) return null;
-    var x0 = ts.logicalToCoordinate(vr.from), x1 = ts.logicalToCoordinate(vr.to);
-    if (x0 == null || x1 == null || x1 === x0) return null;
-    var k = (x1 - x0) / (vr.to - vr.from);
+    if (!(vr.to > vr.from)) return null;
+    /* lightweight-charts 4.x answers logicalToCoordinate with 0 for any
+       logical that is not a whole bar, and after a wheel zoom or a drag the
+       visible range almost never ends on one. So calibrate on two whole bars
+       inside the range and interpolate: the axis is linear in logical. */
+    var a = Math.floor(vr.from), b = Math.ceil(vr.to);
+    if (b - a < 1) b = a + 1;
+    var xa = ts.logicalToCoordinate(a), xb = ts.logicalToCoordinate(b);
+    if (xa == null || xb == null || !isFinite(xa) || !isFinite(xb) || xb === xa) return null;
+    var k = (xb - xa) / (b - a), x0 = xa + (vr.from - a) * k;
     return {
       /* Not ts.width(): with an indicator pane below, the price chart's time
          axis is hidden and the library then reports its width as 0, which
@@ -2245,6 +2252,12 @@
   /* Rebuilt from scratch: new library charts, the same candles, layout and
      drawings. */
   function restoreChart() {
+    /* Keep the reader's zoom and scroll: only a view that had lost the data
+       goes back to the latest bars. */
+    var keep = null, n0 = W.disp.length;
+    try { keep = W.chart && W.chart.timeScale().getVisibleLogicalRange(); } catch (e) {}
+    if (keep && !(keep.to > keep.from && keep.to >= 0 && keep.from <= n0 - 1)) keep = null;
+    keep = keep && { from: keep.from, to: keep.to };
     W.panes.forEach(function (p) { try { p.chart.remove(); } catch (e) {} try { p.el.remove(); } catch (e) {} });
     W.panes = []; W.paneSig = "";
     try { if (W.chart) W.chart.remove(); } catch (e) {}
@@ -2256,6 +2269,7 @@
     if (!ensure()) return;
     rebuild(true);
     resetView();
+    if (keep) { try { W.chart.timeScale().setVisibleLogicalRange(keep); } catch (e) {} footState(); }
   }
   function report(err) {
     var ctxt = { sym: W.sym, tf: L.tf, type: L.type, bars: W.disp.length, mode: W.mode, tool: W.tool,
