@@ -301,6 +301,10 @@ POST    /unsubscribe
 GET     /watchlist/featured
 GET     /watchlist/quotes
 GET     /wealth/activity
+POST    /wealth/advisor/memo
+GET     /wealth/advisor/mri/{client_id}
+GET     /wealth/advisor/radar
+POST    /wealth/advisor/stress
 GET     /wealth/backup.json
 POST    /wealth/billing/checkout
 GET     /wealth/billing/plans
@@ -327,9 +331,12 @@ POST    /wealth/corporate-action
 GET     /wealth/demo
 GET     /wealth/demo/invoice/{settlement_id}
 GET     /wealth/demo/models
+GET     /wealth/demo/mri/{client_id}
 GET     /wealth/demo/news
 GET     /wealth/demo/pulse
+GET     /wealth/demo/radar
 POST    /wealth/demo/rebalance
+POST    /wealth/demo/stress
 DELETE  /wealth/desk
 GET     /wealth/desk
 PUT     /wealth/desk

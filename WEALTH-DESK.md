@@ -20,12 +20,19 @@ briefs), `backend/wealth_mf.py` (live AMFI India mutual fund NAVs & search),
 `backend/wealth_cas.py` (in-memory CDSL/NSDL/MFCentral CAS PDF parser),
 `backend/wealth_billing.py` (B2B SaaS plans, Razorpay checkout/webhooks,
 sequential GST Tax Invoices with NPCI UPI QR, and Model Portfolio Rebalancer),
+`backend/wealth_advisor.py` (Advisor Decision Engine: stock & mutual fund conviction
+verdicts, NSE XBRL fundamentals, SEBI MF ownership, 365-day LTCG Tax Clock,
+Regular→Direct MF leakage detector, Market Stress Test Lab, Client Portfolio MRI
+audit & AI research memos),
 `backend/wealth_routes.py` (HTTP only), `frontend/wealth.html`,
 `frontend/wealth.js` (the book), `frontend/wealth-plus.js` (insights, sharing &
 congratulations), `frontend/wealth-pro.js` (B2B SaaS landing, ROI simulator,
 AMFI MF picker, CAS PDF importer, GST Invoice Studio + pure-SVG UPI QR,
-Model Rebalancer, White-Label Studio, Boardroom Mode), `frontend/wealth.css`,
-`frontend/wealth-plus.css`, `frontend/wealth-pro.css`. Tests:
+Model Rebalancer, White-Label Studio, Boardroom Mode),
+`frontend/wealth-advisor.js` (Morning Advisor Command Center, Action Desk,
+deep-dive Stock/MF dossiers, LTCG Tax Clock, Regular→Direct MF leaks, Stress
+Lab, Client MRI PDF & 1-click Auto-Build Rebalancer templates),
+`frontend/wealth.css`, `frontend/wealth-plus.css`, `frontend/wealth-pro.css`. Tests:
 `backend/tests/test_wealth.py`, `test_wealth_insights.py`,
 `test_wealth_share.py`, `test_wealth_news.py`, `test_wealth_saas.py`,
 `frontend/tests/wealth-browser.cjs`, `wealth-plus-browser.cjs`, fixtures from

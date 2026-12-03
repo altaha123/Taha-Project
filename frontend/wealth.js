@@ -297,7 +297,7 @@
       S.view = 'client';
       S.cid = parseInt(h[1], 10);
       S.ctab = CTABS.some(function (t) { return t[0] === h[2]; }) ? h[2] : 'holdings';
-    } else if (['overview', 'insights', 'clients', 'calls', 'models', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
+    } else if (['overview', 'action', 'insights', 'clients', 'calls', 'models', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
       S.view = v;
     } else {
       S.view = 'overview';
@@ -657,6 +657,7 @@
     ensureNews();
     P.after(root);
     PRO.after(root);
+    ADV.after(root);
   }
 
   function paintTabs() {
@@ -697,7 +698,7 @@
     var b = S.book, alerts = (b && b.alerts || []).filter(function (a) { return ['overdue', 'unpaid', 'stop'].indexOf(a.kind) >= 0; }).length;
     var due = (b && b.clients || []).filter(function (c) { return c.status !== 'closed' && c.fee && c.fee.overdue && c.fee.total > 0.5; }).length;
     var hot = S.news && S.news.counts ? S.news.counts.material : 0;
-    var tabs = [['overview', 'Overview', 'home', alerts], ['clients', 'Clients', 'users', 0], ['calls', 'Recommendations', 'target', 0],
+    var tabs = [['overview', 'Overview', 'home', alerts], ['action', 'Action Desk', 'spark', ADV.actionBadge()], ['clients', 'Clients', 'users', 0], ['calls', 'Recommendations', 'target', 0],
                 ['models', 'Rebalance', 'swap', 0], ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['insights', 'Insights', 'pulse', 0], ['settings', 'Desk', 'gear', 0]];
     if (S.shared && S.shared.length) tabs.push(['mine', 'Shared with me', 'share', 0]);
     var cur = S.view === 'client' ? 'clients' : S.view;
@@ -709,6 +710,7 @@
 
   function viewHTML() {
     switch (S.view) {
+      case 'action': return ADV.actionDeskView();
       case 'clients': return clientsView();
       case 'client': return clientView(clientById(S.cid));
       case 'calls': return callsView();
@@ -755,6 +757,7 @@
       '</div></div>';
 
     html += P.briefRow();
+    html += ADV.overviewStrip();
 
     var rs = b.rec_stats || {};
     html += '<div class="wd-kpis">' +
@@ -1184,7 +1187,8 @@
         '<div class="wd-terms"><span class="wd-chip dark">' + ic('coins') + esc(c.terms_label) + '</span>' +
           (c.portal && !ro ? '<span class="wd-chip dark" title="This client can see their portfolio when they sign in">' + ic('share') + 'Shared with client</span>' : '') +
           (ro ? '' : P.healthChip(c)) +
-          (ro ? '' : '<button type="button" class="wdp-present" data-act="pro-boardroom" data-id="' + c.id + '" title="Open full-screen Boardroom presentation deck">' + ic('spark') + 'Present</button>') +
+          (ro ? '' : '<button type="button" class="wdp-present" data-act="pro-boardroom" data-id="' + c.id + '" title="Open full-screen Boardroom presentation deck">' + ic('spark') + 'Present</button>' +
+            '<button type="button" class="wdp-present" data-act="adv-mri" data-id="' + c.id + '" title="Run A+ to D Portfolio MRI Diagnostic Audit">' + ic('shield') + 'MRI Audit</button>') +
           (c.tags || []).map(function (x) { return '<span class="wd-chip dark">' + esc(x) + '</span>'; }).join('') + '</div>' +
         '<div class="wd-cvals"><div class="wd-cv"><small>Value today</small><p class="wd-big pv" data-count="' + num(c.value) + '">' + esc(inr(c.value, 0)) + '</p></div>' +
           '<div class="wd-cv"><small>Profit</small><b class="pv ' + (num(c.profit) < 0 ? 'dn' : '') + '">' + esc(signed(c.profit, 0)) + '</b></div>' +
@@ -2794,7 +2798,9 @@
     var b = function (act, icon, label) { return '<button type="button" class="wd-btn" style="justify-content:flex-start" data-act="' + act + '" data-id="' + c.id + '" data-sym="' + esc(sym) + '">' + ic(icon) + label + '</button>'; };
     modal({
       title: esc(sym), color: c.color, sub: esc((h.name || '') + ' · ' + qty(h.qty) + ' shares · ' + inr(h.value, 0)),
-      body: '<div style="display:grid;gap:8px">' + b('edit-hold', 'edit', 'Edit average cost') +
+      body: '<div style="display:grid;gap:8px">' +
+        b('adv-dossier', 'spark', 'Research Dossier & What To Do') +
+        b('edit-hold', 'edit', 'Edit average cost') +
         b('h-buy', 'up', 'Buy more') + b('h-sell', 'down', 'Sell') + b('h-split', 'split', 'Bonus or split') +
         b('price', 'rupee', h.price_source === 'manual' ? 'Change the hand-set price' : 'Set a price by hand') +
         '<a class="wd-btn" style="justify-content:flex-start" href="stock.html?ticker=' + encodeURIComponent(sym) + '">' + ic('call') + 'Open the stock page</a></div>'
@@ -2968,6 +2974,7 @@
       case 'setup-back': S.step = 1; setupView(); return;
       case 'start-setup': S.step = 1; S.desk = null; setLocal(DESK_KEY, ''); setupView(); return;
     }
+    if (ADV.act(el, c)) return;
     if (PRO.act(el, c)) return;
     P.act(el, c);
   }
@@ -3061,13 +3068,21 @@
     try { var made = window.AltahaWealthPlus(KIT); Object.keys(made).forEach(function (k) { P[k] = made[k]; }); }
     catch (e) { if (window.console) console.error('wealth-plus', e); }
   }
+  var ADV = { overviewStrip: NOP, actionDeskView: NOP, emptyModelsTemplatesHTML: NOP, actionBadge: function () { return 0; },
+    act: function () { return false; }, after: function () {} };
+  if (typeof window.AltahaWealthAdvisor === 'function') {
+    try { var madeAdv = window.AltahaWealthAdvisor(KIT); Object.keys(madeAdv).forEach(function (k) { ADV[k] = madeAdv[k]; }); }
+    catch (e) { if (window.console) console.error('wealth-advisor', e); }
+  }
+  KIT.emptyModelsTemplatesHTML = function () { return ADV.emptyModelsTemplatesHTML(); };
   var PRO = { isMf: function () { return false; }, assetMixBar: NOP, planPill: NOP, landing: NOP, casBoxHTML: NOP,
-    wireCasBox: function () {}, modelsView: NOP, settingsPanels: NOP, portalBanner: NOP,
+    wireCasBox: function () {}, modelsView: NOP, runModelNow: function () {}, settingsPanels: NOP, portalBanner: NOP,
     act: function () { return false; }, after: function () {} };
   if (typeof window.AltahaWealthPro === 'function') {
     try { var madePro = window.AltahaWealthPro(KIT); Object.keys(madePro).forEach(function (k) { PRO[k] = madePro[k]; }); }
     catch (e) { if (window.console) console.error('wealth-pro', e); }
   }
+  KIT.runProModel = function (id) { return PRO.runModelNow(id); };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

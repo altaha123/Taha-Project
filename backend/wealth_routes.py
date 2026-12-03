@@ -77,6 +77,7 @@ from fastapi.responses import Response
 
 import accounts
 import wealth as W
+import wealth_advisor as WA
 import wealth_billing as WB
 import wealth_cas as WC
 import wealth_insights as WI
@@ -1021,3 +1022,85 @@ def wealth_demo_rebalance(payload: dict = Body(default={})):
     book = W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True)
     min_trade = float(p.get("min_trade_inr") or 2500.0)
     return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))
+
+
+# ── Advisor Decision Engine, Stress Test Lab & Portfolio MRI ────────────────
+
+def _radar(book: dict) -> dict:
+    scan, filings, press, momentum = _market()
+    out = WA.build_radar(book, scan_rows=scan, filings=filings, press=press, momentum=momentum)
+    out["demo"] = bool(book.get("demo"))
+    return out
+
+
+def _demo_book() -> dict:
+    quotes, pending, mo = _quotes(W.sample_symbols())
+    return W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True)
+
+
+@router.get("/wealth/advisor/radar")
+def wealth_advisor_radar(authorization: Optional[str] = Header(None)):
+    """Actionable Stock & MF Decision Radar, India 365-Day LTCG Tax Clocks & Regular MF Leaks."""
+    user = _manager(authorization)
+    return _radar(_book(user["id"]))
+
+
+@router.post("/wealth/advisor/stress")
+def wealth_advisor_stress(payload: dict = Body(default={}), authorization: Optional[str] = Header(None)):
+    """Run Crash / Rally / Custom Sector Stress Test across the manager's book."""
+    user = _manager(authorization)
+    p = payload if isinstance(payload, dict) else {}
+    cid = int(p["client_id"]) if p.get("client_id") else None
+    return _do(WA.stress_test, _book(user["id"]), str(p.get("preset") or "crash_20"),
+               p.get("custom_shocks"), cid)
+
+
+@router.get("/wealth/advisor/mri/{client_id}")
+def wealth_advisor_mri(client_id: int, authorization: Optional[str] = Header(None)):
+    """Client-Winning Portfolio MRI Audit Report (A+ to D grade & exact ₹ value unlocked)."""
+    user = _manager(authorization)
+    book = _book(user["id"])
+    c = next((x for x in book["clients"] if int(x["id"]) == int(client_id)), None)
+    if not c:
+        raise HTTPException(404, "No such client.")
+    radar = _radar(book)
+    return WA.client_mri(c, radar, desk=book.get("desk"))
+
+
+@router.post("/wealth/advisor/memo")
+def wealth_advisor_memo(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """Draft a SEBI-safe 4-bullet Client Research Memo for any held stock or mutual fund."""
+    user = _manager(authorization)
+    p = payload if isinstance(payload, dict) else {}
+    sym = W.clean_symbol(p.get("symbol"))
+    book = _book(user["id"])
+    radar = _radar(book)
+    dossier = next((d for d in radar["dossiers"] if d["symbol"] == sym), None)
+    if not dossier:
+        raise HTTPException(404, f"No active client holds {sym}.")
+    return WA.ai_research_memo(dossier, desk=book.get("desk"))
+
+
+@router.get("/wealth/demo/radar")
+def wealth_demo_radar():
+    return _radar(_demo_book())
+
+
+@router.post("/wealth/demo/stress")
+def wealth_demo_stress(payload: dict = Body(default={})):
+    p = payload if isinstance(payload, dict) else {}
+    cid = int(p["client_id"]) if p.get("client_id") else None
+    return _do(WA.stress_test, _demo_book(), str(p.get("preset") or "crash_20"),
+               p.get("custom_shocks"), cid)
+
+
+@router.get("/wealth/demo/mri/{client_id}")
+def wealth_demo_mri(client_id: int):
+    book = _demo_book()
+    c = next((x for x in book["clients"] if int(x["id"]) == int(client_id)), None)
+    if not c:
+        raise HTTPException(404, "No such sample client.")
+    radar = _radar(book)
+    out = WA.client_mri(c, radar, desk=book.get("desk"))
+    out["demo"] = True
+    return out

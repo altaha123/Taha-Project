@@ -770,9 +770,11 @@
       if (!PRO.models) return '<div class="wd-skel"><i style="height:180px"></i><i style="height:220px"></i></div>';
       var list = PRO.models, canWrite = !(S.book && S.book.access && S.book.access.can_write === false);
       if (!list.length) {
-        return '<div class="wd-empty"><div class="wd-art">⚖️</div><h3>Create your first Model Portfolio</h3>' +
+        var tpls = K.emptyModelsTemplatesHTML ? K.emptyModelsTemplatesHTML() : '';
+        return (tpls ? '<p class="wd-muted" style="margin:0 0 12px">Start in 1 click from your own clients’ holdings or pick an institutional starter template below:</p>' + tpls : '') +
+          '<div class="wd-empty" style="margin-top:16px"><h3>Or build a custom Model Portfolio from scratch</h3>' +
           '<p>Define target weights across NSE stocks and AMFI Mutual Funds, then check every client’s drift and exact Buy/Sell orders in one click.</p>' +
-          (canWrite ? '<button type="button" class="wd-btn primary" data-act="pro-model-new">' + ic('plus') + 'Create model portfolio</button>' : '') + '</div>';
+          (canWrite ? '<button type="button" class="wd-btn primary" data-act="pro-model-new">' + ic('plus') + 'Create custom model</button>' : '') + '</div>';
       }
       var cards = '<div class="wdp-mod-grid">' + list.map(function (m) {
         var on = PRO.activeModelId === m.id;
@@ -1195,6 +1197,15 @@
       wireSettings(root);
     }
 
+    function runModelNow(modelId) {
+      PRO.models = null;
+      PRO.activeModelId = modelId;
+      PRO.reb = null;
+      go('models');
+      loadModels(true);
+      runRebalance(modelId);
+    }
+
     return {
       isMf: isMf,
       assetMixBar: assetMixBar,
@@ -1205,6 +1216,7 @@
       wireCasBox: wireCasBox,
       invoiceModal: invoiceModal,
       modelsView: modelsView,
+      runModelNow: runModelNow,
       settingsPanels: settingsPanels,
       portalBanner: portalBanner,
       openBoardroom: openBoardroom,

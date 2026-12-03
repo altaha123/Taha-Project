@@ -124,6 +124,20 @@ _SEED_SCHEMES = {
         "isin": "INF846K01K35", "isin_reinv": "", "nav": 109.75, "prev_nav": 109.10,
         "nav_date": "02-Dec-2026",
     },
+    "122640": {
+        "code": "122640", "symbol": "MF:122640",
+        "name": "Parag Parikh Flexi Cap Fund - Regular Plan - Growth",
+        "amc": "PPFAS Mutual Fund", "category": "Flexi Cap MF",
+        "isin": "INF879O01019", "isin_reinv": "", "nav": 78.90, "prev_nav": 78.55,
+        "nav_date": "02-Dec-2026",
+    },
+    "118991": {
+        "code": "118991", "symbol": "MF:118991",
+        "name": "HDFC Mid-Cap Opportunities Fund - Regular Plan - Growth",
+        "amc": "HDFC Mutual Fund", "category": "Mid Cap MF",
+        "isin": "INF179K01CR2", "isin_reinv": "", "nav": 179.80, "prev_nav": 178.90,
+        "nav_date": "02-Dec-2026",
+    },
 }
 
 _lock = threading.Lock()
@@ -488,6 +502,59 @@ def _search_row(r: dict) -> dict:
         "plan": "Direct" if "direct" in r["name"].lower() else "Regular",
         "option": "Growth" if "growth" in r["name"].lower() else ("IDCW" if ("idcw" in r["name"].lower() or "dividend" in r["name"].lower()) else "Other"),
     }
+
+
+def is_regular_plan(name: str) -> bool:
+    """True when an AMFI scheme name is a Regular (commission-paying) plan."""
+    low = str(name or "").lower()
+    if "direct" in low:
+        return False
+    return "regular" in low or bool(low and ("growth" in low or "idcw" in low or "dividend" in low or "fund" in low))
+
+
+def _base_scheme_key(name: str) -> str:
+    """Strip plan/option words so a Regular scheme matches its Direct twin."""
+    s = str(name or "").lower()
+    for pat in (
+        r"\bdirect\b", r"\bregular\b", r"\bplan\b", r"\bgrowth\b", r"\boption\b",
+        r"\bidcw\b", r"\bdividend\b", r"\bpayout\b", r"\breinvestment\b",
+        r"\bfund\b", r"[^a-z0-9]+",
+    ):
+        s = re.sub(pat, " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def find_direct_counterpart(sym_or_code: str, name_hint: str = "") -> dict | None:
+    """Given a Regular mutual fund scheme, find its exact AMFI Direct Growth twin."""
+    ensure_loaded()
+    rec = get_scheme(sym_or_code)
+    nm = (rec.get("name") if rec else "") or name_hint
+    if not nm or "direct" in nm.lower():
+        return None
+    target_key = _base_scheme_key(nm)
+    if not target_key:
+        return None
+    want_tokens = set(target_key.split())
+    best = None
+    with _lock:
+        for cand in _state["schemes"].values():
+            cnm = cand["name"].lower()
+            if "direct" not in cnm:
+                continue
+            ckey = _base_scheme_key(cnm)
+            if ckey == target_key:
+                score = 100 + (20 if "growth" in cnm else 0)
+            else:
+                ctok = set(ckey.split())
+                if not ctok:
+                    continue
+                overlap = len(want_tokens & ctok) / max(len(want_tokens | ctok), 1)
+                if overlap < 0.72:
+                    continue
+                score = int(overlap * 90) + (15 if "growth" in cnm else 0)
+            if best is None or score > best[0]:
+                best = (score, cand)
+    return _search_row(best[1]) if best else None
 
 
 def status() -> dict:

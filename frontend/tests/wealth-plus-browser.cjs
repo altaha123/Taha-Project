@@ -91,6 +91,7 @@ async function wire(context, state) {
     if (p === '/wealth/demo') return route.fulfill({ json: BOOK });
     if (p === '/wealth/demo/news' || p === '/wealth/news') return route.fulfill({ json: NEWS });
     if (p === '/wealth/demo/pulse' || p === '/wealth/pulse') return route.fulfill({ json: state.pulse || PULSE });
+    if (p === '/wealth/demo/radar' || p === '/wealth/advisor/radar') return route.fulfill({ json: { as_of: BOOK.as_of, summary: { total_securities: 1, equities: 1, mfs: 0, action_needed: 0, counts: { EXIT_REVIEW: 0, SWITCH_DIRECT: 0, TRIM_BOOK: 0, TAX_WAIT: 0, ADD_CONVICTION: 1, CORE_HOLD: 0 }, total_savings_spotted: 0 }, priority: [], dossiers: [], tax_clocks: [], mf_leaks: [], stress_presets: [], note: '' } });
     if (!p.startsWith('/wealth/')) return route.fulfill({ status: 404, json: { detail: 'not here' } });
     if (m === 'GET') state.gets.push({ p, desk });
     else state.writes.push({ m, p, desk, body: m === 'DELETE' && !req.postData() ? {} : body() });

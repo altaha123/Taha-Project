@@ -23,6 +23,7 @@ import pytest
 
 import accounts
 import wealth as W
+import wealth_advisor as WA
 import wealth_billing as WB
 import wealth_cas as WC
 import wealth_insights as WI
@@ -336,3 +337,56 @@ def test_model_portfolio_crud_and_multi_client_rebalance():
     assert by_s["MF:122639"]["action"] == "BUY" and by_s["MF:122639"]["qty"] == pytest.approx(5000.0)
     assert 0 <= rc["alignment"] < 100
     assert "Core Growth" in rc["whatsapp"]
+
+
+# ── 8. Advisor Decision Engine, LTCG Tax Clock, MF Leaks, Stress Lab & MRI ──
+
+def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
+    u = _make_user("adv@example.com")
+    W.save_desk(u["id"], {"display_name": "Riya", "firm": "Apex RIA", "reg_kind": "ria", "registration": "INA000012345"})
+    # Client bought TCS 345 days ago (20 days from LTCG!), holds a weak stock (BADCO) AND a Regular-plan MF!
+    as_of = W.today()
+    d_345 = (as_of - dt.timedelta(days=345)).isoformat()
+    d_old = (as_of - dt.timedelta(days=420)).isoformat()
+    c = W.create_client(u["id"], {"name": "Dev Patel", "since": d_old})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 2000000, "on_date": d_old},
+        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": d_345},          # ₹1L gain -> LTCG in 20d!
+        {"kind": "buy", "symbol": "BADCO", "qty": 500, "price": 400, "on_date": d_old},         # Weak score -> EXIT_REVIEW
+        {"kind": "buy", "symbol": "MF:122640", "qty": 5000, "price": 70.0, "on_date": d_old},   # Regular Plan MF -> SWITCH_DIRECT
+    ])
+    quotes = {
+        "TCS": {"symbol": "TCS", "ltp": 4000, "prev_close": 3980, "name": "TCS", "sector": "IT", "score": 72},
+        "BADCO": {"symbol": "BADCO", "ltp": 310, "prev_close": 315, "name": "Bad Co", "sector": "Retail", "score": 28},
+        "MF:122640": {"symbol": "MF:122640", "ltp": 80.0, "prev_close": 79.5,
+                      "name": "Parag Parikh Flexi Cap Fund - Regular Plan - Growth",
+                      "amc": "PPFAS Mutual Fund", "sector": "Flexi Cap MF"},
+    }
+    book = W.compute_book(W.load(u["id"]), quotes, on=as_of.isoformat())
+    radar = WA.build_radar(book, scan_rows=[
+        {"symbol": "TCS", "position_score": 72, "sector": "IT"},
+        {"symbol": "BADCO", "position_score": 28, "sector": "Retail"},
+    ], fundamentals={}, mf_ownership={}, on=as_of.isoformat())
+
+    by_s = {d["symbol"]: d for d in radar["dossiers"]}
+    assert by_s["BADCO"]["verdict"] == "EXIT_REVIEW"
+    assert by_s["MF:122640"]["verdict"] == "SWITCH_DIRECT"
+    assert by_s["MF:122640"]["direct_counterpart"]["symbol"] == "MF:122639"
+    assert len(radar["mf_leaks"]) == 1 and radar["mf_leaks"][0]["annual_saving"] > 3000
+    assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == 20
+    assert radar["tax_clocks"][0]["tax_saved"] == pytest.approx(7500.0)
+
+    # Stress Test Lab
+    st = WA.stress_test(book, "crash_20")
+    assert st["summary"]["delta_aum"] < 0 and len(st["clients"]) == 1
+
+    # Portfolio MRI
+    mri = WA.client_mri(book["clients"][0], radar, desk=book["desk"])
+    assert mri["grade"] in ("A+", "A", "B+", "B", "C", "D")
+    assert mri["savings"]["annual_mf_leak"] > 3000
+    assert mri["savings"]["ltcg_wait"] == pytest.approx(7500.0)
+    assert len(mri["pillars"]) == 5 and len(mri["roadmap"]) >= 2
+
+    # Deterministic AI Research Memo fallback (no API key required)
+    memo = WA.ai_research_memo(by_s["BADCO"], desk=book["desk"])
+    assert memo["source"] == "quantitative" and len(memo["bullets"]) >= 2
