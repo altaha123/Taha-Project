@@ -231,6 +231,21 @@ const POINTS = { trend: 2, ray: 2, xline: 2, infoline: 2, arrowline: 2, angle: 2
       await page.waitForTimeout(3600);
       assert.equal(await page.evaluate(() => AltahaCharts.health()), null, 'a healthy chart reads healthy');
       assert.equal(await page.isVisible('.cw-toast.on'), false, 'and nothing was redrawn behind the reader');
+      /* A wheel zoom and a drag leave the visible range between whole bars,
+         where the library's logicalToCoordinate answers 0. The drawings
+         must stay painted and the watchdog quiet, with the zoom kept. */
+      const ink = () => page.evaluate(() => {
+        const c = document.getElementById('cw-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+        let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 40) n++; return n;
+      });
+      assert.ok(await ink() > 0, 'the line is painted before zooming');
+      await page.mouse.move(box.x + box.width * 0.5, box.y + box.height * 0.6);
+      for (let i = 0; i < 4; i++) { await page.mouse.wheel(0, -200); await page.waitForTimeout(120); }
+      await page.mouse.down(); await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.6, { steps: 8 }); await page.mouse.up();
+      await page.waitForTimeout(3600);
+      assert.ok(await ink() > 0, 'the line is still painted after zooming and panning');
+      assert.equal(await page.evaluate(() => AltahaCharts.health()), null, 'a zoomed chart reads healthy');
+      assert.equal(await page.isVisible('.cw-toast.on'), false, 'and a zoom is not taken for a blank chart');
       await page.evaluate(() => { const t = document.querySelector('#cw-price table'); t.closest('div').remove(); });
       await page.waitForFunction(() => AltahaCharts.health() === null && document.querySelector('#cw-price table'), null, { timeout: 8000 });
       assert.equal((await state(page)).drawings, 1, 'drawings survive the rebuild');
