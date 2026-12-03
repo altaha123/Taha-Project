@@ -731,7 +731,7 @@ a.fh-sym:hover{ color:var(--highlight-text); text-decoration:underline }
 .fh-more[hidden]{ display:none }
 
 .fh-find{ display:block; box-sizing:border-box; width:calc(100% - 32px); max-width:360px; height:var(--control-h); margin:0 16px 12px; padding:0 12px;
-  border:1px solid var(--border); border-radius:var(--r-control); background:var(--bg); color:var(--text-primary); font:400 var(--fs-small)/1 var(--font-sans) }
+  border:1px solid var(--border); border-radius:var(--r-control); background:var(--bg); color:var(--text-primary); font:400 var(--fs-small)/var(--lh-none) var(--font-sans) }
 .fh-find:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px }
 .fh-tbl{ width:100%; border-collapse:collapse; font-size:var(--fs-small) }
 .fh-tbl th{ padding:6px 12px; border-top:1px solid var(--border); background:var(--surface-raised); text-align:left;

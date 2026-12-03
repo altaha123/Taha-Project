@@ -15,7 +15,9 @@
        separately, not dropped — otherwise the weights silently fail to
        reconcile against the fund's real book.
      · scheme weights must NOT be added together. A company held by two
-       schemes has two weights of two different portfolios.
+       schemes has two weights of two different portfolios, so neither is
+       shown: the one percentage is a holding's share of the house's listed
+       equity, by sector and by stock, and each column adds up to 100.
      · the monthly cadence and its lag must be on the page. */
 const fs = require('node:fs'), path = require('node:path'),
       http = require('node:http'), assert = require('node:assert/strict');
@@ -119,48 +121,81 @@ async function openTab(page, id) {
   assert.match(cover, /full holdings/i);
 
   // ── One fund house ───────────────────────────────────────────────────────
+  // One summary line, then the same book twice: by sector and by stock.
   await page.locator('.iv-card').first().click();
-  await page.locator('.iv-pos').first().waitFor();
+  await page.locator('#fh-rows tr').first().waitFor();
 
   const asof = await page.locator('.iv-asof').innerText();
   assert.match(asof, /August 2026/);
   assert.match(asof, /six weeks/i);
+  // The headline is what the house holds in listed shares, in rupees: the
+  // five positions add up to 711.72 crore, shown to the crore, and the Gold
+  // ETF's 191.81 is not in it.
+  assert.match(asof, /₹712 cr\b/i, 'the headline is not the sum of the listed positions');
+  assert.match(asof, /5 listed companies/);
+  assert.match(asof, /4 sectors/);
 
   // ── A debt holding must never be an equity position ──────────────────────
-  const listText = await page.locator('.iv-list').first().innerText();
-  assert.ok(!/National Housing Bank/i.test(listText),
+  const stocks = page.locator('#fh-rows tr');
+  const listText = await page.locator('.fh-tbl').innerText();
+  assert.ok(!/National Housing Bank/i.test(await page.locator('#funds-body').innerText()),
     'a debenture in the same workbook must not appear as an equity position');
   assert.match(listText, /RELIANCE/);
   assert.match(listText, /Reliance Industries Limited/);
+  assert.equal(await stocks.count(), 5);
 
-  // ── Scheme weights are shown but NEVER summed ────────────────────────────
-  // BHEL is held by two schemes, at 2.01% of one and 3.33% of the other. The
-  // headline must be the rupee value, not 5.34%.
-  const bhel = page.locator('.iv-pos', { hasText: 'BHEL' }).first();
-  assert.match(await bhel.locator('.mv').innerText(), /2 schemes/);
-  const headline = await bhel.locator('.iv-pos-head .vv').innerText();
-  assert.match(headline, /₹/, 'the headline across a house is a rupee value');
-  assert.ok(!/%/.test(headline),
-    'two scheme weights of two different portfolios must not be added into one percentage');
-  const weights = (await bhel.locator('.iv-parts .vv').allInnerTexts()).map(num);
-  assert.deepEqual(weights.sort((a, b) => a - b), [2.01, 3.33]);
-  // Each weight is attached to the scheme it belongs to.
-  const bhelParts = await bhel.locator('.iv-parts').innerText();
-  assert.match(bhelParts, /Large Cap Fund/);
-  assert.match(bhelParts, /Mid Cap Fund/);
+  // ── Scheme weights are NEVER summed, and no longer shown ─────────────────
+  // BHEL is held by two schemes, at 2.01% of one and 3.33% of the other.
+  // Neither weight is on the page, and nor is their sum: the one percentage
+  // shown is BHEL's rupee value over the house's listed equity, 141.63 of
+  // 711.72 crore.
+  const bhel = stocks.filter({ hasText: 'BHEL' });
+  assert.match(await bhel.locator('.fh-v').innerText(), /₹/, 'a position across a house is a rupee value');
+  assert.equal(num(await bhel.locator('.fh-p').innerText()), 19.9);
+  const bookText = await page.locator('#funds-body').innerText();
+  for (const never of ['5.34', '2.01', '3.33', 'Large Cap Fund', 'Mid Cap Fund']) {
+    assert.ok(!bookText.includes(never), `a scheme weight or a scheme name is on the page (${never})`);
+  }
+  // One share of one total, so the column adds up.
+  const shares = (await stocks.locator('.fh-p').allInnerTexts()).map(num);
+  assert.ok(Math.abs(shares.reduce((a, b) => a + b, 0) - 100) < 0.2, 'the shares of equity do not add up to 100: ' + shares);
 
   // Positions are ranked by what the house actually holds, in rupees.
-  const values = await page.locator('.iv-list').first()
-    .locator('.iv-pos-head .vv').allInnerTexts();
-  const nums = values.map(num);
+  const nums = (await stocks.locator('.fh-v').allInnerTexts()).map(num);
   assert.deepEqual(nums, [...nums].sort((a, b) => b - a),
     'positions must be ranked by value across the house');
+  assert.deepEqual(await stocks.locator('.fh-sym').allInnerTexts(), ['ICICIBANK', 'RELIANCE', 'BHEL', 'HDFCBANK', 'LT']);
 
-  // ── An unmatched ISIN is shown, not dropped ──────────────────────────────
-  const other = page.locator('.iv-list.is-gone');
-  assert.equal(await other.locator('.iv-pos').count(), 1);
-  assert.match(await other.innerText(), /Gold ETF/);
-  assert.match(await page.locator('.iv-sub').innerText(), /reconcile/i);
+  // ── The same book by sector ──────────────────────────────────────────────
+  // Two banks make one row; it is the largest, and it opens to its stocks.
+  const sectors = page.locator('#fh-secs .fh-sec');
+  assert.deepEqual(await sectors.locator('summary .fh-nm').allInnerTexts(),
+    ['Banks', 'Petroleum Products', 'Electrical Equipment', 'Construction']);
+  const banks = sectors.first();
+  assert.match(await banks.locator('summary .fh-n').innerText(), /2 stocks/);
+  assert.equal(num(await banks.locator('summary .fh-p').innerText()), 50.1);
+  assert.equal(await banks.locator('.fh-sub').isVisible(), false, 'a sector opened by itself');
+  await banks.locator('summary').click();
+  assert.deepEqual(await banks.locator('.fh-sub .fh-sym').allInnerTexts(), ['ICICIBANK', 'HDFCBANK']);
+  const sectorShares = (await sectors.locator('summary .fh-p').allInnerTexts()).map(num);
+  assert.ok(Math.abs(sectorShares.reduce((a, b) => a + b, 0) - 100) < 0.2, 'the sectors do not add up to 100: ' + sectorShares);
+
+  // The find box narrows the stocks by name, symbol or sector, and says so
+  // when nothing matches.
+  await page.locator('#fh-find').fill('bank');
+  assert.deepEqual(await stocks.locator('.fh-sym').allInnerTexts(), ['ICICIBANK', 'HDFCBANK']);
+  await page.locator('#fh-find').fill('zzz');
+  assert.match(await page.locator('#fh-rows .fh-none').innerText(), /No holding matches/);
+  await page.locator('#fh-find').fill('');
+  assert.equal(await stocks.count(), 5);
+
+  // ── An unmatched ISIN is counted, not dropped ────────────────────────────
+  // The Gold ETF is not an NSE-listed share. It is not a position and not in
+  // the total, and the page says how much sits outside it.
+  const also = await page.locator('.fh-note', { hasText: 'Also held' }).innerText();
+  assert.match(also, /₹192 cr\b/i);
+  assert.match(also, /\b1 holdings? that (are|is) not/);
+  assert.match(also, /Not counted above/i);
 
   // ── The pack it came from is one click away ──────────────────────────────
   assert.ok(await page.locator('.iv-asof a[href*="barodabnpparibasmf"]').count() >= 1);
@@ -206,7 +241,7 @@ async function openTab(page, id) {
   const settled = page2.locator('#funds-body .iv-empty:not(.is-loading)');
   await settled.waitFor();
   assert.match(await settled.innerText(), /No fund house portfolio has been read/i);
-  assert.equal(await page2.locator('#funds-body .iv-pos').count(), 0);
+  assert.equal(await page2.locator('#funds-body .fh-block, #funds-body .iv-card').count(), 0);
 
   assert.deepEqual(errors, [], 'page errors: ' + errors.join('\n'));
   await browser.close();

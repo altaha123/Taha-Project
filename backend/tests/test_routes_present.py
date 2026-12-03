@@ -350,6 +350,7 @@ GET     /weekly
 GET     /weekly/issues
 GET     /wow-order
 GET     /wow-orders
+GET     /wow-orders/history
 """
 
 # The routers main.py carries on without if they fail to import.

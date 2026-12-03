@@ -144,8 +144,11 @@ const logoAsks = [];
       assert.match(await first.locator('.pf-price').innerText(), /₹784\.78/);
       assert.match(await first.locator('.pf-price').innerText(), /\+1\.00% today/);
       assert.match(await first.locator('.pf-val').innerText(), /₹51,795/);
-      assert.match(await first.locator('.pf-val').innerText(), /\+₹4,708.*\+10\.0%/s);
-      assert.equal(await first.locator('.pf-val .pf-pl.up').count(), 1, 'a profit is not shown as one');
+      // On a wide screen profit and loss has a column of its own, so neither it
+      // nor the value is cut short; the copy under the value is for a phone.
+      assert.match(await first.locator('.pf-plc').innerText(), /\+₹4,708.*\+10\.0%/s);
+      assert.equal(await first.locator('.pf-plc b.up').count(), 1, 'a profit is not shown as one');
+      assert.equal(await first.locator('.pf-val .pf-pl').isVisible(), false, 'profit and loss is on the row twice');
 
       // 2 · The board adds up what is on screen.
       const board = await page.locator('#pf_board').innerText();
@@ -185,8 +188,8 @@ const logoAsks = [];
       await last.locator('.pf_buy').fill('250');
       await page.waitForFunction(() => /₹200\.00/.test([...document.querySelectorAll('#pf_rows .pfrow')].pop().querySelector('.pf-price').textContent));
       assert.match(await last.locator('.pf-name').innerText(), /Wipro Limited/);
-      assert.match(await last.locator('.pf-val').innerText(), /−₹500.*−20\.0%/s);
-      assert.equal(await last.locator('.pf-val .pf-pl.dn').count(), 1, 'a loss is not shown as one');
+      assert.match(await last.locator('.pf-plc').innerText(), /−₹500.*−20\.0%/s);
+      assert.equal(await last.locator('.pf-plc b.dn').count(), 1, 'a loss is not shown as one');
 
       // Removing a row takes it out of the draft.
       await last.locator('.pfdel').click();
@@ -240,6 +243,9 @@ const logoAsks = [];
         const overlap = !(del.x + del.width <= b.x || b.x + b.width <= del.x || del.y + del.height <= b.y || b.y + b.height <= del.y);
         assert.equal(overlap, false, `the remove button covers ${sel}`);
       }
+      // A phone has no room for that column: profit and loss sits under the value.
+      assert.equal(await card.locator('.pf-plc').isVisible(), false, 'the profit column is on a phone');
+      assert.match(await card.locator('.pf-val .pf-pl').innerText(), /\+₹4,708.*\+10\.0%/s);
       await card.locator('.pf_qty').fill('70');
       assert.match(await card.locator('.pf-val').innerText(), /₹54,935/, 'typing a quantity did not update the value');
       await page.screenshot({ path: path.join(output, 'phone.png'), fullPage: false });
