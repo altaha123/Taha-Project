@@ -151,10 +151,14 @@
      feed's image host, keyed by NSE symbol; where it has none (it answers
      403) the image removes itself and the two initials under it show. */
   var LOGO_HOST = 'https://images.dhan.co/symbol/';
+  function safeUrl(u) {
+    var s = String(u || '').trim();
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
   function logo(sym, cls) {
     var s = String(sym || '').toUpperCase();
-    return '<span class="wd-logo' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><i>' + esc(s.replace(/[^A-Z0-9]/g, '').slice(0, 2)) + '</i>' +
-      '<img loading="lazy" decoding="async" alt="" src="' + LOGO_HOST + encodeURIComponent(s) + '.png" onerror="this.remove()"></span>';
+    var img = /^MF:/i.test(s) ? '' : '<img loading="lazy" decoding="async" alt="" src="' + LOGO_HOST + encodeURIComponent(s) + '.png" onerror="this.remove()">';
+    return '<span class="wd-logo' + (cls ? ' ' + cls : '') + '" aria-hidden="true"><i>' + esc(s.replace(/[^A-Z0-9]/g, '').slice(0, 2)) + '</i>' + img + '</span>';
   }
 
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
@@ -293,7 +297,7 @@
       S.view = 'client';
       S.cid = parseInt(h[1], 10);
       S.ctab = CTABS.some(function (t) { return t[0] === h[2]; }) ? h[2] : 'holdings';
-    } else if (['overview', 'insights', 'clients', 'calls', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
+    } else if (['overview', 'insights', 'clients', 'calls', 'models', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
       S.view = v;
     } else {
       S.view = 'overview';
@@ -618,6 +622,10 @@
     if (!root) return;
     CHARTS = {};
     root.classList.toggle('wd-private', S.priv);
+    // Shield real client portfolios from third-party session replay while
+    // keeping the public landing page and sample demo visible.
+    if (S.mode === 'desk' || S.mode === 'portal') root.setAttribute('data-private', '');
+    else root.removeAttribute('data-private');
     if (S.mode === 'portal') { root.innerHTML = portalFrame(); after(root); return; }
     if (!S.book) return;
     root.innerHTML = deskBar() + P.banners() + demoBanner() + '<nav class="wd-tabs" id="wd-tabs" aria-label="Wealth desk">' + tabsHTML() + '</nav>' +
@@ -648,6 +656,7 @@
     measureChrome();
     ensureNews();
     P.after(root);
+    PRO.after(root);
   }
 
   function paintTabs() {
@@ -668,7 +677,7 @@
       '<div class="wd-who"><p class="wd-kick">Wealth desk' + (b.demo ? ' · sample' : '') + (acc.owner === false ? ' · ' + esc(acc.role === 'partner' ? 'you are a partner' : 'view only') : '') + '</p>' +
         '<h1>' + esc(d.display_name || 'Your desk') + '</h1>' +
         '<small>' + esc(d.firm || '') + (d.firm ? ' · ' : '') + reg + '</small></div>' +
-      '<div class="wd-bar-r">' + pend + P.deskPicker() +
+      '<div class="wd-bar-r">' + pend + PRO.planPill() + P.deskPicker() +
         '<button type="button" class="wd-find" data-act="palette" aria-label="Search the desk" title="Search clients, stocks and actions">' + ic('search') + '<span>Search</span><kbd>' + P.modKey() + 'K</kbd></button>' +
         '<button type="button" class="wd-ic" data-act="privacy" aria-pressed="' + S.priv + '" title="' + (S.priv ? 'Show amounts and names' : 'Hide amounts and names (for screen-sharing)') +
           '" aria-label="' + (S.priv ? 'Show amounts and names' : 'Hide amounts and names') + '">' + ic(S.priv ? 'eyeoff' : 'eye') + '</button>' +
@@ -689,7 +698,7 @@
     var due = (b && b.clients || []).filter(function (c) { return c.status !== 'closed' && c.fee && c.fee.overdue && c.fee.total > 0.5; }).length;
     var hot = S.news && S.news.counts ? S.news.counts.material : 0;
     var tabs = [['overview', 'Overview', 'home', alerts], ['clients', 'Clients', 'users', 0], ['calls', 'Recommendations', 'target', 0],
-                ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['insights', 'Insights', 'pulse', 0], ['settings', 'Desk', 'gear', 0]];
+                ['models', 'Rebalance', 'swap', 0], ['news', 'News', 'news', hot], ['fees', 'Commission', 'coins', due], ['insights', 'Insights', 'pulse', 0], ['settings', 'Desk', 'gear', 0]];
     if (S.shared && S.shared.length) tabs.push(['mine', 'Shared with me', 'share', 0]);
     var cur = S.view === 'client' ? 'clients' : S.view;
     return tabs.map(function (t) {
@@ -703,6 +712,7 @@
       case 'clients': return clientsView();
       case 'client': return clientView(clientById(S.cid));
       case 'calls': return callsView();
+      case 'models': return PRO.modelsView();
       case 'news': return newsView();
       case 'fees': return feesView();
       case 'insights': return P.insightsView();
@@ -734,7 +744,7 @@
         '<p class="wd-big pv" data-count="' + num(t.aum) + '" data-fmt="inr">' + esc(inr(t.aum, 0)) + '</p>' +
         '<div class="wd-hero-sub">' +
           '<span class="wd-pill ' + tone(t.day_change) + '">' + pv(esc(signed(t.day_change, 0))) + ' today · ' + esc(pct(t.day_pct)) + '</span>' +
-          marketPill(b) + '<span class="wd-pill">' + plural(t.active, 'active client') + '</span></div></div>' +
+          marketPill(b) + '<span class="wd-pill">' + plural(t.active, 'active client') + '</span></div>' + PRO.assetMixBar(t.asset_mix) + '</div>' +
       '<div class="wd-hero-chart"><div class="wd-chart-k"><span>Last ' + (b.spark.values.length || 30) + ' sessions</span><span class="pv">' +
         esc(b.spark.values.length ? pct(100 * (b.spark.values[b.spark.values.length - 1] / b.spark.values[0] - 1)) : '') + '</span></div>' +
         area(b.spark.values, b.spark.dates, { label: 'Book value over the last sessions' }) + '</div>' +
@@ -815,7 +825,10 @@
     var max = Math.max.apply(null, rows.map(function (r) { return num(r.value); })) || 1;
     return '<div class="wd-bars">' + rows.map(function (r, i) {
       var who = r.clients.slice(0, 4).map(function (c) { return '<span class="wd-av sm c-' + esc(c.color) + '" title="' + esc(c.name) + '">' + esc(initials(c.name)) + '</span>'; }).join('');
-      return '<div class="wd-barrow"><div class="nm">' + logo(r.symbol, 'sm') + '<b><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + '</a></b>' +
+      var symLbl = PRO.isMf(r.symbol)
+        ? '<b>' + esc(r.name || r.symbol) + '</b><span class="wdp-mf-pill">MF</span>'
+        : '<b><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + '</a></b>';
+      return '<div class="wd-barrow"><div class="nm">' + logo(r.symbol, 'sm') + symLbl +
         '<small><span class="wd-stack">' + who + '</span> ' + plural(r.clients.length, 'client') + '</small></div>' +
         '<div class="wd-track"><i style="width:' + (100 * num(r.value) / max).toFixed(1) + '%;--i:' + i + '"></i></div>' +
         '<div class="v pv">' + esc(short(r.value)) + '<small class="' + tone(r.pnl_pct) + '">' + esc(pct(r.pnl_pct, 1)) + '</small></div></div>';
@@ -979,7 +992,8 @@
   function newsItemHTML(i) {
     var press = i.kind === 'press', also = i.also || [];
     var by = i.brief ? '<span class="wd-nby" title="Written by Claude from the filing’s own text">' + ic('spark') + '<span class="wd-sr">Written by Claude</span></span>' : '';
-    var src = i.url ? '<a class="wd-nsrc" href="' + esc(i.url) + '" target="_blank" rel="noopener noreferrer">' + (press ? 'Read' : esc(i.source)) + ' ↗</a>' : '';
+    var uSafe = safeUrl(i.url);
+    var src = uSafe ? '<a class="wd-nsrc" href="' + esc(uSafe) + '" target="_blank" rel="noopener noreferrer">' + (press ? 'Read' : esc(i.source)) + ' ↗</a>' : '';
     var text;
     if (i.title) text = '<p class="wd-ntitle">' + esc(i.title) + '</p>' + (i.brief ? '<p class="wd-nbrief">' + esc(i.brief) + '</p>' : '');
     else if (i.brief) text = '<p class="wd-nbrief">' + esc(i.brief) + '</p>';
@@ -991,7 +1005,8 @@
     if (!press && (i.brief || also.length)) {
       more = '<details class="wd-nsrcs"><summary>' + (also.length ? plural(also.length + 1, 'filing') + ' on this' : 'What the exchange says') + '</summary>' +
         '<p>' + esc(i.headline) + '</p>' + also.map(function (a) {
-          return '<p>' + esc(a.headline) + (a.url ? ' <a href="' + esc(a.url) + '" target="_blank" rel="noopener noreferrer">' + esc(a.source) + ' ↗</a>' : '') +
+          var aSafe = safeUrl(a.url);
+          return '<p>' + esc(a.headline) + (aSafe ? ' <a href="' + esc(aSafe) + '" target="_blank" rel="noopener noreferrer">' + esc(a.source) + ' ↗</a>' : '') +
             ' · ' + esc(agoText(a.at)) + '</p>';
         }).join('') + '</details>';
     }
@@ -1169,12 +1184,14 @@
         '<div class="wd-terms"><span class="wd-chip dark">' + ic('coins') + esc(c.terms_label) + '</span>' +
           (c.portal && !ro ? '<span class="wd-chip dark" title="This client can see their portfolio when they sign in">' + ic('share') + 'Shared with client</span>' : '') +
           (ro ? '' : P.healthChip(c)) +
+          (ro ? '' : '<button type="button" class="wdp-present" data-act="pro-boardroom" data-id="' + c.id + '" title="Open full-screen Boardroom presentation deck">' + ic('spark') + 'Present</button>') +
           (c.tags || []).map(function (x) { return '<span class="wd-chip dark">' + esc(x) + '</span>'; }).join('') + '</div>' +
         '<div class="wd-cvals"><div class="wd-cv"><small>Value today</small><p class="wd-big pv" data-count="' + num(c.value) + '">' + esc(inr(c.value, 0)) + '</p></div>' +
           '<div class="wd-cv"><small>Profit</small><b class="pv ' + (num(c.profit) < 0 ? 'dn' : '') + '">' + esc(signed(c.profit, 0)) + '</b></div>' +
           '<div class="wd-cv"><small>Return</small><b>' + esc(pct(c.profit_pct, 1)) + '</b></div>' +
           '<div class="wd-cv"><small>XIRR</small><b title="' + (c.xirr == null ? 'Shown once the money has been in for 90 days' : 'Annualised, money-weighted') + '">' + (c.xirr == null ? '—' : esc(pct(c.xirr, 1))) + '</b></div>' +
           '<div class="wd-cv"><small>Today</small><b class="pv">' + esc(signed(c.day_change, 0)) + '</b></div></div>' +
+        PRO.assetMixBar(c.asset_mix) +
         P.goalBar(c) +
         '<div class="wd-acts">' + acts + '</div></div>' +
       '<div class="wd-hero-chart"><div class="wd-chart-k"><span>Value, last sessions</span><span class="pv">' + esc(short(c.capital)) + ' capital in</span></div>' +
@@ -1214,6 +1231,10 @@
   }
 
   function symCell(h, sub) {
+    if (PRO.isMf(h.symbol)) {
+      return '<div class="wd-symrow">' + logo(h.symbol) + '<div style="min-width:0"><b>' + esc(h.symbol) + '</b><span class="wdp-mf-pill">MF</span>' +
+        '<small>' + sub + (h.amc ? ' · ' + esc(h.amc) : '') + '</small></div></div>';
+    }
     return '<div class="wd-symrow">' + logo(h.symbol) + '<div style="min-width:0"><a href="stock.html?ticker=' + encodeURIComponent(h.symbol) + '"><b>' + esc(h.symbol) + '</b></a>' +
       scoreChip(h.score) + '<small>' + sub + '</small></div></div>';
   }
@@ -1346,8 +1367,9 @@
     var latest = hist.length ? hist[0].id : null;
     var list = hist.length ? '<ul class="wd-stl">' + hist.map(function (s) {
       var lvl = t.basis === 'realised' ? s.level_realised : s.level_total;
-      var acts = ro ? '' : (s.status === 'due' ? '<button type="button" class="wd-btn sm" data-act="mark" data-sid="' + s.id + '">Mark paid</button>' : '') +
-        (s.id === latest ? '<button type="button" class="wd-btn sm ghost" data-act="undo" data-sid="' + s.id + '">Undo</button>' : '');
+      var invBtn = num(s.amount) > 0.5 ? '<button type="button" class="wd-btn sm ghost" data-act="pro-invoice" data-sid="' + s.id + '">' + ic('bill') + 'GST Invoice</button>' : '';
+      var acts = invBtn + (ro ? '' : (s.status === 'due' ? '<button type="button" class="wd-btn sm" data-act="mark" data-sid="' + s.id + '">Mark paid</button>' : '') +
+        (s.id === latest ? '<button type="button" class="wd-btn sm ghost" data-act="undo" data-sid="' + s.id + '">Undo</button>' : ''));
       return '<li><span><b>' + esc(day(s.period_start)) + ' → ' + esc(day(s.period_end)) + '</b><small>Profit level ' + pv(esc(signed(lvl, 0))) +
         (s.paid_on ? ' · paid ' + esc(day(s.paid_on)) : '') + (s.note ? ' · ' + esc(s.note) : '') + '</small></span>' +
         '<span class="amt"><span class="pv">' + esc(inr(s.amount)) + '</span> <span class="wd-pst ' + esc(s.status) + '">' + esc(s.status === 'nil' ? 'nothing due' : s.status) + '</span></span>' +
@@ -1493,7 +1515,9 @@
         return '<li><span style="display:flex;gap:10px;align-items:center;min-width:0"><span class="wd-av sm c-' + esc(s.client_color) + '">' + esc(initials(s.client_name)) + '</span>' +
           '<span style="min-width:0"><b class="pv">' + esc(s.client_name) + '</b><small>' + esc(day(s.period_start)) + ' → ' + esc(day(s.period_end)) + (s.paid_on ? ' · paid ' + esc(day(s.paid_on)) : '') + '</small></span></span>' +
           '<span class="amt"><span class="pv">' + esc(inr(s.amount)) + '</span> <span class="wd-pst ' + esc(s.status) + '">' + esc(s.status === 'nil' ? 'nothing due' : s.status) + '</span></span>' +
-          '<span class="acts" style="display:flex;justify-content:flex-end">' + (s.status === 'due' ? '<button type="button" class="wd-btn sm" data-act="mark" data-sid="' + s.id + '">Mark paid</button>' : '') + '</span></li>';
+          '<span class="acts" style="display:flex;gap:6px;justify-content:flex-end">' +
+            (num(s.amount) > 0.5 ? '<button type="button" class="wd-btn sm ghost" data-act="pro-invoice" data-sid="' + s.id + '">' + ic('bill') + 'GST Invoice</button>' : '') +
+            (s.status === 'due' ? '<button type="button" class="wd-btn sm" data-act="mark" data-sid="' + s.id + '">Mark paid</button>' : '') + '</span></li>';
       }).join('') + '</ul></div>' : '<div class="wd-empty"><p style="margin:0">No invoices here.</p></div>') +
       '<p class="wd-note">' + esc(b.fee_note) + '</p>';
     return html;
@@ -1538,6 +1562,7 @@
         '<button type="button" class="wd-btn" data-act="export" data-what="fees">' + ic('download') + 'Fees</button>' +
         '<button type="button" class="wd-btn" data-act="export" data-what="gains">' + ic('download') + 'Capital gains</button></div></div></div>' +
       P.sharingPanel() +
+      PRO.settingsPanels() +
       '<div class="wd-panel" style="margin-top:16px"><h3>Hand-set prices</h3>' + prices + '</div>' +
       P.activityPanel() +
       '<div class="wd-panel wd-danger" style="margin-top:16px"><h3>Close this desk</h3><p style="margin:0 0 12px;color:var(--text-secondary);font-size:var(--fs-body)">' +
@@ -1556,9 +1581,11 @@
       return '<button type="button" data-act="mine" data-v="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + esc(x.desk.display_name) + '</button>';
     }).join('') + '</div></div>' : '';
     var d = p.desk;
-    return pick + '<div class="wd-demo" style="border-style:solid"><span>' + ic('lock') + ' <b>' + esc(d.display_name) + '</b>' + (d.firm ? ' · ' + esc(d.firm) : '') +
-      (d.reg_short ? ' · ' + esc(d.reg_short) + ' ' + esc(d.registration) : '') + ' shares this portfolio with you. It is read-only, and only you can see it.</span></div>' +
-      clientView(p.client, true);
+    var banner = (d && d.branding)
+      ? PRO.portalBanner(p)
+      : '<div class="wd-demo" style="border-style:solid"><span>' + ic('lock') + ' <b>' + esc(d.display_name) + '</b>' + (d.firm ? ' · ' + esc(d.firm) : '') +
+        (d.reg_short ? ' · ' + esc(d.reg_short) + ' ' + esc(d.registration) : '') + ' shares this portfolio with you. It is read-only, and only you can see it.</span></div>';
+    return pick + banner + clientView(p.client, true);
   }
 
   function portalFrame() {
@@ -1576,6 +1603,13 @@
     S.mode = 'landing';
     var root = $('wd');
     root.classList.remove('wd-private');
+    root.removeAttribute('data-private');
+    var proHtml = PRO.landing();
+    if (proHtml) {
+      root.innerHTML = proHtml;
+      PRO.after(root);
+      return;
+    }
     root.innerHTML = '<section class="wd-land">' +
       '<div><p class="wd-kick">Altaha Wealth desk · for portfolio managers</p>' +
         '<h1>Every client. Every holding. <em>Your commission,</em> to the rupee.</h1>' +
@@ -1704,6 +1738,8 @@
         return '<label class="c-' + k + '"><input type="radio" name="color" value="' + k + '"' + ((c.color || 'gold') === k ? ' checked' : '') + ' aria-label="' + k + '"><i></i></label>';
       }).join('') + '</div></div>' +
       field('Tags <em>optional</em>', '<input name="tags" maxlength="200" value="' + esc((c.tags || []).join(', ')) + '" placeholder="HNI, Family, Retirement">', 'Separated by commas.') +
+      field('Client GSTIN <em>optional</em>', '<input name="gstin" maxlength="15" autocapitalize="characters" value="' + esc(c.gstin || '') + '" placeholder="27ABCDE1234F1Z5">', 'For GST tax invoices (auto-picks CGST+SGST vs IGST).') +
+      field('Client state code <em>optional</em>', '<input name="state_code" maxlength="2" inputmode="numeric" value="' + esc(c.state_code || '') + '" placeholder="27">', '2-digit GST state code (e.g. 27 = Maharashtra, 07 = Delhi).') +
       field('Private notes <em>optional</em>', '<textarea name="notes" maxlength="2000">' + esc(c.notes || '') + '</textarea>', 'Only you see these, never the client.', 'full') +
       P.goalFields(c) +
       '<fieldset class="wd-fieldset full"><legend>Fee terms</legend>' + termsFields(t, 't_') + '</fieldset>' +
@@ -1714,6 +1750,7 @@
 
   function readClient(fd) {
     return { name: fd.get('name'), code: fd.get('code'), email: fd.get('email'), phone: fd.get('phone'), city: fd.get('city'),
+             gstin: fd.get('gstin') || '', state_code: fd.get('state_code') || '',
              since: fd.get('since'), risk: fd.get('risk'), status: fd.get('status'), color: fd.get('color') || 'gold',
              tags: String(fd.get('tags') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean),
              notes: fd.get('notes'), portal: fd.get('portal') === 'on', terms: readTerms(fd, 't_'), goal: P.readGoal(fd) };
@@ -2029,7 +2066,8 @@
           '<th scope="col">Avg cost</th><th scope="col"><span class="wd-sr">Remove</span></th></tr></thead><tbody data-rows>' +
           rowHTML() + rowHTML() + rowHTML() + rowHTML() + '</tbody></table></div>' +
         '<div class="wd-addbar"><button type="button" class="wd-btn sm" data-more>' + ic('plus') + 'Add another row</button>' +
-          '<button type="button" class="wd-btn sm ghost" data-act="upload" data-id="' + c.id + '">' + ic('in') + 'Upload a file instead</button></div>' +
+          '<button type="button" class="wd-btn sm ghost" data-act="pro-mf" data-id="' + c.id + '">' + ic('spark') + 'Add Mutual Fund (AMFI)</button>' +
+          '<button type="button" class="wd-btn sm ghost" data-act="upload" data-id="' + c.id + '">' + ic('in') + 'Upload statement / CAS PDF</button></div>' +
         '<div class="wd-form">' + field('Bought on', '<input name="on_date" type="date" max="' + today() + '" value="' + today() + '">',
           'One date for all of them. You can correct any single purchase later.') + '</div>' +
         '<div class="wd-sum" data-total><span>Nothing entered yet</span><b></b></div>',
@@ -2110,7 +2148,9 @@
     modal({
       title: esc(c.name), color: c.color,
       body: '<div style="display:grid;gap:8px">' +
-        b('data-act="upload" data-id="' + c.id + '"', 'in', 'Upload a holdings statement') +
+        b('data-act="pro-boardroom" data-id="' + c.id + '"', 'spark', 'Present in Boardroom Mode (6-slide deck)') +
+        b('data-act="pro-mf" data-id="' + c.id + '"', 'plus', 'Add Indian Mutual Fund (AMFI live NAV)') +
+        b('data-act="upload" data-id="' + c.id + '"', 'in', 'Upload holdings statement or CAS PDF') +
         b('data-act="m-event" data-id="' + c.id + '" data-kind="buy"', 'up', 'Record a single buy') +
         b('data-act="m-event" data-id="' + c.id + '" data-kind="dividend"', 'coins', 'Record a dividend') +
         b('data-act="m-event" data-id="' + c.id + '" data-kind="split"', 'split', 'Record a bonus or split') +
@@ -2243,12 +2283,14 @@
           '<span class="wd-drop-ic">' + ic('in') + '</span><b>Drop the statement here, or choose a file</b>' +
           '<small>.xlsx or .csv · read on this device</small></label>' +
         '<p class="wd-err" data-status role="status"></p>' +
+        PRO.casBoxHTML(c) +
         '<details' + (opts.paste ? ' open' : '') + '><summary class="wd-link" style="display:inline-block;margin-bottom:8px">Or paste rows from a spreadsheet</summary>' +
           field('Rows', '<textarea name="text" rows="7" style="font-size:var(--fs-small)" placeholder="Symbol, Qty, Avg cost, Date\nRELIANCE, 50, 1250.50, 03/01/2025\nTCS, 12, 3305"></textarea>',
             'A header row is recognised by its words; without one the columns are symbol, quantity, average cost, date.', 'full') +
           '<button type="button" class="wd-btn sm" data-read>Read these rows</button></details>' +
-        '<p class="wd-note">' + ic('lock') + ' The file is opened in this browser. Only each holding’s stock, quantity and prices are sent, not the name, client code or anything else in the statement.</p>',
+        '<p class="wd-note">' + ic('lock') + ' Excel/CSV files stay in this browser; CAS PDFs are decrypted strictly in memory and never saved.</p>',
       wire: function (form) {
+        PRO.wireCasBox(form, c);
         var status = form.querySelector('[data-status]'), drop = form.querySelector('[data-drop]');
         function go(p) {
           status.style.color = 'var(--text-muted)';
@@ -2766,10 +2808,13 @@
   /* ── The statement ───────────────────────────────────────────────────── */
 
   function statement(c, desk) {
-    var f = c.fee || {}, t = c.terms || {};
-    var html = '<div class="ph"><div><small>' + esc(desk.firm || '') + (desk.reg_short ? ' · ' + esc(desk.reg_short) + ' ' + esc(desk.registration || '') : '') + '</small>' +
+    var f = c.fee || {}, t = c.terms || {}, br = (desk && desk.branding) || {};
+    var logoImg = safeUrl(br.logo_url) ? '<img src="' + esc(safeUrl(br.logo_url)) + '" alt="" style="height:36px;margin-bottom:6px;display:block">' : '';
+    var html = '<div class="ph"><div>' + logoImg + '<small>' + esc(desk.firm || '') + (desk.reg_short ? ' · ' + esc(desk.reg_short) + ' ' + esc(desk.registration || '') : '') +
+      (br.gstin ? ' · GSTIN ' + esc(br.gstin) : '') + '</small>' +
       '<h1>' + esc(c.name) + '</h1><small>' + esc(c.code) + ' · client since ' + esc(day(c.since)) + '</small></div>' +
-      '<div style="text-align:right"><b>Portfolio statement</b><br><small>As of ' + esc(day(S.book ? S.book.as_of : today())) + '<br>Prepared by ' + esc(desk.display_name || '') + '</small></div></div>' +
+      '<div style="text-align:right"><b>Portfolio statement</b><br><small>As of ' + esc(day(S.book ? S.book.as_of : today())) + '<br>Prepared by ' + esc(desk.display_name || '') +
+      (br.address ? '<br>' + esc(br.address) : '') + '</small></div></div>' +
       '<div class="sum"><div><small>Value</small><b>' + esc(inr(c.value, 0)) + '</b></div><div><small>Capital in</small><b>' + esc(inr(c.capital, 0)) + '</b></div>' +
       '<div><small>Profit</small><b>' + esc(signed(c.profit, 0)) + '</b></div><div><small>Return · XIRR</small><b>' + esc(pct(c.profit_pct, 1)) + ' · ' + (c.xirr == null ? '—' : esc(pct(c.xirr, 1))) + '</b></div></div>' +
       '<h2>Holdings</h2><table><thead><tr><th>Stock</th><th>Qty</th><th>Avg cost</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Weight</th></tr></thead><tbody>' +
@@ -2785,8 +2830,9 @@
         return '<tr><td>' + esc(day(s.period_start)) + ' → ' + esc(day(s.period_end)) + '</td><td>' + esc(inr(s.amount)) + '</td><td>' + esc(s.status === 'nil' ? 'nothing due' : s.status) + (s.paid_on ? ' ' + esc(day(s.paid_on)) : '') + '</td></tr>';
       }).join('') + '</tbody></table>';
     }
-    html += '<p class="fine">Prices are delayed daily closes. Return is profit on time-weighted capital; XIRR is annualised and money-weighted. ' +
-      'This statement was prepared by your portfolio manager using Altaha Screener, which does not advise on or hold your money.</p>';
+    html += '<p class="fine">Prices are delayed daily closes (AMFI daily NAVs for mutual funds). Return is profit on time-weighted capital; XIRR is annualised and money-weighted. ' +
+      (br.footer_note ? esc(br.footer_note) + ' ' : '') +
+      (br.white_label ? 'Prepared by ' + esc(desk.firm || desk.display_name || 'your portfolio manager') + '.' : 'This statement was prepared by your portfolio manager using Altaha Screener, which does not advise on or hold your money.') + '</p>';
     return html;
   }
 
@@ -2922,6 +2968,7 @@
       case 'setup-back': S.step = 1; setupView(); return;
       case 'start-setup': S.step = 1; S.desk = null; setLocal(DESK_KEY, ''); setupView(); return;
     }
+    if (PRO.act(el, c)) return;
     P.act(el, c);
   }
 
@@ -2995,14 +3042,16 @@
   /* wealth-plus.js draws everything added on top of the book. It gets this
      file's helpers and hands back its views; were it ever missing, the desk
      still opens, without them. */
-  var KIT = { S: S, $: $, countUps: countUps, esc: esc, finite: finite, num: num, inr: inr, px: px, signed: signed, short: short, pct: pct, qty: qty,
+  var KIT = { S: S, API: API, $: $, countUps: countUps, esc: esc, finite: finite, num: num, numv: numv, safeUrl: safeUrl,
+    inr: inr, px: px, signed: signed, short: short, pct: pct, qty: qty,
     tone: tone, day: day, dshort: dshort, monthLabel: monthLabel, MON: MON, today: today, initials: initials, logo: logo,
     plural: plural, toast: toast, ic: ic, api: api, go: go, reload: reload, render: render, patch: patch, clients: clients,
     clientById: clientById, recById: recById, pv: pv, spark: spark, area: area, donut: donut, kpi: kpi, field: field, opt: opt,
     modal: modal, closeModal: closeModal, confirmModal: confirmModal, waNumber: waNumber, waLink: waLink, firstName: firstName,
     track: track, signedIn: signedIn, auth: auth, local: local, setLocal: setLocal, scoreChip: scoreChip, still: still,
     openDesk: openDesk, boot: boot, setupView: setupView, recModal: recModal, clientModal: clientModal, setPrivacy: setPrivacy,
-    exportCsv: exportCsv, repaintCards: repaintCards, segOn: segOn, loadBook: loadBook, DESK_KEY: DESK_KEY, isDemo: isDemo };
+    exportCsv: exportCsv, repaintCards: repaintCards, segOn: segOn, loadBook: loadBook, DESK_KEY: DESK_KEY, isDemo: isDemo,
+    reviewModal: reviewModal, printStatement: printStatement, wireCharts: wireCharts };
   var NOP = function () { return ''; };
   var P = { banners: NOP, deskPicker: NOP, modKey: function () { return 'Ctrl '; }, insightsView: NOP, briefRow: NOP, heatPanel: NOP,
     healthBadge: NOP, goalLine: NOP, layoutToggle: NOP, clientTable: NOP, healthChip: NOP, goalBar: NOP,
@@ -3011,6 +3060,13 @@
   if (typeof window.AltahaWealthPlus === 'function') {
     try { var made = window.AltahaWealthPlus(KIT); Object.keys(made).forEach(function (k) { P[k] = made[k]; }); }
     catch (e) { if (window.console) console.error('wealth-plus', e); }
+  }
+  var PRO = { isMf: function () { return false; }, assetMixBar: NOP, planPill: NOP, landing: NOP, casBoxHTML: NOP,
+    wireCasBox: function () {}, modelsView: NOP, settingsPanels: NOP, portalBanner: NOP,
+    act: function () { return false; }, after: function () {} };
+  if (typeof window.AltahaWealthPro === 'function') {
+    try { var madePro = window.AltahaWealthPro(KIT); Object.keys(madePro).forEach(function (k) { PRO[k] = madePro[k]; }); }
+    catch (e) { if (window.console) console.error('wealth-pro', e); }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

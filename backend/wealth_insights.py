@@ -320,10 +320,18 @@ def tax_of(st: W.State, prices: dict, on: str) -> dict:
         h["qty"] = _r(h["qty"], 4)
     turning.sort(key=lambda t: (t["days"], -t["gain"]))
     harvest_total = sum(h["loss"] for h in harvest)
-    # What harvesting every loss would take off the estimate, at most.
-    harvest_saving = min(tax_st + tax_lt,
-                         STCG_RATE / 100 * min(harvest_total, max(net_st, 0.0))
-                         + LTCG_RATE / 100 * max(min(harvest_total - max(net_st, 0.0), taxable_lt), 0.0))
+    # Under India's Income Tax Act (Sec 70(3)): short-term losses set off
+    # against short-term gains first and then long-term gains; long-term
+    # losses can ONLY set off against long-term gains (never 20% STCG).
+    st_loss = sum(h["short"] for h in harvest)
+    lt_loss = sum(h["long"] for h in harvest)
+    st_used_on_st = min(st_loss, max(net_st, 0.0))
+    st_left = max(st_loss - st_used_on_st, 0.0)
+    after_st = max(net_st - st_used_on_st, 0.0)
+    after_lt = max(net_lt - (st_left + lt_loss), 0.0)
+    tax_after = (STCG_RATE / 100 * after_st
+                 + LTCG_RATE / 100 * max(after_lt - LTCG_EXEMPT, 0.0))
+    harvest_saving = max(0.0, (tax_st + tax_lt) - tax_after)
     steps = [
         {"label": "Short-term gains booked", "formula": "sold within twelve months of buying", "value": _r(st_gain)},
         {"label": "Long-term gains booked", "formula": "held more than twelve months", "value": _r(lt_gain)},
@@ -414,10 +422,15 @@ def bookings_of(client: dict, events: list, st: W.State, settles: list, on: str,
     for b in out:
         b.pop("_seq")
     t = client["terms"]
+    unbilled_losses = sum(b["profit"] for b in out if not b["billed"] and b["profit"] < 0)
+    unbilled_wins = sum(b["profit"] for b in out if not b["billed"] and b["profit"] > 0)
+    net_unbilled_share = share / 100 * max(0.0, unbilled_wins + unbilled_losses)
     return {"rows": out[:limit], "count": len(out),
             # With no hurdle and no fixed fee, a sale's share IS its part of
             # the bill. With either, the bill is worked out across the period.
             "exact": not (t.get("hurdle_pct") or t.get("fixed_pct")),
+            "has_unbilled_losses": unbilled_losses < -0.5,
+            "net_to_bill": _r(net_unbilled_share),
             "fy": {k: (_r(v) if isinstance(v, float) else v) for k, v in fy.items()}}
 
 

@@ -92,6 +92,11 @@ async function wire(context, state) {
     if (p === '/auth/me') return authed ? route.fulfill({ json: state.user }) : route.fulfill({ status: 401, json: { detail: 'Sign in.' } });
     if (p === '/wealth/demo') return route.fulfill({ json: BOOK });
     if (p === '/wealth/demo/news') return route.fulfill({ json: NEWS });
+    if (p === '/wealth/demo/models') return route.fulfill({ json: { models: [{ id: 1, name: 'Core India Compounders', description: 'Sample model', targets: [{ symbol: 'HDFCBANK', weight: 20 }], cash_weight: 80, demo: true }] } });
+    if (p === '/wealth/demo/rebalance') return route.fulfill({ json: { model: { id: 1, name: 'Core India Compounders' }, as_of: BOOK.as_of, min_trade_inr: 2500, summary: { clients: 1, avg_alignment: 82, total_buy: 50000, total_sell: 20000, total_orders: 2 }, clients: [] } });
+    if (/^\/wealth\/demo\/invoice\/\d+$/.test(p)) return route.fulfill({ json: { invoice: { invoice_no: 'RW/2026-27/001', issued_on: BOOK.as_of, due_on: BOOK.as_of, status: 'due', sac_code: '997152', tax_mode: 'CGST+SGST', seller: { firm: 'Rahman Wealth', display_name: 'Nadia Rahman', upi_id: 'rahmanwealth@icici' }, buyer: { name: 'Ayesha Kapoor' }, period: { start: BOOK.as_of, end: BOOK.as_of, terms_label: '20% share' }, lines: [{ description: 'Advisory fee', sac: '997152', amount: 10000 }], amounts: { subtotal: 10000, gst_pct: 18, cgst: 900, sgst: 900, igst: 0, total: 11800, in_words: 'Rupees Eleven Thousand Eight Hundred Only' }, upi_link: 'upi://pay?pa=rahmanwealth@icici&am=11800.00&cu=INR', demo: true } } });
+    if (p === '/wealth/billing/plans') return route.fulfill({ json: { plans: [], razorpay_live: false, billing_enforced: false } });
+    if (p === '/wealth/mf/search') return route.fulfill({ json: { rows: [{ symbol: 'MF:122639', code: '122639', name: 'Parag Parikh Flexi Cap Fund - Direct Plan - Growth', amc: 'PPFAS Mutual Fund', category: 'Flexi Cap MF', nav: 84.5, nav_date: '02-Dec-2026', plan: 'Direct' }] } });
     if (p === '/universe') return route.fulfill({ json: { rows: [{ s: 'TCS', n: 'Tata Consultancy Services Limited' }, { s: 'HAL', n: 'Hindustan Aeronautics' }] } });
     if (!p.startsWith('/wealth/')) return route.fulfill({ status: 404, json: { detail: 'not here' } });
     if (!authed) return route.fulfill({ status: 401, json: { detail: 'Sign in to use your wealth desk.' } });
@@ -176,10 +181,13 @@ async function clean(page, label) {
       const page = await ctx.newPage();
       watch(page, 'landing');
       await page.goto(`${base}/wealth.html`);
-      // Signed out, the desk is behind the sign-in card (gate.js).
-      await page.waitForSelector('#altaha-gate .ag-go');
-      assert.equal(await page.getAttribute('#ag-go', 'href'), 'signin.html?next=wealth.html');
-      assert.equal(await page.isVisible('#wd'), false, 'the desk is hidden signed out');
+      // Signed out, the B2B SaaS landing page shows directly with sign-in, demo, ROI simulator and pricing.
+      await page.waitForSelector('.wd-land .wd-land-cta');
+      assert.equal(await page.getAttribute('.wd-land-cta a.primary', 'href'), 'signin.html?next=wealth.html');
+      assert.ok(await page.locator('.wd-land-cta a[href="wealth.html?demo=1"]').isVisible(), 'sample demo CTA is visible signed out');
+      assert.ok(await page.locator('[data-pro-sim]').isVisible(), 'interactive practice revenue simulator renders');
+      assert.equal(await page.locator('.wdp-plan').count(), 4, 'all 4 B2B pricing tiers render');
+      await clean(page, 'landing');
       await page.screenshot({ path: `${output}/landing.png` });
       await ctx.close();
     }

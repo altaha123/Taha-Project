@@ -115,6 +115,8 @@
      accepts a page of this site by name plus a hash, so that is the shape. */
   function nextFor() {
     var file = (location.pathname.split('/').pop() || 'index.html');
+    if (pageId) file = pageId + '.html';
+    else if (/^[a-z][a-z0-9-]*$/.test(file)) file += '.html';
     if (!/^[a-z][a-z0-9-]*\.html$/.test(file)) file = 'index.html';
     var hash = (location.hash || '').replace(/[^A-Za-z0-9#\/_-]/g, '');
     if (!page && !hash && document.body && document.body.dataset.tab) {

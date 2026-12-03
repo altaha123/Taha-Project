@@ -1,0 +1,447 @@
+"""
+wealth_cas.py — 1-Click CDSL / NSDL / MFCentral Consolidated Account Statement (CAS) PDF parser.
+
+Zero new dependencies: uses `pypdf` (already in requirements.txt) + Python stdlib.
+
+PRIVACY & SECURITY GUARANTEES
+  1. The uploaded PDF and its optional password (usually PAN / DOB) are processed
+     strictly in memory (`io.BytesIO`). Neither the file nor the password is ever
+     saved to disk, logged, or stored in SQLite.
+  2. Strict size and page bounds (8 MB max, 150 pages max) prevent zip-bomb /
+     memory exhaustion attacks.
+  3. Only public security holdings (ISIN -> NSE equity symbol or AMFI `MF:<code>`,
+     quantity/units, average cost if present, latest price/NAV, market value) and
+     statement date/holder name are returned — matching the exact shape `statement_plan`
+     and `statement_apply` expect, so every import is previewed before touching a ledger.
+"""
+from __future__ import annotations
+
+import base64
+import datetime as dt
+import io
+import re
+
+MAX_PDF_BYTES = 8 * 1024 * 1024
+MAX_PAGES = 150
+MAX_HOLDINGS = 400
+
+_ISIN_RE = re.compile(r"\b(IN[EF][A-Z0-9]{8}\d)\b")
+_NUM_RE = re.compile(r"(?<![A-Za-z0-9])(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,4})?|\d+\.\d{1,4}|\d+)(?![A-Za-z0-9%])")
+
+_MONTHS = {
+    "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+    "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
+}
+
+_DATE_PATTERNS = [
+    # 30-Nov-2026 / 30 Nov 2026 / 30-November-2026
+    re.compile(r"\b(\d{1,2})[\s\-/](Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*[\s\-/,]+(20\d{2})\b", re.I),
+    # 30/11/2026 or 30-11-2026
+    re.compile(r"\b(\d{1,2})[\-/](\d{1,2})[\-/](20\d{2})\b"),
+    # 2026-11-30
+    re.compile(r"\b(20\d{2})-(\d{2})-(\d{2})\b"),
+]
+
+
+def _parse_date_match(text: str) -> str | None:
+    if not text:
+        return None
+    for idx, pat in enumerate(_DATE_PATTERNS):
+        m = pat.search(text)
+        if not m:
+            continue
+        try:
+            if idx == 0:
+                d, mon, y = int(m.group(1)), _MONTHS[m.group(2).lower()[:3]], int(m.group(3))
+            elif idx == 1:
+                d, mon, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            else:
+                y, mon, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            return dt.date(y, mon, d).isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def _extract_as_of(text: str) -> str | None:
+    # Prefer dates near "as on", "valuation", "statement period ... to", "summary as on"
+    for pat in (
+        re.compile(r"(?:as\s+on|valuation\s+as\s+on|holdings?\s+as\s+on|period[^\n]{0,40}to)\s*:?\s*([^\n]{6,32})", re.I),
+        re.compile(r"(?:date|generated\s+on)\s*:?\s*([^\n]{6,28})", re.I),
+    ):
+        for m in pat.finditer(text[:6000]):
+            d = _parse_date_match(m.group(1))
+            if d:
+                return d
+    return _parse_date_match(text[:2500])
+
+
+def _extract_holder_name(text: str) -> str:
+    head = text[:3000]
+    for pat in (
+        re.compile(r"(?:account\s+holder|investor\s+name|holder\s+name|sole\s*/\s*first\s+holder|name\s+of\s+the\s+holder)\s*:?\s*([A-Za-z][A-Za-z .&]{2,60})", re.I),
+        re.compile(r"(?:^|\n)\s*Name\s*:\s*([A-Za-z][A-Za-z .&]{2,60})", re.I),
+    ):
+        m = pat.search(head)
+        if m:
+            nm = re.sub(r"\s+", " ", m.group(1)).strip(" :-,.")
+            if nm and not any(w in nm.lower() for w in ("statement", "depository", "consolidated", "mutual fund")):
+                return nm[:60]
+    return ""
+
+
+def _to_float(tok: str) -> float | None:
+    try:
+        v = float(tok.replace(",", ""))
+        return v if v >= 0 else None
+    except ValueError:
+        return None
+
+
+def _clean_numbers(segment: str) -> list[float]:
+    # Strip dates, ISINs, folio numbers (containing `/`), and percentages before scanning numbers.
+    s = _ISIN_RE.sub(" ", segment)
+    s = re.sub(r"\b\d{1,2}[\-/](?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*[\-/]\d{2,4}\b", " ", s, flags=re.I)
+    s = re.sub(r"\b\d{1,2}[\-/]\d{1,2}[\-/]\d{2,4}\b", " ", s)
+    s = re.sub(r"\b\d+/\d+(?:/\d+)?\b", " ", s)
+    s = re.sub(r"\b(?:PAN|Folio|DP\s*ID|Client\s*ID)\s*:?\s*[A-Z0-9\-/]+\b", " ", s, flags=re.I)
+    out = []
+    for m in _NUM_RE.finditer(s):
+        v = _to_float(m.group(1))
+        if v is not None and v > 0:
+            # Skip obvious years like 2024..2030 when standalone integers
+            raw = m.group(1)
+            if raw.isdigit() and len(raw) == 4 and 2000 <= int(raw) <= 2035:
+                continue
+            out.append(v)
+    return out
+
+
+def _infer_qty_price_val(nums: list[float], hint_nav: float = None) -> tuple[float | None, float | None, float | None, float | None]:
+    """Given candidate numbers from a CAS row, find (qty, avg, close, value) using
+    algebraic consistency `qty * price ≈ value`."""
+    if not nums:
+        return None, None, None, None
+    # Try triples (a, b, c) where a * b ≈ c (tolerance 3% for rounding/stamp duty).
+    best = None
+    n = min(len(nums), 10)
+    tail = nums[-n:]
+    for i in range(len(tail)):
+        for j in range(len(tail)):
+            if i == j:
+                continue
+            for k in range(len(tail)):
+                if k in (i, j):
+                    continue
+                q, p, v = tail[i], tail[j], tail[k]
+                if q <= 0 or p <= 0 or v <= 0:
+                    continue
+                prod = q * p
+                err = abs(prod - v) / max(v, 1e-6)
+                if err <= 0.03:
+                    # Prefer when index order matches typical CAS columns (qty < price < value or qty before value)
+                    score = err
+                    if i < k and j < k:
+                        score -= 0.01
+                    if hint_nav and abs(p - hint_nav) / max(hint_nav, 1e-6) < 0.25:
+                        score -= 0.02
+                    if best is None or score < best[0]:
+                        best = (score, q, p, v, i, j, k)
+    if best:
+        _, q, p, v, i, j, k = best
+        # See if another number in tail represents cost value (so avg = cost / q)
+        avg = None
+        for idx, cand in enumerate(tail):
+            if idx in (i, j, k):
+                continue
+            # Cost value is typically within 0.2x to 4x of market value
+            if 0.15 * v <= cand <= 4.0 * v and abs(cand - v) / max(v, 1e-6) > 0.002:
+                avg = round(cand / q, 4)
+                break
+            # Or an average cost per unit within 0.2x to 4x of closing price
+            if 0.15 * p <= cand <= 4.0 * p and abs(cand - p) / max(p, 1e-6) > 0.002:
+                avg = round(cand, 4)
+        return round(q, 4), avg, round(p, 4), round(v, 2)
+    # Fallback: if we know live AMFI NAV and have 2 numbers where one * hint_nav ≈ other
+    if hint_nav and hint_nav > 0 and len(tail) >= 2:
+        for i in range(len(tail)):
+            for j in range(len(tail)):
+                if i == j:
+                    continue
+                if abs(tail[i] * hint_nav - tail[j]) / max(tail[j], 1e-6) <= 0.12:
+                    return round(tail[i], 4), None, round(tail[j] / tail[i], 4), round(tail[j], 2)
+    return None, None, None, None
+
+
+def _extract_mf_labelled_block(block: str) -> tuple[float | None, float | None, float | None, float | None]:
+    """Parse CAMS / KFintech / MFCentral labelled summary lines around an INF ISIN:
+    e.g. 'Closing Unit Balance: 1,234.567', 'NAV on 30-Nov-2026: INR 84.51',
+    'Total Cost Value: 85,000.00', 'Market Value on 30-Nov-2026: INR 1,04,333.26'."""
+    def grab(pat):
+        m = re.search(pat, block, re.I)
+        if not m:
+            return None
+        return _to_float(m.group(1))
+
+    qty = grab(r"(?:closing\s+unit\s+balance|unit\s+balance|units|balance\s+units)\s*[:\-]?\s*(?:INR|Rs\.?)?\s*([\d,]+\.\d+|[\d,]+)")
+    nav = grab(r"(?:NAV(?:\s+on\s+[^:\n]{3,20})?)\s*[:\-]?\s*(?:INR|Rs\.?)?\s*([\d,]+\.\d+|[\d,]+)")
+    cost = grab(r"(?:total\s+cost\s+value|cost\s+value|invested\s+value)\s*[:\-]?\s*(?:INR|Rs\.?)?\s*([\d,]+\.\d+|[\d,]+)")
+    val = grab(r"(?:market\s+value|valuation|current\s+value)(?:\s+on\s+[^:\n]{3,20})?\s*[:\-]?\s*(?:INR|Rs\.?)?\s*([\d,]+\.\d+|[\d,]+)")
+    if qty and qty > 0:
+        avg = round(cost / qty, 4) if (cost and cost > 0) else None
+        if not val and nav:
+            val = round(qty * nav, 2)
+        if not nav and val:
+            nav = round(val / qty, 4)
+        return round(qty, 4), avg, (round(nav, 4) if nav else None), (round(val, 2) if val else None)
+    return None, None, None, None
+
+
+def parse_cas_text(text: str, pages: int = 1, isin_eq_map: dict = None, isin_mf_map: dict = None) -> dict:
+    """Extract equity + mutual fund holdings from CAS plain text. Pure & testable."""
+    if not text or not text.strip():
+        raise ValueError("Could not read any text from this PDF. Scanned image PDFs are not supported yet.")
+    as_of = _extract_as_of(text) or dt.date.today().isoformat()
+    holder = _extract_holder_name(text)
+
+    # First pass: collect every unique ISIN so we can resolve equities & MFs in one batch.
+    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    found_isins = []
+    seen_i = set()
+    for ln in raw_lines:
+        for m in _ISIN_RE.finditer(ln):
+            code = m.group(1).upper()
+            if code not in seen_i:
+                seen_i.add(code)
+                found_isins.append(code)
+
+    eq_isins = [c for c in found_isins if c.startswith("INE")]
+    mf_isins = [c for c in found_isins if c.startswith("INF")]
+
+    if isin_eq_map is None and eq_isins:
+        try:
+            import wealth as W
+            isin_eq_map = (W.isin_symbols(eq_isins[:200]) or {}).get("map") or {}
+        except Exception:
+            isin_eq_map = {}
+    else:
+        isin_eq_map = isin_eq_map or {}
+
+    if isin_mf_map is None and mf_isins:
+        try:
+            import wealth_mf as MF
+            isin_mf_map = MF.isin_lookup(mf_isins) or {}
+        except Exception:
+            isin_mf_map = {}
+    else:
+        isin_mf_map = isin_mf_map or {}
+
+    # Second pass: inspect each ISIN occurrence with surrounding context lines.
+    merged = {}
+    unmatched = []
+    seen_unmatched = set()
+
+    for idx, ln in enumerate(raw_lines):
+        matches = list(_ISIN_RE.finditer(ln))
+        if not matches:
+            continue
+        for m in matches:
+            isin = m.group(1).upper()
+            is_mf = isin.startswith("INF")
+            # Build a tight context window around the ISIN line (stopping at next ISIN).
+            win_lines = [ln]
+            for off in range(1, 10):
+                if idx + off >= len(raw_lines):
+                    break
+                nxt = raw_lines[idx + off]
+                if _ISIN_RE.search(nxt) and isin not in nxt:
+                    break
+                win_lines.append(nxt)
+            block = "\n".join(win_lines)
+
+            mf_info = isin_mf_map.get(isin) if is_mf else None
+            hint_nav = mf_info.get("nav") if mf_info else None
+
+            qty = avg = close = val = None
+            if is_mf:
+                qty, avg, close, val = _extract_mf_labelled_block(block)
+            if qty is None:
+                # Try the ISIN line itself first, then expanded window (up to 3 lines)
+                nums_same = _clean_numbers(ln[m.end():] + " " + ln[:m.start()])
+                qty, avg, close, val = _infer_qty_price_val(nums_same, hint_nav=hint_nav)
+            if qty is None:
+                nums_win = _clean_numbers(" ".join(win_lines[:4]))
+                qty, avg, close, val = _infer_qty_price_val(nums_win, hint_nav=hint_nav)
+            if not qty or qty <= 0:
+                continue
+
+            # Resolve to canonical Wealth Desk symbol.
+            sym = None
+            name = ""
+            if is_mf:
+                if mf_info:
+                    sym = mf_info["symbol"]
+                    name = mf_info["name"]
+                    if not close and mf_info.get("nav"):
+                        close = mf_info["nav"]
+            else:
+                sym = isin_eq_map.get(isin)
+
+            # Extract printable name fallback from text around the ISIN.
+            if not name:
+                tail_txt = re.sub(r"\d[\d,.\-/]*", " ", ln.replace(isin, " "))
+                tail_txt = re.sub(r"[^A-Za-z0-9&() .\-]", " ", tail_txt)
+                tail_txt = re.sub(r"\s+", " ", tail_txt).strip(" -.")
+                name = tail_txt[:90] or isin
+
+            if not sym:
+                if isin not in seen_unmatched:
+                    seen_unmatched.add(isin)
+                    unmatched.append({
+                        "isin": isin,
+                        "name": name,
+                        "asset_class": "mf" if is_mf else "equity",
+                        "qty": qty,
+                        "close": close,
+                        "value": val or (round(qty * close, 2) if close else None),
+                    })
+                continue
+
+            # If no cost basis appeared in the CAS (CDSL/NSDL demat CAS often only prints
+            # closing price), fall back to closing price so the manager can review & edit it.
+            eff_avg = avg if (avg and avg > 0) else close
+            eff_val = val if (val and val > 0) else (round(qty * close, 2) if close else None)
+
+            if sym not in merged:
+                merged[sym] = {
+                    "symbol": sym,
+                    "isin": isin,
+                    "name": name,
+                    "asset_class": "mf" if is_mf else "equity",
+                    "qty": 0.0,
+                    "cost": 0.0,
+                    "priced_qty": 0.0,
+                    "close": close,
+                    "value": 0.0,
+                    "avg_estimated": avg is None,
+                }
+            rec = merged[sym]
+            rec["qty"] += qty
+            if eff_avg and eff_avg > 0:
+                rec["cost"] += qty * eff_avg
+                rec["priced_qty"] += qty
+            if close and close > 0:
+                rec["close"] = close
+            if eff_val:
+                rec["value"] += eff_val
+            if avg is not None:
+                rec["avg_estimated"] = False
+
+            if len(merged) >= MAX_HOLDINGS:
+                break
+
+    rows = []
+    for rec in merged.values():
+        q = round(rec["qty"], 4)
+        a = round(rec["cost"] / rec["priced_qty"], 4) if rec["priced_qty"] > 1e-6 else rec["close"]
+        v = round(rec["value"], 2) if rec["value"] > 0 else (round(q * (rec["close"] or a or 0), 2))
+        rows.append({
+            "symbol": rec["symbol"],
+            "isin": rec["isin"],
+            "name": rec["name"],
+            "asset_class": rec["asset_class"],
+            "qty": q,
+            "avg": round(a, 2) if a else None,
+            "close": round(rec["close"], 2) if rec["close"] else None,
+            "value": v,
+            "avg_estimated": rec["avg_estimated"],
+        })
+    rows.sort(key=lambda r: -(r["value"] or 0.0))
+
+    eq_cnt = sum(1 for r in rows if r["asset_class"] == "equity")
+    mf_cnt = sum(1 for r in rows if r["asset_class"] == "mf")
+    tot_val = round(sum(r["value"] or 0.0 for r in rows), 2)
+    return {
+        "source": "cas-pdf",
+        "as_of": as_of,
+        "holder_name": holder,
+        "rows": rows,
+        "unmatched": unmatched[:100],
+        "summary": {
+            "equities": eq_cnt,
+            "mfs": mf_cnt,
+            "total_rows": len(rows),
+            "unmatched": len(unmatched),
+            "total_value": tot_val,
+            "pages": pages,
+        },
+        "note": ("CDSL/NSDL demat statements often do not carry purchase prices — where cost was missing, "
+                 "the statement's closing price is filled in for you to review or adjust before saving."),
+    }
+
+
+def parse_cas_pdf(pdf_bytes: bytes, password: str = "") -> dict:
+    """Decrypt (if needed) and parse a CDSL / NSDL / MFCentral CAS PDF strictly in memory."""
+    if not pdf_bytes or not isinstance(pdf_bytes, (bytes, bytearray)):
+        raise ValueError("Upload a valid PDF file.")
+    if len(pdf_bytes) > MAX_PDF_BYTES:
+        raise ValueError("PDF is larger than 8 MB. Upload the monthly summary CAS PDF.")
+    if not bytes(pdf_bytes[:8]).lstrip().startswith(b"%PDF"):
+        raise ValueError("That file does not look like a PDF.")
+    try:
+        from pypdf import PdfReader
+    except Exception as e:
+        raise ValueError(f"PDF reader is unavailable on this server ({type(e).__name__}).")
+
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+    except Exception:
+        raise ValueError("Could not open this PDF. Check that the file is not damaged.")
+
+    if reader.is_encrypted:
+        pw = str(password or "").strip()
+        if not pw:
+            raise ValueError("This CAS PDF is password-protected. Enter the password (usually your PAN in UPPERCASE or DOB).")
+        # Try as given, uppercase, and lowercase for user convenience (PAN is uppercase).
+        ok = 0
+        for cand in dict.fromkeys([pw, pw.upper(), pw.lower()]):
+            try:
+                ok = reader.decrypt(cand)
+                if ok:
+                    break
+            except Exception:
+                continue
+        if not ok:
+            raise ValueError("Wrong PDF password. For CDSL/NSDL CAS, try your PAN in UPPERCASE (e.g. ABCDE1234F).")
+
+    n_pages = len(reader.pages)
+    if n_pages == 0:
+        raise ValueError("This PDF has no pages.")
+    if n_pages > MAX_PAGES:
+        raise ValueError(f"This PDF has {n_pages} pages (limit {MAX_PAGES}). Upload a holdings summary CAS.")
+
+    chunks = []
+    for p in reader.pages:
+        try:
+            chunks.append(p.extract_text() or "")
+        except Exception:
+            continue
+    full_text = "\n".join(chunks)
+    return parse_cas_text(full_text, pages=n_pages)
+
+
+def parse_cas_base64(pdf_base64: str, password: str = "") -> dict:
+    """Decode base64 PDF from JSON request body and parse in memory."""
+    raw = str(pdf_base64 or "").strip()
+    if "," in raw and raw[:40].lower().startswith("data:"):
+        raw = raw.split(",", 1)[1]
+    if not raw:
+        raise ValueError("Choose a CAS PDF file first.")
+    # Guard base64 size before decoding
+    if len(raw) > int(MAX_PDF_BYTES * 1.4):
+        raise ValueError("PDF is larger than 8 MB.")
+    try:
+        pdf_bytes = base64.b64decode(raw, validate=True)
+    except Exception:
+        raise ValueError("Could not decode the uploaded PDF.")
+    return parse_cas_pdf(pdf_bytes, password=password)

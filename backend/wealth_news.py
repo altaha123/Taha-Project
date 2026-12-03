@@ -187,7 +187,7 @@ def holdings_from_book(book):
             continue
         for h in c.get("holdings") or []:
             sym = str(h.get("symbol") or "").upper()
-            if not sym:
+            if not sym or sym.startswith("MF:"):
                 continue
             e = exp.setdefault(sym, {"symbol": sym, "name": h.get("name") or sym, "sector": h.get("sector"),
                                      "value": 0.0, "change_pct": h.get("change_pct"), "clients": []})

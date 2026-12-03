@@ -173,9 +173,8 @@ function intraday() {
     await ctx.close();
   }
 
-  /* ── 3 · The adviser page and the wealth desk ────────────────────────── */
-  for (const [file, main, label] of [['advisors.html', '#adv', 'Talk to an adviser'],
-                                     ['wealth.html', '#wd', 'Wealth desk']]) {
+  /* ── 3 · The adviser page (gated) and Wealth Desk (public SaaS landing) ─ */
+  for (const [file, main, label] of [['advisors.html', '#adv', 'Talk to an adviser']]) {
     let ctx = await context(false);
     let page = await ctx.newPage();
     page.on('pageerror', e => errors.push(String(e.stack || e)));
@@ -195,9 +194,21 @@ function intraday() {
     await ctx.close();
   }
 
+  // Wealth Desk shows its B2B SaaS landing page & interactive ?demo=1 signed out.
+  {
+    const ctx = await context(false);
+    const page = await ctx.newPage();
+    page.on('pageerror', e => errors.push(String(e.stack || e)));
+    await page.goto(base + 'wealth.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.wd-land');
+    assert.equal(await shown(page, '#altaha-gate'), false, 'Wealth Desk landing page must be visible signed out');
+    assert.equal(await shown(page, '#wd'), true, 'Wealth Desk landing page must render inside #wd');
+    await ctx.close();
+  }
+
   const ours = errors.filter(e => /gate\.js/.test(e));
   assert.deepEqual(ours, [], 'gate.js threw');
-  console.log('gate: signed-out card on 7 tools and 2 pages, open when signed in');
+  console.log('gate: signed-out card on 7 tools and advisors page, Wealth Desk landing open signed out');
   await browser.close();
   server.close();
 })().catch(e => { console.error(e); process.exit(1); });
