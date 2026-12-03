@@ -704,7 +704,37 @@ def _order_items(days: int):
         announcements.poll(days=days)
     except Exception as e:
         return [], "Could not refresh announcements: %s" % str(e)[:90]
-    return list(announcements.orders(days)), ""
+    items = list(announcements.orders(days))
+    blocked = (announcements._state.get("error") or "") if not items else ""
+    return items, (EXCHANGE_SILENT if blocked else "")
+
+
+# Said when the exchanges refuse this server: the list is then what the ledger
+# already holds, and the reader should know new filings are not arriving.
+EXCHANGE_SILENT = ("The exchanges are not answering this server just now, so "
+                   "these are the orders already recorded. New filings will "
+                   "appear once they answer again.")
+
+
+def _with_ledger(rows, days: int, today: dt.date = None):
+    """
+    The live rows and the ledger's rows for the same days, each order once.
+
+    The live list lives in memory: a restart empties it, and an exchange that
+    refuses this server keeps it empty. The ledger keeps every order already
+    read, so the week is never blank while orders filed in it are on record.
+    A live row wins over its ledger copy, being the fresher read.
+    """
+    today = today or dt.datetime.now(IST).date()
+    stored = history_rows(today - dt.timedelta(days=max(1, days) - 1), today)
+    if not stored:
+        return list(rows)
+    ident = lambda r: r.get("pdf") or (r.get("key") or _key(r))[:KEY_LEN]
+    seen = {ident(r) for r in rows}
+    seen |= {(r.get("key") or _key(r))[:KEY_LEN] for r in rows}
+    extra = [r for r in stored
+             if ident(r) not in seen and (r.get("key") or "")[:KEY_LEN] not in seen]
+    return _order(list(rows) + extra) if extra else list(rows)
 
 
 def _as_date(iso):
@@ -929,6 +959,10 @@ def feed(days: int = 7, refresh: bool = False) -> dict:
         _reading.update(on=True, started=now)
         threading.Thread(target=_scan_behind, args=(days,), daemon=True,
                          name="wow-scan").start()
+    try:
+        rows = _with_ledger(rows, days)
+    except Exception:
+        pass
     out = _payload(rows, note)
     out["reading"] = bool(_reading["on"])
     out["poll_seconds"] = 4 if _reading["on"] else None
