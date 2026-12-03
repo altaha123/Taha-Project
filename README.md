@@ -108,7 +108,7 @@ complex to find their way around, so three things changed (Nov 2026):
 - A stock page shows its Altaha Score under the name; it used to be behind
   the Scores tab. The chip opens that section. One search box finds companies, tools and actions alike — "bulk"
 finds Big trades, "pledge" finds the Screener — and opens with Ctrl+K or `/`.
-On a phone the bottom bar is Market · Ideas · Search · Portfolio · Me.
+On a phone the bottom bar is Ideas · Market · Portfolio, then Search.
 
 `frontend/nav.js` holds the map and owns routing; `frontend/shell.js` renders
 the header, the door menus, the door bar, search and Me from the same map. The section ids did

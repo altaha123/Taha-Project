@@ -212,23 +212,19 @@
 
   window.addEventListener('storage', e => { if (e.key === KEY || e.key === null) { saved = read(); sync(); } });
   function go(section) {
-    // Alerts is a door on Ideas' page: the Intraday one (ideas-desk.js).
-    if (section === 'alerts') {
-      if (window.AltahaNav) window.AltahaNav.go('research', 'ideahub', true, 'intraday');
-      else location.href = './#ideas/intraday';
-      return;
-    }
     if (window.AltahaNav) window.AltahaNav.go(section, null, true);
     else location.href = './#' + section;
   }
-  /* The phone bar: Ideas (the home page), Alerts (Ideas with its Intraday
-     door open), search in the middle where a thumb rests, Market and
-     Portfolio. Me is the round button in the header, on every page. The
-     watchlist lives in Me and behind Portfolio; the Watchlist button below
-     stays in the Me menu on a desktop, where it always was. */
+  /* The phone bar: the same three doors as the header, in the same order,
+     Ideas (the home page), Market and Portfolio, then search as a round
+     button at the end. Alerts had a button here too, but it opened Ideas'
+     own page (its Intraday door), so two buttons led to one place; the
+     calls are one tap into Ideas. Me is the round button in the header, on
+     every page. The watchlist lives in Me and behind Portfolio; the
+     Watchlist button below stays in the Me menu on a desktop, where it
+     always was. */
   const DOORS = [
     ['research',  'Ideas',    '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.3 5-5 2.2 2.3-5Z"/>'],
-    ['alerts',    'Alerts',   '<path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>'],
     ['discover',  'Market',   '<path d="M3 12h4l3-8 4 16 3-8h4"/>'],
     ['portfolio', 'Portfolio', '<circle cx="12" cy="12" r="9"/><path d="M12 3v9h9"/>']
   ];
@@ -244,7 +240,7 @@
   const searchButton = barButton('Search', '<circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/>',
     () => (window.AltahaShell && window.AltahaShell.focusSearch ? window.AltahaShell.focusSearch() : document.getElementById('sh-q')?.focus()),
     'ux-tab ux-fab');
-  bar.append(ind, doorButtons[0], doorButtons[1], searchButton, doorButtons[2], doorButtons[3]); document.body.append(bar);
+  bar.append(ind, ...doorButtons, searchButton); document.body.append(bar);
   const desktopSave = button('Watchlist', () => open(watch), 'ux-button ux-desktop-save');
   document.querySelector('.sh-right')?.prepend(desktopSave);
   // One way in for the Me menu, the phone sheet and the Portfolio door. On the
@@ -262,17 +258,13 @@
     all.href = './?go=watchlists';
     watch.append(all);
   }
-  const SLOT = { research: 0, alerts: 1, discover: 3, portfolio: 4 };
-  /* Ideas with its Intraday door open is the Alerts button's, not Ideas'. */
-  let lastSection = '', intraday = false;
+  const SLOT = { research: 0, discover: 1, portfolio: 2 };
   function active(section) {
-    lastSection = section;
-    const which = section === 'research' && intraday ? 'alerts' : section;
     doorButtons.forEach((b, i) => {
-      if (which === DOORS[i][0]) b.setAttribute('aria-current', 'page');
+      if (section === DOORS[i][0]) b.setAttribute('aria-current', 'page');
       else b.removeAttribute('aria-current');
     });
-    const slot = SLOT[which];
+    const slot = SLOT[section];
     ind.style.opacity = slot === undefined ? '0' : '1';
     if (slot !== undefined) ind.style.transform = 'translateX(' + (slot * 100) + '%)';
   }
@@ -285,15 +277,8 @@
     const owner = window.AltahaNav && window.AltahaNav.ownerOf ? window.AltahaNav.ownerOf(raw) : null;
     return aliases[raw] || owner || raw;
   }
-  intraday = /^#ideas\/intraday/.test(location.hash) || /^#(discover\/)?live$/.test(location.hash);
   active(/\/stock(\.html|-[^\/]+)?$/.test(location.pathname) ? '' : product(location.hash.slice(1).split('/')[0]));
-  window.addEventListener('altaha:navigate', e => {
-    const d = e.detail || {};
-    if (d.tab !== 'ideahub') intraday = false;
-    else if (d.sub) intraday = String(d.sub).split('/')[0] === 'intraday';
-    active(d.section);
-  });
-  window.addEventListener('altaha:pillar', e => { intraday = !!(e.detail && e.detail.pillar === 'intraday'); if (lastSection === 'research') active('research'); });
+  window.addEventListener('altaha:navigate', e => active((e.detail || {}).section));
 
   const ticker = window.AltahaPageTicker ? window.AltahaPageTicker()
     : new URLSearchParams(location.search).get('ticker');

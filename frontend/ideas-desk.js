@@ -1430,7 +1430,7 @@
     announce();
   }
 
-  /* The phone bar's Alerts button lights while this door is open. */
+  /* Tells the rest of the page which door and list are open. */
   function announce() {
     try { window.dispatchEvent(new CustomEvent('altaha:pillar', { detail: { pillar: S.pillar, lane: S.lane } })); } catch (e) {}
   }
