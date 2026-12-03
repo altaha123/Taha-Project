@@ -181,6 +181,20 @@ jobs:
         with:
           name: charts-verification
           path: test-results/charts
+      - name: Verify a chart opens already marked, says so in words, and can be switched off
+        if: always()
+        # Trendlines, levels, tight ranges and the breakout candle are drawn
+        # from the candles the moment a chart opens. A canvas that stays
+        # blank, marks left behind when they are switched off, a panel that
+        # never fills: none of them throws. Real candles, the real library.
+        env:
+          NODE_PATH: /tmp/portfolio-browser/node_modules
+        run: node frontend/tests/chart-story-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: chart-story-verification
+          path: test-results/chart-story
       - name: Verify the Strategy lab sorts, compares, sizes and fits a phone
         if: always()
         # A table sorted on the wrong column, a compare tick that draws no

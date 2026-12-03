@@ -1,7 +1,16 @@
 /* ============================================================================
    Altaha — Chart patterns panel
 
-   Renders /patterns beneath the charting workspace: the shapes found on the
+   Two things, both about what is on the chart.
+
+   The moment a chart opens it is marked the way a person would mark it by
+   hand: resistance and support, trendlines, triangles and bases, tight
+   ranges, the candle that broke out, each swing as a higher high or a higher
+   low. chart-story.js measures those from the candles already in the page;
+   the overlay below draws them, and the same reading is printed in sentences
+   under the chart. The Patterns chip in the chart's footer turns it off.
+
+   Beneath that, /patterns from the server: the textbook shapes found on the
    current symbol and timeframe, what confirms or kills each one, and how often
    the same shape resolved in this stock's own history.
 
@@ -70,25 +79,63 @@
       if (cw && cw.parentNode === view) view.insertBefore(bar, cw);
       else view.insertBefore(bar, view.firstChild);
       bar.addEventListener("click", function () {
-        var p = document.getElementById("patpanel");
+        var p = document.getElementById("patstory") || document.getElementById("patpanel");
         if (p) p.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     }
-    if (!d || !d.available) { bar.innerHTML = ""; bar.hidden = true; return; }
+    var R = story.current();
+    var told = !!(R && R.ok && R.notes && R.notes.length);
+    var shapes = !!(d && d.available);
+    if (!told && !shapes) { bar.innerHTML = ""; bar.hidden = true; return; }
     bar.hidden = false;
-    if (!d.count) {
-      bar.innerHTML = '<b>No textbook pattern</b><span>on the ' + esc(d.timeframe) +
-        " chart right now. Read why below</span>";
-      bar.className = "patbar quiet";
-      return;
-    }
-    bar.className = "patbar";
-    bar.innerHTML = "<b>" + d.count + " pattern" + (d.count > 1 ? "s" : "") + "</b>" +
-      d.patterns.slice(0, 3).map(function (p) {
+    bar.className = "patbar" + (!told && shapes && !d.count ? " quiet" : "");
+    var html = "";
+    /* The newest thing marked on the chart, in a sentence: the one line a
+       reader who looks at nothing else should leave with. */
+    if (told) html += "<b>On this chart</b><p>" + esc(R.notes[0].text) + "</p>";
+    if (shapes && d.count) {
+      html += d.patterns.slice(0, told ? 2 : 3).map(function (p) {
         return '<i class="' + esc(p.direction) + '">' + esc(p.name) +
                " <em>" + esc(p.status) + "</em></i>";
-      }).join("") +
-      "<span>tap for the full reading &darr;</span>";
+      }).join("");
+    } else if (shapes && !told) {
+      html += "<b>No textbook pattern</b><span>on the " + esc(d.timeframe) +
+              " chart right now. Read why below</span>";
+      bar.innerHTML = html;
+      return;
+    }
+    bar.innerHTML = html + "<span>tap for the full reading &darr;</span>";
+  }
+
+  /* ---- the story, in words ---------------------------------------------
+     Everything drawn on the chart, said once in a sentence, newest first. A
+     label on a canvas cannot be copied, read by a screen reader or argued
+     with; a sentence with a date and a volume figure can. */
+  function storyHost() {
+    var panel = host();
+    if (!panel) return null;
+    var el = document.getElementById("patstory");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "patstory";
+    el.className = "patpanel patstory";
+    panel.parentNode.insertBefore(el, panel);
+    return el;
+  }
+
+  function renderStory(R) {
+    var el = storyHost();
+    if (!el) return;
+    if (!R || !R.ok || !R.notes.length) { el.innerHTML = ""; el.hidden = true; return; }
+    el.hidden = false;
+    el.innerHTML =
+      '<div class="pathdr"><h3>Marked on the chart</h3>' +
+      "<span>read from the " + R.bars + " newest candles on screen · newest first</span></div>" +
+      '<ul class="patnotes">' + R.notes.slice(0, 10).map(function (n) {
+        return '<li class="' + (n.open ? "open" : "") + '"><b>' + esc(n.at) + "</b><span>" +
+               esc(n.text) + "</span></li>";
+      }).join("") + "</ul>" +
+      '<p class="patdisc">' + esc(R.disclaimer) + "</p>";
   }
 
   function checksHTML(checks) {
@@ -207,6 +254,343 @@
   }
 
   /* ======================================================================
+     The story — what is marked on the chart the moment it opens
+
+     chart-story.js reads the candles and says what a person with a pencil
+     would mark: a resistance and the candle that closed through it, a
+     trendline, a triangle, a tight range, each swing as a higher high or a
+     higher low. This draws that, on the overlay canvas below, from the same
+     two public methods the pattern shape uses.
+
+     It needs nothing from the server. The candles are already in the page, so
+     the marks are there on the first frame, on every timeframe and every
+     symbol, including when the engine is asleep.
+
+     LABELS DO NOT OVERLAP. Every label claims the rectangle it is drawn in and
+     a later one that would land on it is dropped. They are drawn in order of
+     importance, so what is dropped is the least important thing in that spot.
+     ====================================================================== */
+
+  var story = (function () {
+    var cache = { key: "", out: null }, listeners = [];
+
+    function read(T) {
+      var S = window.AltahaChartStory, rows = T && T.rows;
+      if (!S || !rows || !rows.length) return null;
+      var a = rows[0], z = rows[rows.length - 1];
+      /* Volume is in the key because the same candles arrive twice: once from
+         the series (prices only) and once from the workspace (with volume).
+         Without it the first, poorer copy would be the one remembered. */
+      var key = [rows.length, a && a.time, z && z.time, z && z.close, z && z.high, z && z.low,
+                 z && z.volume].join(":");
+      if (key !== cache.key) {
+        cache.key = key;
+        try { cache.out = S.read(rows); } catch (e) { cache.out = null; }
+        listeners.forEach(function (fn) { try { fn(cache.out); } catch (e) {} });
+      }
+      return cache.out;
+    }
+
+    function paint(c, T, box, tok, alpha, face) {
+      var R = read(T);
+      if (!R || !R.ok || !R.items.length) return false;
+      var ts = T.chart.timeScale(), psw = 0, axis = 26;
+      try { psw = T.chart.priceScale("right").width() || 0; } catch (e) {}
+      try { axis = ts.height() || 26; } catch (e) {}
+      var W = box.clientWidth - psw, H = box.clientHeight - axis;
+      if (W < 60 || H < 60) return false;
+      var X = function (i) { return ts.logicalToCoordinate(i); };
+      var Y = function (p) { return T.series.priceToCoordinate(p); };
+      var x0 = X(0), x1 = X(1);
+      if (x0 == null || x1 == null) return false;
+      var step = x1 - x0, n = T.rows.length, small = W < 560;
+      var size = face.size + (small ? 0 : 1);
+
+      var ink = tok("--text-primary"), mark = tok("--highlight-text") || ink,
+          paper = tok("--surface"), up = tok("--gain"), down = tok("--loss"),
+          info = tok("--info") || mark;
+
+      /* The chart's own legend sits over the top-left of this canvas. A label
+         drawn under it is a label nobody sees, so its box is taken from the
+         start. */
+      var taken = [], legendFoot = 0;
+      try {
+        var leg = document.getElementById("cw-legend");
+        if (leg && leg.offsetWidth) {
+          var lb = leg.getBoundingClientRect(), bb = box.getBoundingClientRect();
+          taken.push([lb.left - bb.left, lb.top - bb.top, lb.width, lb.height]);
+          legendFoot = lb.bottom - bb.top;
+        }
+      } catch (e) {}
+      function free(r) {
+        if (r[0] < 2 || r[1] < 2 || r[0] + r[2] > W - 2 || r[1] + r[3] > H - 2) return false;
+        for (var k = 0; k < taken.length; k++) {
+          var t = taken[k];
+          if (r[0] < t[0] + t[2] && t[0] < r[0] + r[2] && r[1] < t[1] + t[3] && t[1] < r[1] + r[3]) return false;
+        }
+        return true;
+      }
+      /* Words on a chart sit on candles and gridlines, so each is drawn over a
+         halo of the surface colour: legible in both themes without a box. */
+      function words(text, x, y, colour, o) {
+        o = o || {};
+        c.save();
+        c.font = (o.weight || 600) + " " + (o.size || size) + "px " + face.sans;
+        var w = c.measureText(text).width, h = (o.size || size) + 4;
+        var left = o.align === "right" ? x - w : o.align === "center" ? x - w / 2 : x;
+        var rect = [left - 3, y - h + 2, w + 6, h + 2];
+        if (o.angle) {
+          /* Turned text claims the upright rectangle that contains it. */
+          var cs = Math.abs(Math.cos(o.angle)), sn = Math.abs(Math.sin(o.angle));
+          var bw = (w + 6) * cs + (h + 2) * sn, bh = (w + 6) * sn + (h + 2) * cs;
+          rect = [x - bw / 2, y - h / 2 - bh / 2, bw, bh];
+        }
+        if (!free(rect)) { c.restore(); return false; }
+        if (o.angle) { c.translate(x, y); c.rotate(o.angle); left = -w / 2; y = 0; }
+        if (o.boxed) {
+          c.fillStyle = paper;
+          c.strokeStyle = colour;
+          c.lineWidth = 1;
+          c.fillRect(left - 5, y - h + 1, w + 10, h + 4);
+          c.strokeRect(left - 4.5, y - h + 1.5, w + 9, h + 3);
+        } else {
+          c.lineJoin = "round";
+          c.strokeStyle = paper;
+          c.lineWidth = 4;
+          c.strokeText(text, left, y);
+        }
+        c.fillStyle = colour;
+        c.fillText(text, left, y);
+        c.restore();
+        taken.push(o.boxed ? [rect[0] - 3, rect[1] - 2, rect[2] + 6, rect[3] + 4] : rect);
+        return true;
+      }
+      function stroke(pts, colour, width, dashed) {
+        c.save();
+        c.strokeStyle = colour;
+        c.lineWidth = width;
+        c.lineJoin = "round";
+        c.lineCap = "round";
+        if (dashed) c.setLineDash(dashed);
+        c.beginPath();
+        c.moveTo(pts[0][0], pts[0][1]);
+        for (var k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]);
+        c.stroke();
+        c.restore();
+      }
+      function arrow(from, to, colour) {
+        var a = Math.atan2(to[1] - from[1], to[0] - from[0]), s = 7;
+        stroke([from, to], colour, 1.6);
+        c.save();
+        c.fillStyle = colour;
+        c.beginPath();
+        c.moveTo(to[0], to[1]);
+        c.lineTo(to[0] - s * Math.cos(a - 0.45), to[1] - s * Math.sin(a - 0.45));
+        c.lineTo(to[0] - s * Math.cos(a + 0.45), to[1] - s * Math.sin(a + 0.45));
+        c.closePath();
+        c.fill();
+        c.restore();
+      }
+      function pt(q) {
+        var x = X(q.i), y = Y(q.p);
+        return (x == null || y == null) ? null : [x, y];
+      }
+      function onScreen(a, b) { return Math.max(a[0], b[0]) > 0 && Math.min(a[0], b[0]) < W; }
+
+      c.save();
+      c.beginPath();
+      c.rect(0, 0, W, H);
+      c.clip();
+
+      var by = { box: [], arc: [], line: [], caption: [], "break": [], swing: [], volume: [] };
+      R.items.forEach(function (it) { if (by[it.type]) by[it.type].push(it); });
+
+      /* 1. Ranges go underneath everything, as a wash. */
+      var boxLabels = [];
+      by.box.forEach(function (it) {
+        var a = pt(it.a), b = pt(it.b);
+        if (!a || !b || !onScreen(a, b)) return;
+        var l = a[0] - step / 2, r = b[0] + step / 2;
+        c.save();
+        c.fillStyle = alpha(info, 0.13);
+        c.strokeStyle = alpha(info, 0.7);
+        c.lineWidth = 1;
+        c.fillRect(l, a[1], r - l, b[1] - a[1]);
+        c.strokeRect(Math.round(l) + 0.5, Math.round(a[1]) + 0.5, Math.round(r - l), Math.round(b[1] - a[1]));
+        c.restore();
+        boxLabels.push([it.label, (l + r) / 2, b[1] + size + 8, r - l]);
+      });
+
+      /* 2. The lines themselves. */
+      var lineLabels = [];
+      by.line.forEach(function (it) {
+        var a = pt(it.a), b = pt(it.b);
+        if (!a || !b || !onScreen(a, b)) return;
+        var far = it.role === "far";
+        stroke([a, b], ink, far ? 1.3 : 1.8);
+        if (it.open) {
+          /* Still unbroken: carried forward dashed, because where the line
+             will be next week is an extrapolation, not a measurement. */
+          var m = (b[1] - a[1]) / Math.max(1, b[0] - a[0]);
+          var x2 = Math.min(W, b[0] + Math.max(60, 14 * step));
+          stroke([b, [x2, b[1] + m * (x2 - b[0])]], ink, far ? 1.1 : 1.5, [6, 5]);
+        }
+        if (it.label && Math.abs(b[0] - a[0]) > 70) lineLabels.push([it, a, b]);
+      });
+
+      /* 3. A rounded base: two quarter curves meeting at the low, drawn a
+         little under the candles so it cups them rather than crossing them. */
+      var arcLabels = [];
+      by.arc.forEach(function (it) {
+        var p = it.pts.map(pt);
+        if (!p[0] || !p[1] || !p[2] || !onScreen(p[0], p[2])) return;
+        var under = it.side > 0 ? 10 : -10, path = [], k, u;
+        var ya = p[0][1] + under * 2, ym = p[1][1] + under, yb = p[2][1] + under * 2;
+        for (k = 0; k <= 24; k++) {
+          u = k / 24;
+          path.push([p[0][0] + (p[1][0] - p[0][0]) * u, ya + (ym - ya) * Math.sin(u * Math.PI / 2)]);
+        }
+        for (k = 1; k <= 24; k++) {
+          u = k / 24;
+          path.push([p[1][0] + (p[2][0] - p[1][0]) * u, ym + (yb - ym) * (1 - Math.cos(u * Math.PI / 2))]);
+        }
+        stroke(path, mark, 1.6, [5, 5]);
+        arcLabels.push([it.label, p[1][0], ym + (it.side > 0 ? size + 12 : -10)]);
+      });
+
+      /* 4. Words, most important first. The newest breakout is the reason
+         most people opened the chart. */
+      by["break"].filter(function (it) { return it.recent; }).forEach(function (it) {
+        var p = pt(it.at);
+        if (!p) return;
+        var upw = it.side > 0, colour = upw ? up : down;
+        var text = it.text + (it.vol && it.vol >= 1.5 ? " · " + it.vol.toFixed(1) + "× vol" : "");
+        c.save();
+        c.font = "600 " + size + "px " + face.sans;
+        var w = c.measureText(text).width;
+        c.restore();
+        /* Up and to the left: the newest candle is at the right edge, and
+           the price scale is all there is to its right. */
+        var tx = Math.max(8, Math.min(p[0] - 30 - w, W - w - 10));
+        var far = T.rows[it.at.i] ? Y(upw ? T.rows[it.at.i].low : T.rows[it.at.i].high) : null;
+        /* Beyond the candle's tip first. A new high is at the top of the pane
+           with nothing above it, so next the label sits level with the tip,
+           and last on the candle's other end, clear of the legend. */
+        var tries = [
+          [upw ? p[1] - 30 : p[1] + 30 + size, [p[0] - 4, p[1] + (upw ? -6 : 6)]],
+          [p[1] + (upw ? size : 0), [p[0] - step / 2 - 3, p[1] + (upw ? size / 2 + 2 : -size / 2 + 2)]]
+        ];
+        if (far != null) tries.push([far + (upw ? 30 + size : -30), [p[0] - 4, far + (upw ? 6 : -6)]]);
+        /* On a phone the legend covers the top third of the pane, candle and
+           all. The label then goes just under it, pointing up. */
+        if (legendFoot) tries.push([legendFoot + size + 10, [p[0] - 4, Math.max(p[1], legendFoot) + 4]]);
+        tries.some(function (q) {
+          if (!words(text, tx, q[0], colour)) return false;
+          arrow([tx + w + 5, q[0] - size / 2 + 2], q[1], colour);
+          return true;
+        });
+      });
+
+      lineLabels.forEach(function (q) {
+        var it = q[0], a = q[1], b = q[2];
+        var l = Math.max(a[0], 0), r = Math.min(b[0], W);
+        if (r - l < 60) return;
+        var m = (b[1] - a[1]) / (b[0] - a[0]), mx = l + (r - l) * 0.5, my = a[1] + m * (mx - a[0]);
+        var above = it.side > 0, flat = Math.abs(m) < 0.02;
+        if (flat) {
+          /* Outside the base first (above a ceiling, under a floor), at the
+             middle, then nearer each end, then on the inside. */
+          var out = my + (above ? -7 : size + 6), ins = my + (above ? size + 6 : -7);
+          [[0.5, out], [0.25, out], [0.75, out], [0.5, ins], [0.25, ins]].some(function (q) {
+            return words(it.label, l + (r - l) * q[0], q[1], mark, { align: "center" });
+          });
+        } else {
+          var ang = Math.atan(m), off = above ? -9 : size + 5;
+          words(it.label, mx - Math.sin(ang) * off, my + Math.cos(ang) * off, mark, { angle: ang });
+        }
+      });
+
+      by.caption.forEach(function (it) {
+        var p = pt(it.at);
+        if (!p) return;
+        var y = p[1] + (it.side > 0 ? size + 16 : -14);
+        words(it.text, p[0], y, mark, { align: "center", boxed: true }) ||
+          words(it.text, p[0], y + (it.side > 0 ? 22 : -22), mark, { align: "center", boxed: true });
+      });
+      arcLabels.forEach(function (q) { words(q[0], q[1], q[2], mark, { align: "center", boxed: true }); });
+      boxLabels.forEach(function (q) {
+        if (q[3] < 26) return;
+        words(q[0], q[1], q[2], mark, { align: "center", boxed: true });
+      });
+
+      /* The small marks last, and only when the bars are wide enough for
+         them to point at one candle rather than at a smear of ten. */
+      if (step >= 2.2) {
+        by["break"].filter(function (it) { return !it.recent; }).forEach(function (it) {
+          var p = pt(it.at);
+          if (!p || p[0] < 0 || p[0] > W) return;
+          var upw = it.side > 0;
+          /* Heavy volume is the one thing about an old breakout worth the
+             extra characters. */
+          var t = it.text + (it.vol && it.vol >= 2 ? " " + Math.round(it.vol) + "×" : "");
+          words(t, p[0], upw ? p[1] - 9 : p[1] + size + 7, upw ? up : down,
+                { align: "center", size: size - 1 });
+        });
+        by.swing.forEach(function (it) {
+          var p = pt(it.at);
+          if (!p || p[0] < 0 || p[0] > W) return;
+          words("(" + it.text + ")", p[0], it.hi ? p[1] - 9 : p[1] + size + 7, mark,
+                { align: "center", size: size - 1 });
+        });
+      }
+
+      /* Volume sits in the bottom 18% of the price pane when it is on. */
+      var hasVol = false;
+      try { hasVol = window.AltahaCharts.state().studies.indexOf("vol") >= 0; } catch (e) {}
+      if (hasVol) {
+        by.volume.forEach(function (it) {
+          var xr = X(it.b.i);
+          if (xr == null || xr < 0 || xr > W) return;
+          c.save();
+          c.font = "600 " + size + "px " + face.sans;
+          var w = c.measureText(it.text).width;
+          c.restore();
+          /* The histogram is scaled to the tallest bar on screen, so the top
+             of the newest bar can be worked out without asking the chart. */
+          var vis = null, top = 0, k;
+          try { vis = ts.getVisibleLogicalRange(); } catch (e) {}
+          var from = Math.max(0, Math.floor(vis ? vis.from : 0)), to = Math.min(n - 1, Math.ceil(vis ? vis.to : n - 1));
+          for (k = from; k <= to; k++) top = Math.max(top, (T.rows[k] && T.rows[k].volume) || 0);
+          var mine = (T.rows[it.b.i] && T.rows[it.b.i].volume) || 0;
+          var yv = H - (top > 0 ? mine / top : 0.5) * 0.18 * H;
+          var tx = Math.max(8, xr - w - 40), ty = Math.min(H - 12, Math.max(H * 0.82 - 16, yv - 30));
+          if (words(it.text, tx, ty, mark, { boxed: true })) {
+            arrow([tx + w + 8, ty - 2], [xr - 3, yv - 4], mark);
+          }
+        });
+      }
+
+      c.restore();
+      return true;
+    }
+
+    /* Read on every new set of candles, drawn or not: the sentences under
+       the chart are worth having with the marks switched off. */
+    (function wait(k) {
+      var tap = window.AltahaChartTap;
+      if (tap && tap.watch) { tap.watch(function (T) { if (T && T.rows && T.rows.length) read(T); }); return; }
+      if (k < 60) setTimeout(function () { wait(k + 1); }, 400);
+    })(0);
+
+    return {
+      paint: paint,
+      current: function () { return cache.out; },
+      refresh: function (T) { return read(T); },
+      onChange: function (fn) { listeners.push(fn); }
+    };
+  })();
+
+  /* ======================================================================
      The overlay — the shape drawn ON the chart
 
      The panel below the chart has always described the pattern in words and
@@ -229,9 +613,12 @@
      when the timestamps agree and still right, to within one bar, when a
      timezone or a resample has moved them.
 
-     The overlay is off by default and remembers its own state. A chart covered
-     in annotations you did not ask for is worse than a plain one.
+     The overlay is on until the reader turns it off with the Patterns chip,
+     and remembers that. What it draws is kept sparse on purpose: a chart
+     covered in every line that could be drawn is worse than a plain one.
      ====================================================================== */
+
+  story.onChange(function (R) { renderStory(R); summary(state.data); });
 
   var overlay = (function () {
     var KEY = "altaha.patterns.overlay";
@@ -372,10 +759,25 @@
       if (!ensure() || !size()) return;
       var d = state.data;
       var T = tap();
-      if (!d || !d.available || !d.patterns || !d.patterns.length || !T) return;
+      if (!T) return;
+      var box = host();
+
+      /* The story first. When it has something to say, the server's single
+         shape is not drawn over it: two readings of one chart on one canvas
+         is the scribble this overlay was always meant to avoid, and the
+         server's reading is in full in the panel underneath. */
+      var Th = window.AltahaTheme ? window.AltahaTheme.chart() : null;
+      var told = false;
+      try {
+        told = story.paint(ctx, T, box, tok,
+          function (colour, a) { return window.AltahaTheme ? window.AltahaTheme.alpha(colour, a) : colour; },
+          { size: Th ? Th.axisSize : 11, sans: Th ? Th.fontSans : "sans-serif" });
+      } catch (e) { told = false; }
+      if (told) return;
+
+      if (!d || !d.available || !d.patterns || !d.patterns.length) return;
 
       var ts = T.chart.timeScale();
-      var box = host();
       var wide = box.clientWidth;
 
       /* Only the two strongest shapes. Every detected pattern at once turns
@@ -532,7 +934,7 @@
         chip.className = "cw-chip" + (on ? " on" : "");
         chip.setAttribute("data-pat", "1");
         chip.setAttribute("aria-pressed", on ? "true" : "false");
-        chip.title = "Draw the detected pattern on the chart";
+        chip.title = "Mark trendlines, levels, ranges and breakouts on the chart";
         chip.textContent = "Patterns";
         chip.addEventListener("click", function (ev) {
           ev.stopPropagation();
@@ -703,6 +1105,9 @@
   window.AltahaPatterns = {
     refresh: refresh, load: load,
     data: function () { return state.data; },
+    /* What is marked on the chart now: chart-story.js's reading of the
+       candles on screen. For tests and for anyone driving the chart. */
+    story: function () { return story.current(); },
     overlay: overlay
   };
 })();

@@ -312,6 +312,34 @@ fragments that were joined and eval'd.
   allowed), go to a date, range presets, a right-click menu, keyboard
   shortcuts (`?` lists them), and an image to download or copy.
 
+**A chart opens already marked.** The moment the candles are on screen the
+chart is annotated the way a person would mark it by hand, with nothing to
+click and nothing asked of the server:
+
+| Mark | What it is |
+|---|---|
+| **Resistance / Support** | a level a swing set and price then failed at, drawn from that swing to the candle that closed through it; dashed onward while it still holds |
+| **Trendline** | a falling line across lower highs, or a rising one under higher lows, to the close that broke it |
+| **Pattern name** | what the other side of the base was doing: ascending, descending or symmetrical triangle, wedge, channel, rectangle, or a dashed arc under a rounded base (*Basing pattern*) |
+| **Tight range** | a shaded box over nine or more candles inside 2.4 slow ATRs, at the highs or lows of the sixty bars before it |
+| **BO candle** | the newest candle that closed out of any of the above, with its volume against the twenty bars before; older breakouts carry a small *BO* or *BD* |
+| **(HH) (HL) (LH) (LL)** | each swing of three ATRs or more against the swing before it |
+| **Volume buildup** | the newest candle at 1.4 times its usual volume or more, and above the one before it |
+
+`frontend/chart-story.js` does the measuring, with no DOM, from the candles
+the chart already holds, so it works on every symbol and timeframe and while
+the engine is asleep. Every tolerance is in ATR, a line is only broken by a
+close, a break that fails within ten bars is withdrawn, the bearish side is
+the same code reading the chart upside down, and two readings of one stretch
+of candles are never both drawn. `patterns.js` draws the result on its overlay
+canvas (labels claim their space, so none overlaps another or sits under the
+legend) and prints the same reading in sentences in the strip above the chart
+and under it (*Marked on the chart*). The **Patterns** chip in the chart's
+footer turns the marks off, and the choice is remembered. Tests:
+`frontend/chart-story.test.js`, against two real charts first marked by hand,
+and `frontend/tests/chart-story-browser.cjs` on the real tab.
+`window.AltahaPatterns.story()` returns the reading.
+
 `window.AltahaCharts.state()` reports what is on screen, for tests and for
 anyone driving the chart from code. `frontend/tests/charts-browser.cjs` places
 every tool and runs the rest on desktop and on a phone.

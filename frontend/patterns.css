@@ -115,5 +115,18 @@
              letter-spacing:var(--ls-label);color:var(--text-muted)}
 .patbar span{font-family:var(--font-sans);font-size:var(--fs-label);letter-spacing:var(--ls-label);text-transform:uppercase;
              color:var(--text-muted);margin-left:auto}
+.patbar p{margin:0;font-family:var(--font-sans);font-size:var(--fs-small);line-height:var(--lh-body);
+          color:var(--text-secondary);flex:1 1 280px;min-width:0}
 .patbar.quiet{border-left-color:var(--border)}
 @media(max-width:620px){.patbar span{margin-left:0;width:100%}}
+
+/* ── Marked on the chart ───────────────────────────────────────────────────
+   The lines and labels the overlay draws, said once each in a sentence. */
+.patpanel.patstory{margin-bottom:0}
+.patnotes{list-style:none;padding:0;margin:0}
+.patnotes li{display:flex;gap:16px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--border)}
+.patnotes li b{flex:0 0 84px;font-family:var(--font-sans);font-size:var(--fs-label);letter-spacing:var(--ls-label);
+               text-transform:uppercase;color:var(--text-muted);font-weight:500;font-variant-numeric:tabular-nums}
+.patnotes li span{font-size:var(--fs-small);line-height:var(--lh-body);color:var(--text-secondary);min-width:0}
+.patnotes li.open span{color:var(--text-primary)}
+@media(max-width:620px){.patnotes li{flex-direction:column;gap:2px}.patnotes li b{flex:none}}
