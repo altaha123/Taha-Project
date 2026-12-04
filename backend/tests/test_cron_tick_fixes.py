@@ -169,5 +169,16 @@ def test_the_tidy_up_removes_what_has_expired_and_keeps_what_has_not(purges, mon
         out = main._purge_accounts_daily()
     finally:
         main._purge_day["on"] = None
-    assert out["sessions_removed"] == 1 and out["login_tokens_removed"] == 1
+    # The used sign-in row is under an hour old, so it is kept: start_login
+    # counts the last hour's rows to limit how often one inbox is mailed, and
+    # a daily tidy-up must not reset that count (accounts.purge_expired).
+    assert out["sessions_removed"] == 1 and out["login_tokens_removed"] == 0
+    with conn:
+        conn.execute("UPDATE login_tokens SET created_at='2000-01-01T00:00:00'")
+    main._purge_day["on"] = None
+    try:
+        again = main._purge_accounts_daily()
+    finally:
+        main._purge_day["on"] = None
+    assert again["login_tokens_removed"] == 1
     assert accounts.user_for_session(done["session"])["email"] == "reader@example.com"

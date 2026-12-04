@@ -292,7 +292,7 @@ def job(tmp_path, monkeypatch):
                         lambda to, subject, html, text="", unsubscribe_url="":
                         (sent.append({"to": to, "subject": subject, "body": text + html}), (True, "test"))[1])
     monkeypatch.setattr(mailer, "provider", lambda: "test")
-    monkeypatch.setattr(main, "ADMIN_KEY", "")
+    monkeypatch.setattr(main, "ADMIN_KEY", "test-key")  # the job is closed without one
     for who in ("one@example.com", "two@example.com"):
         main.auth_request_link({"email": who})
         token = re.search(r"token=([A-Za-z0-9_\-]+)", sent[-1]["body"]).group(1)
@@ -312,7 +312,7 @@ def job(tmp_path, monkeypatch):
     def run(day, feed, send=True):
         now.update(day=day, feed=feed)
         before = len(sent)
-        out = main.run_policy_brief(x_admin_key=None, key="", send=send, dry_run=False)
+        out = main.run_policy_brief(x_admin_key="test-key", key="", send=send, dry_run=False)
         return out, sent[before:]
     yield run
     A.reset_for_tests(before_this)
