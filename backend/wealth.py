@@ -1707,9 +1707,18 @@ def parse_import(text: str, default_date: str = None) -> list:
         cols = ["symbol", "qty", "price", "date", "rec_price"]
     if "symbol" not in cols or "qty" not in cols or "price" not in cols:
         raise ValueError("The header needs symbol, quantity and price columns.")
+    rows = [cells(l) for l in lines]
+    if headed:
+        # "Type" in a broker's holdings file is usually the kind of instrument
+        # (Equity, EQ, Stock, CNC), not the side of a trade. When not one row
+        # under it says buy or sell, the column is left out and every row is
+        # a buy, as with no such column. Side and Action are never doubted.
+        for i, head in enumerate(first):
+            if head == "type" and not any(
+                    v[i].lower() in _SELL_WORDS + _BUY_WORDS for v in rows if i < len(v)):
+                cols[i] = None
     out = []
-    for n, l in enumerate(lines, start=1):
-        vals = cells(l)
+    for n, vals in enumerate(rows, start=1):
         # More values than the header has columns means a number was cut at
         # its comma (3,500.50 without quotes). Refuse the row; never guess.
         if headed and any(v != "" for v in vals[len(cols):]):
