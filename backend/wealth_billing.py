@@ -660,9 +660,12 @@ def _compute_tax_split(total_amount: float, gst_amount: float, state_seller: str
     inter_state = bool(state_seller and state_buyer and state_seller != state_buyer)
     if inter_state:
         return {"subtotal": subtotal, "cgst": 0.0, "sgst": 0.0, "igst": gst, "total": total}
-    half = round(gst / 2.0, 2)
-    other = round(gst - half, 2)
-    return {"subtotal": subtotal, "cgst": half, "sgst": other, "igst": 0.0, "total": total}
+    # CGST and SGST are the same rate on the same value, so they must be the
+    # same amount: an odd paisa of GST cannot be split (it used to make
+    # CGST 900.00 / SGST 900.01). It stays in the taxable value instead, so
+    # the parts still add up to the total the client is asked to pay.
+    half = (int(round(gst * 100)) // 2) / 100.0
+    return {"subtotal": round(total - 2 * half, 2), "cgst": half, "sgst": half, "igst": 0.0, "total": total}
 
 
 def get_or_create_invoice(user_id: int, settlement_id: int) -> dict:

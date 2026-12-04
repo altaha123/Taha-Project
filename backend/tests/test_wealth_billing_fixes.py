@@ -272,3 +272,23 @@ def test_without_razorpay_keys_the_answer_is_the_same_shape_as_before(monkeypatc
     monkeypatch.setenv("WEALTH_PAYLINK_EMAILS", "advisor@example.com")
     out = WB.create_paylink(u["id"], s["id"])
     assert set(out) == {"url", "upi_link", "invoice_no", "mode", "message"} and out["mode"] == "upi_only"
+
+
+# ── 4. CGST and SGST are equal, and the invoice adds up ─────────────────────
+
+@pytest.mark.parametrize("total, gst", [(11800.07, 1800.01), (11800.0, 1800.0), (1180.05, 180.01),
+                                        (59000.33, 9000.05), (118.01, 18.01), (100.03, 0.03)])
+def test_cgst_equals_sgst_and_the_parts_add_up_to_the_total(total, gst):
+    sp = WB._compute_tax_split(total, gst, "27", "27")
+    assert sp["cgst"] == sp["sgst"] and sp["igst"] == 0.0
+    assert sp["total"] == total, "what the client is asked to pay does not move"
+    assert round(sp["subtotal"] + sp["cgst"] + sp["sgst"], 2) == total
+    assert 0 <= round(gst - (sp["cgst"] + sp["sgst"]), 2) <= 0.01
+
+
+def test_an_even_gst_amount_and_an_inter_state_invoice_are_split_as_before():
+    assert WB._compute_tax_split(11800.0, 1800.0, "27", "27") == {
+        "subtotal": 10000.0, "cgst": 900.0, "sgst": 900.0, "igst": 0.0, "total": 11800.0}
+    assert WB._compute_tax_split(11800.07, 1800.01, "27", "07") == {
+        "subtotal": 10000.06, "cgst": 0.0, "sgst": 0.0, "igst": 1800.01, "total": 11800.07}
+    assert WB._compute_tax_split(5000.0, 0.0, "27", "27")["subtotal"] == 5000.0
