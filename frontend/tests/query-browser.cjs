@@ -357,6 +357,29 @@ async function wire(context) {
       await page.locator('#qs-ai-lock').click();
       assert.ok(await page.locator('#qs-ai-keyin').isVisible(), 'Lock did not ask for the key again');
       assert.equal(await page.evaluate(() => sessionStorage.getItem('altaha.query.aikey')), null);
+
+      // 13 · the header's search box hands the screener only what it can run.
+      // It used to offer to "screen every company for" any word typed, and
+      // then open the screener with an empty editor.
+      if (width === 1280) {
+        await page.evaluate(() => window.AltahaNav.go('discover', 'today', true));
+        await page.locator('#view-query').waitFor({ state: 'hidden' });
+        await page.locator('#sh-q').click();
+        await page.keyboard.type('banks');
+        const offer = page.locator('#sh-ac .row', { hasText: 'screener' });
+        assert.equal((await offer.locator('.tn').innerText()).trim(), 'Open the screener',
+          'the search box promised to screen for a word the screener cannot run');
+        await page.locator('#sh-q').fill('ROE > 12');
+        assert.equal((await offer.locator('.tn').innerText()).trim(), 'Run “ROE > 12” in the screener');
+        asked.length = 0;
+        await page.keyboard.press('Enter');
+        await page.locator('#view-query').waitFor({ state: 'visible' });
+        await page.waitForFunction(() => document.getElementById('qs-q').value === 'ROE > 12', null, { timeout: 5000 })
+          .catch(() => { throw new Error('the screener opened without the line typed in the search box'); });
+        await page.waitForSelector('.qs-table tbody tr');
+        assert.deepEqual(asked, ['ROE > 12||'], 'the line from the search box was not run once');
+        assert.equal(await hash(), '#research/query/ROE > 12');
+      }
       await context.close();
     }
     assert.deepEqual(errors, [], 'page errors: ' + errors.join('\n'));

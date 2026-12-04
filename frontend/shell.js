@@ -377,6 +377,19 @@
     setTimeout(function () { navigate(sectionId, tabId, (tries || 0) + 1); }, 200);
   }
 
+  /* The row under a search used to read: Screen every company for "X", and
+     opened the screener with an empty editor. Only a line the screener can
+     run (it has a comparison in it) is promised to it now, and it is handed
+     over the way a shared screen is: in the address, #research/query/<query>,
+     which query.js reads and runs. Anything else just opens the screener. */
+  function isQuery(q) { return /[<>=]|\bcontains\b/i.test(String(q || '')); }
+  function openQuery(q) {
+    var h = '#research/query/' + encodeURIComponent(String(q || '').trim());
+    if (!document.getElementById('tab-screener')) { location.href = './' + h; return; }
+    if (location.hash === h) navigate('research', 'query');
+    else location.hash = h;
+  }
+
   function openStock(sym, from) {
     sym = String(sym || '').trim().toUpperCase();
     if (!sym) return;
@@ -1659,7 +1672,8 @@
       }
       if (r.kind === 'screen') {
         return '<b class="' + cls + ' tool" role="option" data-i="' + i + '">' + svg('lens') +
-          '<span class="tl"><span class="tn">Screen every company for “' + esc(r.q) + '”</span>' +
+          '<span class="tl"><span class="tn">' + (isQuery(r.q) ? 'Run “' + esc(r.q) + '” in the screener'
+            : 'Open the screener') + '</span>' +
           '<span class="th">Ideas · Screener</span></span></b>';
       }
       return '<b class="' + cls + ' tool" role="option" data-i="' + i + '">' + svg(r.t.icon) +
@@ -1693,7 +1707,7 @@
         openStock(r.s, 'search');
       } else if (r.kind === 'screen') {
         if (window.AltahaTrack) window.AltahaTrack('search_screen', {});
-        navigate('research', 'query');
+        if (isQuery(r.q)) openQuery(r.q); else navigate('research', 'query');
       } else if (r.t.href) {
         remember({ kind: 'tool', id: r.id });
         location.href = r.t.href;
@@ -1755,6 +1769,8 @@
           q = '';
           return openStock(typed, 'search');
         }
+        // A line the screener can run, with no company or tool by that name.
+        if (q && isQuery(q)) return pick({ kind: 'screen', q: q });
         if (q && live) return;
         if (q) openStock(q, 'search');
       } else if (e.key === 'Escape') { ac.classList.remove('open'); input.blur(); }
