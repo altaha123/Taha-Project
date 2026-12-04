@@ -265,12 +265,17 @@
     }
   }
 
-  function fail() {
+  /* "Try again" had nothing to press, and the list was marked as loaded
+     before it was asked for, so coming back to the tab did not ask again. */
+  function fail(again) {
     var box = $('funds-body');
     if (box) {
       // data-nosnippet: not to be quoted by a search engine as the page.
       box.innerHTML = '<div class="iv-empty" data-nosnippet>The engine is unreachable. ' +
-        'If it has been idle it takes about thirty seconds to wake. Try again.</div>';
+        'If it has been idle it takes about thirty seconds to wake. Try again.' +
+        (again ? '<div><button type="button" class="iv-back" id="funds-retry" style="margin:12px 0 0">Try again</button></div>' : '') +
+        '</div>';
+      if (again) $('funds-retry').addEventListener('click', again);
     }
   }
 
@@ -279,7 +284,7 @@
     fetch(API + '/fund?amc=' + encodeURIComponent(id))
       .then(function (r) { if (!r.ok) throw new Error('down'); return r.json(); })
       .then(paintFund)
-      .catch(fail);
+      .catch(function () { fail(function () { open(id); }); });
   }
 
   function load() {
@@ -287,7 +292,7 @@
     fetch(API + '/funds')
       .then(function (r) { if (!r.ok) throw new Error('down'); return r.json(); })
       .then(function (d) { directory = d; paintDirectory(d); })
-      .catch(fail);
+      .catch(function () { loaded = false; fail(function () { loaded = true; load(); }); });
   }
 
   function watch() {

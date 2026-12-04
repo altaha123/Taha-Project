@@ -125,6 +125,8 @@ async function open(browser, port, opts) {
     }
     asked.push(u.pathname + u.search);
     const analyze = opts.analyze ? opts.analyze(JSON.parse(JSON.stringify(fx.analyze))) : fx.analyze;
+    // Paths the engine does not answer for now (a test empties the list to bring it back).
+    if (opts.down && opts.down.includes(u.pathname)) return route.fulfill({ status: 503, json: {} });
     switch (u.pathname) {
       case '/analyze': return route.fulfill({ json: analyze });
       case '/universe': return route.fulfill({ json: { rows: opts.universe || [] } });
@@ -157,6 +159,10 @@ async function open(browser, port, opts) {
 }
 
 const num = t => Number(String(t).replace(/[^0-9.\-]/g, ''));
+async function until(test, what) {
+  for (let i = 0; i < 200; i++) { if (test()) return; await new Promise(r => setTimeout(r, 50)); }
+  throw new Error('timed out waiting for ' + what);
+}
 const fits = page => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 
 (async () => {
@@ -669,6 +675,49 @@ const fits = page => page.evaluate(() => document.documentElement.scrollWidth <=
         const b = r.getBoundingClientRect(), l = r.querySelector('.co-lg').getBoundingClientRect();
         return l.left >= b.left && l.right <= b.right && r.scrollWidth <= r.clientWidth + 1;
       })), [true, true]);
+      assert.deepEqual(t.errors, []);
+      await t.context.close();
+    }
+
+    /* ── A section that could not be read can be asked for again ─────────────
+       "Try again in a moment" used to have nothing to press, and the section
+       was marked as loaded before it was asked for, so reopening did nothing. */
+    {
+      const down = ['/stock/peers', '/fundamentals', '/deals/NORTHBANK'];
+      const t = await open(browser, port, { down });
+      const page = t.page;
+      const asks = p => t.asked.filter(u => u.split('?')[0] === p).length;
+
+      await page.locator('#pane-btn-peers').click();
+      await page.locator('#peers-body .own-retry').waitFor();
+      assert.match(await page.locator('#peers-body').innerText(), /could not be read/);
+      assert.equal(asks('/stock/peers'), 1);
+      // Reopening the section asks again by itself.
+      await page.locator('#pane-btn-info').click();
+      await page.locator('#pane-btn-peers').click();
+      await until(() => asks('/stock/peers') === 2, 'peers to be asked for again on reopening');
+      await page.locator('#peers-body .own-retry').waitFor();
+
+      await page.locator('#pane-btn-funda').click();
+      await page.locator('#funda-body .own-retry').waitFor();
+      assert.equal(asks('/fundamentals'), 1);
+
+      await page.locator('#pane-btn-news').click();
+      await page.locator('#deals-body .own-retry').waitFor();
+      assert.equal(asks('/deals/NORTHBANK'), 1);
+
+      // The engine is back: each button reads its own section.
+      down.length = 0;
+      await page.locator('#deals-body .own-retry').click();
+      await page.locator('#deals-body .dl-i').first().waitFor();
+      assert.equal(asks('/deals/NORTHBANK'), 2);
+      await page.locator('#pane-btn-funda').click();
+      await until(() => asks('/fundamentals') === 2, 'the financials to be asked for again on reopening');
+      await page.locator('#funda-body .own-retry').waitFor({ state: 'detached' });
+      await page.locator('#pane-btn-peers').click();
+      await page.locator('.pr-table tbody tr').first().waitFor();
+      assert.equal(asks('/stock/peers'), 3);
+      assert.equal(await page.locator('#peers-body .own-retry').count(), 0);
       assert.deepEqual(t.errors, []);
       await t.context.close();
     }
