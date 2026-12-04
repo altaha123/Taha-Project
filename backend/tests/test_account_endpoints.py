@@ -171,6 +171,61 @@ def test_a_bad_unsubscribe_link_says_so_without_erroring(main_mod, fresh):
     assert b"not valid" in page.body
 
 
+def _subscriber(main_mod, fresh):
+    token = sign_in(main_mod, fresh)
+    main_mod.save_my_portfolio({"holdings": [{"symbol": "INFY", "qty": 1}]},
+                               authorization=auth(token))
+    return A.user_for_session(token)["unsub_token"]
+
+
+def test_opening_the_unsubscribe_link_changes_nothing(main_mod, fresh):
+    """Mail scanners and link previews open every link in an email. When the
+    GET itself unsubscribed, they switched off people who never asked."""
+    unsub = _subscriber(main_mod, fresh)
+    for _ in range(3):
+        page = main_mod.unsubscribe(token=unsub)
+        assert page.status_code == 200
+    assert A.digest_recipients(), "a GET unsubscribed somebody"
+    # What it shows instead: one button that POSTs the same token back.
+    body = page.body.decode()
+    assert "Stop these emails" in body and "method='post'" in body
+    assert "action='?token=" + unsub + "&amp;page=1'" in body
+    assert "will not receive" not in body
+
+
+def test_the_button_on_the_page_unsubscribes_and_says_so(main_mod, fresh):
+    unsub = _subscriber(main_mod, fresh)
+    done = main_mod.unsubscribe_post(token=unsub, page="1")
+    assert done.status_code == 200
+    assert b"You will not receive any more daily emails" in done.body
+    assert A.digest_recipients() == []
+    bad = main_mod.unsubscribe_post(token="guessed", page="1")
+    assert bad.status_code == 200 and b"not valid" in bad.body
+
+
+def test_the_unsubscribe_page_escapes_what_it_is_given(main_mod, fresh, monkeypatch):
+    """The token comes from the URL and lands in the page."""
+    monkeypatch.setattr(main_mod, "_unsub_token_known", lambda t: True)
+    monkeypatch.setenv("SITE_URL", "https://x.test/'><script>alert(1)</script>")
+    page = main_mod.unsubscribe(token="a'><script>alert(2)</script>&x=\"y").body.decode()
+    assert "<script" not in page and "alert(2)" not in page
+    assert "action='?token=a%27%3E%3Cscript%3E" in page
+    assert "href='https://x.test/&#x27;&gt;&lt;script&gt;" in page
+
+
+def test_the_site_forwards_the_unsubscribe_link_to_the_api():
+    """Emails link to the SITE's /unsubscribe; the route lives on the API.
+    With no rewrite, every unsubscribe link in every email was a 404."""
+    import json
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "frontend", "vercel.json")) as f:
+        cfg = json.load(f)
+    hit = [r for r in cfg["rewrites"] if r["source"] == "/unsubscribe"]
+    assert len(hit) == 1
+    assert hit[0]["destination"].startswith("https://") \
+        and hit[0]["destination"].endswith("/unsubscribe")
+
+
 # ── The daily job ────────────────────────────────────────────────────────────
 
 IST = __import__("datetime").timezone(__import__("datetime").timedelta(hours=5, minutes=30))

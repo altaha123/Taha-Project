@@ -8,6 +8,7 @@
     { "source": "/sector-:slug", "destination": "https://taha-project.onrender.com/pages/sector/:slug" },
     { "source": "/stocks", "destination": "https://taha-project.onrender.com/pages/stocks" },
     { "source": "/sitemap.xml", "destination": "https://taha-project.onrender.com/sitemap.xml" },
+    { "source": "/unsubscribe", "destination": "https://taha-project.onrender.com/unsubscribe" },
     { "source": "/stock", "destination": "/stock.html" },
     { "source": "/signin", "destination": "/signin.html" },
     { "source": "/wealth", "destination": "/wealth.html" },

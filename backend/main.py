@@ -5590,29 +5590,67 @@ def my_digest_settings(payload: dict = Body(...),
     return {"digest_opt_in": bool(payload.get("opt_in"))}
 
 
-@app.get("/unsubscribe")
-def unsubscribe(token: str = ""):
-    """One click, no login. Anything harder and people press the spam button
-    instead — which costs the sending domain rather than one subscriber."""
-    import accounts
-    ok = accounts.unsubscribe_by_token(token)
-    body = ("<p>You will not receive any more daily emails. "
-            "Your account and portfolio are untouched.</p>" if ok else
-            "<p>That unsubscribe link is not valid. Sign in and turn the daily "
-            "email off from your account instead.</p>")
+_UNSUB_DONE = ("<p>You will not receive any more daily emails. "
+               "Your account and portfolio are untouched.</p>")
+_UNSUB_BAD = ("<p>That unsubscribe link is not valid. Sign in and turn the daily "
+              "email off from your account instead.</p>")
+
+
+def _unsub_page(body: str) -> HTMLResponse:
+    import html
     return HTMLResponse(
         "<!doctype html><meta charset='utf-8'><title>Altaha Screener</title>"
         "<body style=\"font:400 15px/1.6 Arial,sans-serif;color:#1a1a1a;"
         "background:#faf9f7;padding:60px 20px;text-align:center\">" + body +
-        f"<p><a href='{_site()}' style='color:#6b6b6b'>Back to Altaha Screener</a></p>")
+        f"<p><a href='{html.escape(_site(), quote=True)}' style='color:#6b6b6b'>"
+        "Back to Altaha Screener</a></p>",
+        headers={"Cache-Control": "no-store"})
+
+
+def _unsub_token_known(token: str) -> bool:
+    """Whether the link names somebody, WITHOUT changing anything."""
+    import accounts
+    if not token:
+        return False
+    try:
+        return accounts._connect().execute(
+            "SELECT 1 FROM users WHERE unsub_token=?", (token,)).fetchone() is not None
+    except Exception:
+        return True          # cannot tell: offer the button, the POST answers
+
+
+@app.get("/unsubscribe")
+def unsubscribe(token: str = ""):
+    """One click, no login. Anything harder and people press the spam button
+    instead — which costs the sending domain rather than one subscriber.
+
+    Opening the link changes NOTHING. Mail scanners and link previews open
+    every link in an email, and a GET that unsubscribed meant they switched
+    people off who never asked. The page carries one button that POSTs."""
+    import html
+    from urllib.parse import quote
+    if not _unsub_token_known(token):
+        return _unsub_page(_UNSUB_BAD)
+    action = html.escape("?token=" + quote(str(token), safe="") + "&page=1", quote=True)
+    return _unsub_page(
+        "<p>Stop the daily emails to this address? "
+        "Your account and portfolio are untouched.</p>"
+        f"<form method='post' action='{action}'>"
+        "<button type='submit' style=\"font:600 15px/1 Arial,sans-serif;"
+        "padding:12px 24px;border:0;border-radius:6px;background:#1a1a1a;"
+        "color:#faf9f7;cursor:pointer\">Stop these emails</button></form>")
 
 
 @app.post("/unsubscribe")
-def unsubscribe_post(token: str = ""):
+def unsubscribe_post(token: str = "", page: str = ""):
     """List-Unsubscribe-Post — the one-click header Gmail and Yahoo look for
-    sends a POST, not a GET."""
+    sends a POST, not a GET. The button on the page above posts here too,
+    with page=1, and is answered in words rather than JSON."""
     import accounts
-    return {"ok": accounts.unsubscribe_by_token(token)}
+    ok = accounts.unsubscribe_by_token(token)
+    if page:
+        return _unsub_page(_UNSUB_DONE if ok else _UNSUB_BAD)
+    return {"ok": ok}
 
 
 # ---------------------------------------------------------------------------
