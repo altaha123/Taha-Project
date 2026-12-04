@@ -159,6 +159,79 @@
       '<div class="stk-state" data-nosnippet><div class="big">' + esc(msg) + '</div>' +
       '<div><a href="./" style="color:var(--text-primary)">Back to the screener</a></div></div>';
   }
+  /* A company too new to score. /analyze answers 404 for it, as for a typo,
+     but its body says what the company is, when it listed and how many
+     sessions it has traded; the page says that instead of "check the
+     spelling". Nothing here is a score or a view on the stock. */
+  function dateText(iso) {
+    if (!iso) return '';
+    var d = new Date(iso + 'T00:00:00');
+    if (isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+  function sparkline(closes) {
+    if (!closes || closes.length < 2) return '';
+    var w = 640, h = 120, pad = 6;
+    var lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
+    var span = (hi - lo) || 1;
+    var pts = closes.map(function (c, i) {
+      var x = pad + (w - 2 * pad) * i / (closes.length - 1);
+      var y = pad + (h - 2 * pad) * (1 - (c - lo) / span);
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    var up = closes[closes.length - 1] >= closes[0];
+    return '<svg class="nl-spark ' + (up ? 'up' : 'dn') + '" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" ' +
+      'aria-label="Closing prices since listing"><polyline points="' + pts + '"/></svg>';
+  }
+  function newListing(d) {
+    clearTimeout(slowTimer);
+    var cur = d.currency || 'INR';
+    var name = d.name || d.symbol || TICKER;
+    var lst = d.listing || {};
+    if ($('crumb')) $('crumb').textContent = d.symbol || BASE;
+    if ($('nm')) $('nm').textContent = name;
+    if ($('tags')) {
+      var tg = [(lst.exchange || 'NSE') + ': ' + (d.symbol || BASE)];
+      if (lst.sme) tg.push(lst.board + ' · lot of ' + Number(lst.lot || 1).toLocaleString('en-IN') + ' shares');
+      $('tags').innerHTML = tg.map(function (t) { return '<span class="stk-tag">' + esc(t) + '</span>'; }).join('') +
+        '<span class="stk-tag nl-tag">Newly listed</span>';
+    }
+    if (!d.has_prices && $('px')) $('px').textContent = '';
+    if (d.has_prices) {
+      if ($('px')) $('px').textContent = money(d.price, cur);
+      if ($('chg') && d.change_pct != null) {
+        $('chg').innerHTML = '<span class="' + tone(d.change_pct) + '">' + esc(pct(d.change_pct)) + '</span> on ' + esc(dateText(d.last_session));
+      }
+    }
+    try { document.title = name + ' (' + (d.symbol || BASE) + ') | Altaha Screener'; } catch (e) { /* ignore */ }
+
+    var left = Math.max(0, (d.min_sessions || 60) - (d.sessions || 0));
+    var lead = d.has_prices
+      ? 'Listed ' + (d.listed_on ? dateText(d.listed_on) : 'recently') + ', ' + d.sessions + ' session' + (d.sessions === 1 ? '' : 's') + ' traded so far.'
+      : 'Listed ' + (d.listed_on ? dateText(d.listed_on) : 'recently') + '. Its prices aren’t available from our data provider yet.';
+    var why = 'The Altaha Score and the technical checks need ' + (d.min_sessions || 60) + ' sessions of prices' +
+      (d.has_prices ? ', about ' + left + ' more for this company. Until then this page shows only what it has traded.'
+                    : '. This page will fill in once prices start arriving.');
+    var facts = d.has_prices ? '<dl class="nl-facts">' +
+      '<div><dt>Last close</dt><dd class="tnum">' + esc(money(d.price, cur)) + '</dd></div>' +
+      '<div><dt>Since first session</dt><dd class="tnum ' + tone(d.since_first_pct) + '">' + esc(pct(d.since_first_pct)) + '</dd></div>' +
+      '<div><dt>High since listing</dt><dd class="tnum">' + esc(money(d.high, cur)) + '</dd></div>' +
+      '<div><dt>Low since listing</dt><dd class="tnum">' + esc(money(d.low, cur)) + '</dd></div>' +
+      '</dl>' + sparkline(d.closes) +
+      '<p class="nl-src">First session ' + esc(dateText(d.first_session)) + ' · prices from ' + esc(d.price_source || 'the data provider') + '</p>' : '';
+    var sym = encodeURIComponent(d.symbol || BASE);
+    var nse = 'https://www.nseindia.com/get-quotes/equity?symbol=' + sym;
+    $('state').innerHTML =
+      '<section class="nl-card" data-nosnippet>' +
+        '<h2>Too new to score yet</h2>' +
+        '<p class="nl-lead">' + esc(lead) + '</p>' +
+        facts +
+        '<p class="nl-why">' + esc(why) + '</p>' +
+        '<p class="nl-links"><a href="' + esc(nse) + '" target="_blank" rel="noopener noreferrer">Quote and filings on NSE ↗</a>' +
+        '<a href="./">Back to the screener</a></p>' +
+      '</section>';
+  }
+
   function liveOff(retry) {
     clearTimeout(slowTimer);
     $('state').innerHTML =
@@ -3931,7 +4004,19 @@
       fetch(API + '/analyze?ticker=' + encodeURIComponent(TICKER))
         .then(function (r) {
           if (!r.ok) track('api_error', { endpoint: '/analyze', status: r.status });
-          if (r.status === 404) throw new Error('notfound');
+          if (r.status === 404) {
+            // A company listed too recently to score comes back 404 with a
+            // body that says so; anything else is a real "couldn't find".
+            return r.json().catch(function () { return null; }).then(function (b) {
+              var det = b && b.detail;
+              if (det && typeof det === 'object' && det.reason === 'new_listing') {
+                var e = new Error('newlisting');
+                e.info = det;
+                throw e;
+              }
+              throw new Error('notfound');
+            });
+          }
           if (!r.ok) throw new Error('down');
           return r.json();
         })
@@ -3965,6 +4050,11 @@
           if (window.AltahaShell) window.AltahaShell.reveal();
         })
         .catch(function (e) {
+          if (e && e.message === 'newlisting' && e.info && !DATA) {
+            track('stock_view_new_listing', { ticker: TICKER, sessions: e.info.sessions || 0 });
+            newListing(e.info);
+            return;
+          }
           var reason = (e && e.message === 'notfound') ? 'not_found' : 'engine_unreachable';
           // Only a call that never answered is asked again. Once the answer
           // has been painted (DATA is set) the page is wired, and a second

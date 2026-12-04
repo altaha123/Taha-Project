@@ -21,9 +21,15 @@ def app():
     def fake_resolve(raw):
         return raw.upper() + ".NS", None, frame
 
+    # Put the real resolve back afterwards: a module-scoped fake left in
+    # place answers for every test file that runs after this one.
+    real = (data_source.resolve, main.resolve)
     data_source.resolve = fake_resolve
     main.resolve = fake_resolve
-    return main
+    try:
+        yield main
+    finally:
+        data_source.resolve, main.resolve = real
 
 
 def _err(fn, *a, **k):
