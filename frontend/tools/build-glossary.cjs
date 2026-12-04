@@ -96,6 +96,7 @@ function page(list) {
 <meta property="og:description" content="${esc(desc)}" />
 <meta property="og:url" content="${url}" />
 <meta property="og:image" content="${SITE}/icon-512.png" />
+<meta name="twitter:card" content="summary" />
 <script type="application/ld+json">${json(ld)}</script>
 <link rel="icon" href="favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="icon-512.png" sizes="512x512" />

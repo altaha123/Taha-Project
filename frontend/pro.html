@@ -12,6 +12,13 @@
 <title>Altaha Pro: plans and pricing | Altaha Screener</title>
 <meta name="description" content="Altaha Pro plans and pricing: ₹5,000 a quarter or ₹15,000 a year. Your portfolio action plan, watchlist alerts after the close, the weekly brief by email, saved screens and exports. Nothing is charged today." />
 <link rel="canonical" href="https://altahascreener.in/pro" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Altaha Screener" />
+<meta property="og:title" content="Altaha Pro: plans and pricing | Altaha Screener" />
+<meta property="og:description" content="Altaha Pro plans and pricing: ₹5,000 a quarter or ₹15,000 a year. Your portfolio action plan, watchlist alerts after the close, the weekly brief by email, saved screens and exports. Nothing is charged today." />
+<meta property="og:url" content="https://altahascreener.in/pro" />
+<meta property="og:image" content="https://altahascreener.in/icon-512.png" />
+<meta name="twitter:card" content="summary" />
 <meta name="referrer" content="no-referrer" />
 <link rel="icon" href="favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="icon-512.png" sizes="512x512" />
@@ -348,15 +355,23 @@
     if (token) headers.Authorization = 'Bearer ' + token;
     fetch(API + '/pro/waitlist', { method: 'POST', headers: headers,
       body: JSON.stringify({ email: u ? undefined : addr, source: from, plan: plan }) })
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      // An error page from a proxy or a sleeping server is HTML, not JSON: its
+      // parse error ("Unexpected token '<'") is never put in front of a reader.
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j || {} }; }); })
       .then(function (res) {
-        if (!res.ok) throw new Error((res.j && res.j.detail) || 'Something went wrong.');
+        if (!res.ok) {
+          // Only a sentence the server wrote is shown as it is; anything else
+          // gets the friendly line below.
+          var detail = res.j.detail, e = new Error(typeof detail === 'string' ? detail : '');
+          e.fromServer = !!e.message;
+          throw e;
+        }
         if (window.AltahaTrack) window.AltahaTrack('pro_waitlist_joined', { from: from, signed_in: !!res.j.signed_in });
         done(addr, res.j.already);
       })
       .catch(function (err) {
         go.disabled = false; go.textContent = 'Join the founding list';
-        msg.textContent = (err && err.message && err.message !== 'Failed to fetch') ? err.message
+        msg.textContent = (err && err.fromServer && err.message) ? err.message
           : 'The list could not be reached just now. Try again in a minute.';
         msg.className = 'pro-msg err';
       });

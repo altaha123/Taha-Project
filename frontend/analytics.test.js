@@ -5,7 +5,7 @@
  * browser, which is why analytics.js touches window only inside functions.
  */
 const assert = require('node:assert/strict');
-const { EVENTS, cleanProps, cleanValue } = require('./analytics.js');
+const { EVENTS, cleanProps, cleanValue, scrubUrl, scrubCrumb } = require('./analytics.js');
 
 // Names are snake_case and past tense; properties are lowercase identifiers.
 // A stray capital or a hyphen makes two events that read as one in a funnel.
@@ -39,5 +39,23 @@ assert.deepEqual(cleanProps('stock_viewed', { ticker: '  ', sector: null }), {})
 // classic way a metric quietly stops existing.
 assert.deepEqual(cleanProps('watchlist_changed', { ticker: 'INFY', action: 'removed', size: 0 }),
   { ticker: 'INFY', action: 'removed', size: 0 });
+
+// The owner's admin key can ride in a request address as ?key=. A crash report
+// lists the requests before it, so the value is removed from every address,
+// wherever in the query it sits, and nothing else in the address is touched.
+assert.equal(scrubUrl('https://api.example/intraday/scan?key=s3cret'),
+  'https://api.example/intraday/scan?key=[removed]');
+assert.equal(scrubUrl('https://api.example/alerts/test?kind=breakout&key=s3%2Fcret&x=1#top'),
+  'https://api.example/alerts/test?kind=breakout&key=[removed]&x=1#top');
+assert.equal(scrubUrl('https://api.example/analyze?ticker=INFY'), 'https://api.example/analyze?ticker=INFY');
+assert.equal(scrubUrl('https://api.example/x?apikey=1&monkey=2'), 'https://api.example/x?apikey=1&monkey=2');
+assert.equal(scrubUrl(undefined), undefined);
+assert.deepEqual(
+  scrubCrumb({ category: 'fetch', data: { method: 'POST', url: 'https://api.example/intraday/start?key=abc', status_code: 200 } }),
+  { category: 'fetch', data: { method: 'POST', url: 'https://api.example/intraday/start?key=[removed]', status_code: 200 } });
+assert.deepEqual(scrubCrumb({ category: 'navigation', data: { from: '/a?key=abc', to: '/b' } }),
+  { category: 'navigation', data: { from: '/a?key=[removed]', to: '/b' } });
+assert.deepEqual(scrubCrumb({ category: 'ui.click', message: 'button' }), { category: 'ui.click', message: 'button' });
+assert.equal(scrubCrumb(null), null);
 
 console.log(`Analytics event contract passed (${Object.keys(EVENTS).length} events)`);

@@ -923,6 +923,15 @@
     });
   }
 
+  /* An address somebody else wrote (a news feed, the exchange, a fund house)
+     is followed only over http or https, or as a path on this site. Escaping
+     it does not stop "javascript:" from being an address; anything else
+     becomes "#". */
+  function webHref(u) {
+    u = String(u == null ? '' : u).trim();
+    return /^https?:\/\//i.test(u) || /^\/(?![\/\\])/.test(u) ? u : '#';
+  }
+
   function rowFor(item, idx) {
     var row = document.createElement('article');
     row.className = 'as-row';
@@ -954,7 +963,7 @@
        sentence. So: read it, write it, and every output unlocks from there. */
     var acts = held
       ? '<div class="as-acts">'
-        + (item.pdf ? '<a class="as-btn" href="' + esc(item.pdf) + '" target="_blank" rel="noopener">Read the PDF</a>' : '')
+        + (item.pdf ? '<a class="as-btn" href="' + esc(webHref(item.pdf)) + '" target="_blank" rel="noopener">Read the PDF</a>' : '')
         + '<button class="as-btn ghost" data-act="write">Write it myself</button>'
         + '<button class="as-btn quiet" data-act="skip">Dismiss</button></div>'
       : '<div class="as-acts">'
@@ -982,7 +991,7 @@
         + esc(item.x_post || '') + '</textarea></div>';
 
     var src = (item.pdf && !held)
-      ? '<div class="as-src"><a href="' + esc(item.pdf) + '" target="_blank" rel="noopener">Open the filing</a></div>' : '';
+      ? '<div class="as-src"><a href="' + esc(webHref(item.pdf)) + '" target="_blank" rel="noopener">Open the filing</a></div>' : '';
 
     row.innerHTML = eyebrow + head
       + '<p class="as-body">' + esc(r.body || item.headline || '') + '</p>'
@@ -1080,7 +1089,7 @@
       + '</div>';
 
     var headline = lead.link
-      ? '<p class="as-headline"><a href="' + esc(lead.link) + '" target="_blank" rel="noopener">'
+      ? '<p class="as-headline"><a href="' + esc(webHref(lead.link)) + '" target="_blank" rel="noopener">'
         + esc(lead.title || '') + '</a></p>'
       : '<p class="as-headline">' + esc(lead.title || '') + '</p>';
 

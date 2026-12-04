@@ -12,6 +12,13 @@
 <title>Weekly brief | Altaha Screener</title>
 <meta name="description" content="The week on Indian markets in one page: how the indices closed, what FIIs and DIIs did, the new rules that touch listed companies, the forum's busiest discussions, and this week's topics." />
 <link rel="canonical" href="https://altahascreener.in/weekly" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Altaha Screener" />
+<meta property="og:title" content="Weekly brief | Altaha Screener" />
+<meta property="og:description" content="The week on Indian markets in one page: how the indices closed, what FIIs and DIIs did, the new rules that touch listed companies, the forum's busiest discussions, and this week's topics." />
+<meta property="og:url" content="https://altahascreener.in/weekly" />
+<meta property="og:image" content="https://altahascreener.in/icon-512.png" />
+<meta name="twitter:card" content="summary" />
 <meta name="referrer" content="no-referrer" />
 <link rel="icon" href="favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="icon-512.png" sizes="512x512" />
@@ -273,7 +280,10 @@
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) { var e = new Error((j.detail && j.detail.message) || j.detail || 'Not saved.'); e.sentence = j.detail && j.detail.sentence; throw e; }
           return j;
-        }); });
+        }); }, function () {
+          // No answer at all: the browser's own "Failed to fetch" is not shown.
+          throw new Error('Not saved. Couldn\u2019t reach the server. Please try again in a moment.');
+        });
     }
     if (form) form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -295,18 +305,34 @@
     });
   }
 
-  var opened = false;
+  var opened = false, loadSeq = 0;
   function load(week) {
-    fetch(API + '/weekly' + (week ? '?week=' + encodeURIComponent(week) : ''))
-      .then(function (r) { return r.ok ? r.json() : r.json().then(function (j) { throw new Error(j.detail || 'down'); }, function () { throw new Error('down'); }); })
+    /* Bounded, so a stalled connection ends in the message and its Try again
+       rather than Loading for ever (long enough for a server waking from
+       sleep); and only the latest week asked for is drawn, so a quick
+       change in the picker cannot be painted over by the earlier week. */
+    var my = ++loadSeq, ctl = null, timer = null;
+    try { ctl = new AbortController(); timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000); } catch (e) {}
+    fetch(API + '/weekly' + (week ? '?week=' + encodeURIComponent(week) : ''), ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { return r.ok ? r.json() : r.json().then(function (j) {
+          // Only the server's own sentence is shown; anything else, and no
+          // answer at all ("Failed to fetch"), gets the friendly line below.
+          var e = new Error(typeof j.detail === 'string' && j.detail ? j.detail : 'down'); e.fromServer = true; throw e;
+        }, function () { throw new Error('down'); }); })
       .then(function (d) {
+        if (timer) clearTimeout(timer);
+        if (my !== loadSeq) return;
         render(d);
         if (!opened && window.AltahaTrack) {
           opened = true;
           window.AltahaTrack('weekly_brief_opened', { week: d.week, from: (param('from') || 'direct').replace(/[^a-z]/g, '').slice(0, 20) });
         }
       }, function (err) {
-        body.innerHTML = '<p class="wk-empty">' + (err.message && err.message !== 'down' ? esc(err.message) : 'The brief could not be loaded. Try again in a moment.') + '</p>';
+        if (timer) clearTimeout(timer);
+        if (my !== loadSeq) return;
+        body.innerHTML = '<p class="wk-empty">' + (err && err.fromServer && err.message !== 'down' ? esc(err.message) : 'The brief could not be loaded. Try again in a moment.') + '</p>' +
+          '<p class="wk-empty"><button type="button" class="wk-btn is-small" id="wk-retry">Try again</button></p>';
+        document.getElementById('wk-retry').addEventListener('click', function () { load(week); });
       });
   }
 

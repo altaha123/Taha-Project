@@ -208,17 +208,22 @@
      to it rather than to the portfolio (or a forum discussion, #t/42, or a
      company's, #new/stock/M%26M). Only a page on this site, by name —
      an open redirect on a sign-in page is a phishing kit's favourite tool.
+     A page name may carry a plain query (stock.html?ticker=TCS): letters,
+     digits and = & % _ . + - only, so no "//", scheme, colon or backslash
+     can ever make it point off the site.
      Kept in sessionStorage too, because the emailed link reopens this page
-     without the parameter. */
+     without the parameter; only that link reads it back, so a stale one
+     cannot send a later, ordinary sign-in to an old page. */
   var HOME = './#portfolio', NEXT_KEY = 'altaha-signin-next';
   function safeNext(v) {
-    return /^[a-z][a-z0-9-]*\.html(#[A-Za-z0-9\/_%&.-]*)?$/.test(v || '') ? v : '';
+    return /^[a-z][a-z0-9-]*\.html(\?[A-Za-z0-9=&%_.+-]*)?(#[A-Za-z0-9\/_%&.-]*)?$/.test(v || '') ? v : '';
   }
   var DEST = (function () {
     var n = safeNext(param('next'));
     try {
       if (n) sessionStorage.setItem(NEXT_KEY, n);
-      else n = safeNext(sessionStorage.getItem(NEXT_KEY));
+      else if (param('token')) n = safeNext(sessionStorage.getItem(NEXT_KEY));
+      else sessionStorage.removeItem(NEXT_KEY);
     } catch (e) {}
     return n || HOME;
   })();

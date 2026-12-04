@@ -20,6 +20,10 @@
 <link rel="icon" href="favicon.ico" sizes="any" />
 <link rel="icon" type="image/png" href="icon-512.png" sizes="512x512" />
 <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+<!-- Lets a phone add the site to its home screen as an app. No theme or
+     background colour in it: those would be raw values outside tokens.css,
+     and the browser falls back to the page's own. No service worker. -->
+<link rel="manifest" href="manifest.webmanifest" />
 <meta property="og:logo" content="https://altahascreener.in/icon-512.png" />
 <meta property="og:type" content="website" />
 <meta property="og:title" content="Altaha Screener | Free NSE Stock Analysis" />
@@ -28,12 +32,12 @@
 <!-- The homepage's default card. Per-stock previews come from the backend's
      /share/SYMBOL page, because no social crawler runs JavaScript and this
      one static file can therefore only ever advertise one image. -->
-<meta property="og:image" content="https://taha-project.onrender.com/og/record.png" />
+<meta property="og:image" content="https://altahascreener.in/og/record.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="Altaha Screener: the track record card" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:image" content="https://taha-project.onrender.com/og/record.png" />
+<meta name="twitter:image" content="https://altahascreener.in/og/record.png" />
 <meta name="twitter:title" content="Altaha Screener | Free NSE Stock Analysis" />
 <meta name="twitter:description" content="A 0-100 score for any Indian or US stock, with every calculation shown. Built by a Chartered Accountant." />
 <!-- WHAT LOADS FIRST, AND WHAT LOADS AFTER
@@ -149,12 +153,16 @@
      "loaded" still means all of it. */
   document.addEventListener('DOMContentLoaded',function(){B.start();});
 
-  var CDNS=["https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
+  /* The site's own copy first (vendor/, the same 4.1.3 standalone build): a
+     script from another site runs with this page's sign-in, and nothing
+     checked what a CDN sent. The CDNs stay only as the fallback. */
+  var CDNS=["vendor/lightweight-charts.standalone.production.js",
+            "https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
             "https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"];
   var asking=false, askers=[];
   function have(){var L=window.LightweightCharts;return !!(L&&typeof L.createChart==='function');}
-  /* fn(true) once the charting library is on the page, fn(false) if neither
-     CDN would send it. charts.js wraps the library on `altaha:chartlib`,
+  /* fn(true) once the charting library is on the page, fn(false) if no
+     address would send it. charts.js wraps the library on `altaha:chartlib`,
      which fires before any caller is told. */
   B.chartLib=function(fn){
     if(have()){if(fn)fn(true);return;}
@@ -1564,9 +1572,9 @@
       <div class="plannote" id="pnote"></div>
       <div class="plangrid" id="pgrid"></div>
       <div class="plansize" id="psize" style="display:none">
-        <span>Capital &#8377;</span><input id="pcap" type="number" value="100000" min="1000" step="1000">
+        <span>Capital &#8377;</span><input id="pcap" type="number" value="100000" min="1000" step="1000" aria-label="Capital in rupees">
         <span>risking</span>
-        <select id="prisk"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
+        <select id="prisk" aria-label="Share of capital risked on this trade"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
         <span>&#8594; buy <b id="pshares">&#8212;</b> shares (&#8776; &#8377;<b id="pval">&#8212;</b>); if the stop hits you lose &#8377;<b id="ploss">&#8212;</b>, planned, survivable.</span>
       </div>
       <div class="planwhy" id="pwhy"></div>
@@ -2531,9 +2539,10 @@ function switchTab(which){
 
 
 
-/* Admin key for control endpoints. Kept in memory for the session only \u2014
-   never hardcoded, because this file is public. Set ADMIN_KEY on Render and
-   enter it once when prompted. */
+/* Admin key for control endpoints. Never hardcoded, because this file is
+   public: set ADMIN_KEY on Render and enter it once when prompted. It is
+   saved in this browser's localStorage (see below) until the owner signs out
+   of owner mode or the server refuses it. */
 // Remembered on this browser under the same name the social desk uses, so the
 // owner enters it once and the Alerts page can show the owner's controls.
 const ADMIN_STORE = "altaha-admin-key";
@@ -2545,6 +2554,10 @@ function adminKey(){
   }
   return ADMIN_KEY;
 }
+/* The three routes this page calls (/intraday/start, /intraday/scan and
+   /alerts/test) read the key from the query string only. Once the server
+   also reads the X-Admin-Key header on them, send that instead, so the key
+   stays out of addresses and logs. */
 function withKey(url){
   const k = adminKey();
   if(!k) return url;
@@ -3408,22 +3421,30 @@ function renderResults(d){
   $("rcardwrap").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
+/* Two companies asked for in quick succession: the slower answer used to
+   land last and sit under the other company's name. Each call takes a number
+   and only the newest one may paint. */
+let resultsReq = 0;
 async function getResults(sym){
   sym = (sym || $("rtk").value).trim();
   if(!sym) return;
+  const req = ++resultsReq;
   $("rtk").value = sym;
   $("rcardwrap").style.display="none";
   $("rstate").style.display="block";
   $("rstate").innerHTML = `Fetching latest results for <b style="font-family:var(--font-sans)">${esc(sym.toUpperCase())}</b>\u2026`;
   try{
     const res = await fetch(`${API_BASE}/results?ticker=${encodeURIComponent(sym)}`);
+    if(req !== resultsReq) return;
     const d = await res.json();
+    if(req !== resultsReq) return;
     if(!res.ok || d.available===false){
       $("rstate").innerHTML = esc(d.detail || d.message || "Results unavailable for this stock.");
       return;
     }
     renderResults(d);
   }catch(e){
+    if(req !== resultsReq) return;
     $("rstate").innerHTML = "Couldn\u2019t reach the engine, which may be waking from sleep. Try again in ~30 seconds.";
   }
 }
@@ -3670,16 +3691,33 @@ function renderFilterBars(){
   refreshSegsSoon();
 }
 
+/* An address somebody else wrote (here, the exchange's) is followed only
+   over http or https, or as a path on this site. Escaping it does not stop
+   "javascript:" from being an address; anything else becomes "#". */
+function webHref(u){
+  u = String(u == null ? "" : u).trim();
+  return /^https?:\/\//i.test(u) || /^\/(?![\/\\])/.test(u) ? u : "#";
+}
+
 let filingsTries = 0;
+/* A filter pressed while an earlier read was still out used to let the older
+   answer paint over the newer one, and a first-load check-back kept running
+   beside the new read, so the page polled twice. Only the newest call may
+   paint, and a fresh call cancels the pending check-back. */
+let filingsReq = 0, filingsTimer = null;
 
 async function loadFilings(retry){
+  const req = ++filingsReq;
+  if(!retry){ clearTimeout(filingsTimer); filingsTimer = null; }
   renderFilterBars();
   if(!retry){ filingsTries = 0; $("frows").innerHTML = SKEL(5); }
   try{
     const url = `${API_BASE}/announcements?limit=80&min_importance=${fImp}` +
                 (fCat ? `&category=${encodeURIComponent(fCat)}` : "");
     const res = await fetch(url);
+    if(req !== filingsReq) return;
     const d = await res.json();
+    if(req !== filingsReq) return;
     if(!res.ok){
       $("frows").innerHTML = `<div class="ideas-note" style="padding:14px 0">${esc(d.detail||"Couldn\u2019t load filings.")}</div>`;
       return;
@@ -3702,7 +3740,7 @@ async function loadFilings(retry){
       if((d.refreshing || d.first_load) && filingsTries < 12){
         filingsTries++;
         $("fnote").textContent = `Fetching filings from the exchange\u2026 (${filingsTries * 5}s)`;
-        setTimeout(()=>loadFilings(true), 5000);
+        filingsTimer = setTimeout(()=>loadFilings(true), 5000);
         return;
       }
       $("frows").innerHTML = `<div class="ideas-note" style="padding:14px 0">${
@@ -3715,23 +3753,27 @@ async function loadFilings(retry){
       <div class="fitem rise ${esc(r.importance)}" style="--i:${Math.min(i,10)}">
         <div class="fh">
           <span class="fco">${esc(r.company || r.symbol || "\u2014")}${
-            r.symbol ? `<em data-open="${esc(r.symbol)}">${esc(r.symbol)} \u2197</em>` : ""}</span>
+            r.symbol ? `<em data-open="${esc(r.symbol)}" role="button" tabindex="0">${esc(r.symbol)} \u2197</em>` : ""}</span>
           <span class="fwhen">${esc(timeAgo(r.at))}</span>
         </div>
         <div class="fhl">${esc(r.headline)}</div>
         <div class="ffoot">
           <span class="fcat">${esc(r.category)}</span>
           <span class="fimp ${esc(r.importance)}">${esc(r.importance)}</span>
-          ${r.pdf ? `<a class="fpdf" href="${esc(r.pdf)}" target="_blank" rel="noopener">Open filing \u2197</a>` : ""}
+          ${r.pdf ? `<a class="fpdf" href="${esc(webHref(r.pdf))}" target="_blank" rel="noopener">Open filing \u2197</a>` : ""}
         </div>
       </div>`).join("");
 
     /* A filing is only useful if you can jump to the chart. Scoped to #frows so
        [data-open] buttons in the site header or Track Record are never hijacked. */
-    $("frows").querySelectorAll("[data-open]").forEach(el=>
+    $("frows").querySelectorAll("[data-open]").forEach(el=>{
       el.addEventListener("click", ()=>{ window.AltahaOpenStock ? window.AltahaOpenStock(el.dataset.open, "filings")
-                                          : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); }));
+                                          : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); });
+      /* It is a control, so the keyboard reaches it and Enter or Space presses it. */
+      el.addEventListener("keydown", e=>{ if(e.key==="Enter" || e.key===" "){ e.preventDefault(); el.click(); } });
+    });
   }catch(e){
+    if(req !== filingsReq) return;
     $("frows").innerHTML = `<div class="ideas-note" data-nosnippet style="padding:14px 0">Engine unreachable. It may be waking from sleep, so try again in ~30 seconds.</div>`;
   }
 }
@@ -4359,20 +4401,30 @@ function rowHTML(c){
 }
 
 /* ── Analyse ────────────────────────────────────────────────────────── */
+/* A second stock, or a second horizon tab, asked for before the first answer
+   arrived: whichever answer was slower used to win, so the box could name one
+   stock and the card show another. Only the newest call may paint. */
+let analyseReq = 0;
 async function analyse(sym){
   sym = (sym || $("tk").value).trim();
   if(!sym) return;
+  const req = ++analyseReq;
   $("tk").value = sym;
   show(`Running validations on <b style="font-family:var(--font-sans)">${esc(sym.toUpperCase())}</b>…`);
   try{
     const res = await fetch(`${API_BASE}/analyze?ticker=${encodeURIComponent(sym)}`);
+    if(req !== analyseReq) return;
     if(!res.ok){
       const e = await res.json().catch(()=>({}));
+      if(req !== analyseReq) return;
       show(esc(e.detail || "Couldn't find that symbol. Check the spelling, or try RELIANCE, TCS, INFY, NVDA, AAPL."));
       return;
     }
-    render(await res.json());
+    const d = await res.json();
+    if(req !== analyseReq) return;
+    render(d);
   }catch(err){
+    if(req !== analyseReq) return;
     show(API_BASE.includes("localhost")
       ? "The engine isn't connected. Set <b>API_BASE</b> near the bottom of index.html to your Render URL."
       : "Couldn't reach the engine. It may be waking from sleep. Try again in about 30 seconds.");
@@ -4408,7 +4460,10 @@ function sizePosition(){
   $("psize").style.display="flex";
   const cap=Math.max(0,+$("pcap").value||0), riskPct=+$("prisk").value/100;
   const perShare=p.entry-p.stop; if(perShare<=0) return;
-  const sh=Math.floor(cap*riskPct/perShare);
+  /* A tight stop makes the risk rule ask for more shares than the capital can
+     buy (₹1,00,000 was shown a ₹2,00,000 position). The capital is the limit,
+     and the loss figure below follows the quantity actually shown. */
+  const sh=Math.max(0,Math.min(Math.floor(cap*riskPct/perShare),Math.floor(cap/p.entry)));
   $("pshares").textContent=sh.toLocaleString("en-IN");
   $("pval").textContent=Math.round(sh*p.entry).toLocaleString("en-IN");
   $("ploss").textContent=Math.round(sh*perShare).toLocaleString("en-IN");

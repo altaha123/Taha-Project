@@ -104,7 +104,7 @@
     }
     return '<div class="dl-row" style="--i:' + Math.min(i, 12) + '">' +
       '<div class="dl-top">' +
-        '<span class="dl-sym" data-t="' + esc(r.symbol) + '">' + esc(r.symbol) +
+        '<span class="dl-sym" data-t="' + esc(r.symbol) + '" role="button" tabindex="0">' + esc(r.symbol) +
           '<small>' + esc(r.name || "") + "</small></span>" +
         '<span class="dl-net ' + tone(r.net_cr) + '">' + cr(r.net_cr) +
           "<small>net</small></span>" +
@@ -266,6 +266,15 @@
     if (s && typeof window.analyse === "function") {
       try { window.analyse(s.getAttribute("data-t")); } catch (e) {}
     }
+  });
+  /* The symbol is a control, so the keyboard reaches it (tabindex above) and
+     Enter or Space presses it, as a click does. */
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Enter" && ev.key !== " ") return;
+    var s = ev.target.closest && ev.target.closest(".dl-sym[data-t]");
+    if (!s) return;
+    ev.preventDefault();
+    s.click();
   });
 
   window.AltahaDeals = { board: loadBoard, forSymbol: loadStock };
