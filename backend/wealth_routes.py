@@ -135,6 +135,33 @@ def _do(fn, *a, **k):
         raise HTTPException(503, "The wealth desk is unavailable just now. Try again in a minute.")
 
 
+def _whole(v, what: str) -> int:
+    """A whole number out of a request body, or a plain 400. A bare int("x")
+    in a route is a 500, which tells the person who sent it nothing."""
+    f = W._num(v)
+    if f is None or f != int(f):
+        raise HTTPException(400, f"{what} must be a whole number.")
+    return int(f)
+
+
+def _client_ids(v):
+    """The clients a request is limited to: None for all of them."""
+    if not v:
+        return None
+    if not isinstance(v, list):
+        raise HTTPException(400, "client_ids must be a list of client numbers.")
+    return [_whole(x, "Each client id") for x in v]
+
+
+def _min_trade(v) -> float:
+    if not v:
+        return 2500.0
+    f = W._num(v)
+    if f is None:
+        raise HTTPException(400, "The smallest trade must be a number of rupees.")
+    return max(100.0, f)
+
+
 def _user(authorization: Optional[str]) -> dict:
     user = _do(accounts.user_for_session, _bearer(authorization))
     if not user:
@@ -1010,8 +1037,8 @@ def wealth_rebalance(model_id: int, payload: dict = Body(default={}), authorizat
     need_syms = sorted({t["symbol"] for t in model["targets"]})
     quotes, _, _ = _quotes(need_syms)
     p = payload if isinstance(payload, dict) else {}
-    min_trade = float(p.get("min_trade_inr") or 2500.0)
-    return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))
+    return _do(WB.rebalance_book, book, model, quotes, _client_ids(p.get("client_ids")),
+               _min_trade(p.get("min_trade_inr")))
 
 
 @router.get("/wealth/demo/models")
@@ -1023,13 +1050,13 @@ def wealth_demo_models():
 def wealth_demo_rebalance(payload: dict = Body(default={})):
     p = payload if isinstance(payload, dict) else {}
     models = WB.sample_models()
-    mid = int(p.get("model_id") or 1)
+    mid = _whole(p.get("model_id") or 1, "model_id")
+    ids, min_trade = _client_ids(p.get("client_ids")), _min_trade(p.get("min_trade_inr"))
     model = next((m for m in models if m["id"] == mid), models[0])
     all_syms = sorted(set(W.sample_symbols()) | {t["symbol"] for t in model["targets"]})
     quotes, pending, mo = _quotes(all_syms)
     book = W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True)
-    min_trade = float(p.get("min_trade_inr") or 2500.0)
-    return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))
+    return _do(WB.rebalance_book, book, model, quotes, ids, min_trade)
 
 
 # ── Advisor Decision Engine, Stress Test Lab & Portfolio MRI ────────────────
@@ -1058,7 +1085,7 @@ def wealth_advisor_stress(payload: dict = Body(default={}), authorization: Optio
     """Run Crash / Rally / Custom Sector Stress Test across the manager's book."""
     user = _manager(authorization)
     p = payload if isinstance(payload, dict) else {}
-    cid = int(p["client_id"]) if p.get("client_id") else None
+    cid = _whole(p["client_id"], "client_id") if p.get("client_id") else None
     return _do(WA.stress_test, _book(user["id"]), str(p.get("preset") or "crash_20"),
                p.get("custom_shocks"), cid)
 
@@ -1080,7 +1107,9 @@ def wealth_advisor_memo(payload: dict = Body(...), authorization: Optional[str] 
     """Draft a SEBI-safe 4-bullet Client Research Memo for any held stock or mutual fund."""
     user = _manager(authorization)
     p = payload if isinstance(payload, dict) else {}
-    sym = W.clean_symbol(p.get("symbol"))
+    if not p.get("symbol") or not isinstance(p.get("symbol"), str):
+        raise HTTPException(400, "Choose a stock or fund to write the memo for.")
+    sym = _do(W.clean_symbol, p["symbol"][:40])
     book = _book(user["id"])
     radar = _radar(book)
     dossier = next((d for d in radar["dossiers"] if d["symbol"] == sym), None)
@@ -1097,7 +1126,7 @@ def wealth_demo_radar():
 @router.post("/wealth/demo/stress")
 def wealth_demo_stress(payload: dict = Body(default={})):
     p = payload if isinstance(payload, dict) else {}
-    cid = int(p["client_id"]) if p.get("client_id") else None
+    cid = _whole(p["client_id"], "client_id") if p.get("client_id") else None
     return _do(WA.stress_test, _demo_book(), str(p.get("preset") or "crash_20"),
                p.get("custom_shocks"), cid)
 
