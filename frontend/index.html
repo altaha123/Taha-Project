@@ -149,12 +149,16 @@
      "loaded" still means all of it. */
   document.addEventListener('DOMContentLoaded',function(){B.start();});
 
-  var CDNS=["https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
+  /* The site's own copy first (vendor/, the same 4.1.3 standalone build): a
+     script from another site runs with this page's sign-in, and nothing
+     checked what a CDN sent. The CDNs stay only as the fallback. */
+  var CDNS=["vendor/lightweight-charts.standalone.production.js",
+            "https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
             "https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"];
   var asking=false, askers=[];
   function have(){var L=window.LightweightCharts;return !!(L&&typeof L.createChart==='function');}
-  /* fn(true) once the charting library is on the page, fn(false) if neither
-     CDN would send it. charts.js wraps the library on `altaha:chartlib`,
+  /* fn(true) once the charting library is on the page, fn(false) if no
+     address would send it. charts.js wraps the library on `altaha:chartlib`,
      which fires before any caller is told. */
   B.chartLib=function(fn){
     if(have()){if(fn)fn(true);return;}

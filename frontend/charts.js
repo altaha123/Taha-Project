@@ -254,6 +254,8 @@
      than leaving the reader to guess. Pages without that loader (and this
      file's own older behaviour) use the list below. */
   var CDNS = [
+    // The site's own copy first; the CDNs only if it cannot be had.
+    "vendor/lightweight-charts.standalone.production.js",
     "https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js",
     "https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"
   ];
@@ -293,8 +295,7 @@
     d.style.cssText = "margin:14px 0";
     d.innerHTML = "<b>The charting library did not load.</b> Drawings and indicators " +
       "need it, so the chart is blank. This is a network problem, not a broken " +
-      "symbol. It is fetched from a public CDN; reload once you have a steadier " +
-      "connection.";
+      "symbol. Reload once you have a steadier connection.";
     view.insertBefore(d, view.firstChild);
   }
 

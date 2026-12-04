@@ -254,12 +254,26 @@ function picture(){
     }
 
     /* The charting library: fetched once, by whoever first needs it, from the
-       second CDN when the first fails, and wrapped before anyone is told. */
+       site's own copy; from a CDN only when that fails, and from the second
+       CDN when the first fails too; and wrapped before anyone is told. */
     {
       const calls=[];
       const {context,page,errors}=await open('/',null,context=>context.route(/lightweight-charts/,route=>{
         calls.push(new URL(route.request().url()).hostname);
-        if(/unpkg/.test(route.request().url()))return route.abort();
+        return route.fulfill({contentType:'text/javascript',body:'window.LightweightCharts={createChart:function(){return {}}};'});
+      }));
+      await ready(page);
+      await page.waitForFunction(()=>typeof window.LightweightCharts==='object',null,{timeout:8000});
+      assert.deepEqual(calls,['127.0.0.1'],'the library comes from the site itself, and no other site is asked');
+      assert.equal(fs.existsSync(path.join(root,'vendor','lightweight-charts.standalone.production.js')),true,'the site\'s own copy is on disk');
+      assert.deepEqual(errors,[],'chart library, own copy: no script errors');
+      await context.close();
+    }
+    {
+      const calls=[];
+      const {context,page,errors}=await open('/',null,context=>context.route(/lightweight-charts/,route=>{
+        calls.push(new URL(route.request().url()).hostname);
+        if(/127\.0\.0\.1|unpkg/.test(route.request().url()))return route.abort();
         return route.fulfill({contentType:'text/javascript',body:'window.LightweightCharts={createChart:function(){return {}}};'});
       }));
       await ready(page);
@@ -267,14 +281,14 @@ function picture(){
       const told=await page.evaluate(()=>new Promise(resolve=>{const got=[];
         window.AltahaBoot.chartLib(ok=>got.push(ok));window.AltahaBoot.chartLib(ok=>{got.push(ok);resolve(got);});}));
       assert.deepEqual(told,[true,true],'a caller is told the library is there');
-      assert.deepEqual(calls,['unpkg.com','cdn.jsdelivr.net'],'one attempt at each CDN, the second after the first failed');
+      assert.deepEqual(calls,['127.0.0.1','unpkg.com','cdn.jsdelivr.net'],'one attempt at each address in turn, the next after the one before it failed');
       assert.deepEqual(errors,[],'chart library: no script errors');
       await context.close();
     }
     {
       const {context,page}=await open('/',null,context=>context.route(/lightweight-charts/,route=>route.abort()));
       await ready(page);
-      assert.equal(await page.evaluate(()=>new Promise(resolve=>window.AltahaBoot.chartLib(resolve))),false,'a caller is told when neither CDN sends it');
+      assert.equal(await page.evaluate(()=>new Promise(resolve=>window.AltahaBoot.chartLib(resolve))),false,'a caller is told when nothing sends it');
       await context.close();
     }
     /* ?chart=SYMBOL is a chart and nothing else. The library used to be in
@@ -289,7 +303,7 @@ function picture(){
           'window.__charts=0;window.LightweightCharts={createChart:function(){window.__charts++;return any;},CrosshairMode:{Normal:0}};'});
       }));
       await page.waitForFunction(()=>window.__charts>0,null,{timeout:8000});
-      assert.deepEqual(calls,['unpkg.com'],'?chart=: the library is fetched once');
+      assert.deepEqual(calls,['127.0.0.1'],'?chart=: the library is fetched once, from the site itself');
       assert.equal(await page.evaluate(()=>document.body.classList.contains('fullchart')),true,'?chart= is the full-window chart');
       assert.deepEqual(errors,[],'?chart=: no script errors');
       await context.close();
