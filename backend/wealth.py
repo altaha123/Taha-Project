@@ -608,6 +608,14 @@ def delete_desk(user_id: int) -> dict:
     with conn:
         for table in ("wm_events", "wm_settlements", "wm_recs", "wm_prices", "wm_clients", "wm_desks"):
             counts[table] = conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,)).rowcount
+        # The desk's invoices and model portfolios go with it. wealth_billing
+        # makes these tables on first use, so an older database may lack them.
+        for table in ("wm_invoices", "wm_models"):
+            try:
+                counts[table] = conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,)).rowcount
+            except Exception as e:
+                if "no such table" not in str(e).lower():
+                    raise
         wealth_share.forget_desk(conn, user_id)
     return counts
 
@@ -2450,7 +2458,10 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
         val = q * p if p is not None else cost
         avg = cost / q
         prev = _num(qt.get("prev_close")) if pm["source"].get(sym) != "manual" else None
-        dch = q * (p - prev) if (p is not None and prev) else 0.0
+        # A lot bought today never saw yesterday's close: the move from there
+        # to the buy price happened before it was owned, so its day starts at
+        # what was paid, as the portfolio page (dayOpenPrice) counts it.
+        dch = sum(l[0] * (p - (l[1] if l[2] >= on else prev)) for l in lots) if (p is not None and prev) else 0.0
         day += dch
         rec_ids = [l[4] for l in lots if l[4]]
         rec = recs_by_id.get(rec_ids[-1]) if rec_ids else None
@@ -2470,7 +2481,7 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
             "pnl_pct": _r(100 * (val / cost - 1)) if (p is not None and cost) else None,
             "day_change": _r(dch), "since_rec_pct": _r(100 * (p / rec_avg - 1)) if (p and rec_avg) else None,
             "rec_id": rec["id"] if rec else None, "target": rec["target"] if rec else None,
-            "stop": rec["stop"] if rec else None, "first_date": lots[0][2], "lots": len(lots),
+            "stop": rec["stop"] if rec else None, "first_date": lots[0][2],
             "priced": p is not None, "price_source": pm["source"].get(sym, "cost"),
             "spark": (qt.get("spark") or [])[-30:] if sym not in manual else [],
             "realised": _r(st.realised.get(sym, 0.0)),
@@ -2789,9 +2800,15 @@ def shared_with(email: str) -> list:
     # Match exact address and Gmail canonical equivalents (dots / +tags),
     # skipping any unsolicited desk the client chose to hide, capped at 50.
     gkey = accounts.gmail_key(addr) if hasattr(accounts, "gmail_key") else None
+    # The address is matched in the query. It used to be matched after the
+    # first 500 portal clients were taken, so everyone past them saw nothing.
+    # A Gmail reader is compared with every Gmail client, spelling by spelling.
+    who = "LOWER(TRIM(email))=?"
+    if gkey:
+        who = f"({who} OR LOWER(TRIM(email)) LIKE '%@gmail.com' OR LOWER(TRIM(email)) LIKE '%@googlemail.com')"
     rows = conn.execute(
         "SELECT * FROM wm_clients WHERE portal=1 AND status<>'closed' "
-        "AND COALESCE(portal_hidden, 0)=0 AND email IS NOT NULL LIMIT 500"
+        f"AND COALESCE(portal_hidden, 0)=0 AND email IS NOT NULL AND {who} ORDER BY id", (addr,)
     ).fetchall()
     matched = []
     for r in rows:

@@ -73,3 +73,84 @@ def test_only_the_words_for_a_sale_make_a_sale():
     for word in ("Stock", "Equity", "short", "SIP"):
         with pytest.raises(ValueError, match="Row 2"):
             W.parse_import(f"Symbol,Type,Qty,Price\nINFY,buy,5,1500\nTCS,{word},10,3500")
+
+
+# ── The client portal ────────────────────────────────────────────────────
+
+def test_the_portal_finds_a_client_however_many_others_are_shared(monkeypatch):
+    """The address was matched after the first 500 portal clients were taken,
+    so the 501st client to be shared a portfolio saw nothing."""
+    monkeypatch.setattr(W, "MAX_CLIENTS", 10 ** 6)       # many desks' worth, on one for brevity
+    u = person("nadia@example.com")
+    desk(u["id"])
+    first = client(u["id"], email="first@example.com", portal=True)
+    conn = W._conn()
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(wm_clients)") if r["name"] != "id"]
+    pick = ", ".join(":code" if c == "code" else ":email" if c == "email" else c for c in cols)
+    with conn:
+        for i in range(520):
+            conn.execute(f"INSERT INTO wm_clients({', '.join(cols)}) SELECT {pick} FROM wm_clients WHERE id=:id",
+                         {"code": f"F{i}", "email": f"filler{i}@gmail.com", "id": first["id"]})
+    last = client(u["id"], name="Zoya Khan", email="zoya.khan@gmail.com", portal=True)
+    assert conn.execute("SELECT COUNT(*) FROM wm_clients WHERE portal=1").fetchone()[0] == 522
+    assert [e["client"]["id"] for e in W.shared_with("zoyakhan+home@gmail.com")] == [last["id"]]
+    assert [e["client"]["id"] for e in W.shared_with("Zoya.Khan@gmail.com")] == [last["id"]]
+    assert [e["client"]["id"] for e in W.shared_with("first@example.com")] == [first["id"]]
+    assert W.shared_with("nobody@example.com") == []
+
+
+# ── Closing a desk ───────────────────────────────────────────────────────
+
+def test_deleting_a_desk_takes_its_invoices_and_model_portfolios_with_it():
+    import wealth_billing
+    u, other = person("nadia@example.com"), person("other@example.com")
+    conn = wealth_billing._conn()
+    now = W._now_iso()
+    for who in (u, other):
+        desk(who["id"])
+        with conn:
+            conn.execute("INSERT INTO wm_invoices(user_id, client_id, settlement_id, invoice_no, issued_on, "
+                         "due_on, created_at) VALUES(?,?,?,?,?,?,?)",
+                         (who["id"], 1, who["id"], "INV-1", "2026-01-01", "2026-01-15", now))
+            conn.execute("INSERT INTO wm_models(user_id, name, created_at, updated_at) VALUES(?,?,?,?)",
+                         (who["id"], "Core", now, now))
+    W.delete_desk(u["id"])
+    for table in ("wm_invoices", "wm_models"):
+        left = [r["user_id"] for r in conn.execute(f"SELECT user_id FROM {table}")]
+        assert left == [other["id"]], table
+
+
+def test_deleting_a_desk_works_on_a_database_without_the_billing_tables():
+    u = person("nadia@example.com")
+    desk(u["id"])
+    client(u["id"])
+    conn = W._conn()
+    names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert "wm_invoices" not in names and "wm_models" not in names
+    assert W.delete_desk(u["id"])["wm_clients"] == 1
+    assert W.get_desk(u["id"]) is None
+
+
+# ── The day's change ─────────────────────────────────────────────────────
+
+def test_shares_bought_today_start_their_day_at_what_was_paid():
+    """Bought at 110 today with yesterday's close at 100 and the price still
+    110: nothing has been made today. It used to show +1,000 on the day."""
+    u = person("nadia@example.com")
+    desk(u["id"])
+    c = client(u["id"])
+    today = W.today().isoformat()
+    W.add_events(u["id"], c["id"], [
+        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 110, "on_date": today},
+        {"kind": "buy", "symbol": "INFY", "qty": 10, "price": 90, "on_date": days_ago(30)},
+        {"kind": "buy", "symbol": "INFY", "qty": 5, "price": 108, "on_date": today},
+    ])
+    book = W.compute_book(W.load(u["id"]), {"TCS": quote("TCS", 110, prev=100),
+                                            "INFY": quote("INFY", 110, prev=100)})
+    got = {h["symbol"]: h for h in book["clients"][0]["holdings"]}
+    assert got["TCS"]["day_change"] == 0 and got["TCS"]["pnl"] == 0
+    # The older lot moved 100 -> 110 today; today's lot moved 108 -> 110.
+    assert got["INFY"]["day_change"] == 10 * 10 + 5 * 2
+    assert book["clients"][0]["day_change"] == 110
+    assert book["totals"]["day_change"] == 110
+    assert isinstance(got["INFY"]["lots"], list) and len(got["INFY"]["lots"]) == 2
