@@ -190,3 +190,22 @@ def test_remove_and_purge_keep_the_same_list(clean_tracker):
     assert t._load() is rows
     assert t.remove(rows[0]["id"]) == {"removed": 1}
     assert t._load() is rows and rows == []
+
+
+# ---------------------------------------------------------------------------
+# 4. A ledger that cannot be written says so
+# ---------------------------------------------------------------------------
+
+def test_a_failed_save_is_reported_not_swallowed(clean_tracker, monkeypatch, tmp_path, capsys):
+    t = clean_tracker
+    assert t._save() is True
+    good = t.add(_idea("FINE"), source="manual")
+    assert good["added"] and good["saved"] is True
+
+    monkeypatch.setattr(t, "TRACK_FILE", str(tmp_path / "no-such-dir" / "tracked.json"))
+    assert t._save() is False
+    assert "[tracker] save failed" in capsys.readouterr().out
+    res = t.add(_idea("LOST"), source="manual")
+    assert res["added"] is True and res["saved"] is False
+    many = t.add_many([_idea("M1"), _idea("M2")], source="auto", force=True)
+    assert many["added"] == 2 and many["saved"] is False

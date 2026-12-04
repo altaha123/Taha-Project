@@ -183,6 +183,11 @@ def _save():
     then moved into place with os.replace(), which is atomic on every OS we
     run on. At no point does a partially-written file exist under the real
     name: either the old ledger is intact, or the new one is complete.
+
+    Returns True when the ledger is on disk. It still never raises, but a
+    write that fails (a full disk, a missing directory) is now printed and
+    reported: it used to pass in silence, and the rows it lost were only
+    missed after the next restart.
     """
     rows = _cache["rows"] or []
     tmp = f"{TRACK_FILE}.{os.getpid()}.tmp"
@@ -192,12 +197,15 @@ def _save():
             f.flush()
             os.fsync(f.fileno())      # force to disk before the swap
         os.replace(tmp, TRACK_FILE)   # atomic
-    except Exception:
+        return True
+    except Exception as e:
+        print(f"[tracker] save failed: {type(e).__name__}: {str(e)[:200]}", flush=True)
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
         except Exception:
             pass
+        return False
 
 
 def _ist_date():
@@ -229,7 +237,8 @@ def _days_since(iso):
 def add(row: dict, source: str = "manual", force: bool = False,
         defer_save: bool = False) -> dict:
     """
-    Record one idea. Returns {"added": bool, "reason": str}.
+    Record one idea. Returns {"added": bool, "reason": str}, and
+    "saved": bool whenever this call wrote the ledger itself.
 
     The price is snapshotted at add time and never rewritten. An entry price
     that drifts is the single easiest way to accidentally flatter a record.
@@ -281,10 +290,11 @@ def add(row: dict, source: str = "manual", force: bool = False,
                 if source == "manual" and (r.get("source") or "auto") != "manual":
                     r["source"] = "manual"
                     r["promoted_on"] = _today()
+                    out = {"added": True, "reason": "added to your tracker",
+                           "id": r["id"], "promoted": True}
                     if not defer_save:
-                        _save()
-                    return {"added": True, "reason": "added to your tracker",
-                            "id": r["id"], "promoted": True}
+                        out["saved"] = _save()
+                    return out
                 return {"added": False, "reason": f"already tracking this setup on {sym}",
                         "id": r["id"], "already": True}
         return None
@@ -353,10 +363,12 @@ def add(row: dict, source: str = "manual", force: bool = False,
         if dup:
             return dup
         _load().append(rec)
-        if not defer_save:
-            _save()
-    return {"added": True, "reason": "tracked", "id": rec["id"],
-            "added_price": rec["added_price"], "price_source": price_source}
+        saved = None if defer_save else _save()
+    out = {"added": True, "reason": "tracked", "id": rec["id"],
+           "added_price": rec["added_price"], "price_source": price_source}
+    if saved is not None:
+        out["saved"] = saved       # False: held in memory, not on disk
+    return out
 
 
 def add_many(rows: list, source: str = "auto", force: bool = False) -> dict:
@@ -377,11 +389,12 @@ def add_many(rows: list, source: str = "auto", force: bool = False) -> dict:
         else:
             skipped += 1
             reasons[res["reason"]] = reasons.get(res["reason"], 0) + 1
+    saved = True
     if added or skipped:
         with _lock:
-            _save()
+            saved = _save()
     return {"added": added, "skipped": skipped, "skipped_because": reasons,
-            "total_tracked": len(_load())}
+            "total_tracked": len(_load()), "saved": saved}
 
 
 def remove(idea_id: str) -> dict:
