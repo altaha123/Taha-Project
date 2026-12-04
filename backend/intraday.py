@@ -1635,6 +1635,9 @@ def _marks():
         return {}
 
 
+_result_lock = threading.Lock()
+
+
 def day_result():
     """
     After the close: mark every open alert target / stop / flat, then send
@@ -1649,11 +1652,20 @@ def day_result():
     day = _today()
     rows = _alerts_today()
     ran_today = str(_state.get("last_run") or "")[:10] == day
-    if notify and HEARTBEAT and (rows or ran_today) and _marks().get("result_day") != day:
-        try:
-            _write_atomic(MARKS_FILE, json.dumps({"result_day": day}))
-        except Exception:
-            pass
+    if not (notify and HEARTBEAT and (rows or ran_today)):
+        return marked
+    # One caller at a time through the check and the write. The scanner loop
+    # and the cron tick both come here after the close; each used to read
+    # "not sent yet" before the other had written it, and the day's result
+    # went out twice.
+    with _result_lock:
+        due = _marks().get("result_day") != day
+        if due:
+            try:
+                _write_atomic(MARKS_FILE, json.dumps({"result_day": day}))
+            except Exception:
+                pass
+    if due:
         try:
             notify.send_plain(notify.format_day_result(day, rows), **_bg(notify.send_plain))
         except Exception:

@@ -235,3 +235,40 @@ def test_the_daily_counts_reset_on_the_indian_date(monkeypatch):
     when["utc"] = dt.datetime(2026, 12, 4, 4, 0, tzinfo=dt.timezone.utc)
     alerts._mark(False, "HTTP 500")
     assert alerts._LAST["sent_today"] == 1 and alerts._LAST["failed_today"] == 1
+
+
+# ---------------------------------------------------------------------------
+# 13. The day's result goes out once
+# ---------------------------------------------------------------------------
+
+def test_the_days_result_is_sent_once_when_two_callers_arrive_together(monkeypatch, tmp_path):
+    sent = []
+    both_in = threading.Barrier(2, timeout=0.5)
+    real_marks = intraday._marks
+
+    def marks():
+        got = real_marks()
+        try:
+            both_in.wait()                          # both callers have read "not sent yet"
+        except threading.BrokenBarrierError:
+            pass
+        return got
+
+    monkeypatch.setattr(intraday, "MARKS_FILE", str(tmp_path / "marks.json"))
+    monkeypatch.setattr(intraday, "_marks", marks)
+    monkeypatch.setattr(intraday, "HEARTBEAT", True)
+    monkeypatch.setattr(intraday, "mark_outcomes", lambda: 0)
+    monkeypatch.setattr(intraday, "_alerts_today", lambda: [call()])
+    monkeypatch.setattr(intraday, "now_ist",
+                        lambda: dt.datetime(2026, 12, 4, 16, 5, tzinfo=intraday.IST))
+    monkeypatch.setattr(intraday, "notify", types.SimpleNamespace(
+        format_day_result=lambda day, rows: f"result {day}",
+        send_plain=lambda text: sent.append(text) or True))
+    threads = [threading.Thread(target=intraday.day_result) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(10)
+    assert sent == ["result 2026-12-04"], "the day's result went out twice"
+    intraday.day_result()
+    assert len(sent) == 1
