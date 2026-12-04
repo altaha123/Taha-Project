@@ -1481,7 +1481,10 @@ _index_busy = threading.Lock()
 
 
 def _index_closes():
-    today = _dt_mod.date.today()
+    # The day in India, not the server's. The server keeps UTC, so its
+    # "today" turned over at 05:30 IST rather than at midnight, and until
+    # then the record kept the read made the Indian day before.
+    today = intraday.now_ist().date()
     if _index_cache["day"] == today or time.time() < _index_cache["retry_at"]:
         return _index_cache["closes"]
     if not _index_busy.acquire(blocking=False):
