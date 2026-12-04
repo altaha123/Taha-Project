@@ -235,6 +235,13 @@ def test_housekeeping_removes_only_dead_rows():
     live = login()["session"]
     spent = A.start_login("other@example.com")["token"]
     A.complete_login(spent)
+    # A spent sign-in from the last hour is kept: it is what the hourly limit
+    # on emails to one inbox counts. An older one goes.
+    assert A.purge_expired()["login_tokens_removed"] == 0
+    conn = A._connect()
+    with conn:
+        conn.execute("UPDATE login_tokens SET created_at=?",
+                     (A._iso(A._now() - dt.timedelta(hours=2)),))
     removed = A.purge_expired()
     assert removed["login_tokens_removed"] >= 1
     assert A.user_for_session(live) is not None
