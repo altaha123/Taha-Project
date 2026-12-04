@@ -6155,6 +6155,10 @@ def policy_brief_today(days: int = 1):
     return policy_brief.brief(days=max(1, min(int(days), policy_brief.KEEP_DAYS)))
 
 
+_policy_busy = threading.Lock()
+_weekly_busy = threading.Lock()
+
+
 @app.post("/jobs/policy-brief")
 def run_policy_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key"),
                      key: str = "", send: bool = False, dry_run: bool = False):
@@ -6173,20 +6177,33 @@ def run_policy_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
         return out
     import accounts
     import mailer
-    for person in accounts.digest_recipients():
-        if accounts.already_sent(person["id"], "brief", b["date"]):
-            out["skipped"] += 1
-            continue
-        if dry_run:
-            out["sent"] += 1
-            continue
-        unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
-        ok, detail = mailer.send(person["email"], policy_brief.email_subject(b),
-                                 policy_brief.email_html(b, site=_site(), unsubscribe_url=unsub),
-                                 policy_brief.email_text(b, site=_site(), unsubscribe_url=unsub),
-                                 unsubscribe_url=unsub)
-        accounts.record_send(person["id"], "brief", b["date"], ok, detail)
-        out["sent" if ok else "failed"] += 1
+    # The daily digest's two guards (see _send_daily_digests). With no email
+    # provider every "send" only prints, yet was recorded as delivered, so
+    # nobody got that brief once a provider was set. And two runs arriving
+    # together both found the same people unsent and mailed them twice.
+    if not dry_run and mailer.provider() == "console":
+        out.update(reason="EMAIL_PROVIDER is console; refusing batch send so send_log is not poisoned")
+        return out
+    if not _policy_busy.acquire(blocking=False):
+        out.update(busy=True, reason="another run is sending now")
+        return out
+    try:
+        for person in accounts.digest_recipients():
+            if accounts.already_sent(person["id"], "brief", b["date"]):
+                out["skipped"] += 1
+                continue
+            if dry_run:
+                out["sent"] += 1
+                continue
+            unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
+            ok, detail = mailer.send(person["email"], policy_brief.email_subject(b),
+                                     policy_brief.email_html(b, site=_site(), unsubscribe_url=unsub),
+                                     policy_brief.email_text(b, site=_site(), unsubscribe_url=unsub),
+                                     unsubscribe_url=unsub)
+            accounts.record_send(person["id"], "brief", b["date"], ok, detail)
+            out["sent" if ok else "failed"] += 1
+    finally:
+        _policy_busy.release()
     return out
 
 
@@ -6242,20 +6259,30 @@ def run_weekly_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
         return out
     import accounts
     import mailer
-    for person in accounts.digest_recipients():
-        if accounts.already_sent(person["id"], "weekly", wk):
-            out["skipped"] += 1
-            continue
-        if dry_run:
-            out["sent"] += 1
-            continue
-        unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
-        ok, detail = mailer.send(person["email"], weekly_brief.email_subject(iss),
-                                 weekly_brief.email_html(iss, site=_site(), unsubscribe_url=unsub),
-                                 weekly_brief.email_text(iss, site=_site(), unsubscribe_url=unsub),
-                                 unsubscribe_url=unsub)
-        accounts.record_send(person["id"], "weekly", wk, ok, detail)
-        out["sent" if ok else "failed"] += 1
+    # The same two guards as the policy brief's job above.
+    if not dry_run and mailer.provider() == "console":
+        out.update(reason="EMAIL_PROVIDER is console; refusing batch send so send_log is not poisoned")
+        return out
+    if not _weekly_busy.acquire(blocking=False):
+        out.update(busy=True, reason="another run is sending now")
+        return out
+    try:
+        for person in accounts.digest_recipients():
+            if accounts.already_sent(person["id"], "weekly", wk):
+                out["skipped"] += 1
+                continue
+            if dry_run:
+                out["sent"] += 1
+                continue
+            unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
+            ok, detail = mailer.send(person["email"], weekly_brief.email_subject(iss),
+                                     weekly_brief.email_html(iss, site=_site(), unsubscribe_url=unsub),
+                                     weekly_brief.email_text(iss, site=_site(), unsubscribe_url=unsub),
+                                     unsubscribe_url=unsub)
+            accounts.record_send(person["id"], "weekly", wk, ok, detail)
+            out["sent" if ok else "failed"] += 1
+    finally:
+        _weekly_busy.release()
     return out
 
 

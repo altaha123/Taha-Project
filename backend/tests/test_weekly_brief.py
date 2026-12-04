@@ -219,6 +219,8 @@ def test_the_job_mails_each_subscriber_once_a_week(monkeypatch):
     monkeypatch.setattr(W, "live_sources", lambda week: dict(SOURCES))
     sent = []
     monkeypatch.setattr(mailer, "send", lambda to, subj, html, text, **kw: (sent.append((to, subj)) or (True, "ok")))
+    # A real provider: with none (console) the job now refuses to send at all.
+    monkeypatch.setattr(mailer, "provider", lambda: "test")
     done = accounts.complete_login(accounts.start_login("reader@example.com")["token"])
     u = accounts.user_for_session(done["session"])
     accounts.save_holdings(u["id"], [{"symbol": "TCS", "qty": 1}])
