@@ -1568,9 +1568,9 @@
       <div class="plannote" id="pnote"></div>
       <div class="plangrid" id="pgrid"></div>
       <div class="plansize" id="psize" style="display:none">
-        <span>Capital &#8377;</span><input id="pcap" type="number" value="100000" min="1000" step="1000">
+        <span>Capital &#8377;</span><input id="pcap" type="number" value="100000" min="1000" step="1000" aria-label="Capital in rupees">
         <span>risking</span>
-        <select id="prisk"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
+        <select id="prisk" aria-label="Share of capital risked on this trade"><option value="0.5">0.5%</option><option value="1" selected>1%</option><option value="2">2%</option></select>
         <span>&#8594; buy <b id="pshares">&#8212;</b> shares (&#8776; &#8377;<b id="pval">&#8212;</b>); if the stop hits you lose &#8377;<b id="ploss">&#8212;</b>, planned, survivable.</span>
       </div>
       <div class="planwhy" id="pwhy"></div>
@@ -3687,6 +3687,14 @@ function renderFilterBars(){
   refreshSegsSoon();
 }
 
+/* An address somebody else wrote (here, the exchange's) is followed only
+   over http or https, or as a path on this site. Escaping it does not stop
+   "javascript:" from being an address; anything else becomes "#". */
+function webHref(u){
+  u = String(u == null ? "" : u).trim();
+  return /^https?:\/\//i.test(u) || /^\/(?![\/\\])/.test(u) ? u : "#";
+}
+
 let filingsTries = 0;
 /* A filter pressed while an earlier read was still out used to let the older
    answer paint over the newer one, and a first-load check-back kept running
@@ -3741,22 +3749,25 @@ async function loadFilings(retry){
       <div class="fitem rise ${esc(r.importance)}" style="--i:${Math.min(i,10)}">
         <div class="fh">
           <span class="fco">${esc(r.company || r.symbol || "\u2014")}${
-            r.symbol ? `<em data-open="${esc(r.symbol)}">${esc(r.symbol)} \u2197</em>` : ""}</span>
+            r.symbol ? `<em data-open="${esc(r.symbol)}" role="button" tabindex="0">${esc(r.symbol)} \u2197</em>` : ""}</span>
           <span class="fwhen">${esc(timeAgo(r.at))}</span>
         </div>
         <div class="fhl">${esc(r.headline)}</div>
         <div class="ffoot">
           <span class="fcat">${esc(r.category)}</span>
           <span class="fimp ${esc(r.importance)}">${esc(r.importance)}</span>
-          ${r.pdf ? `<a class="fpdf" href="${esc(r.pdf)}" target="_blank" rel="noopener">Open filing \u2197</a>` : ""}
+          ${r.pdf ? `<a class="fpdf" href="${esc(webHref(r.pdf))}" target="_blank" rel="noopener">Open filing \u2197</a>` : ""}
         </div>
       </div>`).join("");
 
     /* A filing is only useful if you can jump to the chart. Scoped to #frows so
        [data-open] buttons in the site header or Track Record are never hijacked. */
-    $("frows").querySelectorAll("[data-open]").forEach(el=>
+    $("frows").querySelectorAll("[data-open]").forEach(el=>{
       el.addEventListener("click", ()=>{ window.AltahaOpenStock ? window.AltahaOpenStock(el.dataset.open, "filings")
-                                          : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); }));
+                                          : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); });
+      /* It is a control, so the keyboard reaches it and Enter or Space presses it. */
+      el.addEventListener("keydown", e=>{ if(e.key==="Enter" || e.key===" "){ e.preventDefault(); el.click(); } });
+    });
   }catch(e){
     if(req !== filingsReq) return;
     $("frows").innerHTML = `<div class="ideas-note" data-nosnippet style="padding:14px 0">Engine unreachable. It may be waking from sleep, so try again in ~30 seconds.</div>`;

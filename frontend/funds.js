@@ -195,7 +195,7 @@
       '<p class="iv-asof"><b>' + esc(cr(total)) + '</b> in ' + esc(String(pos.length)) +
         ' listed compan' + (pos.length === 1 ? 'y' : 'ies') + ' · ' + esc(String(sectors.length)) + ' sectors · ' +
         esc(monthName(d.month)) + ', about six weeks old' +
-        (d.source ? ' · <a href="' + esc(d.source) + '" target="_blank" rel="noopener">Source</a>' : '') +
+        (d.source ? ' · <a href="' + esc(webHref(d.source)) + '" target="_blank" rel="noopener">Source</a>' : '') +
       '</p>';
 
     if (!pos.length) {
@@ -253,6 +253,15 @@
   function wireBack() {
     var b = $('fund-back');
     if (b) b.addEventListener('click', function () { paintDirectory(directory); });
+  }
+
+  /* An address somebody else wrote (here, a fund house's own page)
+     is followed only over http or https, or as a path on this site. Escaping
+     it does not stop "javascript:" from being an address; anything else
+     becomes "#". */
+  function webHref(u) {
+    u = String(u == null ? '' : u).trim();
+    return /^https?:\/\//i.test(u) || /^\/(?![\/\\])/.test(u) ? u : '#';
   }
 
   /* ── Loading ───────────────────────────────────────────────────────────── */
