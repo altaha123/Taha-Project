@@ -120,8 +120,16 @@ var API_BASE = "https://taha-project.onrender.com";
     if (rest.length) out += "<details class=\"bf-rest\"><summary>" + rest.length + " more read, with no clear market effect</summary>" + rest.map(item).join("") + "</details>";
     body.innerHTML = out;
   }
+  /* Bounded, so a stalled connection ends in the message rather than
+     Loading for ever (long enough for a server waking from sleep); and only
+     the latest period asked for is drawn, whichever answer lands last. */
+  var loadSeq = 0;
   function load(days) {
-    fetch(API_BASE + "/brief?days=" + days).then(function (r) { return r.ok ? r.json() : null; }).then(render).catch(function () { render(null); });
+    var my = ++loadSeq, ctl = null, timer = null;
+    try { ctl = new AbortController(); timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000); } catch (e) {}
+    function draw(d) { if (timer) clearTimeout(timer); if (my === loadSeq) render(d); }
+    fetch(API_BASE + "/brief?days=" + days, ctl ? { signal: ctl.signal } : {})
+      .then(function (r) { return r.ok ? r.json() : null; }).then(draw).catch(function () { draw(null); });
   }
   document.querySelectorAll(".bf-days button").forEach(function (b) {
     b.addEventListener("click", function () {

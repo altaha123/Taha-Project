@@ -3,8 +3,8 @@
 
    What this is guarding:
      · THE WEEKLY BRIEF, with /weekly unreachable or answering with a proxy's
-       HTML error page, says the brief could not be loaded. It used to print
-       the browser's own "Failed to fetch".
+       HTML error page, says the brief could not be loaded, with a Try again.
+       It used to print the browser's own "Failed to fetch".
      · THE RESEARCH DECK, with the server unreachable, says it could not reach
        the server, not "Failed to fetch".
      · THE PRO WAITLIST, answered with an HTML error page, says the list could
@@ -61,12 +61,17 @@ const RAW = /Failed to fetch|Unexpected token|JSON|NetworkError|TypeError/i;
   try {
     // ── The weekly brief ─────────────────────────────────────────────────────
     for (const how of ['abort', 'html']) {
-      const t = await open(browser, 'weekly.html', p => (p === '/weekly' ? how : null));
-      const msg = t.page.locator('.wk-empty');
+      let asked = 0;
+      const t = await open(browser, 'weekly.html', p => (p === '/weekly' ? (asked++, how) : null));
+      const msg = t.page.locator('.wk-empty').first();
       await msg.waitFor();
       const text = await msg.innerText();
       assert.doesNotMatch(text, RAW, `weekly (${how}) showed a raw browser error: ${text}`);
       assert.match(text, /could not be loaded\. Try again in a moment/);
+      // …and there is something to press.
+      await t.page.locator('#wk-retry').click();
+      for (let i = 0; i < 50 && asked < 2; i++) await t.page.waitForTimeout(100);
+      assert.equal(asked, 2, 'Try again did not ask for the brief again');
       assert.deepEqual(t.errors, [], t.errors.join('\n'));
       await t.context.close();
     }
