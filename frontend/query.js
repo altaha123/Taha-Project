@@ -92,7 +92,9 @@
       : (abs >= 100 ? 0 : 1);
     var s = Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: dp,
                                                   minimumFractionDigits: 0 });
-    var sign = n < 0 ? '-' : '';
+    // -0.04 rounds to 0 and printed as "-0%": a sign only on a figure that
+    // still has a digit after rounding.
+    var sign = n < 0 && /[1-9]/.test(s) ? '-' : '';
     if (unit === 'pct') return sign + s + '%';
     if (unit === 'x') return sign + s + '×';
     if (unit === 'inr') return sign + '₹' + s;
@@ -985,6 +987,10 @@
     var head = '<div class="qs-sum"><p><b>' + n(d.count) + '</b> ' +
       (d.count === 1 ? 'company matches' : 'companies match') + '</p>' +
       (d.count ? '<button type="button" class="qs-btn qs-btn-ghost qs-csv" id="qs-csv">Download CSV</button>' : '') +
+      // The server hands out at most CSV_MAX rows at a time, so a longer list
+      // is cut short in the file; say so rather than let it pass as whole.
+      (d.count > CSV_MAX ? '<p class="qs-csvnote" id="qs-csvnote">The download holds the first ' + n(CSV_MAX) +
+        ' of ' + n(d.count) + ' rows</p>' : '') +
       '</div>';
     $('qs-copy').hidden = false;
     if (!d.count) {
@@ -1034,10 +1040,11 @@
     run(false);
   }
 
+  var CSV_MAX = 500;     // the most rows /fundamentals/query returns at once
   function downloadCsv() {
     var d = state.data;
     if (!d) return;
-    var params = 'q=' + encodeURIComponent(state.q) + '&limit=500&offset=0' +
+    var params = 'q=' + encodeURIComponent(state.q) + '&limit=' + CSV_MAX + '&offset=0' +
       '&sort=' + encodeURIComponent(state.sort) + '&order=' + state.order;
     getJSON('/fundamentals/query?' + params).then(function (all) {
       var cols = all.columns;
