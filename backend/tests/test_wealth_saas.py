@@ -286,26 +286,56 @@ def test_gst_invoice_intra_vs_inter_state_and_words():
 
 # ── 6. Razorpay Signature Verification & Webhook ─────────────────────────────
 
+class _FakeResp:
+    def __init__(self, data):
+        self._data = data
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._data
+
+
 def test_razorpay_verify_and_webhook_upgrade_plan(monkeypatch):
     u = _make_user("pay@example.com")
     W.save_desk(u["id"], {"display_name": "Pay Desk", "reg_kind": "none"})
     monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_123")
     monkeypatch.setenv("RAZORPAY_KEY_SECRET", "topsecret_key")
     monkeypatch.setenv("RAZORPAY_WEBHOOK_SECRET", "whsec_999")
+    # Razorpay itself is never called: it answers each order with the next id.
+    import requests
+    made = []
+    monkeypatch.setattr(requests, "post", lambda url, **kw: (
+        made.append(kw["json"]), _FakeResp({"id": f"order_{len(made)}"}))[1])
 
+    # A validly signed pair for an order this server never created activates
+    # nothing, whatever plan the browser asks for.
     sig = hmac.new(b"topsecret_key", b"order_abc|pay_xyz", hashlib.sha256).hexdigest()
-    st = WB.verify_payment(u["id"], "order_abc", "pay_xyz", sig, "firm", "yearly")
+    with pytest.raises(ValueError, match="does not match a checkout"):
+        WB.verify_payment(u["id"], "order_abc", "pay_xyz", sig, "firm", "yearly")
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+    # The plan activated is the one the stored order was priced for: the
+    # browser naming Enterprise for a Firm order does not get Enterprise.
+    co = WB.create_checkout(u["id"], "firm", "yearly")
+    assert made[-1]["amount"] == 6999900
+    sig = hmac.new(b"topsecret_key", f"{co['order_id']}|pay_xyz".encode(), hashlib.sha256).hexdigest()
+    st = WB.verify_payment(u["id"], co["order_id"], "pay_xyz", sig, "enterprise", "monthly")
     assert st["plan"] == "firm" and st["client_limit"] == 150 and st["white_label"] is True
+    assert st["billing_cycle"] == "yearly"
 
     with pytest.raises(ValueError, match="verification failed"):
-        WB.verify_payment(u["id"], "order_abc", "pay_xyz", "bad_sig", "firm", "yearly")
+        WB.verify_payment(u["id"], co["order_id"], "pay_xyz", "bad_sig", "firm", "yearly")
 
-    # Webhook signature validation
+    # Webhook signature validation. The notes name Enterprise; the stored
+    # order says Advisor, and that is what a full payment activates.
+    co2 = WB.create_checkout(u["id"], "advisor", "monthly")
     body = json.dumps({
         "event": "payment.captured",
         "payload": {"payment": {"entity": {
-            "id": "pay_wh1", "order_id": "ord_wh1", "amount": 249900,
-            "notes": {"product": "altaha-wealth-desk", "user_id": str(u["id"]), "plan": "advisor", "cycle": "monthly"},
+            "id": "pay_wh1", "order_id": co2["order_id"], "amount": 249900,
+            "notes": {"product": "altaha-wealth-desk", "user_id": str(u["id"]), "plan": "enterprise", "cycle": "yearly"},
         }}},
     }).encode("utf-8")
     wh_sig = hmac.new(b"whsec_999", body, hashlib.sha256).hexdigest()

@@ -163,6 +163,18 @@ CREATE TABLE IF NOT EXISTS wm_models (
     updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_wm_models_user ON wm_models(user_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS wm_billing_orders (
+    order_id      TEXT PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan          TEXT NOT NULL,
+    billing_cycle TEXT NOT NULL,
+    amount_paise  INTEGER NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'created',
+    payment_id    TEXT,
+    created_at    TEXT NOT NULL,
+    paid_at       TEXT
+);
 """
 
 def _conn():
@@ -376,13 +388,27 @@ def create_checkout(user_id: int, plan: str, cycle: str = "monthly") -> dict:
         )
         resp.raise_for_status()
         order = resp.json()
+        order_id = str(order["id"]).strip()
+        if not order_id:
+            raise KeyError("id")
     except Exception as e:
         raise ValueError(f"Could not start Razorpay checkout right now ({type(e).__name__}). Try again in a moment.")
+
+    # What was ordered is written down here, by the server. A payment is later
+    # matched to this row, so the plan it activates is the plan that was
+    # priced, for the desk that asked: never whatever the browser sends back.
+    conn = _conn()
+    with W._tx_immediate(conn):
+        conn.execute(
+            "INSERT OR IGNORE INTO wm_billing_orders(order_id, user_id, plan, billing_cycle, amount_paise, "
+            "status, created_at) VALUES(?,?,?,?,?,'created',?)",
+            (order_id, user_id, pid, cyc, amount_paise, _now_iso()),
+        )
 
     return {
         "mode": "razorpay",
         "key_id": key_id,
-        "order_id": order["id"],
+        "order_id": order_id,
         "amount_paise": amount_paise,
         "amount_inr": amount_inr,
         "currency": "INR",
@@ -418,26 +444,57 @@ def _activate_plan(user_id: int, plan_id: str, cycle: str, order_id: str = "", p
     return plan_status(user_id)
 
 
+def _settle_order(order_id: str, payment_id: str, user_id: int = None, paid_paise: int = None):
+    """Mark a stored checkout order paid and activate what it ordered, once.
+    Returns (order row or None, outcome): "activated", "already" (paid before,
+    nothing extended), "short" (less was paid than the order's price) or
+    "unknown" (no such order, or it is another desk's)."""
+    conn = _conn()
+    with W._tx_immediate(conn):
+        row = conn.execute("SELECT * FROM wm_billing_orders WHERE order_id=?", (order_id,)).fetchone()
+        if not row or row["plan"] not in PLANS or row["plan"] == "solo":
+            return None, "unknown"
+        if user_id is not None and int(row["user_id"]) != int(user_id):
+            return None, "unknown"
+        if row["status"] != "created":
+            return row, "already"
+        if paid_paise is not None and paid_paise < int(row["amount_paise"]):
+            return row, "short"
+        conn.execute("UPDATE wm_billing_orders SET status='paid', payment_id=?, paid_at=? WHERE order_id=?",
+                     (payment_id or None, _now_iso(), order_id))
+        _activate_plan(int(row["user_id"]), row["plan"], row["billing_cycle"], order_id=order_id,
+                       payment_id=payment_id, amount_inr=round(int(row["amount_paise"]) / 100.0, 2))
+    return row, "activated"
+
+
 def verify_payment(user_id: int, order_id: str, payment_id: str, signature: str,
-                   plan: str, cycle: str = "monthly") -> dict:
-    """Verify Razorpay checkout HMAC-SHA256 signature and activate the plan."""
+                   plan: str = "", cycle: str = "monthly") -> dict:
+    """Verify Razorpay checkout HMAC-SHA256 signature and activate the plan.
+
+    The signature covers only order|payment, so it says nothing about which
+    plan was bought or by whom. Both are read from the order this server
+    stored at checkout; `plan` and `cycle` from the browser are not used.
+    An order activates once: a repeat answers with the plan as it stands."""
     W._require_desk(user_id)
     key_secret = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
     if not key_secret:
         raise ValueError("Razorpay is not configured on this server.")
-    pid = str(plan or "").strip().lower()
-    if pid not in ("advisor", "firm", "enterprise"):
-        raise ValueError("Invalid plan.")
-    cyc = "yearly" if str(cycle or "").strip().lower() in ("yearly", "annual", "year") else "monthly"
     oid = str(order_id or "").strip()
     pay_id = str(payment_id or "").strip()
     sig = str(signature or "").strip()
     if not oid or not pay_id or not sig:
         raise ValueError("Missing payment confirmation fields.")
     expected = hmac.new(key_secret.encode("utf-8"), f"{oid}|{pay_id}".encode("utf-8"), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
+    if not sig.isascii() or not hmac.compare_digest(expected, sig):
         raise ValueError("Payment signature verification failed.")
-    return _activate_plan(user_id, pid, cyc, order_id=oid, payment_id=pay_id)
+    row, outcome = _settle_order(oid, pay_id, user_id=user_id)
+    if row is None:
+        raise ValueError("This payment does not match a checkout started from this desk. "
+                         "If money left your account, write to support with the payment id.")
+    st = plan_status(user_id)
+    if outcome != "activated":
+        st["already_processed"] = True
+    return st
 
 
 def handle_webhook(raw_body: bytes, signature: str) -> dict:
@@ -449,31 +506,46 @@ def handle_webhook(raw_body: bytes, signature: str) -> dict:
     if not sig:
         raise ValueError("Missing X-Razorpay-Signature header.")
     expected = hmac.new(secret.encode("utf-8"), raw_body or b"", hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
+    if not sig.isascii() or not hmac.compare_digest(expected, sig):
         raise ValueError("Invalid webhook signature.")
     try:
         ev = json.loads((raw_body or b"{}").decode("utf-8"))
     except Exception:
         raise ValueError("Malformed JSON payload.")
+    if not isinstance(ev, dict):
+        raise ValueError("Malformed JSON payload.")
 
     event_name = str(ev.get("event") or "")
-    payload = ev.get("payload") or {}
+    payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
     handled = "ignored"
 
+    def _ent(key):
+        box = payload.get(key)
+        ent = box.get("entity") if isinstance(box, dict) else None
+        return ent if isinstance(ent, dict) else {}
+
     if event_name in ("payment.captured", "order.paid"):
-        ent = ((payload.get("payment") or {}).get("entity")
-               or (payload.get("order") or {}).get("entity") or {})
-        notes = ent.get("notes") or {}
-        if notes.get("product") == "altaha-wealth-desk" and notes.get("user_id") and notes.get("plan") in PLANS:
-            uid = int(notes["user_id"])
-            cyc = "yearly" if notes.get("cycle") == "yearly" else "monthly"
-            _activate_plan(uid, notes["plan"], cyc,
-                           order_id=str(ent.get("order_id") or ent.get("id") or ""),
-                           payment_id=str(ent.get("id") or ""),
-                           amount_inr=round(float(ent.get("amount") or 0) / 100.0, 2))
-            handled = "subscription_activated"
+        # The `notes` on a payment are whatever the payer's browser attached,
+        # and its amount can be anything. So the plan, the desk and the price
+        # all come from the order stored at checkout, found by its order id,
+        # and nothing is activated unless at least that price was captured.
+        pay, order = _ent("payment"), _ent("order")
+        oid = str(pay.get("order_id") or order.get("id") or "").strip()
+        try:
+            paid_paise = int(float((pay.get("amount") if pay else order.get("amount_paid")) or 0))
+        except (TypeError, ValueError):
+            paid_paise = 0
+        currency = str((pay or order).get("currency") or "INR").upper()
+        if oid and currency == "INR":
+            _row, outcome = _settle_order(oid, str(pay.get("id") or "").strip(), paid_paise=paid_paise)
+            if outcome == "activated":
+                handled = "subscription_activated"
+            elif outcome == "already":
+                handled = "already_processed"
+            elif outcome == "short":
+                handled = "amount_mismatch"
     elif event_name == "payment_link.paid":
-        ent = (payload.get("payment_link") or {}).get("entity") or {}
+        ent = _ent("payment_link")
         link_id = str(ent.get("id") or "")
         if link_id:
             conn = _conn()

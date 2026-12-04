@@ -918,7 +918,8 @@ def wealth_billing_verify(payload: dict = Body(...), authorization: Optional[str
     p = payload if isinstance(payload, dict) else {}
     st = _do(WB.verify_payment, user["id"], p.get("order_id"), p.get("payment_id"),
              p.get("signature"), p.get("plan"), p.get("cycle") or "monthly")
-    _note(user, "Upgraded Wealth Desk plan", f"{st['plan_name']} ({st['billing_cycle']})")
+    if not st.get("already_processed"):
+        _note(user, "Upgraded Wealth Desk plan", f"{st['plan_name']} ({st['billing_cycle']})")
     return {"billing": st}
 
 

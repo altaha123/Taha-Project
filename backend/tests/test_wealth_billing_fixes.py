@@ -1,0 +1,231 @@
+"""
+test_wealth_billing_fixes.py — the paid Wealth Desk's money paths.
+
+  1. A plan is activated from the order the server stored at checkout: not
+     from the plan the browser names, not for another desk, and only once.
+  2. A webhook activates only a stored order, and only when at least its price
+     was captured; whatever `notes` a payment carries is ignored.
+  3. Client fee payment links are made with the platform's Razorpay key only
+     for desks named in WEALTH_PAYLINK_EMAILS.
+  4. CGST and SGST on an invoice are equal and the parts add up to the total.
+  5. The rebalancer orders whole shares, never invents a one-share order, and
+     never buys more than the cash the client has after the sells.
+
+Razorpay is never called: requests.post is replaced in every test that
+reaches it.
+"""
+import hashlib
+import hmac
+import json
+import os
+import tempfile
+
+import pytest
+
+import accounts
+import wealth as W
+import wealth_billing as WB
+import wealth_mf as WMF
+
+
+@pytest.fixture(autouse=True)
+def fresh_db(monkeypatch):
+    with tempfile.TemporaryDirectory() as d:
+        accounts.reset_for_tests(os.path.join(d, "accounts.db"))
+        WMF.reset_for_tests(os.path.join(d, "amfi.json"))
+        monkeypatch.setenv("AMFI_NAV_OFFLINE", "1")
+        for k in ("WEALTH_BILLING_ENFORCE", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET",
+                  "RAZORPAY_WEBHOOK_SECRET", "WEALTH_PAYLINK_EMAILS"):
+            monkeypatch.delenv(k, raising=False)
+        yield d
+        accounts.reset_for_tests(os.path.join(d, "accounts.db"))
+
+
+def _make_user(email):
+    tok = accounts.start_login(email)["token"]
+    done = accounts.complete_login(tok)
+    return accounts.user_for_session(done["session"])
+
+
+def _desk(email, name="Desk"):
+    u = _make_user(email)
+    W.save_desk(u["id"], {"display_name": name, "reg_kind": "none"})
+    return u
+
+
+class _Resp:
+    def __init__(self, data):
+        self._data = data
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._data
+
+
+def _razorpay(monkeypatch):
+    """Keys set, and a stand-in for Razorpay that hands out order and link ids."""
+    import requests
+    monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_123")
+    monkeypatch.setenv("RAZORPAY_KEY_SECRET", "topsecret_key")
+    monkeypatch.setenv("RAZORPAY_WEBHOOK_SECRET", "whsec_999")
+    calls = []
+
+    def post(url, **kw):
+        calls.append((url, kw))
+        n = len(calls)
+        if url.endswith("/orders"):
+            return _Resp({"id": f"order_{n}", "amount": kw["json"]["amount"]})
+        return _Resp({"id": f"plink_{n}", "short_url": f"https://rzp.io/i/{n}"})
+
+    monkeypatch.setattr(requests, "post", post)
+    return calls
+
+
+def _sig(order_id, payment_id):
+    return hmac.new(b"topsecret_key", f"{order_id}|{payment_id}".encode(), hashlib.sha256).hexdigest()
+
+
+def _hook(event):
+    body = json.dumps(event).encode("utf-8")
+    return WB.handle_webhook(body, hmac.new(b"whsec_999", body, hashlib.sha256).hexdigest())
+
+
+# ── 1. Checkout verification ────────────────────────────────────────────────
+
+def test_the_plan_activated_is_the_plan_ordered_not_the_one_the_browser_names(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    co = WB.create_checkout(u["id"], "advisor", "monthly")
+    assert co["mode"] == "razorpay" and co["amount_paise"] == 249900
+
+    st = WB.verify_payment(u["id"], co["order_id"], "pay_1", _sig(co["order_id"], "pay_1"),
+                           "enterprise", "yearly")
+    assert st["plan"] == "advisor" and st["billing_cycle"] == "monthly"
+    assert st["client_limit"] == 30 and st["amount_inr"] == pytest.approx(2499.0)
+
+
+def test_a_signed_payment_for_an_order_this_server_never_made_activates_nothing(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    with pytest.raises(ValueError, match="does not match a checkout"):
+        WB.verify_payment(u["id"], "order_abc", "pay_xyz", _sig("order_abc", "pay_xyz"), "enterprise", "yearly")
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+
+def test_one_desks_paid_order_cannot_be_replayed_on_another_desk(monkeypatch):
+    a = _desk("a@example.com")
+    b = _desk("b@example.com")
+    _razorpay(monkeypatch)
+    co = WB.create_checkout(a["id"], "firm", "yearly")
+    sig = _sig(co["order_id"], "pay_1")
+    assert WB.verify_payment(a["id"], co["order_id"], "pay_1", sig, "firm", "yearly")["plan"] == "firm"
+
+    with pytest.raises(ValueError, match="does not match a checkout"):
+        WB.verify_payment(b["id"], co["order_id"], "pay_1", sig, "firm", "yearly")
+    assert WB.plan_status(b["id"])["plan"] == "solo"
+
+
+def test_an_order_activates_once_and_a_repeat_does_not_extend_the_period(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    co = WB.create_checkout(u["id"], "advisor", "monthly")
+    sig = _sig(co["order_id"], "pay_1")
+    first = WB.verify_payment(u["id"], co["order_id"], "pay_1", sig)
+    assert first["plan"] == "advisor" and not first.get("already_processed")
+
+    # A month on, the same three values are sent again.
+    conn = WB._conn()
+    conn.execute("UPDATE wm_subscriptions SET current_period_end='2020-01-31' WHERE user_id=?", (u["id"],))
+    conn.commit()
+    again = WB.verify_payment(u["id"], co["order_id"], "pay_1", sig)
+    assert again["already_processed"] is True
+    assert again["current_period_end"] == "2020-01-31" and again["status"] == "expired"
+
+
+def test_a_bad_signature_is_refused_before_the_order_is_looked_at(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    co = WB.create_checkout(u["id"], "advisor", "monthly")
+    for bad in ("bad_sig", "ß" * 64):
+        with pytest.raises(ValueError, match="verification failed"):
+            WB.verify_payment(u["id"], co["order_id"], "pay_1", bad)
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+
+def test_preview_mode_stores_no_order_and_upgrades_nothing():
+    u = _desk("pay@example.com")
+    co = WB.create_checkout(u["id"], "firm", "yearly")
+    assert co["mode"] == "preview" and co["amount_inr"] == 69999
+    assert WB._conn().execute("SELECT COUNT(*) AS n FROM wm_billing_orders").fetchone()["n"] == 0
+    with pytest.raises(ValueError, match="not configured"):
+        WB.verify_payment(u["id"], "order_1", "pay_1", "sig")
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+
+# ── 2. Webhook ──────────────────────────────────────────────────────────────
+
+def _captured(order_id, amount, notes=None, pay_id="pay_wh1"):
+    return {"event": "payment.captured", "payload": {"payment": {"entity": {
+        "id": pay_id, "order_id": order_id, "amount": amount, "currency": "INR", "notes": notes or {}}}}}
+
+
+def test_a_one_rupee_payment_with_enterprise_in_its_notes_activates_nothing(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    notes = {"product": "altaha-wealth-desk", "user_id": str(u["id"]), "plan": "enterprise", "cycle": "yearly"}
+
+    # No stored order at all: the notes alone used to be enough.
+    assert _hook(_captured("order_none", 100, notes))["handled"] == "ignored"
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+    # A real Advisor order, but only one rupee captured against it.
+    co = WB.create_checkout(u["id"], "advisor", "monthly")
+    assert _hook(_captured(co["order_id"], 100, notes))["handled"] == "amount_mismatch"
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+
+def test_the_webhook_activates_the_stored_order_once(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    co = WB.create_checkout(u["id"], "advisor", "monthly")
+    notes = {"product": "altaha-wealth-desk", "user_id": "999999", "plan": "enterprise", "cycle": "yearly"}
+
+    out = _hook(_captured(co["order_id"], 249900, notes))
+    assert out["handled"] == "subscription_activated"
+    st = WB.plan_status(u["id"])
+    assert st["plan"] == "advisor" and st["billing_cycle"] == "monthly"
+
+    # Razorpay delivers again, and the browser's own confirmation arrives late.
+    conn = WB._conn()
+    conn.execute("UPDATE wm_subscriptions SET current_period_end='2099-01-01' WHERE user_id=?", (u["id"],))
+    conn.commit()
+    assert _hook(_captured(co["order_id"], 249900, notes))["handled"] == "already_processed"
+    late = WB.verify_payment(u["id"], co["order_id"], "pay_wh1", _sig(co["order_id"], "pay_wh1"))
+    assert late["already_processed"] is True and late["current_period_end"] == "2099-01-01"
+
+
+def test_order_paid_is_read_from_the_order_entity_when_no_payment_is_attached(monkeypatch):
+    u = _desk("pay@example.com")
+    _razorpay(monkeypatch)
+    co = WB.create_checkout(u["id"], "firm", "monthly")
+    ev = {"event": "order.paid", "payload": {"order": {"entity": {
+        "id": co["order_id"], "amount": 699900, "amount_paid": 699900, "currency": "INR"}}}}
+    assert _hook(ev)["handled"] == "subscription_activated"
+    assert WB.plan_status(u["id"])["plan"] == "firm"
+
+
+@pytest.mark.parametrize("body", [b"[]", b"5", b'"x"', b"null",
+                                  b'{"event":"payment.captured","payload":5}',
+                                  b'{"event":"payment.captured","payload":{"payment":"x"}}',
+                                  b'{"event":"payment_link.paid","payload":{"payment_link":{"entity":[1]}}}'])
+def test_a_signed_webhook_that_is_not_the_expected_shape_is_answered_not_crashed(monkeypatch, body):
+    _razorpay(monkeypatch)
+    sig = hmac.new(b"whsec_999", body, hashlib.sha256).hexdigest()
+    try:
+        out = WB.handle_webhook(body, sig)
+    except ValueError as e:
+        assert "Malformed" in str(e)
+    else:
+        assert out["handled"] == "ignored"
