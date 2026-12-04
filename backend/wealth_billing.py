@@ -24,7 +24,6 @@ import os
 import re
 from urllib.parse import quote
 
-import accounts
 import wealth as W
 
 # ---------------------------------------------------------------------------
@@ -166,14 +165,15 @@ CREATE TABLE IF NOT EXISTS wm_models (
 CREATE INDEX IF NOT EXISTS ix_wm_models_user ON wm_models(user_id, id DESC);
 """
 
-_READY = {"db": None}
-
-
 def _conn():
+    """The accounts connection for this thread, with this module's tables.
+    Applied per connection object, as wealth.py and wealth_share.py do. It
+    was once remembered per accounts.DB_PATH, a constant, so the tables were
+    made for the first database the process opened and never for another."""
     conn = W._conn()
-    if _READY["db"] != accounts.DB_PATH:
+    if getattr(W._local, "billing_ready", None) is not conn:
         conn.executescript(_SCHEMA)
-        _READY["db"] = accounts.DB_PATH
+        W._local.billing_ready = conn
     return conn
 
 

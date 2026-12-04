@@ -48,7 +48,10 @@ def test_the_put_routes_are_the_ones_that_save_to_an_account():
                     "/wealth/clients/{client_id}/events",
                     "/wealth/clients/{client_id}/holdings/{symbol}",
                     # Sharing a desk: changing what somebody may do on it.
-                    "/wealth/share/members/{member_id}"}
+                    "/wealth/share/members/{member_id}",
+                    # The firm's name, GST details and UPI address on its
+                    # invoices (the owner's alone), and a model portfolio.
+                    "/wealth/branding", "/wealth/models/{model_id}"}
     assert "PUT" in main.ALLOWED_METHODS
 
 
@@ -66,7 +69,9 @@ def test_deleting_a_saved_screen_is_allowed_through_cors():
                        # Sharing a desk: taking a person's access away, and
                        # withdrawing an offer to move it. Neither removes a
                        # client, a trade or a settlement.
-                       "/wealth/share/members/{member_id}", "/wealth/share/transfer"}
+                       "/wealth/share/members/{member_id}", "/wealth/share/transfer",
+                       # A model portfolio: a template, never a client's holdings.
+                       "/wealth/models/{model_id}"}
     assert "DELETE" in main.ALLOWED_METHODS
 
 
