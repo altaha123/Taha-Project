@@ -626,6 +626,180 @@
     return '<div class="mf-state"><b>' + esc(title) + '</b><span>' + esc(text) + '</span>' + (extra || '') + '</div>';
   }
 
+  /* ════════════════════════════════════════════════════════════════════════
+     EARLY ROTATION & POSITIONING RADAR
+     Fixes the rearview-mirror problem of fortnightly FPI data by combining:
+       1. FII vs DII daily regime, 5d vs 20d momentum & consecutive streak
+       2. Large vs Next 50 vs Mid vs Small vs Micro cap daily relative flow
+       3. Sector action buckets: Early Turn, Confirmed Leaders, Crowded, Pressure
+     ════════════════════════════════════════════════════════════════════════ */
+  function flowStreak(days, key) {
+    if (!days || !days.length) return { count: 0, dir: 'flat' };
+    var last = num(days[days.length - 1][key]);
+    if (last === null || last === 0) return { count: 0, dir: 'flat' };
+    var sign = last > 0 ? 1 : -1, count = 0;
+    for (var i = days.length - 1; i >= 0; i--) {
+      var v = num(days[i][key]);
+      if (v === null || (sign > 0 ? v <= 0 : v >= 0)) break;
+      count++;
+    }
+    return { count: count, dir: sign > 0 ? 'in' : 'out' };
+  }
+
+  function regimeBlock(m) {
+    if (!m || !m.available) return '';
+    var f5 = num(m.fii_5d), d5 = num(m.dii_5d), f20 = num(m.fii_20d), d20 = num(m.dii_20d);
+    if (f5 === null && d5 === null) return '';
+    var fBuy = (f5 || 0) > 0, dBuy = (d5 || 0) > 0;
+    var badge, tone, verdict;
+    if (fBuy && dBuy) {
+      badge = 'FII + DII Both Buying'; tone = 'in';
+      verdict = 'Broad institutional tailwind: FIIs lift liquid Large-cap Financials & IT while DIIs sustain Mid/Small & domestic cyclicals.';
+    } else if (!fBuy && dBuy) {
+      badge = 'DII Absorbing FII Selling'; tone = 'mid';
+      verdict = 'Domestic-led tape: FII-heavy index stocks face supply, while DII-backed Mid/Small caps, Autos, Capital Goods & Consumer themes tend to hold up better.';
+    } else if (fBuy && !dBuy) {
+      badge = 'FII Leading · DII Pausing'; tone = 'in';
+      verdict = 'Foreign flows are driving the tape: index heavyweights (Private Banks, IT, Telecom, Financials) typically lead first before broader caps follow.';
+    } else {
+      badge = 'Both Selling · Risk-Off'; tone = 'out';
+      verdict = 'Both institutional pools are net sellers over the last 5 sessions — stay selective in sectors holding strong relative strength and delivery breadth.';
+    }
+    /* Early-turn pace note: compare 5-session daily run-rate vs 20-session run-rate */
+    var pace = '';
+    if (f5 !== null && f20 !== null && m.sessions_in_5d && m.sessions_in_20d) {
+      var r5 = f5 / m.sessions_in_5d, r20 = f20 / m.sessions_in_20d;
+      if (r20 < -150 && r5 > r20 * 0.45) pace = 'FII selling pace is easing vs its 20-session average — early turn watch.';
+      else if (r20 > 150 && r5 > r20 * 1.25) pace = 'FII buying is accelerating vs its 20-session pace.';
+      else if (r20 < -150 && r5 < r20 * 1.25) pace = 'FII selling has intensified over the last 5 sessions.';
+    }
+    var fs = flowStreak(m.days, 'fii'), ds = flowStreak(m.days, 'dii');
+    function streakPill(who, cls, st, v5) {
+      var txt = st.count ? st.count + 'd ' + (st.dir === 'in' ? 'buying' : 'selling') : 'flat';
+      return '<span class="mf-st-pill ' + st.dir + '"><i class="mf-key ' + cls + '" aria-hidden="true"></i><b>' + who + '</b> ' +
+        esc(txt) + ' · 5d ' + esc(cr(v5, true)) + '</span>';
+    }
+    return '<div class="mf-regime tone-' + tone + '">' +
+      '<div class="mf-regime-head">' +
+        '<span class="mf-regime-badge ' + tone + '">' + esc(badge) + '</span>' +
+        '<div class="mf-streaks">' + streakPill('FII', 'fii', fs, f5) + streakPill('DII', 'dii', ds, d5) + '</div>' +
+      '</div>' +
+      '<p class="mf-regime-copy">' + esc(verdict) + (pace ? ' <b>' + esc(pace) + '</b>' : '') + '</p>' +
+    '</div>';
+  }
+
+  function capSpark(vals, cls) {
+    if (!vals || vals.length < 3) return '';
+    var lo = Math.min.apply(null, vals.concat([0])), hi = Math.max.apply(null, vals.concat([0]));
+    if (hi === lo) hi = lo + 1;
+    var W = 120, H = 28, pad = 2;
+    var y = function (v) { return H - pad - ((v - lo) / (hi - lo)) * (H - 2 * pad); };
+    var pts = vals.map(function (v, i) {
+      return (pad + (i / (vals.length - 1)) * (W - 2 * pad)).toFixed(1) + ',' + y(v).toFixed(1);
+    }).join(' ');
+    return '<svg class="mf-cap-spark ' + cls + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' +
+      '<line x1="0" x2="' + W + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '"/>' +
+      '<polyline points="' + pts + '"/></svg>';
+  }
+
+  function capTiersBlock(d) {
+    var tiers = d.cap_tiers || [], rot = d.cap_rotation || null;
+    if (!tiers.length) return '';
+    var cards = tiers.map(function (t) {
+      var rs5 = num(t.rs_5d), rs1 = num(t.rs_1m);
+      var tone = t.is_benchmark ? 'flat'
+               : (t.signal === 'Leading' || t.signal === 'Rotating in') ? 'in'
+               : (t.signal === 'Cooling off' || t.signal === 'Losing ground') ? 'out' : 'flat';
+      var sigCls = t.signal === 'Rotating in' ? 'early' : tone;
+      return '<div class="mf-cap-card' + (rot && rot.leader_key === t.key ? ' is-leader' : '') + '">' +
+        '<div class="mf-cap-top"><div><b>' + esc(t.name) + '</b><small>' + esc(t.index || '') + '</small></div>' +
+          '<span class="mf-cap-sig ' + sigCls + '">' + esc(t.signal || '') + '</span></div>' +
+        '<div class="mf-cap-nums">' +
+          '<div><span>5d vs Nifty</span><b class="mf-chg ' + (t.is_benchmark ? 'flat' : way(rs5)) + '">' +
+            (t.is_benchmark ? esc(signed(t.ret_5d, 1, '%')) : esc(signed(rs5, 1, '%'))) + '</b></div>' +
+          '<div><span>1m vs Nifty</span><b class="mf-chg ' + (t.is_benchmark ? 'flat' : way(rs1)) + '">' +
+            (t.is_benchmark ? esc(signed(t.ret_1m, 1, '%')) : esc(signed(rs1, 1, '%'))) + '</b></div>' +
+        '</div>' +
+        capSpark(t.spark, tone) +
+      '</div>';
+    }).join('');
+    return '<div class="mf-caps-wrap">' +
+      '<div class="mf-subhead"><div><h4>Large vs Mid vs Small Cap Rotation</h4>' +
+        (rot && rot.summary ? '<p>' + esc(rot.summary) + '</p>' : '<p>Daily excess return over Nifty 50 — shows where money is moving before fortnightly filings.</p>') +
+      '</div>' +
+      (rot && rot.regime ? '<span class="mf-cap-verdict">' + esc(rot.regime) + '</span>' : '') +
+      '</div>' +
+      '<div class="mf-caps">' + cards + '</div>' +
+    '</div>';
+  }
+
+  function playbookBlock(d) {
+    var secs = d.sectors || [];
+    if (!secs.length) return '';
+    var early = [], leaders = [], cooling = [], pressure = [];
+    secs.forEach(function (c) {
+      var q = c.quadrant || '', f = c.fpi || {}, rs = c.rs || {}, br = c.breadth || {};
+      var isFlip = !!f.flipped_to_inflow;
+      var isIn = f.direction === 'inflow', isOut = f.direction === 'outflow';
+      var rs1 = num(rs.rs_1m) || 0, brPct = num(br.pct) || 0;
+      if (q === 'Improving' || isFlip || (!isIn && rs1 > 1.5 && brPct >= 55)) {
+        early.push(c);
+      } else if (q === 'Leading' && (isIn || (num(c.score) || 0) >= 65)) {
+        leaders.push(c);
+      } else if (q === 'Weakening' || (isIn && f.trend === 'decelerating')) {
+        cooling.push(c);
+      } else if (q === 'Lagging' || isOut) {
+        pressure.push(c);
+      } else {
+        early.push(c);
+      }
+    });
+    var byScore = function (a, b) { return (num(b.score) || 0) - (num(a.score) || 0); };
+    early.sort(byScore); leaders.sort(byScore); cooling.sort(byScore); pressure.sort(byScore);
+
+    function bucket(cls, title, sub, list) {
+      var items = list.slice(0, 5).map(function (c) {
+        var rs1 = num((c.rs || {}).rs_1m), br = c.breadth ? num(c.breadth.pct) : null;
+        var meta = [];
+        if (rs1 !== null) meta.push('1m RS ' + signed(rs1, 1, '%'));
+        if (br !== null) meta.push(Math.round(br) + '% >50DMA');
+        if (c.accumulating > 0) meta.push(c.accumulating + ' acc');
+        return '<button type="button" class="mf-pb-item" data-sector="' + esc(c.slug) + '">' +
+          '<span class="mf-pb-l"><b>' + esc(c.short) + '</b><small>' + esc(meta.join(' · ') || trendWord(c.fpi)) + '</small></span>' +
+          '<span class="mf-pb-sc">' + (num(c.score) === null ? DASH : Math.round(c.score)) + '</span>' +
+        '</button>';
+      }).join('');
+      return '<div class="mf-bucket b-' + cls + '">' +
+        '<div class="mf-bucket-h"><b>' + esc(title) + '</b><span>' + list.length + '</span></div>' +
+        '<p class="mf-bucket-s">' + esc(sub) + '</p>' +
+        (items ? '<div class="mf-pb-list">' + items + '</div>' : '<p class="mf-pb-empty">None right now.</p>') +
+      '</div>';
+    }
+
+    return '<div class="mf-pb-wrap">' +
+      '<div class="mf-subhead"><div><h4>Early Sector Action Radar</h4>' +
+        '<p>Combines daily relative strength, 50-DMA breadth &amp; delivery accumulation with FPI trends — click any sector to inspect stocks being accumulated.</p>' +
+      '</div></div>' +
+      '<div class="mf-playbook">' +
+        bucket('early', 'Early Turn · Catch Early', 'Improving RS, rising breadth, or freshly turned to buying before FPI peaks.', early) +
+        bucket('lead', 'Confirmed Leaders', 'Leading vs Nifty 50 with institutional inflow tailwind.', leaders) +
+        bucket('cool', 'Crowded · Cooling Off', 'Still above benchmark or fading inflow — avoid chasing late.', cooling) +
+        bucket('out', 'Under Pressure', 'Lagging Nifty 50 with institutional outflow.', pressure) +
+      '</div>' +
+    '</div>';
+  }
+
+  function earlyRadar(d) {
+    var reg = regimeBlock(d.market), caps = capTiersBlock(d), pb = playbookBlock(d);
+    if (!reg && !caps && !pb) return '';
+    return '<section class="mf-sec mf-radar">' +
+      '<div class="mf-head"><div><h3>Where money is moving now</h3>' +
+        '<p>Real-time cap-tier rotation, FII vs DII regime, and early sector turns — so you see rotation while it builds, not two weeks after NSDL prints it.</p>' +
+      '</div></div>' +
+      reg + caps + pb +
+    '</section>';
+  }
+
   function render(d, state) {
     var s = { range: (state && state.range) || 60, heat: (state && state.heat) || 'pct', themes: !!(state && state.themes) };
     setNarrow(!!(state && state.narrow));
@@ -640,7 +814,7 @@
     if (state) state.range = s.range;
     return '<div class="mf-stage">' + top +
       '<p class="mf-asof">Session of ' + esc(day(d.as_of, true)) + (lp ? ' · FPI data to ' + esc(period(lp.start, lp.end, true)) : '') + '</p></header>' +
-      tiles(d) + hero(d.market, s.range) + heatmap(d.heatmap, s.heat, lp) + rotation(d, s) + ranking(d) +
+      tiles(d) + earlyRadar(d) + hero(d.market, s.range) + heatmap(d.heatmap, s.heat, lp) + rotation(d, s) + ranking(d) +
       ((d.gaps || []).length ? '<div class="mf-gaps"><b>What is missing</b><ul>' + d.gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' : '') +
       method(d) + '<p class="mf-disc">' + esc(d.disclaimer || '') + '</p></div>';
   }

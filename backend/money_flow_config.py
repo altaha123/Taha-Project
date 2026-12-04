@@ -128,6 +128,22 @@ THEMES = [
     {"name": "Energy", "index": "NIFTY ENERGY", "part_of": None},
 ]
 
+# Market-cap tiers tracked daily from NSE's ind_close_all archive so a reader
+# can see whether money is rotating into Large, Mid, Small or Micro caps BEFORE
+# the fortnightly NSDL FPI report arrives.
+CAP_TIERS = [
+    {"key": "large", "name": "Large Cap", "index": "NIFTY 50",
+     "fallbacks": [], "note": "Nifty 50 — institutional liquid bellwether (FII-heavy)."},
+    {"key": "next50", "name": "Next 50", "index": "NIFTY NEXT 50",
+     "fallbacks": [], "note": "Nifty Next 50 — large-cap challengers & high-beta leaders."},
+    {"key": "mid", "name": "Mid Cap", "index": "NIFTY MIDCAP 150",
+     "fallbacks": ["NIFTY MIDCAP 100"], "note": "Nifty Midcap 150 — DII & domestic mutual-fund core."},
+    {"key": "small", "name": "Small Cap", "index": "NIFTY SMALLCAP 250",
+     "fallbacks": ["NIFTY SMALLCAP 100"], "note": "Nifty Smallcap 250 — domestic risk-on & HNI breadth."},
+    {"key": "micro", "name": "Micro Cap", "index": "NIFTY MICROCAP 250",
+     "fallbacks": [], "note": "Nifty Microcap 250 — peak speculative breadth gauge."},
+]
+
 
 def _key(name):
     return re.sub(r"[^a-z0-9&]+", " ", str(name or "").lower().replace(",", " ")).strip()
