@@ -292,3 +292,83 @@ def test_an_even_gst_amount_and_an_inter_state_invoice_are_split_as_before():
     assert WB._compute_tax_split(11800.07, 1800.01, "27", "07") == {
         "subtotal": 10000.06, "cgst": 0.0, "sgst": 0.0, "igst": 1800.01, "total": 11800.07}
     assert WB._compute_tax_split(5000.0, 0.0, "27", "27")["subtotal"] == 5000.0
+
+
+# ── 5. The rebalancer ───────────────────────────────────────────────────────
+
+def _book_for(u, quotes):
+    return W.compute_book(W.load(u["id"]), quotes)
+
+
+def test_a_gap_smaller_than_one_share_is_not_turned_into_buy_one():
+    u = _desk("reb@example.com")
+    c = W.create_client(u["id"], {"name": "Kabir", "since": "2025-01-01"})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 1000000, "on_date": "2025-01-01"},
+        {"kind": "buy", "symbol": "MRF", "qty": 2, "price": 135000, "on_date": "2025-01-05"},     # 27%
+    ])
+    quotes = {"MRF": {"symbol": "MRF", "ltp": 135000, "prev_close": 135000, "name": "MRF"}}
+    # 27.3% wanted: Rs 3,000 more of a Rs 1,35,000 share.
+    model = {"name": "M", "targets": [{"symbol": "MRF", "weight": 27.3}], "cash_weight": 72.7}
+    rc = WB.rebalance_book(_book_for(u, quotes), model, quotes=quotes)["clients"][0]
+    mrf = rc["trades"][0]
+    assert mrf["delta_val"] == pytest.approx(3000.0)
+    assert mrf["action"] == "HOLD" and mrf["qty"] == 0 and mrf["est_val"] == 0
+    assert rc["buy_total"] == 0 and rc["action_count"] == 0
+
+
+def test_share_counts_are_rounded_down_for_buys_and_sells():
+    u = _desk("reb@example.com")
+    c = W.create_client(u["id"], {"name": "Kabir", "since": "2025-01-01"})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 100000, "on_date": "2025-01-01"},
+        {"kind": "buy", "symbol": "AAA", "qty": 40, "price": 1000, "on_date": "2025-01-05"},      # 40%
+    ])
+    quotes = {"AAA": {"symbol": "AAA", "ltp": 1000, "prev_close": 1000, "name": "AAA"},
+              "BBB": {"symbol": "BBB", "ltp": 300, "prev_close": 300, "name": "BBB"}}
+    # AAA 40% -> 32.3% is 7.7 shares to sell; BBB 0 -> 10.25% is 34.17 to buy.
+    model = {"name": "M", "targets": [{"symbol": "AAA", "weight": 32.3}, {"symbol": "BBB", "weight": 10.25}]}
+    by = {t["symbol"]: t for t in WB.rebalance_book(_book_for(u, quotes), model, quotes=quotes)["clients"][0]["trades"]}
+    assert (by["AAA"]["action"], by["AAA"]["qty"], by["AAA"]["est_val"]) == ("SELL", 7.0, 7000.0)
+    assert (by["BBB"]["action"], by["BBB"]["qty"], by["BBB"]["est_val"]) == ("BUY", 34.0, 10200.0)
+
+
+def test_buys_never_add_up_to_more_than_the_cash_and_the_sells():
+    u = _desk("reb@example.com")
+    c = W.create_client(u["id"], {"name": "Kabir", "since": "2025-01-01"})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 100000, "on_date": "2025-01-01"},
+        # Off the model, but under the minimum trade: it is left, so it frees no cash.
+        {"kind": "buy", "symbol": "XXX", "qty": 2, "price": 1000, "on_date": "2025-01-05"},
+    ])
+    quotes = {"XXX": {"symbol": "XXX", "ltp": 1000, "prev_close": 1000, "name": "XXX"},
+              "BBB": {"symbol": "BBB", "ltp": 700, "prev_close": 700, "name": "BBB"},
+              "MF:122639": {"symbol": "MF:122639", "ltp": 80.0, "prev_close": 80.0,
+                            "name": "Parag Parikh Flexi Cap Fund - Direct Plan - Growth", "sector": "Flexi Cap MF"}}
+    model = {"name": "M", "targets": [{"symbol": "BBB", "weight": 60.0}, {"symbol": "MF:122639", "weight": 40.0}]}
+    rc = WB.rebalance_book(_book_for(u, quotes), model, quotes=quotes)["clients"][0]
+    by = {t["symbol"]: t for t in rc["trades"]}
+    assert rc["cash"] == 98000.0 and by["XXX"]["action"] == "HOLD"
+    # The larger gap is filled first, in whole shares; the fund takes what is left.
+    assert (by["BBB"]["qty"], by["BBB"]["est_val"]) == (85.0, 59500.0)
+    assert by["MF:122639"]["action"] == "BUY" and by["MF:122639"]["qty"] == pytest.approx(481.25)
+    assert rc["buy_total"] <= rc["cash"] + rc["sell_total"]
+    assert rc["buy_total"] == pytest.approx(98000.0) and rc["net_cash_delta"] == pytest.approx(-98000.0)
+
+
+def test_a_buy_cut_below_the_minimum_trade_is_dropped():
+    u = _desk("reb@example.com")
+    c = W.create_client(u["id"], {"name": "Kabir", "since": "2025-01-01"})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 100000, "on_date": "2025-01-01"},
+        {"kind": "buy", "symbol": "XXX", "qty": 2, "price": 1200, "on_date": "2025-01-05"},
+    ])
+    quotes = {"XXX": {"symbol": "XXX", "ltp": 1200, "prev_close": 1200, "name": "XXX"},
+              "BBB": {"symbol": "BBB", "ltp": 970, "prev_close": 970, "name": "BBB"},
+              "CCC": {"symbol": "CCC", "ltp": 500, "prev_close": 500, "name": "CCC"}}
+    model = {"name": "M", "targets": [{"symbol": "BBB", "weight": 97.0}, {"symbol": "CCC", "weight": 3.0}]}
+    rc = WB.rebalance_book(_book_for(u, quotes), model, quotes=quotes)["clients"][0]
+    by = {t["symbol"]: t for t in rc["trades"]}
+    # BBB takes 100 shares (Rs 97,000) of the Rs 97,600 cash; Rs 600 is no trade.
+    assert by["BBB"]["qty"] == 100.0 and by["CCC"]["action"] == "HOLD" and by["CCC"]["qty"] == 0
+    assert rc["buy_total"] == 97000.0 and rc["action_count"] == 1

@@ -1065,6 +1065,7 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
         all_syms = sorted(set(targets.keys()) | set(held.keys()))
 
         trades = []
+        buy_px = {}
         abs_drift_sum = 0.0
         c_buy = c_sell = 0.0
 
@@ -1097,9 +1098,14 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                     raw_q = abs(delta_val) / ltp
                     if action == "SELL" and h:
                         raw_q = min(raw_q, float(h["qty"]))
-                    order_qty = round(raw_q, 3) if is_mf else float(max(1, round(raw_q)))
+                    # Shares trade whole, and the count is rounded DOWN:
+                    # max(1, round()) turned a Rs 3,000 gap in a Rs 1,35,000
+                    # share into "BUY 1". A gap under one share is no order.
+                    order_qty = round(raw_q, 3) if is_mf else float(math.floor(raw_q + 1e-9))
                     if action == "SELL" and h:
                         order_qty = min(order_qty, float(h["qty"]))
+                    if order_qty <= 0:
+                        action = "HOLD"
                     est_val = round(order_qty * ltp, 2)
                 else:
                     est_val = round(abs(delta_val), 2)
@@ -1115,10 +1121,10 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                     elif pnl < -500:
                         tax_hint = "Tax-loss offset"
 
-            if action == "BUY":
-                c_buy += est_val
-            elif action in ("SELL", "EXIT"):
+            if action in ("SELL", "EXIT"):
                 c_sell += est_val
+            elif action == "BUY" and ltp and ltp > 0:
+                buy_px[sym] = ltp
 
             trades.append({
                 "symbol": sym,
@@ -1136,6 +1142,24 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                 "est_val": round(est_val, 2),
                 "tax_hint": tax_hint,
             })
+
+        # Buys are paid for with the cash in the account plus what the sells
+        # raise, and no more. Largest gap first; the buy that does not fit is
+        # cut to what is left, and dropped if that is under the minimum trade.
+        left = max(float(c.get("cash") or 0.0), 0.0) + c_sell
+        for t in sorted((t for t in trades if t["action"] == "BUY"), key=lambda t: -t["delta_val"]):
+            if t["est_val"] > left + 0.005:
+                px = buy_px.get(t["symbol"])
+                if px:
+                    t["qty"] = (math.floor(left / px * 1000) / 1000.0 if t["asset_class"] == "mf"
+                                else float(math.floor(left / px + 1e-9)))
+                    t["est_val"] = round(t["qty"] * px, 2)
+                else:
+                    t["est_val"] = round(max(left, 0.0), 2)
+                if t["est_val"] < min_trade_inr or (px and t["qty"] <= 0):
+                    t["action"], t["qty"], t["est_val"] = "HOLD", 0.0, 0.0
+            left -= t["est_val"]
+            c_buy += t["est_val"]
 
         cur_cash_wt = 100.0 * max(float(c.get("cash") or 0.0), 0.0) / val
         abs_drift_sum += abs(cur_cash_wt - target_cash_pct)
