@@ -8,6 +8,8 @@ cover the three things that matter about that:
   · when every source fails, the feed says it is unavailable rather than
     letting the page call an empty list a quiet week.
 """
+import pytest
+
 import announcements as A
 
 
@@ -78,3 +80,76 @@ def test_before_the_first_poll_the_feed_is_loading_not_unavailable(monkeypatch):
     monkeypatch.setitem(A._state, "last_poll", None)
     monkeypatch.setitem(A._state, "error", None)
     assert A.feed()["unavailable"] is False
+
+
+# ---------------------------------------------------------------------------
+# A proxy value copied from an example is ignored, not used
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("bad", [
+    "http://username:password@host:port",     # the example, pasted as is
+    "http://user:pass@host",                   # no port
+    "in.proxy.example:8000",                   # no scheme
+    "ftp://u:p@in.proxy.example:21",
+])
+def test_an_unusable_proxy_value_is_reported_not_used(bad):
+    assert A._proxy_problem(bad)
+
+
+def test_a_real_proxy_value_is_accepted():
+    assert A._proxy_problem("http://abc123:xyz789@in.provider.com:8000") == ""
+    assert A._proxy_problem("") == ""
+
+
+# ---------------------------------------------------------------------------
+# The market-wide NSE feed goes the way NSE accepts from a data centre
+# ---------------------------------------------------------------------------
+
+class _JsonResp:
+    status_code = 200
+
+    def __init__(self, body):
+        self._body = body
+
+    def json(self):
+        return self._body
+
+
+def _nse_row(sym="ABC"):
+    return {"desc": "Bagging/Receiving of orders/contracts", "attchmntText": "Order received",
+            "symbol": sym, "sm_name": sym + " Ltd", "an_dt": "04-Dec-2026 10:00:00",
+            "sort_date": "2026-12-04 10:00:00",
+            "attchmntFile": "https://nsearchives.nseindia.com/corporate/x.pdf"}
+
+
+def _fake_nse_http(monkeypatch, answer):
+    import sys
+    import types
+    asked = []
+
+    def get(url, params=None, referer=None, timeout=None):
+        asked.append((url, params))
+        return answer
+    mod = types.SimpleNamespace(available=lambda: True, get=get)
+    monkeypatch.setitem(sys.modules, "nse_http", mod)
+    return asked
+
+
+def test_the_nse_feed_uses_the_browser_handshake_first(monkeypatch):
+    asked = _fake_nse_http(monkeypatch, _JsonResp({"data": [_nse_row()]}))
+
+    def plain(*a, **k):
+        raise AssertionError("the plain session must not be asked when nse_http answered")
+    monkeypatch.setattr(A, "_nse_rows_plain", plain)
+    out, note = A._nse_rows(3)
+    assert note == "NSE: 1 rows" and out[0]["symbol"] == "ABC"
+    url, params = asked[0]
+    assert url.endswith("/api/corporate-announcements")
+    assert params["index"] == "equities" and params["from_date"] and params["to_date"]
+
+
+def test_a_refused_handshake_falls_back_to_the_plain_session(monkeypatch):
+    _fake_nse_http(monkeypatch, None)
+    monkeypatch.setattr(A, "_nse_rows_plain", lambda s, t: ([], "NSE: HTTP 403"))
+    out, note = A._nse_rows(3)
+    assert out == [] and note == "NSE: refused | plain NSE: HTTP 403"
