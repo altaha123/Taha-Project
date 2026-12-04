@@ -127,6 +127,71 @@ def test_a_hand_set_price_still_stands_for_every_date():
     assert spark["values"][-1] == 100000.0 and spark["values"][0] == 50000.0
 
 
+# ── A request that arrives twice is written once ─────────────────────────
+
+BUY = {"kind": "buy", "symbol": "TCS", "qty": 10, "price": 3500, "on_date": None}
+
+
+def test_a_retried_request_does_not_double_the_trade():
+    u = person("nadia@example.com")
+    desk(u["id"])
+    c, other = client(u["id"]), client(u["id"], name="Bilal Shah")
+    buy = dict(BUY, on_date=days_ago(3))
+    first = W.add_events(u["id"], c["id"], [buy, dict(buy, symbol="INFY")], idem_key="req-0001-abcd")
+    again = W.add_events(u["id"], c["id"], [buy, dict(buy, symbol="INFY")], idem_key="req-0001-abcd")
+    assert first["added"] == 2 and "duplicate" not in first
+    assert again == {"ids": first["ids"], "added": 0, "warning": None, "duplicate": True}
+    assert len(W.load(u["id"])["events"][c["id"]]) == 2
+    # Another request, or the same name on another client, is its own.
+    assert W.add_events(u["id"], c["id"], [buy], idem_key="req-0002-abcd")["added"] == 1
+    assert W.add_events(u["id"], other["id"], [buy], idem_key="req-0001-abcd")["added"] == 1
+    # Without a name nothing is assumed: two identical trades are two trades.
+    W.add_events(u["id"], other["id"], [buy])
+    W.add_events(u["id"], other["id"], [buy])
+    assert len(W.load(u["id"])["events"][other["id"]]) == 3
+    pasted = W.import_rows(u["id"], c["id"], "ITC,5,400", idem_key="paste-0001-abcd")
+    assert pasted["added"] == 1
+    assert W.import_rows(u["id"], c["id"], "ITC,5,400", idem_key="paste-0001-abcd")["duplicate"] is True
+
+
+def test_a_refused_entry_writes_nothing_and_leaves_no_lock_behind():
+    u = person("nadia@example.com")
+    desk(u["id"])
+    c = client(u["id"])
+    sell = {"kind": "sell", "symbol": "TCS", "qty": 10, "price": 3500, "on_date": days_ago(1)}
+    with pytest.raises(ValueError, match="only 0 were held"):
+        W.add_events(u["id"], c["id"], [dict(BUY, on_date=days_ago(3), symbol="INFY"), sell], idem_key="req-0003-abcd")
+    assert W._conn().in_transaction is False
+    assert W.load(u["id"])["events"][c["id"]] == []
+    with pytest.raises(ValueError, match="reference"):
+        W.add_events(u["id"], c["id"], [dict(BUY, on_date=days_ago(3))], idem_key="x y")
+    # The name was never used, so the corrected request goes through under it.
+    assert W.add_events(u["id"], c["id"], [dict(BUY, on_date=days_ago(3))], idem_key="req-0003-abcd")["added"] == 1
+
+
+def test_a_ledger_made_before_request_names_existed_gains_the_column():
+    import sqlite3
+    path = accounts._state["path"]
+    raw = sqlite3.connect(path)
+    raw.execute("CREATE TABLE wm_events (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, "
+                "client_id INTEGER NOT NULL, kind TEXT NOT NULL, symbol TEXT, qty REAL, price REAL, "
+                "amount REAL, charges REAL NOT NULL DEFAULT 0, rec_id INTEGER, rec_price REAL, "
+                "on_date TEXT NOT NULL, note TEXT, created_at TEXT NOT NULL)")
+    raw.execute("INSERT INTO wm_events(user_id, client_id, kind, amount, on_date, created_at) "
+                "VALUES(99, 99, 'deposit', 500, '2025-01-01', '2025-01-01')")
+    raw.commit()
+    raw.close()
+    accounts.reset_for_tests(path)
+    u = person("nadia@example.com")
+    desk(u["id"])
+    c = client(u["id"])
+    assert W.add_events(u["id"], c["id"], [dict(BUY, on_date=days_ago(3))], idem_key="req-0004-abcd")["added"] == 1
+    conn = W._conn()
+    assert conn.execute("SELECT amount, idem_key FROM wm_events WHERE user_id=99").fetchone()[:] == (500, None)
+    accounts.reset_for_tests(path)             # a second open changes nothing
+    assert "idem_key" in {r["name"] for r in W._conn().execute("PRAGMA table_info(wm_events)")}
+
+
 # ── The client portal ────────────────────────────────────────────────────
 
 def test_the_portal_finds_a_client_however_many_others_are_shared(monkeypatch):

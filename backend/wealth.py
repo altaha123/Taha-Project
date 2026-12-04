@@ -318,6 +318,9 @@ def _conn():
             ("wm_clients", "portal_hidden", "INTEGER NOT NULL DEFAULT 0"),
             ("wm_clients", "portal_accepted", "INTEGER NOT NULL DEFAULT 0"),
             ("wm_desks", "branding", "TEXT"),
+            # The name a browser gave one request to add entries, so the same
+            # request arriving twice is written once (see add_events).
+            ("wm_events", "idem_key", "TEXT"),
         ):
             try:
                 with conn:
@@ -1221,19 +1224,27 @@ def _rec_row(conn, user_id, rec_id):
     return r
 
 
-def add_events(user_id: int, client_id, raws: list) -> dict:
+_IDEM_RE = re.compile(r"^[A-Za-z0-9._:\-]{8,64}$")
+
+
+def add_events(user_id: int, client_id, raws: list, idem_key=None) -> dict:
     """Add one or many events to a client's ledger. All or nothing: the whole
     ledger is replayed with them first, so a sale of shares that were never
-    bought is refused with the reason, and nothing is half-written."""
+    bought is refused with the reason, and nothing is half-written.
+
+    `idem_key` is the caller's name for this one request (8-64 letters,
+    digits, . _ : -). A request that arrives again under a name this client's
+    ledger already holds writes nothing and answers with the first one's
+    entries: a retry after a dropped connection must not double a trade."""
     if not isinstance(raws, list) or not raws:
         raise ValueError("Send at least one entry.")
     if len(raws) > MAX_IMPORT:
         raise ValueError(f"At most {MAX_IMPORT} entries at a time.")
+    key = str(idem_key).strip() if idem_key not in (None, "") else None
+    if key is not None and not _IDEM_RE.match(key):
+        raise ValueError("This request has no usable reference. Reload the page and try again.")
     conn = _conn()
     row = _client_row(conn, user_id, client_id)
-    have = _events_for(conn, user_id, row["id"])
-    if len(have) + len(raws) > MAX_EVENTS:
-        raise ValueError(f"A client's ledger holds up to {MAX_EVENTS} entries.")
     new = []
     for i, raw in enumerate(raws):
         try:
@@ -1247,17 +1258,28 @@ def add_events(user_id: int, client_id, raws: list) -> dict:
             if ev["rec_price"] is None:
                 ev["rec_price"] = rec["price"]
         new.append(ev)
-    trial = have + [dict(ev, id=10 ** 12 + i) for i, ev in enumerate(new)]
-    validate_ledger(trial)
     now = _now_iso()
     ids = []
-    with conn:
+    # One write lock from reading the ledger to writing it. The ledger used to
+    # be read and checked before the lock was taken, so two requests at once
+    # could each pass against the same ledger and both be written.
+    with _tx_immediate(conn):
+        if key:
+            seen = [r["id"] for r in conn.execute(
+                "SELECT id FROM wm_events WHERE user_id=? AND client_id=? AND idem_key=? ORDER BY id",
+                (user_id, row["id"], key))]
+            if seen:
+                return {"ids": seen, "added": 0, "warning": None, "duplicate": True}
+        have = _events_for(conn, user_id, row["id"])
+        if len(have) + len(new) > MAX_EVENTS:
+            raise ValueError(f"A client's ledger holds up to {MAX_EVENTS} entries.")
+        validate_ledger(have + [dict(ev, id=10 ** 12 + i) for i, ev in enumerate(new)])
         for ev in new:
             cur = conn.execute(
                 "INSERT INTO wm_events(user_id, client_id, kind, symbol, qty, price, amount, charges, "
-                "rec_id, rec_price, on_date, note, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "rec_id, rec_price, on_date, note, created_at, idem_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (user_id, row["id"], ev["kind"], ev["symbol"], ev["qty"], ev["price"], ev["amount"],
-                 ev["charges"], ev["rec_id"], ev["rec_price"], ev["on_date"], ev["note"], now))
+                 ev["charges"], ev["rec_id"], ev["rec_price"], ev["on_date"], ev["note"], now, key))
             ids.append(cur.lastrowid)
     settled = conn.execute("SELECT MAX(period_end) AS m FROM wm_settlements WHERE client_id=? AND user_id=?",
                            (row["id"], user_id)).fetchone()["m"]
@@ -1808,9 +1830,9 @@ def _loose_date(raw):
     return s
 
 
-def import_rows(user_id: int, client_id, text: str, default_date=None) -> dict:
+def import_rows(user_id: int, client_id, text: str, default_date=None, idem_key=None) -> dict:
     evs = parse_import(text, default_date=_date(default_date, "Date", default=today().isoformat()))
-    return add_events(user_id, client_id, evs)
+    return add_events(user_id, client_id, evs, idem_key=idem_key)
 
 
 # ---------------------------------------------------------------------------
