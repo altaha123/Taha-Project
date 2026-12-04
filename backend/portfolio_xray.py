@@ -196,48 +196,171 @@ def _grade(score):
 # 1. Local SQLite X-Ray Lookups (strictly read-only, graceful offline fallback)
 # ---------------------------------------------------------------------------
 
-def _gather_mf_backing(symbols: list) -> dict:
-    """Return {SYMBOL: {scheme_count, top_schemes, total_pct}} from holdings_store."""
+def _gather_mf_backing(symbols: list) -> tuple:
+    """Return ({SYMBOL: {scheme_count, amc_count, top_schemes, qtr_holders, qtr_mf_count}}, amc_store_live).
+
+    Reads monthly AMC fund_holdings across EACH AMC's newest month (so a single
+    AMC uploading a newer month never hides the other 30+ AMCs from the prior
+    month), AND falls back to NSE quarterly ≥1% shareholding disclosures in
+    holdings_store.holders_of() for small/mid-caps or when monthly packs are cold.
+    """
     out = {}
     if not symbols:
-        return out
+        return out, False
     try:
         import holdings_store as hs
     except Exception:
-        return out
-    fn = getattr(hs, "funds_holding", None)
-    if not callable(fn):
-        return out
+        return out, False
+
+    amc_store_live = False
+    latest_by_amc = {}
+    try:
+        fn_amc = getattr(hs, "fund_latest_by_amc", None)
+        if callable(fn_amc):
+            latest_by_amc = fn_amc() or {}
+        if not latest_by_amc:
+            lm_fn = getattr(hs, "latest_fund_month", None)
+            if callable(lm_fn) and lm_fn():
+                amc_store_live = True
+        else:
+            amc_store_live = True
+    except Exception:
+        latest_by_amc = {}
+
+    # Batch query fund_holdings across each AMC's latest month when available
+    fund_rows_by_sym = {}
+    if amc_store_live:
+        conn_fn = getattr(hs, "_connect", None)
+        if callable(conn_fn) and latest_by_amc:
+            try:
+                conn = conn_fn()
+                syms_up = sorted({(s or "").strip().upper() for s in symbols if s})
+                marks = ",".join("?" * len(syms_up))
+                rows = conn.execute(
+                    "SELECT symbol, amc_id, scheme, as_of, value_lakh, pct_nav"
+                    " FROM fund_holdings WHERE symbol IN (%s)" % marks, syms_up
+                ).fetchall()
+                for r in rows:
+                    amc = r["amc_id"]
+                    if latest_by_amc.get(amc) and r["as_of"] != latest_by_amc[amc]:
+                        continue
+                    fund_rows_by_sym.setdefault(r["symbol"], []).append(dict(r))
+            except Exception:
+                fund_rows_by_sym = {}
+        else:
+            fn = getattr(hs, "funds_holding", None)
+            if callable(fn):
+                for sym in symbols:
+                    try:
+                        fund_rows_by_sym[sym] = fn(sym) or []
+                    except Exception:
+                        pass
+
+    holders_fn = getattr(hs, "holders_of", None)
+
     for sym in symbols:
-        try:
-            rows = fn(sym) or []
-        except Exception:
-            continue
-        if not rows:
-            out[sym] = {"scheme_count": 0, "top_schemes": [], "amc_count": 0}
-            continue
+        rows = fund_rows_by_sym.get(sym) or []
         schemes = []
         amcs = set()
+        seen_scheme = set()
         for r in rows:
             name = str(r.get("scheme") or r.get("fund") or r.get("name") or "").strip()
-            amc = str(r.get("amc") or r.get("house") or "").strip()
+            amc = str(r.get("amc_id") or r.get("amc") or r.get("house") or "").strip()
+            key = (amc.lower(), name.lower())
+            if key in seen_scheme:
+                continue
+            seen_scheme.add(key)
             pct = _num(r.get("pct_nav") or r.get("pct"))
+            val = _num(r.get("value_lakh")) or 0.0
             if amc:
                 amcs.add(amc)
             if name:
-                schemes.append((pct or 0.0, name, amc))
-        schemes.sort(key=lambda x: -x[0])
-        top = [s[1][:48] for s in schemes[:3]]
+                schemes.append((val, pct or 0.0, name))
+        schemes.sort(key=lambda x: (-x[0], -x[1]))
+        top = [s[2][:48] for s in schemes[:3]]
+
+        # Quarterly NSE ≥1% non-promoter institutional / MF holders
+        qtr_holders = []
+        qtr_mf_count = 0
+        if callable(holders_fn):
+            try:
+                hrows = holders_fn(sym) or []
+                for hr in hrows:
+                    if hr.get("promoter"):
+                        continue
+                    hname = str(hr.get("holder_raw") or "").strip()
+                    hkind = str(hr.get("kind") or "").lower()
+                    low = hname.lower()
+                    is_mf = ("mutual fund" in low or "mf" in hkind or "mutual" in hkind
+                             or "asset management" in low or "amc" in low)
+                    is_inst = is_mf or any(k in low or k in hkind for k in (
+                        "fund", "insurance", "bank", "fpi", "fii", "dii", "trust",
+                        "capital", "lifecorp", "lic ", "vanguard", "blackrock",
+                        "morgan", "goldman", "fidelity", "nomura", "govt", "sovereign"
+                    ))
+                    if is_mf:
+                        qtr_mf_count += 1
+                    if is_inst and hname:
+                        hp = _num(hr.get("pct"))
+                        lbl = f"{hname[:36]} ({hp:.1f}%)" if hp is not None else hname[:40]
+                        if lbl not in qtr_holders:
+                            qtr_holders.append(lbl)
+            except Exception:
+                pass
+
         out[sym] = {
-            "scheme_count": len(rows),
-            "amc_count": len(amcs),
+            "scheme_count": len(seen_scheme) if amc_store_live else None,
+            "amc_count": len(amcs) if amc_store_live else None,
             "top_schemes": top,
+            "qtr_holders": qtr_holders[:3],
+            "qtr_mf_count": qtr_mf_count,
         }
-    return out
+    return out, amc_store_live
+
+
+def _classify_earnings(rev_yoy, pat_yoy, roe=None, de=None):
+    """Plain-English earnings health tag + tone from quarterly/annual metrics."""
+    if rev_yoy is not None and pat_yoy is not None:
+        if rev_yoy >= 15 and pat_yoy >= 20:
+            return "Earnings Accelerating", "good"
+        if rev_yoy >= 8 and pat_yoy >= 8:
+            return "Steady Compounder", "good"
+        if pat_yoy < -10:
+            return "Profit Contracting", "bad"
+        if rev_yoy < 0:
+            return "Sales Slowing", "warn"
+        if pat_yoy >= 10:
+            return "Profit Growing", "good"
+        return "Mixed Quarter", "neutral"
+    if rev_yoy is not None:
+        if rev_yoy >= 18 and (roe is None or roe >= 12):
+            return "Strong Top-Line", "good"
+        if rev_yoy >= 8:
+            return "Growing Sales", "good"
+        if rev_yoy < 0:
+            return "Sales Slowing", "warn"
+        return "Steady Sales", "neutral"
+    if pat_yoy is not None:
+        if pat_yoy >= 15:
+            return "Profit Growing", "good"
+        if pat_yoy < -10:
+            return "Profit Contracting", "bad"
+        return "Steady Profit", "neutral"
+    if roe is not None:
+        if roe >= 15 and (de is None or de <= 0.5):
+            return "High ROE · Low Debt", "good"
+        if roe < 5:
+            return "Low Return on Equity", "warn"
+        return "Profitable Core", "neutral"
+    return None, None
 
 
 def _gather_fundamentals(symbols: list) -> dict:
-    """Return {SYMBOL: {rev_yoy, pat_yoy, opm, de, roe, pe, period, tag}} from fundamentals_store."""
+    """Return {SYMBOL: {rev_yoy, pat_yoy, opm, de, roe, pe, period}} from fundamentals_store.
+
+    fundamentals_store.latest_for() takes a LIST of symbols and returns nested
+    {SYMBOL: {"basis", "quarter": {...}, "balance": {...}, "annual": {...}}}.
+    """
     out = {}
     if not symbols:
         return out
@@ -245,9 +368,15 @@ def _gather_fundamentals(symbols: list) -> dict:
         import fundamentals_store as fs
     except Exception:
         return out
+    latest_map = {}
     latest_fn = getattr(fs, "latest_for", None)
-    prof_fn = getattr(fs, "profiles_for", None)
+    if callable(latest_fn):
+        try:
+            latest_map = latest_fn(symbols) or {}
+        except Exception:
+            latest_map = {}
     profs = {}
+    prof_fn = getattr(fs, "profiles_for", None)
     if callable(prof_fn):
         try:
             profs = prof_fn(symbols) or {}
@@ -255,50 +384,32 @@ def _gather_fundamentals(symbols: list) -> dict:
             profs = {}
     for sym in symbols:
         entry = {}
-        row = None
-        if callable(latest_fn):
-            try:
-                row = latest_fn(sym)
-            except Exception:
-                row = None
-        if isinstance(row, dict):
-            entry["period"] = row.get("period_end") or row.get("period")
-            entry["rev_yoy"] = _num(row.get("revenue_yoy_pct") if "revenue_yoy_pct" in row else row.get("rev_yoy"))
-            entry["pat_yoy"] = _num(row.get("pat_yoy_pct") if "pat_yoy_pct" in row else row.get("pat_yoy"))
-            entry["opm"] = _num(row.get("ebitda_margin_pct") if "ebitda_margin_pct" in row else row.get("opm_pct"))
-            entry["net_margin"] = _num(row.get("net_margin_pct"))
-            entry["de"] = _num(row.get("debt_equity") if "debt_equity" in row else row.get("de"))
-            entry["roe"] = _num(row.get("roe_pct") if "roe_pct" in row else row.get("roe"))
+        lat = latest_map.get(sym) if isinstance(latest_map, dict) else None
+        if isinstance(lat, dict):
+            q = lat.get("quarter") if isinstance(lat.get("quarter"), dict) else lat
+            bal = lat.get("balance") if isinstance(lat.get("balance"), dict) else {}
+            ann = lat.get("annual") if isinstance(lat.get("annual"), dict) else {}
+            entry["period"] = q.get("label") or q.get("period_end") or q.get("period")
+            entry["rev_yoy"] = _num(q.get("revenue_yoy_pct") if "revenue_yoy_pct" in q else q.get("rev_yoy"))
+            entry["pat_yoy"] = _num(q.get("pat_yoy_pct") if "pat_yoy_pct" in q else q.get("pat_yoy"))
+            entry["opm"] = _num(q.get("opm_pct") if "opm_pct" in q else q.get("ebitda_margin_pct"))
+            entry["net_margin"] = _num(q.get("net_margin_pct"))
+            entry["de"] = _num(bal.get("debt_equity_x") if "debt_equity_x" in bal else q.get("debt_equity"))
+            eq = _num(bal.get("total_equity_cr"))
+            ann_pat = _num(ann.get("pat_cr"))
+            if eq and eq > 0 and ann_pat is not None:
+                entry["roe"] = round(100.0 * ann_pat / eq, 1)
+            elif q.get("roe_pct") is not None or q.get("roe") is not None:
+                entry["roe"] = _num(q.get("roe_pct") if "roe_pct" in q else q.get("roe"))
         p = profs.get(sym) if isinstance(profs, dict) else None
         if isinstance(p, dict):
             if entry.get("roe") is None:
-                entry["roe"] = _num(p.get("roe_pct") or p.get("roe"))
+                rv = _num(p.get("roe_pct") or p.get("roe"))
+                entry["roe"] = round(rv * 100.0, 1) if (rv is not None and abs(rv) < 2.0 and "roe_pct" not in p) else rv
             if entry.get("de") is None:
-                entry["de"] = _num(p.get("debt_equity") or p.get("de"))
-            if entry.get("rev_yoy") is None:
-                entry["rev_yoy"] = _num(p.get("revenue_yoy_pct") or p.get("sales_yoy"))
-            if entry.get("pat_yoy") is None:
-                entry["pat_yoy"] = _num(p.get("pat_yoy_pct") or p.get("profit_yoy"))
+                entry["de"] = _num(p.get("debt_equity_x") or p.get("debt_equity") or p.get("de"))
             entry["pe"] = _num(p.get("pe") or p.get("trailing_pe"))
-        # Tag earnings health in plain English
-        ry, py = entry.get("rev_yoy"), entry.get("pat_yoy")
-        if ry is not None and py is not None:
-            if ry >= 15 and py >= 20:
-                entry["tag"] = "Earnings Accelerating"
-                entry["tone"] = "good"
-            elif ry >= 8 and py >= 8:
-                entry["tag"] = "Steady Compounder"
-                entry["tone"] = "good"
-            elif py < -10:
-                entry["tag"] = "Profit Contracting"
-                entry["tone"] = "bad"
-            elif ry < 0:
-                entry["tag"] = "Sales Slowing"
-                entry["tone"] = "warn"
-            else:
-                entry["tag"] = "Mixed Quarter"
-                entry["tone"] = "neutral"
-        if any(v is not None for k, v in entry.items() if k not in ("period", "tag", "tone")):
+        if any(v is not None for k, v in entry.items() if k != "period"):
             out[sym] = entry
     return out
 
@@ -638,7 +749,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
         return {"available": False, "reason": "Add at least one priced holding to generate Portfolio X-Ray."}
 
     symbols = [h["symbol"] for h in holdings if h.get("symbol")]
-    mf_map = _gather_mf_backing(symbols)
+    mf_map, amc_store_live = _gather_mf_backing(symbols)
     fund_map = _gather_fundamentals(symbols)
 
     # Enrich per-holding X-Ray rows
@@ -650,24 +761,39 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
     for h in holdings:
         sym = h["symbol"]
         val = _num(h.get("value")) or 0.0
-        mf = mf_map.get(sym)
+        mf = mf_map.get(sym) or {}
         fd = fund_map.get(sym) or {}
-        if mf is not None:
-            mf_measured_val += val
-            if mf.get("scheme_count", 0) >= 3:
-                mf_backed_val += val
-        if fd.get("tone") == "good":
-            accel_val += val
-        elif fd.get("tone") == "bad":
-            weak_earn_val += val
 
-        # Fallback to provider annual extras if XBRL row absent
+        # Merge XBRL quarterly + provider annual extras so even small-caps & IPOs populate
         fex = h.get("fundamental_extras") or {}
         vinfo = h.get("valuation") or {}
         rev_yoy = fd.get("rev_yoy") if fd.get("rev_yoy") is not None else _num(fex.get("rev_growth"))
+        pat_yoy = fd.get("pat_yoy") if fd.get("pat_yoy") is not None else _num(fex.get("pat_growth"))
         roe = fd.get("roe") if fd.get("roe") is not None else _num(fex.get("roe") or fex.get("roce"))
         de = fd.get("de") if fd.get("de") is not None else _num(fex.get("de"))
         pe = fd.get("pe") if fd.get("pe") is not None else _num(vinfo.get("pe"))
+        inst_pct = _num(fex.get("institutions_pct"))
+        prom_pct = _num(fex.get("promoter_pct"))
+
+        tag, tone = _classify_earnings(rev_yoy, pat_yoy, roe, de)
+        if tone == "good":
+            accel_val += val
+        elif tone == "bad":
+            weak_earn_val += val
+
+        scheme_cnt = mf.get("scheme_count")
+        qtr_holders = mf.get("qtr_holders") or []
+        qtr_mf_cnt = mf.get("qtr_mf_count") or 0
+        has_inst_signal = (scheme_cnt is not None) or bool(qtr_holders) or (inst_pct is not None)
+        if has_inst_signal:
+            mf_measured_val += val
+            backed = (
+                (scheme_cnt is not None and scheme_cnt >= 3)
+                or qtr_mf_cnt >= 1
+                or (inst_pct is not None and inst_pct >= 8.0)
+            )
+            if backed:
+                mf_backed_val += val
 
         xray_holdings.append({
             "symbol": sym,
@@ -678,21 +804,26 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
             "score": _r(h.get("composite"), 1),
             "pnl_pct": _r(h.get("pnl_pct"), 1),
             "buy_date": h.get("buy_date"),
-            "mf_schemes": mf.get("scheme_count") if mf is not None else None,
-            "mf_amcs": mf.get("amc_count") if mf is not None else None,
-            "mf_top": mf.get("top_schemes") if mf is not None else [],
+            "mf_schemes": scheme_cnt,
+            "mf_amcs": mf.get("amc_count"),
+            "mf_top": mf.get("top_schemes") or [],
+            "qtr_holders": qtr_holders,
+            "qtr_mf_count": qtr_mf_cnt,
+            "institutions_pct": _r(inst_pct, 1),
+            "promoter_pct": _r(prom_pct, 1),
             "rev_yoy": _r(rev_yoy, 1),
-            "pat_yoy": _r(fd.get("pat_yoy"), 1),
+            "pat_yoy": _r(pat_yoy, 1),
             "opm": _r(fd.get("opm"), 1),
             "de": _r(de, 2),
             "roe": _r(roe, 1),
             "pe": _r(pe, 1),
             "period": fd.get("period"),
-            "earnings_tag": fd.get("tag"),
-            "earnings_tone": fd.get("tone"),
+            "earnings_tag": tag,
+            "earnings_tone": tone,
         })
 
     mf_backed_pct = round(100.0 * mf_backed_val / mf_measured_val, 1) if mf_measured_val > 0 else None
+    mf_basis = "amc" if amc_store_live else ("inst" if mf_measured_val > 0 else "none")
 
     tax = build_tax_radar(holdings, today)
     stress = build_stress_lab(holdings, total_value)
@@ -745,8 +876,11 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
          "detail": f"{eff_n:.1f} effective bets · top stock {top1:.1f}%"},
         {"id": "resilience", "label": "Crash Resilience", "score": p_resil,
          "detail": f"-{pullback:.1f}% in a sharp pullback (vs -15% Nifty)" if pullback is not None else "Unavailable"},
-        {"id": "institutional", "label": "MF Backing", "score": p_inst,
-         "detail": f"{mf_backed_pct:.0f}% capital in 3+ Indian Mutual Funds" if mf_backed_pct is not None else "MF store offline"},
+        {"id": "institutional", "label": "Inst. & MF Backing", "score": p_inst,
+         "detail": (
+             f"{mf_backed_pct:.0f}% capital in 3+ Indian MFs / ≥8% FII+DII"
+             if mf_backed_pct is not None else "Institutional data pending"
+         )},
         {"id": "tax", "label": "Tax Hygiene", "score": p_tax,
          "detail": (
              f"₹{tax['total_tax_opportunity']:,.0f} tax opportunity found"
@@ -804,6 +938,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
         "diagnosis": diagnosis,
         "pillars": pillars,
         "mf_backed_pct": mf_backed_pct,
+        "mf_basis": mf_basis,
         "earnings_accel_pct": _r(100.0 * accel_val / total_value, 1) if accel_val else 0.0,
         "earnings_weak_pct": _r(100.0 * weak_earn_val / total_value, 1) if weak_earn_val else 0.0,
         "holdings": xray_holdings,

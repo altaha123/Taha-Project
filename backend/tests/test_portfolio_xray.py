@@ -111,3 +111,29 @@ def test_xray_degrades_cleanly_without_buy_dates_or_costs():
     assert x["tax"]["costed_count"] == 0
     assert x["tax"]["total_tax_opportunity"] == 0.0
     assert x["stress"]["available"] is True
+
+
+def test_xray_uses_fundamental_extras_and_never_fakes_zero_mf_when_store_cold():
+    # Reproduces small-cap portfolio (e.g. RACLGEAR / TARIL) when monthly AMC
+    # packs are cold/empty and XBRL is absent: must populate Profit YoY,
+    # Earnings Health, and Institutional FII+DII % instead of blank / fake 0 MF.
+    r1 = _row("TARIL", 200_000, 150_000, 74, "Industrials", buy_date="2025-05-01", qty=200)
+    r1["fundamental_extras"] = {
+        "rev_growth": 23.7, "pat_growth": 31.2, "roe": 17.5, "de": 0.04,
+        "institutions_pct": 14.8, "promoter_pct": 64.2,
+    }
+    r2 = _row("RACLGEAR", 150_000, 140_000, 62, "Consumer Cyclical", buy_date="2025-06-01", qty=150)
+    r2["fundamental_extras"] = {
+        "rev_growth": 19.7, "roe": 13.9, "de": 0.17,
+        "institutions_pct": 3.2, "promoter_pct": 53.8,
+    }
+    rep = portfolio.build_report([r1, r2], SCAN, now=NOW)
+    x = rep["xray"]
+    by_sym = {h["symbol"]: h for h in x["holdings"]}
+    assert by_sym["TARIL"]["rev_yoy"] == pytest.approx(23.7)
+    assert by_sym["TARIL"]["pat_yoy"] == pytest.approx(31.2)
+    assert by_sym["TARIL"]["earnings_tag"] == "Earnings Accelerating"
+    assert by_sym["TARIL"]["institutions_pct"] == pytest.approx(14.8)
+    assert by_sym["RACLGEAR"]["earnings_tag"] == "Strong Top-Line"
+    assert x["earnings_accel_pct"] == pytest.approx(100.0)
+    assert x["mf_backed_pct"] > 50.0  # TARIL (200k / 350k = 57.1%) backed by >=8% FII+DII!

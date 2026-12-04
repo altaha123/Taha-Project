@@ -531,24 +531,45 @@
   function xrayHTML(d) {
     var x = d.xray || {};
     var rows = x.holdings || [];
+    var mfSub = x.mf_basis === 'amc'
+      ? 'Capital in 3+ Indian MFs or ≥8% FII+DII'
+      : 'Capital with ≥8% FII+DII or ≥1% MF holders';
     return '<div class="px-panel">' +
       '<div class="px-card">' +
-        '<div class="px-sec-head"><div><h3>Indian Mutual Fund Backing &amp; Quarterly Earnings X-Ray</h3>' +
-          '<p>See which Indian Mutual Funds actually own your stocks alongside real NSE XBRL quarterly Revenue YoY, Profit YoY, Operating Margin, ROE, and Debt/Equity.</p></div></div>' +
+        '<div class="px-sec-head"><div><h3>Institutional, MF Backing &amp; Quarterly Earnings X-Ray</h3>' +
+          '<p>See Indian Mutual Fund schemes, NSE institutional &amp; promoter ownership alongside real quarterly/annual Sales YoY, Profit YoY, ROE, and Debt/Equity.</p></div></div>' +
         '<div class="px-kpis">' +
-          '<div class="px-kpi"><span>Institutional MF Backing</span><b>' + (finite(x.mf_backed_pct) ? pct(x.mf_backed_pct, 0) : '—') + '</b><small>Capital in stocks held by 3+ Indian MFs</small></div>' +
-          '<div class="px-kpi"><span>Earnings Accelerating</span><b class="up">' + pct(x.earnings_accel_pct || 0, 0) + '</b><small>Capital in positive YoY growers</small></div>' +
+          '<div class="px-kpi"><span>Institutional &amp; MF Backing</span><b>' + (finite(x.mf_backed_pct) ? pct(x.mf_backed_pct, 0) : '—') + '</b><small>' + mfSub + '</small></div>' +
+          '<div class="px-kpi"><span>Earnings Growing</span><b class="up">' + pct(x.earnings_accel_pct || 0, 0) + '</b><small>Capital in healthy YoY growers</small></div>' +
           '<div class="px-kpi"><span>Profit Contracting</span><b class="' + ((x.earnings_weak_pct || 0) > 0 ? 'dn' : '') + '">' + pct(x.earnings_weak_pct || 0, 0) + '</b><small>Capital with falling YoY profit</small></div>' +
           '<div class="px-kpi"><span>Stocks X-Rayed</span><b>' + rows.length + '</b><small>Live MF + NSE filings join</small></div>' +
         '</div>' +
         '<div class="px-tbl-wrap"><table class="px-tbl"><thead><tr>' +
-          '<th>Stock</th><th class="num">Weight</th><th>Indian MF Backing</th><th class="num">Sales YoY</th><th class="num">Profit YoY</th><th class="num">ROE</th><th class="num">D/E</th><th>Earnings Health</th>' +
+          '<th>Stock</th><th class="num">Weight</th><th>Institutional / MF Backing</th><th class="num">Sales YoY</th><th class="num">Profit YoY</th><th class="num">ROE</th><th class="num">D/E</th><th>Earnings Health</th>' +
         '</tr></thead><tbody>' + rows.map(function (r) {
-          var mfTxt = r.mf_schemes == null ? '<span class="px-mute">—</span>'
-            : r.mf_schemes === 0 ? '<span class="px-pill t-bad">0 Mutual Funds</span>'
-            : '<b>' + r.mf_schemes + ' schemes</b>' + (r.mf_top && r.mf_top.length ? '<small>' + esc(r.mf_top.slice(0, 2).join(' · ')) + '</small>' : '');
+          var mfTxt = '';
+          var promSub = finite(r.promoter_pct) ? ('Promoter ' + r.promoter_pct.toFixed(1) + '%') : '';
+          var instSub = finite(r.institutions_pct) ? ('FII+DII ' + r.institutions_pct.toFixed(1) + '%') : '';
+          if (finite(r.mf_schemes) && r.mf_schemes > 0) {
+            mfTxt = '<b>' + r.mf_schemes + ' MF scheme' + (r.mf_schemes === 1 ? '' : 's') + '</b>' +
+              (r.mf_top && r.mf_top.length ? '<small>' + esc(r.mf_top.slice(0, 2).join(' · ')) + '</small>' : (instSub ? '<small>' + esc(instSub) + '</small>' : ''));
+          } else if (r.qtr_holders && r.qtr_holders.length) {
+            mfTxt = '<b>' + (r.qtr_mf_count > 0 ? (r.qtr_mf_count + ' MF' + (r.qtr_mf_count === 1 ? '' : 's') + ' (≥1%)') : (r.qtr_holders.length + ' Inst. (≥1%)')) + '</b>' +
+              '<small>' + esc(r.qtr_holders.slice(0, 2).join(' · ')) + '</small>';
+          } else if (finite(r.institutions_pct)) {
+            var icls = r.institutions_pct >= 15 ? 't-good' : (r.institutions_pct >= 5 ? 't-mid' : '');
+            mfTxt = (icls ? '<span class="px-pill ' + icls + '">' + r.institutions_pct.toFixed(1) + '% FII+DII</span>' : '<b>' + r.institutions_pct.toFixed(1) + '% FII+DII</b>') +
+              (promSub ? '<small>' + esc(promSub) + '</small>' : '');
+          } else if (r.mf_schemes === 0) {
+            mfTxt = '<span class="px-pill t-mid">No MF schemes</span>' + (promSub ? '<small>' + esc(promSub) + '</small>' : '');
+          } else if (promSub) {
+            mfTxt = '<span class="px-mute">' + esc(promSub) + '</span>';
+          } else {
+            mfTxt = '<span class="px-mute">Syncing</span>';
+          }
           var tag = r.earnings_tag
-            ? '<span class="px-pill t-' + (r.earnings_tone === 'good' ? 'good' : r.earnings_tone === 'bad' ? 'bad' : 'mid') + '">' + esc(r.earnings_tag) + '</span>'
+            ? '<span class="px-pill t-' + (r.earnings_tone === 'good' ? 'good' : r.earnings_tone === 'bad' ? 'bad' : 'mid') + '">' + esc(r.earnings_tag) + '</span>' +
+              (r.period ? '<small>' + esc(r.period) + '</small>' : '')
             : '<span class="px-mute">—</span>';
           return '<tr>' +
             '<td><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" target="_blank" rel="noopener"><b>' + esc(r.symbol) + '</b></a><small>' + esc(r.sector) + '</small></td>' +

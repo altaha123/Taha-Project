@@ -542,12 +542,14 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
         return {"score": None, "f_score": None, "g_score": None,
                 "checks": [], "extras": {}}
 
+    pat_g = ((ni_now - ni_prev) / abs(ni_prev)) if (ni_now is not None and ni_prev and ni_prev > 0) else None
     score = round(100 * earned / possible) if possible else None
     f_extras = {
         "roce": fmt((roce or 0) * 100, 1) if roce is not None else None,
         "de": fmt(de) if de is not None else None,
         "pe": fmt(pe, 1) if pe else None,
         "rev_growth": fmt((rev_g or 0) * 100, 1) if rev_g is not None else None,
+        "pat_growth": fmt((pat_g or 0) * 100, 1) if pat_g is not None else None,
         "gross_margin": fmt((gm_now or 0) * 100, 1) if gm_now is not None else None,
         "margin_delta": fmt(((gm_now - gm_prev) * 100) if (gm_now and gm_prev) else 0, 2) if (gm_now and gm_prev) else None,
         "roa": fmt((roa_now or 0) * 100, 1) if roa_now is not None else None,
