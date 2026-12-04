@@ -75,6 +75,7 @@ _token = {"value": ACCESS_TOKEN, "issued": time.time() if ACCESS_TOKEN else 0,
           "last_attempt": 0}
 TOKEN_TTL = 20 * 3600          # refresh before Dhan's 24h expiry
 AUTH_COOLDOWN = 130            # Dhan: "Token can be generated once every 2 minutes"
+_refresh_lock = threading.Lock()
 
 _scrip = {"map": None, "at": 0, "error": None}
 _status = {"ok": None, "checked": 0, "detail": "not checked"}
@@ -105,37 +106,46 @@ def refresh_token(force=False) -> bool:
     fresh = _token["value"] and (time.time() - _token["issued"]) < TOKEN_TTL
     if fresh and not force:
         return True
-    # Dhan hard-limits token generation to once per 2 minutes — even forced
-    # retries must wait, or every attempt fails and we lock ourselves out.
-    if (time.time() - _token["last_attempt"]) < AUTH_COOLDOWN:
-        return bool(_token["value"])
-    _token["last_attempt"] = time.time()
-    try:
-        import pyotp
-        code = pyotp.TOTP(TOTP_SECRET).now()
-    except Exception as e:
-        _token["error"] = f"TOTP generation failed: {str(e)[:100]}"
-        return False
+    # One login at a time. Two threads meeting an expired token used to get
+    # here together: both logged in (Dhan refuses the second), or the second
+    # was sent away to retry with the token that had just expired. Either
+    # way its caller got no bars. The second now waits for the first, and
+    # goes on with the token that login brought back.
+    seen = _token["issued"]
+    with _refresh_lock:
+        if _token["value"] and _token["issued"] != seen:
+            return True
+        # Dhan hard-limits token generation to once per 2 minutes — even forced
+        # retries must wait, or every attempt fails and we lock ourselves out.
+        if (time.time() - _token["last_attempt"]) < AUTH_COOLDOWN:
+            return bool(_token["value"])
+        _token["last_attempt"] = time.time()
+        try:
+            import pyotp
+            code = pyotp.TOTP(TOTP_SECRET).now()
+        except Exception as e:
+            _token["error"] = f"TOTP generation failed: {str(e)[:100]}"
+            return False
 
-    try:
-        r = requests.post(AUTH_URL, params={"dhanClientId": CLIENT_ID,
-                                            "pin": DHAN_PIN, "totp": code}, timeout=20)
-        if r.status_code != 200:
-            _token["error"] = f"auth HTTP {r.status_code}: {r.text[:160]}"
+        try:
+            r = requests.post(AUTH_URL, params={"dhanClientId": CLIENT_ID,
+                                                "pin": DHAN_PIN, "totp": code}, timeout=20)
+            if r.status_code != 200:
+                _token["error"] = f"auth HTTP {r.status_code}: {r.text[:160]}"
+                return False
+            d = r.json() or {}
+            tok = d.get("accessToken") or d.get("access_token") or d.get("token")
+            if not tok:
+                # Show Dhan's own words — usually "invalid pin", "invalid totp" etc.
+                _token["error"] = f"auth response without accessToken: {r.text[:160]}"
+                return False
+            _token.update({"value": tok, "issued": time.time(),
+                           "source": "totp", "error": None})
+            _status.update({"ok": True, "checked": time.time(), "detail": "token auto-refreshed"})
+            return True
+        except Exception as e:
+            _token["error"] = str(e)[:140]
             return False
-        d = r.json() or {}
-        tok = d.get("accessToken") or d.get("access_token") or d.get("token")
-        if not tok:
-            # Show Dhan's own words — usually "invalid pin", "invalid totp" etc.
-            _token["error"] = f"auth response without accessToken: {r.text[:160]}"
-            return False
-        _token.update({"value": tok, "issued": time.time(),
-                       "source": "totp", "error": None})
-        _status.update({"ok": True, "checked": time.time(), "detail": "token auto-refreshed"})
-        return True
-    except Exception as e:
-        _token["error"] = str(e)[:140]
-        return False
 
 
 def token() -> str:
@@ -369,6 +379,7 @@ def daily_ohlcv(symbol: str, days: int = 400, with_today: bool = True):
         if r.status_code in (401, 403):
             # Token may have expired mid-session — try one refresh, then retry once
             if can_auto_refresh() and refresh_token(force=True):
+                _throttle_hist()       # the retry is a request too: it waits its turn
                 r = requests.post(f"{BASE}/charts/historical", json=body,
                                   headers=_headers(), timeout=20)
             if r.status_code != 200:
@@ -488,6 +499,7 @@ def intraday_ohlcv(symbol: str, interval: str = "5", days: int = 5):
         r = requests.post(f"{BASE}/charts/intraday", json=body, headers=_headers(), timeout=20)
         if r.status_code in (401, 403):
             if can_auto_refresh() and refresh_token(force=True):
+                _throttle_hist()
                 r = requests.post(f"{BASE}/charts/intraday", json=body,
                                   headers=_headers(), timeout=20)
         if r.status_code != 200:

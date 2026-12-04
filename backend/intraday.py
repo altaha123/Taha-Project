@@ -1101,6 +1101,15 @@ def _track_live(snap, now=None):
     return follow
 
 
+def _bg(send):
+    """The keyword that takes a Telegram send off this thread, for a sender
+    that offers it. One send can wait half a minute a try on Telegram's rate
+    limit, and it used to wait inside the pass, holding up the quote loop.
+    alerts.py now queues it for its own sender thread, in order; a stand-in
+    without the keyword is called as before."""
+    return {"background": True} if _accepts(send, "background") else {}
+
+
 def _to_group(text, posted):
     """The same line to the group, when the group gets full cards and saw
     the call this line follows. Never raises."""
@@ -1110,7 +1119,7 @@ def _to_group(text, posted):
         full = getattr(notify, "public_full", None)
         group = getattr(notify, "send_group", None)
         if full and group and full():
-            group(text)
+            group(text, **_bg(group))
     except Exception:
         pass
 
@@ -1124,7 +1133,7 @@ def _send_update(a, event):
     try:
         text = fmt(a, event)
         if text:
-            send(text)
+            send(text, **_bg(send))
             _to_group(text, a.get("tg_public"))
             return True
     except Exception:
@@ -1539,6 +1548,7 @@ def _deliver(cards, confirms, public):
     if send_batch and (cards or public):
         kw = {"index_pct": _state.get("regime"), "total_today": len(_alerts_today()),
               "clock": now_ist().strftime("%H:%M")}
+        kw.update(_bg(send_batch))
         try:
             if _accepts(send_batch, "public_rows"):
                 send_batch(cards, public_rows=public, **kw)
@@ -1552,7 +1562,7 @@ def _deliver(cards, confirms, public):
         try:
             text = "\n\n".join(t for t in (fmt(a) for a in confirms) if t)
             if text:
-                send(text)
+                send(text, **_bg(send))
             group = "\n\n".join(t for t in (fmt(a) for a in confirms
                                              if a.get("tg_confirm_public")) if t)
             _to_group(group, bool(group))
@@ -1587,7 +1597,7 @@ def _heartbeat():
             if (classic.get("enabled") and classic.get("window")
                     and _accepts(notify.format_day_open, "window")):
                 kw["window"] = classic["window"]
-            notify.send_plain(notify.format_day_open(**kw))
+            notify.send_plain(notify.format_day_open(**kw), **_bg(notify.send_plain))
         except Exception:
             pass
 
@@ -1625,6 +1635,9 @@ def _marks():
         return {}
 
 
+_result_lock = threading.Lock()
+
+
 def day_result():
     """
     After the close: mark every open alert target / stop / flat, then send
@@ -1639,13 +1652,22 @@ def day_result():
     day = _today()
     rows = _alerts_today()
     ran_today = str(_state.get("last_run") or "")[:10] == day
-    if notify and HEARTBEAT and (rows or ran_today) and _marks().get("result_day") != day:
+    if not (notify and HEARTBEAT and (rows or ran_today)):
+        return marked
+    # One caller at a time through the check and the write. The scanner loop
+    # and the cron tick both come here after the close; each used to read
+    # "not sent yet" before the other had written it, and the day's result
+    # went out twice.
+    with _result_lock:
+        due = _marks().get("result_day") != day
+        if due:
+            try:
+                _write_atomic(MARKS_FILE, json.dumps({"result_day": day}))
+            except Exception:
+                pass
+    if due:
         try:
-            _write_atomic(MARKS_FILE, json.dumps({"result_day": day}))
-        except Exception:
-            pass
-        try:
-            notify.send_plain(notify.format_day_result(day, rows))
+            notify.send_plain(notify.format_day_result(day, rows), **_bg(notify.send_plain))
         except Exception:
             pass
     return marked

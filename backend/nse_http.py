@@ -74,8 +74,12 @@ def session(referer: str = NSE_HOME):
         return slot["s"]
 
 
-def warm(referer: str = NSE_HOME, force: bool = False):
-    """Collect the cookies /api expects. Cheap, and skipped inside the TTL."""
+def warm(referer: str = NSE_HOME, force: bool = False, timeout=None, until=None):
+    """Collect the cookies /api expects. Cheap, and skipped inside the TTL.
+
+    `timeout` is the wait for each page; `until` (a time.monotonic() value)
+    is when a caller with a deadline must have its thread back. A warm that
+    ran out of time is not recorded as done, so the next call finishes it."""
     slot = _sessions.get(referer)
     if slot and not force and time.time() - slot["warm"] < WARM_TTL:
         return
@@ -85,8 +89,13 @@ def warm(referer: str = NSE_HOME, force: bool = False):
     for url in (NSE_HOME, referer):
         if not url:
             continue
+        wait = timeout or TIMEOUT
+        if until is not None:
+            wait = min(wait, until - time.monotonic())
+            if wait <= 0:
+                return
         try:
-            s.get(url, timeout=TIMEOUT)
+            s.get(url, timeout=wait)
         except Exception:
             pass
     # setdefault, not indexing: this must not depend on session() having
@@ -104,42 +113,77 @@ RETRIES = int(__import__("os").environ.get("NSE_RETRIES", "2") or 2)
 BACKOFF = float(__import__("os").environ.get("NSE_BACKOFF", "1.5") or 1.5)
 
 
-def get(url, params=None, referer: str = NSE_HOME, timeout: int = None):
+# For a call somebody is waiting on. Without a deadline one call can take
+# 30 seconds a request, three attempts, and two more page fetches for every
+# re-warm: four to five minutes of one request thread, and there are eight.
+# That patience suits a nightly crawl, so it stays the default; a caller on a
+# request path passes deadline=INTERACTIVE_DEADLINE and gets None in time.
+INTERACTIVE_DEADLINE = 20.0     # seconds for the whole call, warm-ups and retries included
+INTERACTIVE_TIMEOUT = 10.0      # and for any one request inside it
+
+
+def _pause(seconds, until):
+    if until is not None:
+        seconds = min(seconds, max(0.0, until - time.monotonic()))
+    time.sleep(seconds)
+
+
+def get(url, params=None, referer: str = NSE_HOME, timeout: int = None, deadline=None):
     """
     One authenticated NSE call. Returns the response, or None.
 
     None rather than an exception, and never a partial: every caller renders
     "could not be read" rather than an empty dataset that looks like a company
     with no filings.
+
+    `deadline` is the most seconds this call may take in all. None keeps the
+    long patience described above.
     """
     s = session(referer)
     if s is None:
         return None
-    warm(referer)
+    if deadline is None:
+        until, wait = None, timeout or TIMEOUT
+        warm(referer)
+    else:
+        until = time.monotonic() + float(deadline)
+        wait = min(timeout or TIMEOUT, INTERACTIVE_TIMEOUT)
+        warm(referer, timeout=wait, until=until)
     for attempt in range(RETRIES + 1):
+        if until is not None:
+            wait = min(wait, until - time.monotonic())
+            if wait <= 0:
+                return None
         try:
-            r = s.get(url, timeout=timeout or TIMEOUT, params=params,
+            r = s.get(url, timeout=wait, params=params,
                       headers={"Referer": referer})
             if r.status_code == 200:
                 return r
             # A refusal is usually the cookie going stale or a burst limit.
             # Re-warm and back off rather than hammering the same handshake.
             if r.status_code in (401, 403, 429) and attempt < RETRIES:
-                warm(referer, force=True)
-                time.sleep(BACKOFF * (attempt + 1))
+                if until is None:
+                    warm(referer, force=True)
+                else:
+                    warm(referer, force=True, timeout=wait, until=until)
+                _pause(BACKOFF * (attempt + 1), until)
                 continue
             return None
         except Exception:
             if attempt < RETRIES:
-                time.sleep(BACKOFF * (attempt + 1))
+                _pause(BACKOFF * (attempt + 1), until)
                 continue
             return None
     return None
 
 
-def get_json(url, params=None, referer: str = NSE_HOME):
-    """The JSON body of one call, or None. NSE wraps lists in several shapes."""
-    r = get(url, params=params, referer=referer)
+def get_json(url, params=None, referer: str = NSE_HOME, deadline=None):
+    """The JSON body of one call, or None. NSE wraps lists in several shapes.
+    `deadline` as in get()."""
+    if deadline is None:
+        r = get(url, params=params, referer=referer)
+    else:
+        r = get(url, params=params, referer=referer, deadline=deadline)
     if r is None:
         return None
     try:
