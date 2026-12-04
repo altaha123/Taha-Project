@@ -315,6 +315,7 @@ def _conn():
             ("wm_clients", "gstin", "TEXT"),
             ("wm_clients", "state_code", "TEXT"),
             ("wm_clients", "portal_hidden", "INTEGER NOT NULL DEFAULT 0"),
+            ("wm_clients", "portal_accepted", "INTEGER NOT NULL DEFAULT 0"),
             ("wm_desks", "branding", "TEXT"),
         ):
             try:
@@ -640,7 +641,9 @@ def _client_dict(row) -> dict:
             "risk": row["risk"], "status": row["status"], "color": row["color"],
             "since": row["since"], "terms": terms, "terms_label": terms_label(terms),
             "tags": _jl(row["tags"], []), "notes": row["notes"] or "",
-            "portal": bool(row["portal"]), "goal": (_jl(row["goal"], {}) or None) if "goal" in keys else None,
+            "portal": bool(row["portal"]),
+            "portal_accepted": bool(row["portal_accepted"]) if "portal_accepted" in keys else False,
+            "goal": (_jl(row["goal"], {}) or None) if "goal" in keys else None,
             "created_at": row["created_at"]}
 
 
@@ -762,10 +765,13 @@ def update_client(user_id: int, client_id, payload: dict) -> dict:
                          (user_id, code, row["id"])).fetchone()
     if clash:
         raise ValueError(f"Another client already has the code {code}.")
+    email_changed = (c["email"] or "").lower() != (cur.get("email") or "").lower()
     with _tx_immediate(conn):
         conn.execute(
             "UPDATE wm_clients SET code=?, name=?, email=?, phone=?, city=?, gstin=?, state_code=?, risk=?, status=?, color=?, "
-            "since=?, terms=?, tags=?, notes=?, portal=?, goal=?, updated_at=? WHERE id=? AND user_id=?",
+            "since=?, terms=?, tags=?, notes=?, portal=?, goal=?, updated_at=?"
+            + (", portal_accepted=0, portal_hidden=0" if email_changed else "")
+            + " WHERE id=? AND user_id=?",
             (code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
              c["gstin"] or None, c["state_code"] or None, c["risk"],
              c["status"], c["color"], c["since"], json.dumps(c["terms"]), json.dumps(c["tags"]),
@@ -2775,13 +2781,10 @@ def shared_with(email: str) -> list:
     return out
 
 
-def dismiss_shared(email: str, client_id: int) -> dict:
-    """Let a signed-in client hide an unsolicited shared portfolio from their view
-    without deleting any of the manager's data."""
+def _shared_row_for_email(conn, email: str, client_id):
     addr = accounts.valid_email(email)
     if not addr:
         raise LookupError("No such shared portfolio.")
-    conn = _conn()
     try:
         cid = int(client_id)
     except (TypeError, ValueError):
@@ -2794,8 +2797,25 @@ def dismiss_shared(email: str, client_id: int) -> dict:
     same = re_addr == addr or (gkey and hasattr(accounts, "gmail_key") and accounts.gmail_key(re_addr) == gkey)
     if not same:
         raise LookupError("No such shared portfolio.")
+    return cid
+
+
+def accept_shared(email: str, client_id: int) -> dict:
+    """Explicit client consent: accept a manager's shared portfolio invite."""
+    conn = _conn()
+    cid = _shared_row_for_email(conn, email, client_id)
     with _tx_immediate(conn):
-        conn.execute("UPDATE wm_clients SET portal_hidden=1 WHERE id=?", (cid,))
+        conn.execute("UPDATE wm_clients SET portal_accepted=1, portal_hidden=0 WHERE id=?", (cid,))
+    return {"accepted": cid}
+
+
+def dismiss_shared(email: str, client_id: int) -> dict:
+    """Let a signed-in client hide an unsolicited shared portfolio from their view
+    without deleting any of the manager's data."""
+    conn = _conn()
+    cid = _shared_row_for_email(conn, email, client_id)
+    with _tx_immediate(conn):
+        conn.execute("UPDATE wm_clients SET portal_hidden=1, portal_accepted=0 WHERE id=?", (cid,))
     return {"hidden": cid}
 
 
@@ -2804,6 +2824,7 @@ def client_view(entry: dict, quotes: dict, on: str = None) -> dict:
     on = on or today().isoformat()
     conn = _conn()
     uid, c = entry["user_id"], entry["client"]
+    accepted = bool(c.get("portal_accepted"))
     events = _events_for(conn, uid, c["id"])
     settles = _settlements_for(conn, uid, c["id"])
     manual = _manual_prices(conn, uid)
@@ -2831,7 +2852,7 @@ def client_view(entry: dict, quotes: dict, on: str = None) -> dict:
         "footer_note": b.get("footer_note") or "",
         "white_label": bool(b.get("white_label")),
     }
-    return {"desk": desk_pub, "client": view}
+    return {"desk": desk_pub, "client": view, "accepted": accepted}
 
 
 def shared_symbols(entries: list) -> list:

@@ -173,24 +173,15 @@ function intraday() {
     await ctx.close();
   }
 
-  /* ── 3 · The adviser page (gated) and Wealth Desk (public SaaS landing) ─ */
-  for (const [file, main, label] of [['advisors.html', '#adv', 'Talk to an adviser']]) {
-    let ctx = await context(false);
-    let page = await ctx.newPage();
+  /* ── 3 · Public directory (Advisors) & Wealth Desk landing open signed out ─ */
+  {
+    const ctx = await context(false);
+    const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(String(e.stack || e)));
-    await page.goto(base + file, { waitUntil: 'domcontentloaded' });
-    await page.locator('#altaha-gate .ag-go').waitFor({ state: 'visible' });
-    assert.equal(await shown(page, main), false, label + ' must be hidden signed out');
-    assert.match(await page.locator('#ag-title').innerText(), new RegExp(label));
-    assert.equal(decodeURIComponent((await page.locator('#ag-go').getAttribute('href')).split('next=')[1]), file);
-    await ctx.close();
-
-    ctx = await context(true);
-    page = await ctx.newPage();
-    page.on('pageerror', e => errors.push(String(e.stack || e)));
-    await page.goto(base + file, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(m => getComputedStyle(document.querySelector(m)).display !== 'none', main);
-    assert.equal(await shown(page, '#altaha-gate'), false, label + ' must open signed in');
+    await page.goto(base + 'advisors.html', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.querySelector('#adv') && getComputedStyle(document.querySelector('#adv')).display !== 'none');
+    assert.equal(await shown(page, '#altaha-gate'), false, 'Advisors public directory must be visible signed out');
+    assert.equal(await shown(page, '#adv'), true, 'Advisors directory must render inside #adv');
     await ctx.close();
   }
 
@@ -208,7 +199,7 @@ function intraday() {
 
   const ours = errors.filter(e => /gate\.js/.test(e));
   assert.deepEqual(ours, [], 'gate.js threw');
-  console.log('gate: signed-out card on 7 tools and advisors page, Wealth Desk landing open signed out');
+  console.log('gate: signed-out card on 7 tools; Advisors directory and Wealth Desk landing open signed out');
   await browser.close();
   server.close();
 })().catch(e => { console.error(e); process.exit(1); });

@@ -3726,8 +3726,9 @@ async function loadFilings(retry){
         </div>
       </div>`).join("");
 
-    /* A filing is only useful if you can jump to the chart. */
-    document.querySelectorAll("[data-open]").forEach(el=>
+    /* A filing is only useful if you can jump to the chart. Scoped to #frows so
+       [data-open] buttons in the site header or Track Record are never hijacked. */
+    $("frows").querySelectorAll("[data-open]").forEach(el=>
       el.addEventListener("click", ()=>{ window.AltahaOpenStock ? window.AltahaOpenStock(el.dataset.open, "filings")
                                           : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); }));
   }catch(e){

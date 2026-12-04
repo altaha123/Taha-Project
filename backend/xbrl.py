@@ -261,9 +261,15 @@ def _quarter_of(end):
 
 
 def _dparse(s):
+    txt = str(s or "").strip()
+    if len(txt) >= 10 and txt[4:5] == "-" and txt[7:8] == "-":
+        try:
+            return dt.date.fromisoformat(txt[:10])
+        except ValueError:
+            pass
     for fmt in ("%d-%b-%Y", "%Y-%m-%d", "%d-%b-%Y %H:%M:%S", "%d-%b-%Y %H:%M"):
         try:
-            return dt.datetime.strptime(str(s).strip(), fmt).date()
+            return dt.datetime.strptime(txt, fmt).date()
         except Exception:
             continue
     return None
@@ -653,11 +659,16 @@ def normalise(parsed):
         if out.get("pat") is not None:
             out["net_margin_pct"] = round(out["pat"] / rev * 100, 2)
 
-    # Return on assets, annualised from the quarter. Stated as derived so it
-    # is never mistaken for a figure the company reported.
+    # Return on assets, annualised by the filing's actual period length
+    # (3m quarter -> ×4, 6m SME half-year -> ×2, 12m annual -> ×1). Stated as
+    # derived so it is never mistaken for a figure the company reported.
     ta, pat = out.get("total_assets"), out.get("pat")
     if ta and pat is not None:
-        out["roa_annualised_pct"] = round(pat * 4 / ta * 100, 2)
+        pinfo = parsed.get("period") or {}
+        pa, pb = _dparse(pinfo.get("from")), _dparse(pinfo.get("to"))
+        months = max(1, round((pb - pa).days / 30.44)) if (pa and pb and pb >= pa) else 3
+        ann_factor = 12.0 / months
+        out["roa_annualised_pct"] = round(pat * ann_factor / ta * 100, 2)
 
     out["period"] = parsed.get("period")
 
@@ -856,7 +867,7 @@ def latest_bse_result(symbol, days=200):
     if not sym:
         return None
     try:
-        rows = (ann.feed(limit=200, symbol=sym) or {}).get("items") or []
+        rows = (ann.feed(limit=200, symbol=sym) or {}).get("rows") or []
     except Exception:
         return None
     best = None

@@ -465,9 +465,14 @@ def _mso(t):
 
 
 def session_live(t=None):
-    """09:15 to 15:30 IST on a weekday: today's daily bar is still forming."""
+    """09:15 to 15:30 IST on an NSE trading day: today's daily bar is still forming."""
     t = t or now_ist()
-    return t.weekday() < 5 and 0 <= _mso(t) < 375
+    try:
+        import market_calendar as mc
+        is_td = mc.trading_day(t.date())
+    except Exception:
+        is_td = t.weekday() < 5
+    return is_td and 0 <= _mso(t) < 375
 
 
 def day_fraction(mso):

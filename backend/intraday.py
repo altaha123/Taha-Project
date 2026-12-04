@@ -260,8 +260,13 @@ def now_ist():
 
 def market_open(t=None):
     t = t or now_ist()
-    if t.weekday() >= 5:
-        return False
+    try:
+        import market_calendar as mc
+        if not mc.trading_day(t.date()):
+            return False
+    except Exception:
+        if t.weekday() >= 5:
+            return False
     mins = t.hour * 60 + t.minute
     return 555 <= mins <= 930          # 09:15 – 15:30
 
@@ -2262,13 +2267,20 @@ def mark_outcomes():
         if str(a.get("date") or "") >= cutoff:
             by_day.setdefault(a["date"], []).append(a)
 
+    now_t = now_ist()
+    today_open_live = now_t.time() < SQUARE_OFF
+
     for day, group in by_day.items():
+        try:
+            age_days = max(1, (now_t.date() - dt.date.fromisoformat(day)).days + 1)
+        except Exception:
+            age_days = 1
         for s in sorted({a["symbol"] for a in group}):
             mine = [x for x in group if x["symbol"] == s]
             intra = None
-            if day == today:
+            if age_days <= 5:
                 try:
-                    intra = dhan.intraday_ohlcv(s, interval="5", days=1)
+                    intra = dhan.intraday_ohlcv(s, interval="5", days=age_days)
                 except Exception:
                     intra = None
             try:
@@ -2281,11 +2293,14 @@ def mark_outcomes():
                             idx = (intra.index.tz_convert(IST)
                                    if intra.index.tz is not None else intra.index)
                             fired = dt.datetime.strptime(a["time"], "%H:%M").time()
+                            # Align to the 5m candle containing `fired` so a
+                            # level hit inside the entry bar is not dropped.
+                            fired_bar = dt.time(fired.hour, (fired.minute // 5) * 5)
                             # A day trade is flat by 15:15: bars after that
                             # are not part of it.
                             after = [i for i, ts in enumerate(idx)
                                      if ts.date().isoformat() == day
-                                     and fired <= ts.time() < SQUARE_OFF]
+                                     and fired_bar <= ts.time() < SQUARE_OFF]
                             if after:
                                 sub = intra.iloc[after[0]:after[-1] + 1]
                                 hi = float(sub["High"].max())
@@ -2311,6 +2326,8 @@ def mark_outcomes():
                             done += 1
                             continue
                     if hi is None:
+                        if day == today and today_open_live:
+                            continue
                         df = dhan.daily_ohlcv(s, days=15)
                         row = _row_for_day(df, day)
                         if row is None:
@@ -2321,11 +2338,16 @@ def mark_outcomes():
                         source = "daily"
 
                     up = a.get("direction", "UP") == "UP"
+                    outcome = _first_touch(up, a["stop"], a["target"],
+                                           seq if seq else [(hi, lo)])
+                    # Never permanently lock today's live call as OPEN_AT_CLOSE
+                    # before the 15:15 square-off bell has actually rung.
+                    if day == today and today_open_live and outcome == "OPEN_AT_CLOSE":
+                        continue
                     with _lock:
                         # Bar by bar, the first level to trade. The daily bar
                         # is one bar: both inside it is the loss.
-                        a["outcome"] = _first_touch(up, a["stop"], a["target"],
-                                                    seq if seq else [(hi, lo)])
+                        a["outcome"] = outcome
                         a["closed_at"] = round(last, 2)
                         a["approx"] = approx
                         a["source"] = source

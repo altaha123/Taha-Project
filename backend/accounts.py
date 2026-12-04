@@ -1005,13 +1005,31 @@ def unsubscribe_by_token(token: str) -> bool:
     return cur.rowcount > 0
 
 
-def digest_recipients() -> list:
-    """Everyone who has opted in AND actually holds something."""
+def digest_recipients(unsent_kind: str = None, unsent_date: str = None, limit: int = None) -> list:
+    """Everyone who has opted in AND actually holds something.
+
+    When `unsent_kind` and `unsent_date` are given, people already recorded as
+    sent in `send_log` are filtered out in SQL *before* `limit`, so batch runs
+    never starve subscribers past row `limit`.
+    """
     conn = _connect()
-    rows = conn.execute(
+    sql = (
         "SELECT u.id,u.email,u.unsub_token FROM users u "
         "WHERE u.digest_opt_in=1 AND EXISTS "
-        "(SELECT 1 FROM holdings h WHERE h.user_id=u.id)").fetchall()
+        "(SELECT 1 FROM holdings h WHERE h.user_id=u.id)"
+    )
+    args = []
+    if unsent_kind and unsent_date:
+        sql += (
+            " AND NOT EXISTS (SELECT 1 FROM send_log s "
+            "WHERE s.user_id=u.id AND s.kind=? AND s.ref_date=? AND s.ok=1)"
+        )
+        args.extend([unsent_kind, unsent_date])
+    sql += " ORDER BY u.id"
+    if limit is not None:
+        sql += " LIMIT ?"
+        args.append(max(1, int(limit)))
+    rows = conn.execute(sql, args).fetchall()
     return [{"id": r["id"], "email": r["email"], "unsub_token": r["unsub_token"]}
             for r in rows]
 

@@ -1165,6 +1165,15 @@
         case 'pro-upgrade': upgradeModal(); return true;
         case 'pro-checkout': startCheckout(el.dataset.plan); return true;
         case 'pro-preview-portal': previewPortalModal(); return true;
+        case 'pro-accept-portal':
+          api('/wealth/shared/' + el.dataset.id + '/accept', { method: 'POST', body: {}, mine: true }).then(function () {
+            (S.shared || []).forEach(function (x) {
+              if (String(x.client.id) === String(el.dataset.id)) x.accepted = true;
+            });
+            toast('Portfolio invitation approved');
+            render();
+          }).catch(function (e) { toast((e && e.message) || 'Could not approve invitation'); });
+          return true;
         case 'pro-dismiss-portal':
           confirmModal('Hide this shared portfolio?', 'This hides the portfolio from your view without deleting any of your manager’s records.', 'Hide portfolio', function () {
             return api('/wealth/shared/' + el.dataset.id + '/dismiss', { method: 'POST', body: {}, mine: true }).then(function () {

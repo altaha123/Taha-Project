@@ -1585,6 +1585,18 @@
       return '<button type="button" data-act="mine" data-v="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + esc(x.desk.display_name) + '</button>';
     }).join('') + '</div></div>' : '';
     var d = p.desk;
+    if (p.accepted === false) {
+      return pick + '<div class="wd-empty" style="text-align:left">' +
+        '<p class="wd-kick" style="margin:0 0 var(--sp-2)">Portfolio invitation · approval needed</p>' +
+        '<h2 style="margin:0 0 var(--sp-2)">' + esc(d.firm || d.display_name) + ' wants to share a portfolio with you</h2>' +
+        '<p class="wd-note" style="margin:0 0 var(--sp-4)">' + esc(d.display_name) +
+          (d.reg_short ? ' · ' + esc(d.reg_short) + ' ' + esc(d.registration || '') : ' · unregistered desk') +
+          '. Approve only if you recognise this adviser. Declining hides it from your account without deleting their records.</p>' +
+        '<div style="display:flex;gap:var(--sp-3);flex-wrap:wrap">' +
+          '<button type="button" class="wd-btn primary" data-act="pro-accept-portal" data-id="' + p.client.id + '">Approve &amp; view portfolio</button>' +
+          '<button type="button" class="wd-btn ghost" data-act="pro-dismiss-portal" data-id="' + p.client.id + '">Decline &amp; hide</button>' +
+        '</div></div>';
+    }
     var banner = (d && d.branding)
       ? PRO.portalBanner(p)
       : '<div class="wd-demo" style="border-style:solid"><span>' + ic('lock') + ' <b>' + esc(d.display_name) + '</b>' + (d.firm ? ' · ' + esc(d.firm) : '') +

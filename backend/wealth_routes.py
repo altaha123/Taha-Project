@@ -854,6 +854,13 @@ def wealth_save_branding(payload: dict = Body(...), authorization: Optional[str]
     return {"desk": desk, "branding": desk["branding"]}
 
 
+@router.post("/wealth/shared/{client_id}/accept")
+def wealth_accept_shared(client_id: int, authorization: Optional[str] = Header(None)):
+    """Explicit client approval to view a manager's shared read-only portfolio."""
+    user = _user(authorization)
+    return _do(W.accept_shared, user["email"], client_id)
+
+
 @router.post("/wealth/shared/{client_id}/dismiss")
 def wealth_dismiss_shared(client_id: int, authorization: Optional[str] = Header(None)):
     """Let a signed-in client hide an unsolicited shared portfolio from their portal

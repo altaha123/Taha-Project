@@ -2951,7 +2951,7 @@ def attention_for(ticker: str):
 
     filings, stories = [], []
     try:
-        filings = (ann.feed(limit=40, symbol=base) or {}).get("items") or []
+        filings = (ann.feed(limit=40, symbol=base) or {}).get("rows") or []
     except Exception:
         filings = []
     try:
@@ -5733,13 +5733,18 @@ def _send_daily_digests(dry_run: bool = False, limit: int = 500, by: str = "requ
     today = session or index_day[0] or now.date().isoformat()
     out["date"] = out["session"] = today
 
+    if not dry_run and mailer.provider() == "console":
+        out.update(reason="EMAIL_PROVIDER is console; refusing batch send so send_log is not poisoned")
+        return out
+
     # One run at a time: the clock and the workflow can arrive together, and
     # both would find the same people unsent.
     if not _digest_busy.acquire(blocking=False):
         out.update(busy=True, reason="another run is sending now")
         return out
     try:
-        people = accounts.digest_recipients()[:max(1, limit)]
+        people = accounts.digest_recipients(
+            unsent_kind="daily", unsent_date=today, limit=max(1, limit))
         sent, skipped, failed = 0, 0, 0
         for person in people:
             if accounts.already_sent(person["id"], "daily", today):

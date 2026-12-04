@@ -306,9 +306,10 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
         if price_ok:
             n = _sell_to_weight(qty, row["price"], row["value"], total, cap)
             move = _move("sell", n, row, total) if n else None
-            if move is None:
-                # One share is worth more than the excess: any sale overshoots.
-                action, conviction = "HOLD", "low"
+            if move is None or (move["all"] and s >= GOOD):
+                # One share is worth more than the excess: selling it would
+                # wipe out a good company or overshoot far below the limit.
+                action, conviction, move = "HOLD", "low", None
                 why = (f"At {w:.1f}% it is over your {cap:.0f}% limit, but selling even one share "
                        f"would take it well below. Keep it, and do not add more.")
     elif s >= GOOD and p is not None and p <= -AVERAGE_BELOW_PCT and not trailing and w < cap and price_ok:
@@ -358,7 +359,9 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
         else:
             todo += f", which takes it to {move['after_weight_pct']:.1f}% of your money"
     else:
-        todo = "No change needed" if action == "HOLD" else "Sell the whole position"
+        todo = ("No change needed" if action == "HOLD" else
+                "Trim the position once a live price is available" if action == "TRIM" else
+                "Sell the whole position")
 
     alts = alternatives or []
     offer = action in ("EXIT", "TRIM") and (s is None or s < GOOD) or (action == "HOLD" and s is not None and s < 50)

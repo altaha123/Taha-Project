@@ -89,13 +89,23 @@
     // Which windows matter, now that they all work.
     chart_range_changed:   ['range'],
     chart_failed:          ['range', 'status'],
+    chart_measure_started: ['range'],
+    score_explained:       ['ticker', 'ok', 'reason', 'cached'],
 
     // Names people search for that the universe does not carry. This is a
     // list of stocks to add, written by the users themselves.
     search_no_match:       ['query'],
+    search_screen:         [],
 
     // The closest thing to intent this site has without accounts.
-    watchlist_changed:     ['ticker', 'action', 'size'],
+    watchlist_changed:     ['ticker', 'action', 'size', 'list'],
+    watchlist_game_pick:   ['size'],
+
+    // Screener, Ideas desk & Strategy lab usage. Never raw query text.
+    query_run:             ['length'],
+    query_ai_ask:          ['length'],
+    ideas_pillar:          ['pillar'],
+    strategy_lab_run:      ['years'],
 
     // The funnel that decides whether any of this becomes a business: how
     // many people ask for a link, and how many of those links get used.
@@ -108,7 +118,7 @@
     view_opened:           ['section', 'tab'],
 
     // The growth loop: does anything actually get shared?
-    share_clicked:         ['kind', 'action'],
+    share_clicked:         ['kind', 'action', 'from'],
 
     // Does the portfolio story get read, how far, and does anyone still
     // want the full report after it? Chapter ids only — never a figure.
@@ -145,24 +155,49 @@
     // Is the weekly brief read, and which issue.
     weekly_brief_opened:   ['week', 'from'],
 
+    // Advisors marketplace funnel: directory views, profiles & chats. Never PII or text.
+    advisors_cta_clicked:   ['from'],
+    advisors_viewed:        [],
+    advisor_profile_viewed: ['kind'],
+    advisor_chat_started:   ['kind', 'shared'],
+    advisor_message_sent:   ['role'],
+    advisor_chat_reported:  ['role'],
+    advisor_profile_saved:  ['kind', 'status'],
+
+    // Live broker connection & execution funnel. Counts, broker id & status only — never amounts.
+    broker_connect_started: ['broker'],
+    broker_connected:       ['broker'],
+    broker_disconnected:    [],
+    broker_holdings_copied: ['n'],
+    broker_ticket_opened:   ['symbol'],
+    broker_order_placed:    ['status', 'side', 'type'],
+    broker_order_cancelled: [],
+    broker_paused:          ['paused'],
+
+    // Research deck readership & publishing.
+    research_owner_signin:  [],
+    research_read:          ['slug'],
+    research_saved:         ['status', 'first'],
+
     // Wealth desk: B2B SaaS funnel, workflow usage & upgrades. Never PII or amounts.
     wealth_desk_created:      ['reg_kind'],
     wealth_stocks_added:      ['holdings'],
     wealth_statement_applied: ['kind', 'holdings'],
     wealth_cas_imported:      ['equities', 'mfs'],
-    wealth_mf_added:          ['source'],
-    wealth_call_shared:       ['channel'],
-    wealth_update_shared:     ['channel'],
-    wealth_win_shared:        ['channel'],
-    wealth_invoice_opened:    ['gst'],
-    wealth_invoice_shared:    ['channel'],
+    wealth_mf_added:          ['source', 'symbol'],
+    wealth_call_shared:       ['channel', 'via'],
+    wealth_update_shared:     ['channel', 'via'],
+    wealth_win_shared:        ['channel', 'via'],
+    wealth_invoice_opened:    ['gst', 'tax_mode'],
+    wealth_invoice_shared:    ['channel', 'via'],
     wealth_plan_viewed:       ['from'],
     wealth_plan_checkout:     ['plan', 'cycle'],
     wealth_plan_upgraded:     ['plan', 'cycle'],
     wealth_branding_saved:    ['white_label'],
     wealth_model_rebalanced:  ['clients'],
+    wealth_rebalance_run:     ['clients', 'orders'],
     wealth_boardroom_opened:  ['from'],
-    gate_signin_clicked:      ['page'],
+    gate_signin_clicked:      ['page', 'tool'],
 
     // Every non-200 the frontend sees, so the API's real error rate is known
     // from the browser's side and not only from the server's logs.

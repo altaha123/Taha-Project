@@ -605,12 +605,14 @@ def tokenize(text):
             i = m.end()
             continue
         if ch.isdigit() or (ch == "." and i + 1 < n and text[i + 1].isdigit()):
-            if words:
+            if words and ch.isdigit():
                 # A number inside a name ("ROE 3 years") belongs to the name.
                 m = re.compile(r"[0-9]+").match(text, i)
                 words.append((m.group(0), i))
                 i = m.end()
                 continue
+            if words:
+                flush()
             m = _NUM.match(text, i)
             num = m.group(0).replace(",", "")
             i = m.end()
@@ -631,12 +633,24 @@ def tokenize(text):
     return out
 
 
+MAX_DEPTH = 32
+
+
 class _Parser:
     def __init__(self, text):
         self.text = text
         self.toks = tokenize(text)
         self.i = 0
+        self.depth = 0
         self.fields = []          # field ids referenced, in order
+
+    def _enter(self, pos=0):
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise QueryError("This query is nested too deeply (max %d levels)." % MAX_DEPTH, pos)
+
+    def _leave(self):
+        self.depth -= 1
 
     def peek(self, skip_nl=False):
         j = self.i
@@ -697,8 +711,12 @@ class _Parser:
 
     def not_(self):
         if self.is_(self.peek(), "KW", "NOT"):
-            self.take()
-            return ("not", self.not_())
+            t = self.take()
+            self._enter(t[2])
+            try:
+                return ("not", self.not_())
+            finally:
+                self._leave()
         return self.cmp()
 
     def cmp(self):
@@ -728,8 +746,12 @@ class _Parser:
 
     def unary(self):
         if self.is_(self.peek(), "OP", "-"):
-            self.take()
-            return ("neg", self.unary())
+            t = self.take()
+            self._enter(t[2])
+            try:
+                return ("neg", self.unary())
+            finally:
+                self._leave()
         return self.atom()
 
     def atom(self):
@@ -757,13 +779,17 @@ class _Parser:
             return ("field", fid)
         if self.is_(t, "OP", "("):
             self.take()
-            self.skip_nl()
-            node = self.or_()
-            self.skip_nl()
-            if not self.is_(self.peek(), "OP", ")"):
-                raise QueryError("A '(' is not closed.", pos)
-            self.take()
-            return node
+            self._enter(pos)
+            try:
+                self.skip_nl()
+                node = self.or_()
+                self.skip_nl()
+                if not self.is_(self.peek(), "OP", ")"):
+                    raise QueryError("A '(' is not closed.", pos)
+                self.take()
+                return node
+            finally:
+                self._leave()
         if kind == "NL":
             raise QueryError("A condition is incomplete at the end of a line.", pos)
         raise QueryError("Expected a field or a number before '%s'." % val, pos)
@@ -805,6 +831,8 @@ def _check_types(node):
         _check_types(node[1])
     elif k == "cmp":
         op, a, b = node[1], node[2], node[3]
+        _check_types(a)
+        _check_types(b)
         ka, kb = _kind(a), _kind(b)
         if "bool" in (ka, kb):
             raise QueryError("A comparison cannot compare another comparison.")
@@ -817,8 +845,14 @@ def _check_types(node):
         elif ka == "text" and op not in ("=", "!="):
             raise QueryError("Text can only be compared with = or != or CONTAINS.")
     elif k == "bin":
+        _check_types(node[2])
+        _check_types(node[3])
         if _kind(node[2]) != "num" or _kind(node[3]) != "num":
             raise QueryError("Arithmetic works on numbers only.")
+    elif k == "neg":
+        _check_types(node[1])
+        if _kind(node[1]) != "num":
+            raise QueryError("Unary minus works on numbers only.")
 
 
 def _check_root(tree):

@@ -31,7 +31,9 @@ object from the same volume with no filing, and no retail tool in India puts
 those two facts side by side.
 """
 
+import csv
 import datetime as dt
+import io
 import os
 import re
 import threading
@@ -184,8 +186,8 @@ def _build_maps(force=False):
                                             "Referer": "https://www.nseindia.com/"},
                          timeout=25)
         if r.status_code == 200 and "SYMBOL" in r.text[:200]:
-            lines = r.text.splitlines()
-            hdr = [c.strip().strip('"').upper() for c in lines[0].split(",")]
+            rows_csv = list(csv.reader(io.StringIO(r.text)))
+            hdr = [c.strip().upper() for c in rows_csv[0]] if rows_csv else []
             try:
                 i_sym = hdr.index("SYMBOL")
                 i_isin = next(i for i, c in enumerate(hdr) if "ISIN" in c)
@@ -193,8 +195,8 @@ def _build_maps(force=False):
             except (ValueError, StopIteration):
                 i_sym = i_isin = None
             if i_sym is not None and i_isin is not None:
-                for ln in lines[1:]:
-                    parts = [p.strip().strip('"') for p in ln.split(",")]
+                for parts in rows_csv[1:]:
+                    parts = [p.strip() for p in parts]
                     if len(parts) <= max(i_sym, i_isin):
                         continue
                     if i_ser is not None and len(parts) > i_ser and parts[i_ser] != "EQ":

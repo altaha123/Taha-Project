@@ -331,7 +331,14 @@ def _session_dates(ts):
     ist = utc.dt.tz_localize("UTC").dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
     a, b = pd.DatetimeIndex(utc.dt.normalize()), pd.DatetimeIndex(ist.dt.normalize())
     weekend = lambda ix: int((ix.dayofweek >= 5).sum())
-    return b if weekend(b) < weekend(a) else a
+    wb, wa = weekend(b), weekend(a)
+    if wb != wa:
+        return b if wb < wa else a
+    # On short 5-15d windows without a Monday (tie wb == wa == 0), check if
+    # stamps sit at 18:30 UTC (midnight IST) so Friday bars aren't shifted back to Thursday.
+    if len(utc) and ((utc.dt.hour == 18) & (utc.dt.minute == 30)).mean() >= 0.5:
+        return b
+    return a
 
 
 def daily_ohlcv(symbol: str, days: int = 400, with_today: bool = True):
@@ -647,12 +654,19 @@ ROLL_SHARE = 0.9
 
 
 def _session_day(now):
-    """The session a quote taken at `now` belongs to: today from 09:15 on a
-    weekday, otherwise the weekday before."""
+    """The session a quote taken at `now` belongs to: today from 09:15 on an
+    NSE trading day, otherwise the trading day before."""
     day = now.date()
-    if now.weekday() >= 5 or (now.hour * 60 + now.minute) < 555:
+    try:
+        import market_calendar as mc
+        is_td = mc.trading_day
+    except Exception:
+        is_td = lambda d: d.weekday() < 5
+    if not is_td(day) or (now.hour * 60 + now.minute) < 555:
         day -= dt.timedelta(days=1)
-        while day.weekday() >= 5:
+        for _ in range(15):
+            if is_td(day):
+                break
             day -= dt.timedelta(days=1)
     return day.isoformat()
 

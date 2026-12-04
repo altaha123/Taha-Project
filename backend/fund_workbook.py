@@ -409,6 +409,32 @@ def as_on_hint(rows, limit=12):
     return None
 
 
+def _value_scale_to_lakh(rows, hdr, val_col):
+    """Multiplier converting the sheet's Market Value column to Rs. in Lakhs.
+    Most SEBI monthly packs publish in Lakhs (×1), while a few publish in
+    Crores (×100), Thousands (×0.01), or raw Rupees (×1e-5)."""
+    texts = []
+    if val_col is not None and 0 <= val_col < len(rows[hdr]):
+        texts.append(str(rows[hdr][val_col] or ""))
+    for idx in range(max(0, hdr - 3), min(len(rows), hdr + 2)):
+        if idx == hdr:
+            continue
+        row_txt = " ".join(str(c) for c in (rows[idx] or ()) if c not in (None, ""))
+        if re.search(r"\b(?:rs\.?|inr|amount|value|figures?)\s+in\b", row_txt, re.I):
+            texts.append(row_txt)
+    for t in texts:
+        low = t.lower()
+        if re.search(r"\blakhs?\b|\blacs?\b", low):
+            return 1.0
+        if re.search(r"\bcrores?\b|\bin\s+cr\.?\b", low):
+            return 100.0
+        if re.search(r"\bthousands?\b|\b['`’]000\b", low):
+            return 0.01
+        if re.search(r"\(\s*(?:in\s+)?(?:rupees|inr)\s*\)|\bin\s+rupees\b", low):
+            return 1e-5
+    return 1.0
+
+
 def parse_sheet(rows, scheme=None):
     """
     One scheme sheet -> its listed-equity holdings.
@@ -440,6 +466,8 @@ def parse_sheet(rows, scheme=None):
         j += shift
         return row[j] if 0 <= j < len(row) else None
 
+    val_scale = _value_scale_to_lakh(rows, hdr, cols.get("value"))
+
     out = []
     for row in rows[hdr + 1:]:
         if not row:
@@ -459,12 +487,14 @@ def parse_sheet(rows, scheme=None):
         # ISIN, or a row for an instrument the scheme has exited.
         if qty is None or qty <= 0:
             continue
+        raw_val = _num(at(row, "value"))
+        val_lakh = round(raw_val * val_scale, 4) if raw_val is not None else None
         out.append({
             "isin": code,
             "name": name[:160],
             "industry": (str(at(row, "industry") or "").strip() or None),
             "quantity": qty,
-            "value_lakh": _num(at(row, "value")),
+            "value_lakh": val_lakh,
             "pct_nav": _num(at(row, "pct")),
             "scheme": scheme,
         })

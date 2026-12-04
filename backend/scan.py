@@ -1201,14 +1201,23 @@ def _delivery_spikes(symbols, day):
     if not cols:
         return {}
     span = DELIVERY_RECENT + DELIVERY_BASE
+    c_win = close[cols].iloc[-span:]
     c = close[cols].iloc[-(DELIVERY_RECENT + 1):]
-    delivered = (P["deliv"][cols].iloc[-span:] / 100.0) * P["qty"][cols].iloc[-span:]
+    # Use delivered RUPEES (deliv% × qty × close) rather than raw share count so
+    # an ex-split / ex-bonus day cannot double share volume and fake a spike;
+    # also skip symbols with an unadjusted >35% single-day price jump/drop.
+    delivered = (P["deliv"][cols].iloc[-span:] / 100.0) * P["qty"][cols].iloc[-span:] * c_win
     recent = delivered.iloc[-DELIVERY_RECENT:].mean()
     usual = delivered.iloc[:-DELIVERY_RECENT].median()
+    jumps = c_win.pct_change().abs().max()
     out = {}
     for s in cols:
         r, u, c0, c1 = recent.get(s), usual.get(s), c[s].iloc[0], c[s].iloc[-1]
         if any(x is None or x != x for x in (r, u, c0, c1)) or u <= 0:
+            continue
+        j = jumps.get(s)
+        if j is not None and j == j and j > 0.35:
+            out[s] = False
             continue
         out[s] = bool(r >= DELIVERY_SPIKE_X * u and c1 < c0)
     return out

@@ -332,6 +332,7 @@ def build_digest(holdings: list, *, resolve, filings_for=None, now=None,
     day_change = round(sum(r["day_change"] or 0 for r in rows), 2)
     costed = [r for r in rows if r["cost"]]
     total_cost = round(sum(r["cost"] for r in costed), 2) if costed else None
+    costed_value = round(sum(r["value"] for r in costed), 2) if costed else None
     opening_value = total_value - day_change
 
     # Movers by rupee contribution. Ties broken by percent so the list is
@@ -383,8 +384,10 @@ def build_digest(holdings: list, *, resolve, filings_for=None, now=None,
             "day_change_pct": (round(100 * day_change / opening_value, 2)
                                if opening_value else None),
             "cost": total_cost,
-            "pnl": round(total_value - total_cost, 2) if total_cost else None,
-            "pnl_pct": (round(100 * (total_value - total_cost) / total_cost, 2)
+            "costed_value": costed_value,
+            "costed_count": len(costed),
+            "pnl": round(costed_value - total_cost, 2) if total_cost else None,
+            "pnl_pct": (round(100 * (costed_value - total_cost) / total_cost, 2)
                         if total_cost else None),
         },
         "index_change_pct": _num(index_pct),

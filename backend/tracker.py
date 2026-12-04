@@ -575,6 +575,12 @@ def _first_touch(win, target, stop, on_close=False):
             hit_t = {"price": round(target, 2), "on": when}
         if stop and hit_s is None and lo <= stop:
             hit_s = {"price": round(stop, 2), "on": when}
+        if hit_t and hit_s:
+            # Same-bar ambiguity: without intraday order, conservatively count
+            # the stop as hit first so win rates are never inflated while the
+            # call is simultaneously marked INVALIDATED.
+            hit_t = None
+            break
         if hit_t or hit_s:
             break          # first level reached ends the question
     return hit_t, hit_s

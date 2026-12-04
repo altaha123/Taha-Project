@@ -185,15 +185,16 @@ async function noSideways(page, label) {
   const errors = [];
   const watch = page => page.on('pageerror', e => errors.push(String(e.stack || e)));
 
-  // ── Signed out, the page is a sign-in card (gate.js) that comes back here ─
+  // ── Signed out, the public directory and profile stay browsable, and chat prompts sign-in back here ─
   {
     const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     await wire(context, fresh());
     const page = await context.newPage(); watch(page);
     await page.goto(base + '/advisors.html#a/asha-rao', { waitUntil: 'load' });
-    await page.locator('#altaha-gate .ag-go').waitFor();
-    assert.equal(await page.locator('#adv').isVisible(), false, 'the directory is for signed-in readers');
-    const href = await page.locator('#ag-go').getAttribute('href');
+    await page.locator('#adv-start a.adv-btn').waitFor();
+    assert.equal(await page.locator('#adv').isVisible(), true, 'the adviser profile is browsable signed out');
+    assert.equal(await page.locator('#altaha-gate').count(), 0, 'no blind gate card hides the public directory');
+    const href = await page.locator('#adv-start a.adv-btn').getAttribute('href');
     assert.equal(decodeURIComponent(href), 'signin.html?next=advisors.html#a/asha-rao');
     await context.close();
   }

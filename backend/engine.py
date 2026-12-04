@@ -389,9 +389,11 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
     f_bits = []
 
     def fbit(label, cond, detail, why):
+        if cond is None:
+            return
         pts = 6 if cond else 0
-        f_bits.append(cond)
-        add(f"F-Score · {label}", pts if cond is not None else 0, 6, detail,
+        f_bits.append(bool(cond))
+        add(f"F-Score · {label}", pts, 6, detail,
             "6 pts if condition holds (1 Piotroski point)", why)
 
     roa_now = (ni_now / ta_now) if ni_now is not None and ta_now else None
@@ -415,7 +417,8 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
          "Reducing long-term debt relative to assets lowers financial risk.")
     cur_now = (ca_now / cl_now) if ca_now and cl_now else None
     cur_prev = (ca_prev / cl_prev) if ca_prev and cl_prev else None
-    fbit("Liquidity improving", bool(cur_now and cur_prev and cur_now > cur_prev),
+    fbit("Liquidity improving",
+         (cur_now > cur_prev) if (cur_now is not None and cur_prev is not None) else None,
          f"Current ratio {fmt(cur_prev)} → {fmt(cur_now)}",
          "A rising current ratio means more short-term assets per rupee of short-term liability, which means a better ability to pay bills.")
     fbit("No dilution", bool(shares_now is not None and shares_prev is not None and shares_now <= shares_prev * 1.005),
@@ -423,7 +426,8 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
          "If share count isn't rising, existing shareholders aren't being diluted to fund the business.")
     gm_now = (gp_now / rev_now) if gp_now and rev_now else None
     gm_prev = (gp_prev / rev_prev) if gp_prev and rev_prev else None
-    fbit("Gross margin expanding", bool(gm_now and gm_prev and gm_now > gm_prev),
+    fbit("Gross margin expanding",
+         (gm_now > gm_prev) if (gm_now is not None and gm_prev is not None) else None,
          f"Gross margin {fmt((gm_prev or 0) * 100, 1)}% → {fmt((gm_now or 0) * 100, 1)}%",
          "Expanding gross margin signals pricing power or falling input costs, both marks of a strengthening franchise.")
     at_now = (rev_now / ta_now) if rev_now and ta_now else None
@@ -442,12 +446,15 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
         "16 pts: ≥18% · 10: 12-18% · 5: 8-12% · 0: <8%",
         "Return on Capital Employed is the single best test of business quality: how much operating profit each rupee tied up in the business earns. Consistently high ROCE compounds wealth.")
 
-    de = (ltd_now / te_now) if ltd_now is not None and te_now and te_now > 0 else (0.0 if te_now and te_now > 0 and not ltd_now else None)
-    de_pts = 0 if de is None else (10 if de <= 0.3 else (6 if de <= 0.8 else (2 if de <= 1.5 else 0)))
-    add("Debt / Equity", de_pts, 10,
-        f"LTD {cr(ltd_now)} / Equity {cr(te_now)} = {fmt(de)}",
-        "10 pts: ≤0.3 · 6: 0.3-0.8 · 2: 0.8-1.5 · 0: >1.5",
-        "Low debt means the company survives bad years and doesn't hand its upside to lenders.")
+    # Only score Debt / Equity when debt is actually reported (missing debt must
+    # not be treated as debt-free and awarded 10/10).
+    de = (ltd_now / te_now) if (ltd_now is not None and te_now and te_now > 0) else None
+    if de is not None:
+        de_pts = 10 if de <= 0.3 else (6 if de <= 0.8 else (2 if de <= 1.5 else 0))
+        add("Debt / Equity", de_pts, 10,
+            f"LTD {cr(ltd_now)} / Equity {cr(te_now)} = {fmt(de)}",
+            "10 pts: ≤0.3 · 6: 0.3-0.8 · 2: 0.8-1.5 · 0: >1.5",
+            "Low debt means the company survives bad years and doesn't hand its upside to lenders.")
 
     rev_g = ((rev_now / rev_prev) - 1) if rev_now and rev_prev else None
     g_pts = 0 if rev_g is None else (10 if rev_g >= 0.15 else (6 if rev_g >= 0.08 else (3 if rev_g > 0 else 0)))
@@ -474,6 +481,8 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
     g_bits = []
 
     def gbit(label, cond, detail, why):
+        if cond is None:
+            return
         g_bits.append(bool(cond))
         add(f"G-Score · {label}", 4 if cond else 0, 4, detail,
             "4 pts if condition holds (1 adapted G-Score point)", why)
@@ -491,7 +500,7 @@ def fundamental_score(fin: pd.DataFrame, bs: pd.DataFrame, cf: pd.DataFrame, inf
          f"Capex / Revenue = {fmt((capex_int or 0) * 100, 1)}% (threshold 4%)",
          "Companies investing meaningfully in capacity are building future earnings rather than harvesting the present. Mohanram found reinvestment separates durable growers from ones about to stall.")
     gm_level = gm_now
-    gbit("Gross margin level", bool(gm_level and gm_level >= 0.25),
+    gbit("Gross margin level", (gm_level >= 0.25) if gm_level is not None else None,
          f"Gross margin = {fmt((gm_level or 0) * 100, 1)}% (threshold 25%)",
          "A high gross margin usually means pricing power or a structural cost advantage, the raw material of a durable business.")
     roa_stable = bool(roa_now is not None and roa_prev is not None and roa_now > 0 and roa_prev > 0)

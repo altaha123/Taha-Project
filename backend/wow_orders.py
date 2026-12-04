@@ -654,7 +654,7 @@ def market_cap_cr(symbol: str):
     if value is None:
         try:
             from data_source import resolve
-            t, _ = resolve(symbol)
+            _sym, t, _hist = resolve(symbol)
             raw = (getattr(t, "info", None) or {}).get("marketCap")
             if raw:
                 value = float(raw) / 1e7        # rupees -> crore

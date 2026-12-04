@@ -552,7 +552,7 @@ def positions_for_keys(keys, period_end=None):
            " shares, kind, promoter, filed, source_url,"
            " CASE WHEN holder_key IN (%s) THEN 'name' ELSE 'name-without-bracket'"
            " END AS matched_on"
-           " FROM holdings WHERE holder_key IN (%s) OR holder_base IN (%s)"
+           " FROM holdings WHERE (holder_key IN (%s) OR holder_base IN (%s))"
            % (marks, marks, marks))
     args = list(keys) * 3
     if period_end:
