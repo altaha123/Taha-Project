@@ -191,6 +191,29 @@ def test_history_rows_returns_only_the_range_asked_for(ledger):
     assert rows[-1]["value_cr"] is None and rows[-1]["wow"] is False
 
 
+def test_the_week_shows_recorded_orders_when_the_live_list_is_empty(ledger, monkeypatch):
+    """A restart empties the live list and an exchange that refuses the server
+    keeps it empty. Orders already on record for the week must still show."""
+    today = dt.datetime.now(W.IST).date().isoformat()
+    ledger.record([_order(today, 300.0, symbol="BIG"), _order("2020-01-01", 500.0, symbol="OLD")])
+    monkeypatch.setitem(W._cache, "rows", [])
+    monkeypatch.setitem(W._cache, "note", "")
+    monkeypatch.setitem(W._cache, "at", __import__("time").time())
+    monkeypatch.setitem(W._reading, "on", False)
+    out = ledger.feed(days=7)
+    assert [r["symbol"] for r in out["rows"]] == ["BIG"]
+    assert out["counts"]["wow"] == 1
+
+
+def test_a_live_row_is_not_doubled_by_its_ledger_copy(ledger):
+    today = dt.datetime.now(W.IST).date()
+    row = _order(today.isoformat(), 300.0, symbol="BIG")
+    ledger.record([row])
+    live = dict(ledger.history_rows(today, today)[0], customer="fresh read")
+    merged = ledger._with_ledger([live], 7, today)
+    assert len(merged) == 1 and merged[0]["customer"] == "fresh read"
+
+
 def test_an_event_with_no_date_is_not_recorded(ledger):
     assert ledger.record([dict(_order("2026-08-01", 10.0), date=None)]) == 0
 
