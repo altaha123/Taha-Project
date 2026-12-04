@@ -563,6 +563,9 @@ _KEYWORDS = {"and": "AND", "or": "OR", "not": "NOT", "contains": "CONTAINS"}
 _OPS = [">=", "<=", "!=", "<>", "==", ">", "<", "=", "+", "-", "*", "/", "(", ")"]
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_%'.&]*|[0-9]+[A-Za-z][A-Za-z0-9_%]*")
 _NUM = re.compile(r"(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?|\.\d+")
+# "²", "①", "₅": Python calls these digits, and no number pattern matches
+# them. Unguarded, that was an AttributeError and a 503 blaming the tables.
+_ODD_DIGIT = "'%s' is not a number a query can read. Type it with the digits 0 to 9."
 
 
 def tokenize(text):
@@ -608,12 +611,16 @@ def tokenize(text):
             if words and ch.isdigit():
                 # A number inside a name ("ROE 3 years") belongs to the name.
                 m = re.compile(r"[0-9]+").match(text, i)
+                if m is None:
+                    raise QueryError(_ODD_DIGIT % ch, i)
                 words.append((m.group(0), i))
                 i = m.end()
                 continue
             if words:
                 flush()
             m = _NUM.match(text, i)
+            if m is None:
+                raise QueryError(_ODD_DIGIT % ch, i)
             num = m.group(0).replace(",", "")
             i = m.end()
             # Trailing units that change nothing: "15%", "500 cr", "1,000 crore".
