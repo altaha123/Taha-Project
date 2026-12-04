@@ -364,6 +364,7 @@ def test_razorpay_verify_and_webhook_upgrade_plan(monkeypatch):
     sig = hmac.new(b"topsecret_key", f"{co['order_id']}|pay_xyz".encode(), hashlib.sha256).hexdigest()
     st = WB.verify_payment(u["id"], co["order_id"], "pay_xyz", sig, "enterprise", "monthly")
     assert st["plan"] == "firm" and st["client_limit"] == 150 and st["white_label"] is True
+    assert WB.plan_status(u["id"])["plan"] != "enterprise"
     assert st["billing_cycle"] == "yearly"
 
     with pytest.raises(ValueError, match="verification failed"):
@@ -475,3 +476,28 @@ def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
     # Deterministic AI Research Memo fallback (no API key required)
     memo = WA.ai_research_memo(by_s["BADCO"], desk=book["desk"])
     assert memo["source"] == "quantitative" and len(memo["bullets"]) >= 2
+
+
+@pytest.mark.parametrize("held, clock", [(365, True), (366, False)])
+def test_advisor_tax_clock_at_365_and_366_days(held, clock):
+    # Long-term means held MORE than twelve months: on the first anniversary
+    # (365 days in an ordinary year) the lot is still short-term, one day to go.
+    u = _make_user(f"clock{held}@example.com")
+    W.save_desk(u["id"], {"display_name": "Clock Desk", "reg_kind": "none"})
+    as_of = dt.date(2026, 6, 10)
+    bought = (as_of - dt.timedelta(days=held)).isoformat()
+    c = W.create_client(u["id"], {"name": "Asha Rao", "since": "2024-01-01"})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 2000000, "on_date": "2024-01-01"},
+        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": bought},
+    ])
+    book = W.compute_book(W.load(u["id"]), {"TCS": {"symbol": "TCS", "ltp": 4000, "prev_close": 4000,
+                                                    "name": "TCS", "sector": "IT"}})
+    book["as_of"] = as_of.isoformat()
+    radar = WA.build_radar(book, scan_rows=[], fundamentals={}, mf_ownership={}, on=as_of.isoformat())
+    assert WA.is_long_term(bought, as_of) is (not clock)
+    if clock:
+        assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == 1
+        assert radar["tax_clocks"][0]["unlock_date"] == "2026-06-11"
+    else:
+        assert radar["tax_clocks"] == []
