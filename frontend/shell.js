@@ -1494,6 +1494,22 @@
     return out;
   }
 
+  /* The list failing once (a sleeping server, a dropped connection, or the
+     empty list the server sends when its own source is down) used to leave
+     the box without companies for the whole visit. It is asked for again the
+     next time the box is opened or typed in, after a pause that doubles up to
+     a minute so a server that is down is not hammered. */
+  var uniBusy = false, uniFails = 0, uniRetryAt = 0, onUniverse = null;
+  function universeFailed() {
+    uniBusy = false;
+    uniFails++;
+    uniRetryAt = Date.now() + Math.min(60000, 3000 * Math.pow(2, uniFails - 1));
+  }
+  function retryUniverse() {
+    if (uniBusy || !uniFails || (UNIVERSE && UNIVERSE.length) || Date.now() < uniRetryAt) return;
+    loadUniverse();
+  }
+
   function loadUniverse() {
     // Cached for a day. ~2,300 rows is far too much to refetch per keystroke,
     // and /universe already sets Cache-Control to say so.
@@ -1503,13 +1519,18 @@
         var o = JSON.parse(raw);
         if (o && o.day === new Date().toISOString().slice(0, 10) && o.rows && o.rows.length) {
           UNIVERSE = normalise(o.rows);
+          uniFails = 0;
           return;
         }
       }
     } catch (e) {}
     try { localStorage.removeItem('altaha-universe'); } catch (e) {}
+    uniBusy = true;
     get(UNI_PATH, 12000).then(function (d) {
       UNIVERSE = normalise((d && d.rows) || []);
+      if (UNIVERSE.length) { uniBusy = false; uniFails = 0; } else universeFailed();
+      // Whoever is typing sees the companies as soon as they arrive.
+      try { if (onUniverse) onUniverse(); } catch (e) {}
       // Used for this visit either way, but saved for the day only when the
       // server is at least as new as this page (see the note above UNI_KEY).
       if (!(d && d.v >= 4)) return;
@@ -1518,7 +1539,7 @@
           day: new Date().toISOString().slice(0, 10), rows: UNIVERSE
         }));
       } catch (e) {}
-    }).catch(function () { UNIVERSE = []; });
+    }).catch(function () { UNIVERSE = []; universeFailed(); });
   }
 
   /* Ranked, not merely filtered. An exact ticker has to outrank a company that
@@ -1691,8 +1712,11 @@
       paint();
     }
 
+    onUniverse = function () { if (document.activeElement === input && sel < 0) refresh(); };
+
     var missTimer = null, missReported = '';
     input.addEventListener('input', function () {
+      retryUniverse();
       refresh();
       if (missTimer) clearTimeout(missTimer);
       missTimer = setTimeout(function () {
@@ -1705,6 +1729,7 @@
     });
     input.addEventListener('focus', function () {
       document.body.classList.add('sh-searching');
+      retryUniverse();
       refresh();
     });
     input.addEventListener('keydown', function (e) {
@@ -1719,6 +1744,17 @@
         var first = rows.filter(function (r) { return r.kind === 'stock'; })[0] ||
                     rows.filter(function (r) { return r.kind === 'tool'; })[0];
         if (first) return pick(first);
+        // With no company list to match against (still loading, or the
+        // server did not answer), a typed symbol still opens. The stock
+        // page checks it and says so if there is no such company.
+        if (q && (!UNIVERSE || !UNIVERSE.length) && /^[A-Za-z0-9&.\-]{1,20}$/.test(q)) {
+          var typed = q;
+          ac.classList.remove('open');
+          input.blur();
+          input.value = '';
+          q = '';
+          return openStock(typed, 'search');
+        }
         if (q && live) return;
         if (q) openStock(q, 'search');
       } else if (e.key === 'Escape') { ac.classList.remove('open'); input.blur(); }
