@@ -6,9 +6,8 @@ query_ai_routes.py — Ask AI on the query screener, behind the admin key.
                          {"messages": [{"role": "user", "content": "..."}, ...],
                           "query": "what is in the editor", "error": "its error"}
 
-CLOSED WHEN ADMIN_KEY IS UNSET. The control endpoints in main.py stay open
-without a key so a local run works; this one does not, because every question
-is billed to the ANTHROPIC_API_KEY on the server. The key may come in the
+CLOSED WHEN ADMIN_KEY IS UNSET, as the control endpoints in main.py now are
+too: every question is billed to the ANTHROPIC_API_KEY on the server. The key may come in the
 X-Admin-Key header (what the page sends) or as ?key= (what test_admin_auth.py
 requires of every /admin route).
 

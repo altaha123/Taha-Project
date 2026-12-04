@@ -4,6 +4,7 @@ Start command on Render:  uvicorn main:app --host 0.0.0.0 --port $PORT
 """
 
 import datetime as _dt_mod
+import hmac
 import json
 import os
 import threading
@@ -597,17 +598,30 @@ _state = {
 # Every control endpoint below was previously open to anyone who found the
 # Render URL: they could stop the scanner, spam the Telegram alerts, or kick
 # off a universe scan that burns the Dhan rate limit. Set ADMIN_KEY in the
-# environment and pass ?key=... to use them. If ADMIN_KEY is unset the guard
-# stays open, so nothing breaks for a local run — but it should be set in
-# production.
+# environment and send it as the X-Admin-Key header (or ?key=...) to use them.
+#
+# CLOSED when ADMIN_KEY is unset. The guard used to stay open then, so a
+# deploy that lost the variable handed every control endpoint to the public
+# without anything looking wrong. A local run sets ADMIN_KEY to use them.
 # ---------------------------------------------------------------------------
 
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "").strip()
 
+_ADMIN_UNSET = "ADMIN_KEY is not set on the server, so this endpoint is closed."
 
-def _require_admin(key: str = ""):
-    if ADMIN_KEY and key != ADMIN_KEY:
-        raise HTTPException(401, "This control endpoint needs the admin key (?key=...).")
+
+def _admin_key_ok(given) -> bool:
+    """True only when ADMIN_KEY is set and `given` is it. Compared in constant
+    time, so the answer's timing does not give the key away a letter at a time."""
+    if not ADMIN_KEY or not isinstance(given, str):
+        return False
+    return hmac.compare_digest(given.encode("utf-8"), ADMIN_KEY.encode("utf-8"))
+
+
+def _require_admin(key: str = "", status: int = 401,
+                   message: str = "This control endpoint needs the admin key (?key=...)."):
+    if not _admin_key_ok(key):
+        raise HTTPException(status, message if ADMIN_KEY else _ADMIN_UNSET)
 
 
 def _autotrack(payload, source: str = "auto", force: bool = False):
@@ -1664,7 +1678,8 @@ def tracker_list(status: str = "", limit: int = 400, source: str = "manual"):
 
 
 @app.post("/tracker/backfill")
-def tracker_backfill(source: str = "auto"):
+def tracker_backfill(source: str = "auto", key: str = "",
+                     x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """
     Record the ideas from the CURRENT scan, right now.
 
@@ -1676,7 +1691,12 @@ def tracker_backfill(source: str = "auto"):
     since 28 Aug 2026, so it recorded nothing and said so only as "added: 0".
     A deliberate press bypasses the gate. source=auto (the default) files them
     under the statistical record; source=manual files them as your own picks.
+
+    Admin key only, like add, remove and update below: there is one ledger
+    and it is the published track record, and no page calls these any more —
+    left open, anybody could add, delete or re-mark the rows behind it.
     """
+    _require_admin(x_admin_key or key)
     p = _state["payload"]
     if not p:
         raise HTTPException(404, "No scan available to record. Run a universe scan first.")
@@ -1695,27 +1715,30 @@ def tracker_stats(source: str = ""):
 
 
 @app.post("/tracker/add")
-def tracker_add(payload: dict = Body(...)):
+def tracker_add(payload: dict = Body(...), key: str = "",
+                x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Add one idea by hand. The scan records everything automatically anyway;
     this is for names spotted outside the Ideas list."""
+    _require_admin(x_admin_key or key)
     return tracker.add(payload, source="manual")
 
 
 @app.post("/tracker/purge-auto")
-def tracker_purge_auto(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+def tracker_purge_auto(key: str = "",
+                       x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Delete every row the scanner recorded on its own.
 
     Needed once after 28 Aug 2026: automatic recording ran from the start, so
     an existing tracker already holds rows nobody asked for. Manual rows and
     anything promoted by a click are untouched."""
-    expected = os.getenv("ADMIN_KEY")
-    if expected and x_admin_key != expected:
-        raise HTTPException(status_code=401, detail="admin key required")
+    _require_admin(x_admin_key or key, message="admin key required")
     return tracker.purge(source="auto")
 
 
 @app.post("/tracker/remove")
-def tracker_remove(id: str = ""):
+def tracker_remove(id: str = "", key: str = "",
+                   x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    _require_admin(x_admin_key or key)
     if not id:
         raise HTTPException(400, "id is required")
     return tracker.remove(id)
@@ -1728,24 +1751,22 @@ _marking = threading.Lock()
 
 
 @app.post("/tracker/update")
-def tracker_update(key: str = "", limit: int = 25, force: bool = False):
+def tracker_update(key: str = "", limit: int = 25, force: bool = False,
+                   x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """
     Mark tracked ideas with their current prices.
 
-    Two changes, both of which the Refresh prices button needed:
-
-    · No admin key. This endpoint reads public closes and writes the price
-      columns of rows the user already owns — it is not a control endpoint.
-      Guarding it meant the button prompted for a key, and anyone who had not
-      set ADMIN_KEY on Render (or typed it wrong once, since the wrong value is
-      cached for the session) got 401 and concluded the feature was broken.
-      It is protected instead by a lock and a batch cap, which is what actually
-      matters here: the risk was hammering the price feed, not authorship.
+    · Admin key again. It was dropped for a Refresh prices button that no
+      page has any more; what was left was a public POST that re-marks the
+      shared ledger and pulls price feeds for whoever asks. The daily marking
+      is /cron/tick's job and needs no key. Still one pass at a time, in
+      small batches.
 
     · force=true re-marks rows already marked today, which is the whole point
-      of a manual refresh button. Without it a press after the daily cron run
+      of a manual refresh. Without it a call after the daily cron run
       returned "updated: 0" and looked like a no-op.
     """
+    _require_admin(x_admin_key or key)
     if not _marking.acquire(blocking=False):
         raise HTTPException(409, "A marking pass is already running. Let it finish.")
     try:
@@ -4488,7 +4509,7 @@ def altaha_special_status():
 
 
 @app.post("/special/refresh")
-def altaha_special_refresh(days_back: int = 420,
+def altaha_special_refresh(days_back: int = 420, key: str = "",
                            x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """
     Extend the delivery cache. Incremental — it fetches only the sessions it is
@@ -4497,9 +4518,7 @@ def altaha_special_refresh(days_back: int = 420,
     Behind the admin key because it walks a few hundred NSE files and a public
     button that does that is a public button that gets the instance blocked.
     """
-    expected = os.getenv("ADMIN_KEY")
-    if expected and x_admin_key != expected:
-        raise HTTPException(status_code=401, detail="admin key required")
+    _require_admin(x_admin_key or key, message="admin key required")
     if special_engine is None:
         raise HTTPException(503, "The Special engine is not loaded on this instance.")
     return to_native(special_engine.refresh(days_back=max(30, min(int(days_back), 1100))))
@@ -5079,8 +5098,8 @@ def auth_request_link(payload: dict = Body(...)):
     import accounts
     import mailer
 
-    debug = (mailer.provider() == "console" and bool(ADMIN_KEY)
-             and str(payload.get("key") or "") == ADMIN_KEY)
+    debug = (mailer.provider() == "console"
+             and _admin_key_ok(str(payload.get("key") or "")))
     if not accounts.valid_email(payload.get("email")):
         raise HTTPException(400, "That does not look like an email address.")
     if not debug and (mailer.provider() == "console" or not mailer.configured()):
@@ -5554,7 +5573,7 @@ def admin_pro_waitlist(key: str = "", x_admin_key: Optional[str] = Header(None, 
     """Everyone who joined, for the owner. Addresses are personal data, so
     unlike the control endpoints this one is CLOSED when ADMIN_KEY is unset."""
     import accounts
-    if not ADMIN_KEY or (x_admin_key or key) != ADMIN_KEY:
+    if not _admin_key_ok(x_admin_key or key):
         raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
     try:
         return accounts.waitlist_summary()
@@ -5691,9 +5710,7 @@ def run_daily_digest(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
     IST (the daily send, on time, below); the scheduled workflow calls this as
     the fallback. Whoever arrives second finds everybody already marked.
     """
-    expected = ADMIN_KEY
-    if expected and (x_admin_key or key) != expected:
-        raise HTTPException(403, "Set X-Admin-Key.")
+    _require_admin(x_admin_key or key, status=403, message="Set X-Admin-Key.")
     return _send_daily_digests(dry_run=dry_run, limit=limit, by="request")
 
 
@@ -5932,9 +5949,7 @@ def run_policy_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
     reads only what appeared since and mails nobody twice."""
     import policy_brief
 
-    expected = ADMIN_KEY
-    if expected and (x_admin_key or key) != expected:
-        raise HTTPException(403, "Set X-Admin-Key.")
+    _require_admin(x_admin_key or key, status=403, message="Set X-Admin-Key.")
     run = policy_brief.refresh()
     b = policy_brief.brief(days=1)
     out = {"run": run, "date": b["date"], "read": b["count"], "matter": b["matter"],
@@ -5995,9 +6010,7 @@ def run_weekly_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
     rebuilds the issue and mails nobody twice."""
     import weekly_brief
 
-    expected = ADMIN_KEY
-    if expected and (x_admin_key or key) != expected:
-        raise HTTPException(403, "Set X-Admin-Key.")
+    _require_admin(x_admin_key or key, status=403, message="Set X-Admin-Key.")
     try:
         import market_week
         market_week.record_latest()          # Friday's flows, if nobody has asked since
@@ -6040,7 +6053,7 @@ def admin_weekly_topics(payload: Optional[dict] = Body(None), key: str = "",
     Closed when ADMIN_KEY is unset: this writes what every subscriber reads."""
     import forum
     import weekly_brief
-    if not ADMIN_KEY or (x_admin_key or key) != ADMIN_KEY:
+    if not _admin_key_ok(x_admin_key or key):
         raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
     p = payload or {}
     wk = str(p.get("week") or "").strip() or weekly_brief.week_id(weekly_brief.today_ist())
