@@ -193,8 +193,15 @@ def _save():
             pass
 
 
+def _ist_date():
+    # The Indian calendar day. The server runs on UTC, where "today" is still
+    # yesterday until 05:30 IST: an idea added before then was dated a day
+    # early, a day on which the market had not yet traded its entry.
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date()
+
+
 def _today():
-    return dt.date.today().isoformat()
+    return _ist_date().isoformat()
 
 
 def _now_iso():
@@ -203,7 +210,7 @@ def _now_iso():
 
 def _days_since(iso):
     try:
-        return (dt.date.today() - dt.date.fromisoformat(iso)).days
+        return (_ist_date() - dt.date.fromisoformat(iso)).days
     except Exception:
         return 0
 

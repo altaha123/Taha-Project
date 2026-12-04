@@ -100,3 +100,27 @@ def test_the_index_is_still_measured_from_the_add_days_close(clean_tracker, monk
     added_on = df.index[-2].date().isoformat()
     r = _planned(t, df, added_on, monkeypatch)
     assert r["bench_return_pct"] == 10.0
+
+
+# ---------------------------------------------------------------------------
+# 2. "Today" is the Indian day
+# ---------------------------------------------------------------------------
+
+def test_today_is_the_indian_date_not_the_servers(monkeypatch):
+    import tracker
+
+    class At(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            utc = dt.datetime(2026, 12, 3, 20, 0, tzinfo=dt.timezone.utc)   # 01:30 IST on the 4th
+            return utc.astimezone(tz) if tz else utc.replace(tzinfo=None)
+
+    class Day(dt.date):
+        @classmethod
+        def today(cls):
+            return dt.date(2026, 12, 3)             # the server's (UTC) day
+
+    monkeypatch.setattr(tracker, "dt", types.SimpleNamespace(
+        datetime=At, date=Day, timedelta=dt.timedelta, timezone=dt.timezone))
+    assert tracker._today() == "2026-12-04"
+    assert tracker._days_since("2026-12-04") == 0, "a row added just now is 0 days old, not -1"
