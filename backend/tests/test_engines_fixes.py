@@ -245,3 +245,30 @@ def test_a_warm_up_cut_short_by_the_deadline_is_done_again_next_time(nse):
     # so the session is not marked as warm.
     assert [t for _url, t in ex.calls] == [8.0]
     assert nse_http._sessions.get("https://nse.test/page", {}).get("warm", 0.0) == 0.0
+
+
+# ---------------------------------------------------------------------------
+# 12. The scan says when it finished, with its zone
+# ---------------------------------------------------------------------------
+
+def test_the_scan_carries_its_time_in_india_beside_the_old_stamp(monkeypatch):
+    import scan
+    real = dt.datetime
+
+    class At(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            utc = real(2026, 12, 3, 20, 5, 30, tzinfo=dt.timezone.utc)      # 01:35 IST on the 4th
+            return utc.astimezone(tz) if tz else utc.replace(tzinfo=None)   # the server runs on UTC
+
+    monkeypatch.setattr(scan, "dt", types.SimpleNamespace(
+        datetime=At, date=dt.date, timedelta=dt.timedelta, timezone=dt.timezone))
+    p = scan._build_payload([], "test", 0, False, 0, 0, 0, 0, 0)
+    # The old field is exactly what it was: every reader of it (the call log
+    # keys its records on this string) goes on working.
+    assert p["scanned_at"] == "03 Dec 2026, 20:05"
+    assert p["scanned_at_ist"] == "2026-12-04T01:35+05:30"
+    assert dt.datetime.fromisoformat(p["scanned_at_ist"]).utcoffset() == dt.timedelta(hours=5, minutes=30)
+    partial = scan._build_payload([], "test", 0, False, 0, 0, 0, 0, 0, partial=True)
+    assert partial["scanned_at"] == "03 Dec 2026, 20:05 (partial, scan in progress)"
+    assert partial["scanned_at_ist"] == "2026-12-04T01:35+05:30"
