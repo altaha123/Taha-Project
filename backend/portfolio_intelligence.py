@@ -286,7 +286,10 @@ def enrich(report, histories=None, news_items=None, news_status=None, now=None, 
     hits = sum(r['triggered'] for r in rules)
     risk_grade = ('High' if hits >= 3 else 'Elevated' if hits >= 2 else 'Moderate' if hits else 'Low observed') if rows else 'Unavailable'
     provisional = not quality['valuation_complete'] or (score['coverage_pct'] or 0) < 80 or quality['score_stale'] or (quality['weighted_confidence_pct'] or 0) < 50
-    health = 'Insufficient data' if score['value'] is None else 'High Risk' if hits >= 3 else 'Needs Attention' if score['value'] < 50 or hits >= 2 else 'Strong' if score['value'] >= 80 and hits == 0 else 'Healthy' if score['value'] >= 60 and hits <= 1 else 'Mixed'
+    # Cut where score_bands cuts. The old 80/60/50 came from a scale v4 scores
+    # do not spread over: 'Strong' could not be reached, and an ordinary book
+    # (the median company scores about 51) read 'Needs Attention'.
+    health = 'Insufficient data' if score['value'] is None else 'High Risk' if hits >= 3 else 'Needs Attention' if score['value'] < score_bands.WEAK or hits >= 2 else 'Strong' if score['value'] >= score_bands.STRONG and hits == 0 else 'Healthy' if score['value'] >= score_bands.GOOD and hits <= 1 else 'Mixed'
     # Each ranking uses distinct, disclosed evidence; missing values are omitted
     # rather than imputed as bad fundamentals or a neutral score.
     groups = {'strength': [], 'weak': [], 'risk': [], 'monitor': []}
@@ -322,7 +325,7 @@ def enrich(report, histories=None, news_items=None, news_status=None, now=None, 
         r['view_evidence'] = ['weight_pct', 'composite', 'score_as_of', 'technical', 'fundamental', 'altaha_score_v4.factor_ledger', 'news']
         def entry(priority, reasons):
             return {'symbol': r['symbol'], 'weight_pct': w, 'score': s, 'priority': round(priority, 3), 'reasons': reasons}
-        if s is not None and s >= 70:
+        if s is not None and s >= score_bands.STRONG:
             support = sum(max(0, number(v)-50)/100 for v in [r.get('technical'), pillars.get('quality'), pillars.get('momentum')] if number(v) is not None)
             groups['strength'].append(entry(w*s/100*(1+support), [f'Score {s:.1f}; {w:.1f}% capital', 'Quality, momentum and technical support included where measured']))
         weakness = sum(max(0, 50-number(v))/100 for v in [s, r.get('technical'), r.get('fundamental')] if number(v) is not None)
