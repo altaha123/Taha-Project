@@ -456,15 +456,17 @@ def _dated_index(df):
         return None
 
 
-def _window(df, since_iso):
-    """Rows on or after the idea date. Returns None when the date is missing."""
+def _window(df, since_iso, after=False):
+    """Rows on or after the idea date; with after=True, only rows strictly
+    after it. Returns None when the date is missing."""
     if df is None or df.empty:
         return None
     idx = _dated_index(df)
     if idx is None:
         return None
     try:
-        sub = df[idx >= pd.Timestamp(since_iso).normalize()]
+        day = pd.Timestamp(since_iso).normalize()
+        sub = df[idx > day] if after else df[idx >= day]
         return sub if len(sub) else None
     except Exception:
         return None
@@ -632,7 +634,12 @@ def update_one(rec):
     rec["last_price"] = round(last, 2)
     rec["return_pct"] = round((last - entry) / entry * 100, 2)
 
-    win = _window(df, rec["added_on"])
+    # BUGFIX: this window used to start ON the add day. The entry is that
+    # day's close, so the day's earlier high and low are before the entry,
+    # not after it: an idea added after a 94-109 day with a 108 target and a
+    # 95 stop was stamped TARGET or STOP the moment it was recorded. Best,
+    # worst, target and stop now read only the sessions after the add day.
+    win = _window(df, rec["added_on"], after=True)
     if win is None or win.empty:
         if _dated_index(df) is None:
             # No usable dates: the return above is still correct, the
@@ -641,7 +648,7 @@ def update_one(rec):
             rec["max_gain_pct"] = None
             rec["max_drawdown_pct"] = None
         else:
-            # Added today, before the session's bar exists.
+            # No session after the add day yet: nothing to measure a path on.
             rec["max_gain_pct"] = max(rec["return_pct"], 0.0)
             rec["max_drawdown_pct"] = min(rec["return_pct"], 0.0)
     else:

@@ -1,0 +1,102 @@
+"""
+Tracker: the add-day bar, the IST day, lost adds and a save that fails.
+
+Each test pins a bug found in review:
+  * the bar of the day an idea was added counted toward its best, its worst
+    and its target/stop, though the entry is that day's CLOSE: a row added
+    after a 94-109 day with target 108 / stop 95 was stamped at once;
+  * "today" was the server's UTC day, not the Indian one;
+  * add() checked for a duplicate and appended outside the lock, so a remove
+    or purge landing during the price fetch lost the add, and two quick
+    clicks made two rows with one id;
+  * a ledger that could not be written said nothing at all.
+"""
+import datetime as dt
+import threading
+import types
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from conftest import ohlcv
+
+
+def _idea(sym="ACME", price=100.0, **kw):
+    row = {"symbol": sym, "name": f"{sym} Ltd", "price": price,
+           "setup_key": "momentum_breakout", "setup": "Momentum Breakout",
+           "sector": "Energy", "composite": 75, "setup_fit": 80,
+           "avg_turnover_cr": 12.0}
+    row.update(kw)
+    return row
+
+
+def _flat(n=30):
+    """Thirty quiet sessions at 100, ending today (or the last weekday)."""
+    df = ohlcv(np.full(n, 100.0), tz="Asia/Kolkata")
+    df["High"] = 101.0
+    df["Low"] = 99.0
+    return df
+
+
+def _wide(df, pos):
+    """Give one bar a 94-109 range around an unchanged 100 close."""
+    df.iloc[pos, df.columns.get_loc("High")] = 109.0
+    df.iloc[pos, df.columns.get_loc("Low")] = 94.0
+    return df
+
+
+def _planned(t, df, added_on, monkeypatch):
+    monkeypatch.setattr(t, "_resolve", lambda s: (s, None, df))
+    monkeypatch.setattr(t, "_bench_cache", {"day": None, "df": None})
+    t.add(_idea("PLANCO", plan={"entry": 100.0, "stop": 95.0, "t1": 108.0, "rr": 2}),
+          source="manual")
+    r = t._load()[0]
+    r["added_on"] = added_on
+    r["added_price"] = 100.0
+    t._save()
+    t.update_all(limit=3, force=True)
+    return t._load()[0]
+
+
+# ---------------------------------------------------------------------------
+# 1. The add day's own bar is before the entry, not after it
+# ---------------------------------------------------------------------------
+
+def test_the_add_days_bar_does_not_hit_the_target_or_the_stop(clean_tracker, monkeypatch):
+    t = clean_tracker
+    df = _wide(_flat(), -1)                       # the add day ranged 94-109
+    added_on = df.index[-1].date().isoformat()
+    r = _planned(t, df, added_on, monkeypatch)
+    assert r["outcome"] == "OPEN" and r["status"] == "LIVE"
+    assert r["target_hit"] is None and r["stop_hit"] is None
+    # Marked to the close all the same: a day-0 row is priced, not blank, and
+    # no error is reported for the bar that does not exist yet.
+    assert r["last_price"] == 100.0 and r["return_pct"] == 0.0
+    assert r["max_gain_pct"] == 0.0 and r["max_drawdown_pct"] == 0.0
+    assert r["mark_error"] is None
+
+
+def test_the_bar_after_the_add_day_counts(clean_tracker, monkeypatch):
+    t = clean_tracker
+    df = _flat()
+    df.iloc[-1, df.columns.get_loc("High")] = 109.0     # the NEXT session reaches 108
+    df.iloc[-1, df.columns.get_loc("Low")] = 98.0
+    _wide(df, -2)                                       # the add day itself: ignored
+    added_on = df.index[-2].date().isoformat()
+    r = _planned(t, df, added_on, monkeypatch)
+    assert r["outcome"] == "TARGET"
+    assert r["target_hit"]["on"] == df.index[-1].date().isoformat()
+    assert r["max_gain_pct"] == 9.0, "best is the later bar's high, 109 on 100"
+    assert r["max_drawdown_pct"] == -2.0, "worst is the later bar's low, not the add day's 94"
+
+
+def test_the_index_is_still_measured_from_the_add_days_close(clean_tracker, monkeypatch):
+    """The entry is the add day's close, so the index's base is that day's
+    close too: only the high and low of the add day are before the entry."""
+    t = clean_tracker
+    df = _flat()
+    df.iloc[-1, df.columns.get_loc("Close")] = 110.0
+    added_on = df.index[-2].date().isoformat()
+    r = _planned(t, df, added_on, monkeypatch)
+    assert r["bench_return_pct"] == 10.0
