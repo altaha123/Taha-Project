@@ -229,3 +229,46 @@ def test_a_signed_webhook_that_is_not_the_expected_shape_is_answered_not_crashed
         assert "Malformed" in str(e)
     else:
         assert out["handled"] == "ignored"
+
+
+# ── 3. Client fee payment links ─────────────────────────────────────────────
+
+def _invoiced_desk(email):
+    u = _make_user(email)
+    W.save_desk(u["id"], {"display_name": "Nadia", "firm": "Rahman Wealth", "reg_kind": "none",
+                          "terms": {"share_pct": 20}})
+    W.save_branding(u["id"], {"upi_id": "rahman@icici"})
+    c = W.create_client(u["id"], {"name": "Mumbai Client", "since": "2025-01-01", "terms": {"share_pct": 20}})
+    W.add_events(u["id"], c["id"], [{"kind": "buy", "symbol": "TCS", "qty": 100, "price": 1000, "on_date": "2025-01-05"}])
+    s = W.settle(u["id"], c["id"], {"TCS": {"symbol": "TCS", "ltp": 1500}})
+    return u, s
+
+
+@pytest.mark.parametrize("allow", [None, "", "someone.else@example.com"])
+def test_a_desk_not_on_the_allowlist_gets_the_upi_fallback_and_razorpay_is_not_called(monkeypatch, allow):
+    u, s = _invoiced_desk("advisor@example.com")
+    calls = _razorpay(monkeypatch)
+    if allow is not None:
+        monkeypatch.setenv("WEALTH_PAYLINK_EMAILS", allow)
+    out = WB.create_paylink(u["id"], s["id"])
+    assert calls == [], "the platform's Razorpay key must not be used for this desk's client"
+    assert out["url"] == "" and out["mode"] == "upi_only"
+    assert out["upi_link"].startswith("upi://pay?pa=rahman") and out["invoice_no"] and out["message"]
+    assert WB.get_or_create_invoice(u["id"], s["id"])["razorpay_link_url"] == ""
+
+
+def test_a_desk_on_the_allowlist_still_gets_its_razorpay_link(monkeypatch):
+    u, s = _invoiced_desk("advisor@example.com")
+    calls = _razorpay(monkeypatch)
+    monkeypatch.setenv("WEALTH_PAYLINK_EMAILS", "other@example.com, Advisor@Example.com ")
+    out = WB.create_paylink(u["id"], s["id"])
+    assert len(calls) == 1 and calls[0][0].endswith("/payment_links")
+    assert out["mode"] == "razorpay" and out["url"].startswith("https://rzp.io/")
+    assert WB.get_or_create_invoice(u["id"], s["id"])["razorpay_link_url"] == out["url"]
+
+
+def test_without_razorpay_keys_the_answer_is_the_same_shape_as_before(monkeypatch):
+    u, s = _invoiced_desk("advisor@example.com")
+    monkeypatch.setenv("WEALTH_PAYLINK_EMAILS", "advisor@example.com")
+    out = WB.create_paylink(u["id"], s["id"])
+    assert set(out) == {"url", "upi_link", "invoice_no", "mode", "message"} and out["mode"] == "upi_only"

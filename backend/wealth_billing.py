@@ -768,6 +768,21 @@ def get_client_invoice(email: str, settlement_id: int) -> dict:
     raise LookupError("No such invoice.")
 
 
+def paylinks_allowed(user_id: int) -> bool:
+    """May this desk make Razorpay payment links for its clients' invoices?
+
+    The server holds ONE Razorpay key, the platform's. A link made with it
+    collects the client's fee into the platform's account, not the advisor's.
+    So links are off for every desk unless its owner's sign-in email is named
+    in WEALTH_PAYLINK_EMAILS (comma-separated; empty or unset = no desk) —
+    desks whose collections the platform has agreed to receive and pass on."""
+    allowed = {e.strip().lower() for e in os.environ.get("WEALTH_PAYLINK_EMAILS", "").split(",") if e.strip()}
+    if not allowed:
+        return False
+    row = _conn().execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()
+    return bool(row and str(row["email"] or "").strip().lower() in allowed)
+
+
 def create_paylink(user_id: int, settlement_id: int) -> dict:
     """Generate a live Razorpay Payment Link for a client GST invoice."""
     inv = get_or_create_invoice(user_id, settlement_id)
@@ -784,6 +799,15 @@ def create_paylink(user_id: int, settlement_id: int) -> dict:
             "invoice_no": inv["invoice_no"],
             "mode": "upi_only",
             "message": "Razorpay keys are not set on the server yet — clients can pay directly using the UPI QR code.",
+        }
+    if not paylinks_allowed(user_id):
+        return {
+            "url": "",
+            "upi_link": inv["upi_link"],
+            "invoice_no": inv["invoice_no"],
+            "mode": "upi_only",
+            "message": "Online payment links are not switched on for this desk — "
+                       "clients can pay you directly using the UPI QR code on the invoice.",
         }
     import requests
     body = {
