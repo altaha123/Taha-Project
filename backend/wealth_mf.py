@@ -38,7 +38,9 @@ _CODE_RE = re.compile(r"^\d{5,7}$")
 
 # Built-in fallback seed for popular Indian Direct Growth mutual funds so the
 # demo desk, offline environments, and cold starts always resolve cleanly before
-# AMFI's first download completes.
+# AMFI's first download completes. Every code here was checked against AMFI's
+# feed by scheme name and by ISIN: five of them once pointed at other funds
+# (a "Quant Small Cap" code that was Quant ELSS, and so on).
 _SEED_SCHEMES = {
     "122639": {
         "code": "122639", "symbol": "MF:122639",
@@ -89,29 +91,29 @@ _SEED_SCHEMES = {
         "isin": "INF109K016L0", "isin_reinv": "", "nav": 112.90, "prev_nav": 112.35,
         "nav_date": "02-Dec-2026",
     },
-    "118834": {
-        "code": "118834", "symbol": "MF:118834",
+    "118825": {
+        "code": "118825", "symbol": "MF:118825",
         "name": "Mirae Asset Large Cap Fund - Direct Plan - Growth",
         "amc": "Mirae Asset Mutual Fund", "category": "Large Cap MF",
         "isin": "INF769K01AX2", "isin_reinv": "", "nav": 118.45, "prev_nav": 117.90,
         "nav_date": "02-Dec-2026",
     },
-    "119062": {
-        "code": "119062", "symbol": "MF:119062",
+    "118968": {
+        "code": "118968", "symbol": "MF:118968",
         "name": "HDFC Balanced Advantage Fund - Direct Plan - Growth",
         "amc": "HDFC Mutual Fund", "category": "Hybrid MF",
         "isin": "INF179K01WA6", "isin_reinv": "", "nav": 534.10, "prev_nav": 532.40,
         "nav_date": "02-Dec-2026",
     },
-    "119551": {
-        "code": "119551", "symbol": "MF:119551",
+    "119568": {
+        "code": "119568", "symbol": "MF:119568",
         "name": "Aditya Birla Sun Life Liquid Fund - Direct Plan - Growth",
         "amc": "Aditya Birla Sun Life Mutual Fund", "category": "Debt / Liquid MF",
         "isin": "INF209K01VA3", "isin_reinv": "", "nav": 412.65, "prev_nav": 412.57,
         "nav_date": "02-Dec-2026",
     },
-    "120847": {
-        "code": "120847", "symbol": "MF:120847",
+    "120828": {
+        "code": "120828", "symbol": "MF:120828",
         "name": "Quant Small Cap Fund - Direct Plan - Growth",
         "amc": "quant Mutual Fund", "category": "Small Cap MF",
         "isin": "INF966L01689", "isin_reinv": "", "nav": 268.30, "prev_nav": 266.85,
@@ -131,8 +133,8 @@ _SEED_SCHEMES = {
         "isin": "INF879O01019", "isin_reinv": "", "nav": 78.90, "prev_nav": 78.55,
         "nav_date": "02-Dec-2026",
     },
-    "118991": {
-        "code": "118991", "symbol": "MF:118991",
+    "105758": {
+        "code": "105758", "symbol": "MF:105758",
         "name": "HDFC Mid-Cap Opportunities Fund - Regular Plan - Growth",
         "amc": "HDFC Mutual Fund", "category": "Mid Cap MF",
         "isin": "INF179K01CR2", "isin_reinv": "", "nav": 179.80, "prev_nav": 178.90,
@@ -176,10 +178,12 @@ def classify_category(raw_cat: str, name: str = "") -> str:
         return "ELSS Tax Saver"
     if "small cap" in blob or "smallcap" in blob:
         return "Small Cap MF"
-    if "mid cap" in blob or "midcap" in blob or "mid-cap" in blob:
-        return "Mid Cap MF"
+    # Before "mid cap": "Large & Mid Cap" contains those words too, and was
+    # being filed under Mid Cap.
     if "large & mid" in blob or "large and mid" in blob:
         return "Large & Mid Cap MF"
+    if "mid cap" in blob or "midcap" in blob or "mid-cap" in blob:
+        return "Mid Cap MF"
     if "large cap" in blob or "largecap" in blob or "bluechip" in blob:
         return "Large Cap MF"
     if "index" in blob or "nifty" in blob or "sensex" in blob or "etf" in blob:
@@ -199,6 +203,56 @@ def classify_category(raw_cat: str, name: str = "") -> str:
     return "Mutual Fund"
 
 
+def _columns(n: int, header: list = None) -> dict:
+    """Where each field sits in a row of `n` fields.
+
+    AMFI's NAVAll.txt had six columns (code; ISIN; ISIN; name; NAV; date) and
+    now has eight, with Plan and Option between the name and the NAV. The
+    header line says which, when there is one and the row is as long as it.
+    Otherwise the two layouts share this much: the code and ISINs come first,
+    the name is the fourth field, and the NAV and its date are the last two."""
+    cols = {"name": 3, "plan": 4 if n >= 8 else None, "option": 5 if n >= 8 else None,
+            "nav": n - 2, "date": n - 1}
+    if header and len(header) == n:
+        for key, title in (("name", "scheme name"), ("plan", "plan"), ("option", "option"),
+                           ("nav", "net asset value"), ("date", "date")):
+            if title in header:
+                cols[key] = header.index(title)
+            elif key in ("plan", "option"):
+                cols[key] = None
+    return cols
+
+
+def _plan_word(text: str) -> str:
+    low = str(text or "").lower()
+    return "Direct" if "direct" in low else ("Regular" if "regular" in low else "")
+
+
+def _option_word(text: str) -> str:
+    low = str(text or "").lower()
+    if "growth" in low:
+        return "Growth"
+    if "idcw" in low or "dividend" in low or "income distribution" in low or "payout" in low or "reinvest" in low:
+        return "IDCW"
+    return "Bonus" if "bonus" in low else ""
+
+
+def _full_name(name: str, plan: str, option: str) -> str:
+    """The scheme's name with its plan and option back on the end, as the
+    six-column feed wrote it: "X Fund - Direct Plan - Growth". The search, the
+    Direct-twin match and the Regular-plan check all tell one plan of a scheme
+    from another by those words in the name."""
+    out = name
+    kind = _plan_word(plan)
+    if kind and kind.lower() not in name.lower():
+        out += f" - {kind} Plan"
+    # Some AMCs repeat the plan in the option column ("Direct Growth").
+    opt = re.sub(r"^(direct|regular)(\s+plan)?[\s\-]*", "", option, flags=re.I).strip() if kind else option
+    if opt and opt.lower() not in name.lower():
+        out += f" - {opt}"
+    return out
+
+
 def parse_nav_text(text: str, prev_schemes: dict = None) -> tuple[dict, dict]:
     """Parse AMFI NAVAll.txt content into (schemes_by_code, code_by_isin). Pure."""
     prev_schemes = prev_schemes or {}
@@ -206,6 +260,7 @@ def parse_nav_text(text: str, prev_schemes: dict = None) -> tuple[dict, dict]:
     by_isin = {}
     cur_cat = ""
     cur_amc = ""
+    header = None
     for raw_line in (text or "").splitlines():
         line = raw_line.strip()
         if not line:
@@ -218,21 +273,28 @@ def parse_nav_text(text: str, prev_schemes: dict = None) -> tuple[dict, dict]:
                 cur_amc = line
             continue
         parts = [p.strip() for p in line.split(";")]
+        if parts[0].lower() == "scheme code":
+            header = [p.lower() for p in parts]
+            continue
         if len(parts) < 6:
             continue
         code = parts[0]
         if not _CODE_RE.match(code):
             continue
+        cols = _columns(len(parts), header)
         isin1 = parts[1].upper() if _ISIN_RE.match(parts[1].upper()) else ""
         isin2 = parts[2].upper() if _ISIN_RE.match(parts[2].upper()) else ""
-        name = parts[3]
+        scheme = parts[cols["name"]]
+        plan_raw = parts[cols["plan"]] if cols["plan"] is not None else ""
+        option_raw = parts[cols["option"]] if cols["option"] is not None else ""
+        name = _full_name(scheme, plan_raw, option_raw)
         try:
-            nav = float(parts[4].replace(",", ""))
+            nav = float(parts[cols["nav"]].replace(",", ""))
         except (TypeError, ValueError):
             continue
         if nav <= 0:
             continue
-        nav_date = parts[5]
+        nav_date = parts[cols["date"]]
         old = prev_schemes.get(code)
         prev_nav = None
         if old:
@@ -244,8 +306,13 @@ def parse_nav_text(text: str, prev_schemes: dict = None) -> tuple[dict, dict]:
             "code": code,
             "symbol": f"MF:{code}",
             "name": name,
+            "scheme": scheme,
+            # "" when AMFI names no plan for the row (ETFs, closed-end funds).
+            "plan": _plan_word(plan_raw) or _plan_word(scheme),
+            "option": _option_word(option_raw) or _option_word(scheme),
             "amc": cur_amc or "Mutual Fund",
             "category": classify_category(cur_cat, name),
+            "amfi_category": cur_cat,
             "isin": isin1,
             "isin_reinv": isin2,
             "nav": round(nav, 4),
@@ -499,9 +566,64 @@ def _search_row(r: dict) -> dict:
         "isin": r.get("isin") or "",
         "nav": r["nav"],
         "nav_date": r.get("nav_date") or "",
-        "plan": "Direct" if "direct" in r["name"].lower() else "Regular",
+        "plan": _plan_of(r) or "Unspecified",
         "option": "Growth" if "growth" in r["name"].lower() else ("IDCW" if ("idcw" in r["name"].lower() or "dividend" in r["name"].lower()) else "Other"),
     }
+
+
+def _plan_of(rec: dict) -> str:
+    """"Direct", "Regular", or "" when neither AMFI's Plan column nor the
+    scheme's name says. A record from the six-column feed, or from the seed,
+    has no `plan` of its own and is read from its name."""
+    if rec.get("plan") in ("Direct", "Regular"):
+        return rec["plan"]
+    return _plan_word(rec.get("name"))
+
+
+def plan_kind(sym_or_code: str = "", name: str = "") -> str:
+    """A holding's plan: "Direct", "Regular", or "" for not known. Not known
+    is its own answer: a fund whose name could not be read is neither a
+    commission-paying Regular plan nor a clean Direct one."""
+    rec = get_scheme(sym_or_code) if sym_or_code else None
+    return (_plan_of(rec) if rec else "") or _plan_word(name)
+
+
+# Hybrid categories that hold enough equity (with arbitrage) to be taxed like
+# shares. Balanced Advantage / Dynamic Asset Allocation is left out on purpose:
+# some of those funds are equity-taxed and some are not.
+_EQUITY_HYBRIDS = ("arbitrage", "equity savings", "aggressive hybrid", "equity hybrid")
+# Words in a fund's name that mean it is not a fund of Indian shares.
+_NOT_EQUITY_WORDS = ("gold", "silver", "commodit", "gilt", "g-sec", "gsec", "sdl", "bond", "debt",
+                     "liquid", "overnight", "money market", "treasury", "crisil", "target maturity",
+                     "fund of fund", "fof", "feeder", "overseas", "global", "international", "world",
+                     "nasdaq", "nyse", "fang", "s&p", "hang seng", "msci", "u.s.", " us ", "america",
+                     "europe", "japan", "china", "taiwan", "asean", "emerging market")
+_EQUITY_LABELS = ("Flexi Cap MF", "Multi Cap MF", "ELSS Tax Saver", "Small Cap MF", "Mid Cap MF",
+                  "Large & Mid Cap MF", "Large Cap MF", "Thematic MF", "Equity MF", "Index / ETF MF")
+
+
+def is_equity_taxed(sym_or_code: str = "", category: str = "", name: str = "") -> bool:
+    """True only when a fund is plainly taxed like listed shares: 20% on a
+    gain within twelve months, 12.5% after. Debt, liquid, gold, overseas and
+    most hybrid funds are taxed by other rules, so the twelve-month clock and
+    the STCG / LTCG labels must not be put on them. In doubt, the answer is
+    False: saying nothing is better than naming the wrong tax."""
+    rec = get_scheme(sym_or_code) if sym_or_code else None
+    nm = f" {(rec or {}).get('name') or name or ''} ".lower()
+    heading = str((rec or {}).get("amfi_category") or "").lower()
+    label = str((rec or {}).get("category") or category or "")
+    if any(w in nm for w in _NOT_EQUITY_WORDS) or "overseas" in heading:
+        return False
+    if heading:
+        if "hybrid" in heading:
+            return any(w in heading for w in _EQUITY_HYBRIDS)
+        if "equity" in heading:
+            return True
+        if not ("index" in heading or "etf" in heading):
+            return False
+    if label == "Hybrid MF":
+        return any(w in nm for w in _EQUITY_HYBRIDS)
+    return label in _EQUITY_LABELS
 
 
 def is_regular_plan(name: str) -> bool:

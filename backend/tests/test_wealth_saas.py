@@ -174,29 +174,70 @@ def test_import_desk_caps_manual_prices_at_1000():
 
 # ── 3. AMFI Mutual Fund NAV Engine ───────────────────────────────────────────
 
-SAMPLE_AMFI = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
+# The layout AMFI serves today: eight columns, Plan and Option in their own.
+# Rows copied from the real NAVAll.txt (only the NAVs of the two Parag Parikh
+# rows are rounded, to keep the sums below easy to read).
+SAMPLE_AMFI = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+\x20
+Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
+\x20
+PPFAS Mutual Fund
+\x20
+122639;INF879O01027;-;Parag Parikh Flexi Cap Fund;Direct Plan;Growth;85.1234;03-Dec-2026
+153964;-;INF879O01308;Parag Parikh Flexi Cap Fund;Direct Plan;Monthly IDCW Payout;85.1234;03-Dec-2026
+122640;INF879O01019;-;Parag Parikh Flexi Cap Fund;Regular Plan;Growth;79.4500;03-Dec-2026
+\x20
+Open Ended Schemes(Equity Scheme - Mid Cap Fund)
+\x20
+HDFC Mutual Fund
+\x20
+118989;INF179K01XQ0;-;HDFC Mid Cap Fund;Direct Plan;Growth Option;231.181;03-Dec-2026
+105758;INF179K01CR2;-;HDFC Mid Cap Fund;Regular Plan;Growth Option;208.2;03-Dec-2026
+\x20
+Open Ended Schemes(Equity Scheme - Large & Mid Cap Fund)
+\x20
+Mirae Asset Mutual Fund
+\x20
+118834;INF769K01BI1;-;Mirae Asset Large & Midcap Fund;Direct Plan;Growth;184.433;03-Dec-2026
+"""
+
+# The layout AMFI served before: six columns, the plan and option in the name.
+SAMPLE_AMFI_6COL = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
 Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
 
 PPFAS Mutual Fund
 122639;INF879O01027;-;Parag Parikh Flexi Cap Fund - Direct Plan - Growth;85.1234;02-Dec-2026
 122640;INF879O01019;-;Parag Parikh Flexi Cap Fund - Regular Plan - Growth;79.4500;02-Dec-2026
-
-Open Ended Schemes(Equity Scheme - Mid Cap Fund)
-
-HDFC Mutual Fund
-118989;INF179K01XQ0;-;HDFC Mid-Cap Opportunities Fund - Direct Plan - Growth;198.2500;02-Dec-2026
 """
+
+
+def test_amfi_six_column_layout_still_parses():
+    schemes, by_isin = WMF.parse_nav_text(SAMPLE_AMFI_6COL)
+    assert set(schemes) == {"122639", "122640"} and by_isin["INF879O01019"] == "122640"
+    assert schemes["122639"]["name"] == "Parag Parikh Flexi Cap Fund - Direct Plan - Growth"
+    assert schemes["122639"]["nav"] == pytest.approx(85.1234) and schemes["122639"]["nav_date"] == "02-Dec-2026"
+    assert schemes["122639"]["plan"] == "Direct" and schemes["122640"]["plan"] == "Regular"
 
 
 def test_amfi_parser_search_isin_and_unified_asset_mix():
     schemes, by_isin = WMF.parse_nav_text(SAMPLE_AMFI)
+    assert len(schemes) == 6, "every row of the eight-column feed is read (it used to read none)"
     assert "122639" in schemes and by_isin["INF879O01027"] == "122639"
     assert schemes["122639"]["amc"] == "PPFAS Mutual Fund"
     assert schemes["122639"]["category"] == "Flexi Cap MF"
+    # The plan and option come back onto the name, and stand on their own too.
+    assert schemes["122639"]["name"] == "Parag Parikh Flexi Cap Fund - Direct Plan - Growth"
+    assert (schemes["122640"]["plan"], schemes["122640"]["option"]) == ("Regular", "Growth")
+    assert schemes["153964"]["option"] == "IDCW" and by_isin["INF879O01308"] == "153964"
+    assert schemes["118989"]["nav"] == pytest.approx(231.181) and schemes["118989"]["nav_date"] == "03-Dec-2026"
+    assert schemes["118834"]["category"] == "Large & Mid Cap MF"
+    assert schemes["118989"]["category"] == "Mid Cap MF"
 
     WMF.reset_for_tests(schemes=schemes)
     hits = WMF.search("parag parikh", direct_only=True)
-    assert len(hits) == 1 and hits[0]["symbol"] == "MF:122639"
+    # Direct plans only, the Growth option ahead of the IDCW one.
+    assert [h["symbol"] for h in hits] == ["MF:122639", "MF:153964"]
+    assert hits[0]["plan"] == "Direct" and hits[0]["option"] == "Growth"
 
     q, miss = WMF.nav_quotes(["MF:122639", "MF:999999"])
     assert q["MF:122639"]["ltp"] == pytest.approx(85.1234)
