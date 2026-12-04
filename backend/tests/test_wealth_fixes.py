@@ -75,6 +75,58 @@ def test_only_the_words_for_a_sale_make_a_sale():
             W.parse_import(f"Symbol,Type,Qty,Price\nINFY,buy,5,1500\nTCS,{word},10,3500")
 
 
+# ── A past day is valued with that day's shares at that day's price ──────
+# The quote history is split-adjusted: after a 1:1 bonus every earlier close
+# is halved. The ledger on an earlier day holds the pre-bonus share count, so
+# the two multiplied together halved the past and drew a 100% jump.
+
+def bonus_book(closes_before=50.0, manual=False):
+    """1,000 TCS bought at 100; a 1:1 bonus five days ago; 50 a share now."""
+    u = person("nadia@example.com")
+    desk(u["id"], share_pct=20, fixed_pct=0, hurdle_pct=0, gst_pct=0)
+    c = client(u["id"])
+    W.add_events(u["id"], c["id"], [
+        {"kind": "buy", "symbol": "TCS", "qty": 1000, "price": 100, "on_date": days_ago(60)},
+        {"kind": "split", "symbol": "TCS", "qty": 2, "on_date": days_ago(5)}])
+    if manual:
+        W.set_price(u["id"], "TCS", 50)
+    dates = [days_ago(n) for n in range(20, -1, -1)]
+    closes = [closes_before if d < days_ago(5) else 50.0 for d in dates]
+    return u, c, {"TCS": quote("TCS", 50, closes=closes, dates=dates)}
+
+
+def test_a_bonus_does_not_halve_the_days_before_it():
+    u, c, quotes = bonus_book()
+    book = W.compute_book(W.load(u["id"]), quotes)
+    spark = book["clients"][0]["spark"]
+    # 1,000 shares at 100 before the bonus, 2,000 at 50 after: 1,00,000 throughout.
+    assert spark["values"] == [100000.0] * len(spark["dates"]) and len(spark["dates"]) == 21
+    assert book["spark"]["values"] == spark["values"]
+    assert book["clients"][0]["value"] == 100000
+
+
+def test_a_settlement_dated_before_a_bonus_is_valued_at_the_price_that_traded():
+    u, c, quotes = bonus_book()
+    done = W.settle(u["id"], c["id"], quotes, as_of=days_ago(10))
+    # Bought at 100, trading at 100 ten days ago: no profit, and no loss of 50,000.
+    assert done["level_total"] == 0 and done["computed"] == 0
+
+
+def test_a_history_that_is_not_adjusted_is_left_as_it_is():
+    """Where the closes themselves step down by the bonus on its day, they
+    are already the prices that traded, and are not multiplied again."""
+    u, c, quotes = bonus_book(closes_before=100.0)
+    spark = W.compute_book(W.load(u["id"]), quotes)["clients"][0]["spark"]
+    assert spark["values"] == [100000.0] * 21
+    assert W.settle(u["id"], c["id"], quotes, as_of=days_ago(10))["level_total"] == 0
+
+
+def test_a_hand_set_price_still_stands_for_every_date():
+    u, c, quotes = bonus_book(manual=True)
+    spark = W.compute_book(W.load(u["id"]), quotes)["clients"][0]["spark"]
+    assert spark["values"][-1] == 100000.0 and spark["values"][0] == 50000.0
+
+
 # ── The client portal ────────────────────────────────────────────────────
 
 def test_the_portal_finds_a_client_however_many_others_are_shared(monkeypatch):

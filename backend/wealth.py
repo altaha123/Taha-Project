@@ -1149,6 +1149,45 @@ def price_at(quote: dict, on: str):
     return best
 
 
+def _ledger_splits(events) -> dict:
+    """{SYMBOL: [(date, factor), ...]}: the bonuses and splits the ledger records."""
+    out = {}
+    for e in events:
+        if e.get("kind") == "split" and e.get("symbol") and _num(e.get("qty")):
+            out.setdefault(e["symbol"], []).append((e["on_date"], float(e["qty"])))
+    return out
+
+
+def _as_traded(quote: dict, splits, on: str) -> float:
+    """What a close from the quote's history is multiplied by to give the
+    price that traded on `on`.
+
+    The history is adjusted for bonuses and splits: after a 1:1 bonus every
+    earlier close is halved. The ledger walked to an earlier day holds the
+    shares as they were then, so that day's value needs the price as it was
+    then: the adjusted close times every factor the ledger records after it.
+    A factor is used only where the closes show no step of its own size on
+    its day (so they are adjusted); where that cannot be told, or the closes
+    do step, the close is left as it is."""
+    f = 1.0
+    if not splits or not quote:
+        return f
+    series = [(d, float(c)) for d, c in zip(quote.get("spark_dates") or [], quote.get("spark") or [])
+              if _num(c) and float(c) > 0]
+    for day, factor in splits:
+        if day <= on or factor <= 0:
+            continue
+        before = [c for d, c in series if d < day]
+        after = [c for d, c in series if d >= day]
+        if not before or not after:
+            continue
+        step = after[0] / before[-1]
+        if abs(math.log(step * factor)) < abs(math.log(step)):
+            continue                          # the closes are the prices that traded
+        f *= factor
+    return f
+
+
 def _manual_prices(conn, user_id: int) -> dict:
     return {r["symbol"]: {"price": r["price"], "as_of": r["as_of"]}
             for r in conn.execute("SELECT * FROM wm_prices WHERE user_id=?", (user_id,))}
@@ -2008,7 +2047,7 @@ def settle(user_id: int, client_id, quotes: dict, as_of=None, amount=None, note=
         raise ValueError(f"The last settlement ran to {settles[-1]['period_end']}. "
                          "Settle a later date, or undo that one first.")
     manual = _manual_prices(conn, user_id)
-    priced = _price_map(events, quotes, manual, on)
+    priced = _price_map(events, quotes, manual, on, traded=True)
     if priced.get("missing_history"):
         raise ValueError(f"Prices for {on} are not available for "
                          f"{', '.join(priced['missing_history'][:4])}. Settle as of a date in the last "
@@ -2297,12 +2336,15 @@ def client_fee(client: dict, events: list, settles: list, prices: dict, on: str,
 # The book
 # ---------------------------------------------------------------------------
 
-def _price_map(events, quotes: dict, manual: dict, on: str) -> dict:
+def _price_map(events, quotes: dict, manual: dict, on: str, traded: bool = False) -> dict:
     """{SYMBOL: price} for valuing a ledger on a date. Today: the live quote,
     or the hand-set price. A past date: that day's close from the quote's
-    history; a hand-set price stands for every date."""
+    history; a hand-set price stands for every date. With `traded`, a past
+    close is the price that traded that day (see _as_traded), for a caller
+    that values the shares held on that day and not today's."""
     syms = {e["symbol"] for e in events if e.get("symbol")}
     is_today = on >= today().isoformat()
+    splits = _ledger_splits(events) if traded and not is_today else {}
     out, missing, source = {}, [], {}
     for s in syms:
         if s in manual:
@@ -2311,6 +2353,8 @@ def _price_map(events, quotes: dict, manual: dict, on: str) -> dict:
             continue
         q = (quotes or {}).get(s) or {}
         p = _num(q.get("ltp")) if is_today else price_at(q, on)
+        if p and s in splits:
+            p *= _as_traded(q, splits[s], on)
         if p:
             out[s] = p
             source[s] = (q.get("source") or "quote") if is_today else "close"
@@ -2362,6 +2406,7 @@ def _history(events, quotes, manual, dates) -> list:
     """Value on each of the last sessions: what was held that day at that
     day's close, plus cash. Hand-priced names count at their set price."""
     out = []
+    splits = _ledger_splits(events)
     for d in dates:
         st = replay(events, until=d)
         mv = 0.0
@@ -2371,6 +2416,9 @@ def _history(events, quotes, manual, dates) -> list:
                 p = manual[sym]["price"]
             else:
                 p = price_at((quotes or {}).get(sym), d)
+                if p and sym in splits:
+                    # That day's shares at the price that traded that day.
+                    p *= _as_traded((quotes or {}).get(sym), splits[sym], d)
             if p is None:
                 p = sum(l[0] * l[1] for l in lots) / q if q else 0
             mv += q * p
