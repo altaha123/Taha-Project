@@ -25,6 +25,9 @@ def app(tmp_path, monkeypatch):
     M._cache.update(at=0.0, payload=None)
     M._cards.update(at=0.0, date=None, cards={})
     assert main.money_flow is M, "main.py did not import money_flow"
+    # The job route's admin key is closed when ADMIN_KEY is unset and has its
+    # own tests (test_admin_auth.py); these direct calls step past it.
+    monkeypatch.setattr(main, "_require_admin", lambda *a, **k: None)
     yield main
     M._cache.update(at=0.0, payload=None)
     M._cards.update(at=0.0, date=None, cards={})

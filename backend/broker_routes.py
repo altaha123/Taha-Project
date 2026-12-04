@@ -37,6 +37,7 @@ Routes
 """
 from __future__ import annotations
 
+import hmac
 import os
 import sqlite3
 from typing import Optional
@@ -99,7 +100,10 @@ def _viewer(authorization: Optional[str]):
 
 def _admin(key: str, header: Optional[str]) -> None:
     expected = os.environ.get("ADMIN_KEY", "").strip()
-    if not expected or (header or key) != expected:
+    given = header or key
+    # Compared in constant time, so timing does not give the key away.
+    if not expected or not isinstance(given, str) or not hmac.compare_digest(
+            given.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
 
 

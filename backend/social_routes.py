@@ -18,6 +18,7 @@ Routes
 
 from __future__ import annotations
 
+import hmac
 import os
 from typing import Optional
 
@@ -30,10 +31,13 @@ router = APIRouter(prefix="/social", tags=["social"])
 
 
 def _check_admin(key: Optional[str]) -> None:
-    expected = os.getenv("ADMIN_KEY")
+    # Closed when ADMIN_KEY is unset. It used to be open then, which left
+    # approving and posting to X public on a deploy that lost the variable.
+    expected = (os.getenv("ADMIN_KEY") or "").strip()
     if not expected:
-        return  # not configured: behave as before, open
-    if key != expected:
+        raise HTTPException(status_code=401, detail="ADMIN_KEY is not set on the server")
+    given = key if isinstance(key, str) else ""
+    if not hmac.compare_digest(given.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(status_code=401, detail="admin key required")
 
 

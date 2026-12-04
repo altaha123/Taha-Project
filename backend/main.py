@@ -4,6 +4,7 @@ Start command on Render:  uvicorn main:app --host 0.0.0.0 --port $PORT
 """
 
 import datetime as _dt_mod
+import hmac
 import json
 import os
 import threading
@@ -498,6 +499,118 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------------------------
+# How large a request may be
+#
+# Nothing limited a request's body, and FastAPI reads the whole of it into
+# memory before a route (or its login check) runs. One 300 MB POST to any
+# public route was enough to take a 512 MB instance down.
+#
+# A request that declares more than its route's limit is refused with 413
+# before a byte of it is read; one that does not declare a length is counted
+# as it arrives. Plain ASGI on purpose: BaseHTTPMiddleware would have to hold
+# the body to count it. Added after CORS, so it sits outside it, and the
+# refusal therefore carries its own Access-Control-Allow-Origin.
+# ---------------------------------------------------------------------------
+def _mb_env(name: str, default: float) -> int:
+    try:
+        mb = float(os.environ.get(name, "") or default)
+    except ValueError:
+        mb = default
+    return int((mb if mb > 0 else default) * 1024 * 1024)
+
+
+MAX_BODY_BYTES = _mb_env("MAX_BODY_MB", 2)
+
+# The routes that take a file, each set comfortably above its own cap:
+# a research photo is 15 MB before base64 (research_deck.MAX_UPLOAD_BYTES),
+# a CAS PDF 8 MB before base64 (wealth_cas.MAX_PDF_BYTES), and the wealth
+# desk's page accepts a backup file of up to 25 MB.
+BODY_LIMITS = (
+    ("/admin/research/media", 24 * 1024 * 1024),
+    ("/wealth/cas/parse", 16 * 1024 * 1024),
+    ("/wealth/restore", 32 * 1024 * 1024),
+)
+
+
+def _body_limit(path: str) -> int:
+    for prefix, limit in BODY_LIMITS:
+        if path.startswith(prefix):
+            return max(limit, MAX_BODY_BYTES)
+    return MAX_BODY_BYTES
+
+
+def _too_large(limit: int) -> str:
+    return ("That request is too large: this endpoint takes at most "
+            f"{limit / (1024 * 1024):g} MB.")
+
+
+class BodyLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = _body_limit(scope.get("path") or "")
+        declared = None
+        for name, value in scope.get("headers") or ():
+            if name == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    declared = None
+        if declared is not None and declared > limit:
+            return await self._refuse(send, limit)
+
+        state = {"seen": 0, "over": False, "started": False, "refused": False}
+
+        async def counted_receive():
+            message = await receive()
+            if message["type"] != "http.request":
+                return message
+            if state["over"]:
+                # Already refused: whatever else arrives is dropped, not kept.
+                return {"type": "http.request", "body": b"",
+                        "more_body": message.get("more_body", False)}
+            state["seen"] += len(message.get("body") or b"")
+            if state["seen"] > limit:
+                state["over"] = True
+                # Answered from here, because what the app makes of the error
+                # below depends on what sits between (a 400 as often as not).
+                if not state["started"]:
+                    state["refused"] = True
+                    await self._refuse(send, limit)
+                raise HTTPException(413, _too_large(limit))
+            return message
+
+        async def watched_send(message):
+            if state["refused"]:
+                return                     # the 413 above is the answer
+            if message["type"] == "http.response.start":
+                state["started"] = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted_receive, watched_send)
+        except Exception:
+            if not state["refused"]:
+                raise
+
+    @staticmethod
+    async def _refuse(send, limit: int):
+        body = json.dumps({"detail": _too_large(limit), "limit_bytes": limit}).encode("utf-8")
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"),
+            (b"content-length", str(len(body)).encode("ascii")),
+            (b"access-control-allow-origin", b"*"),
+            (b"connection", b"close"),
+        ]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(BodyLimitMiddleware)
+
+# ---------------------------------------------------------------------------
 # Unhandled errors, and why the browser could not see them
 #
 # An exception inside a route returns 500 from Starlette's ServerErrorMiddleware,
@@ -597,17 +710,30 @@ _state = {
 # Every control endpoint below was previously open to anyone who found the
 # Render URL: they could stop the scanner, spam the Telegram alerts, or kick
 # off a universe scan that burns the Dhan rate limit. Set ADMIN_KEY in the
-# environment and pass ?key=... to use them. If ADMIN_KEY is unset the guard
-# stays open, so nothing breaks for a local run — but it should be set in
-# production.
+# environment and send it as the X-Admin-Key header (or ?key=...) to use them.
+#
+# CLOSED when ADMIN_KEY is unset. The guard used to stay open then, so a
+# deploy that lost the variable handed every control endpoint to the public
+# without anything looking wrong. A local run sets ADMIN_KEY to use them.
 # ---------------------------------------------------------------------------
 
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "").strip()
 
+_ADMIN_UNSET = "ADMIN_KEY is not set on the server, so this endpoint is closed."
 
-def _require_admin(key: str = ""):
-    if ADMIN_KEY and key != ADMIN_KEY:
-        raise HTTPException(401, "This control endpoint needs the admin key (?key=...).")
+
+def _admin_key_ok(given) -> bool:
+    """True only when ADMIN_KEY is set and `given` is it. Compared in constant
+    time, so the answer's timing does not give the key away a letter at a time."""
+    if not ADMIN_KEY or not isinstance(given, str):
+        return False
+    return hmac.compare_digest(given.encode("utf-8"), ADMIN_KEY.encode("utf-8"))
+
+
+def _require_admin(key: str = "", status: int = 401,
+                   message: str = "This control endpoint needs the admin key (?key=...)."):
+    if not _admin_key_ok(key):
+        raise HTTPException(status, message if ADMIN_KEY else _ADMIN_UNSET)
 
 
 def _autotrack(payload, source: str = "auto", force: bool = False):
@@ -1135,7 +1261,9 @@ def health():
         extras["email"] = {"error": type(e).__name__}
     try:
         import accounts
-        extras["accounts"] = accounts.stats()
+        # Everything the store reports except where its file is: this page is
+        # public, and a path on the server's disk is nobody else's business.
+        extras["accounts"] = {k: v for k, v in accounts.stats().items() if k != "path"}
     except Exception as e:
         extras["accounts"] = {"ok": False, "error": type(e).__name__}
     try:
@@ -1355,7 +1483,10 @@ _index_busy = threading.Lock()
 
 
 def _index_closes():
-    today = _dt_mod.date.today()
+    # The day in India, not the server's. The server keeps UTC, so its
+    # "today" turned over at 05:30 IST rather than at midnight, and until
+    # then the record kept the read made the Indian day before.
+    today = intraday.now_ist().date()
     if _index_cache["day"] == today or time.time() < _index_cache["retry_at"]:
         return _index_cache["closes"]
     if not _index_busy.acquire(blocking=False):
@@ -1635,20 +1766,31 @@ def announcements_feed(limit: int = 60, min_importance: str = "low",
                     symbol=symbol, category=category)
 
 
+# Both of these make the server fetch from the exchanges for whoever asks,
+# and `days` set how much: ?days=100000 was a request that never ended. No
+# page calls either, so they need the admin key, and a week is the most one
+# call may ask for.
+ANN_ROUTE_MAX_DAYS = 7
+
+
 @app.get("/announcements/refresh")
-def announcements_refresh(days: int = 3, wait: bool = True):
+def announcements_refresh(days: int = 3, wait: bool = True, key: str = "",
+                          x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Force a poll. wait=true blocks until it finishes (useful for checking by
     hand); wait=false returns immediately and refreshes in the background."""
+    _require_admin(x_admin_key or key)
     if wait:
-        return ann.poll(days=days)
+        return ann.poll(days=max(1, min(int(days), ANN_ROUTE_MAX_DAYS)))
     return ann.poll_if_stale(seconds=0, background=True)
 
 
 @app.get("/announcements/probe")
-def announcements_probe(days: int = 2):
+def announcements_probe(days: int = 2, key: str = "",
+                        x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Raw evidence for why the feed is empty: status, bytes, content type and
     the first slice of each response body. Read raw_head."""
-    return ann.probe(days=days)
+    _require_admin(x_admin_key or key)
+    return ann.probe(days=max(1, min(int(days), ANN_ROUTE_MAX_DAYS)))
 
 
 @app.get("/announcements/diag")
@@ -1664,7 +1806,8 @@ def tracker_list(status: str = "", limit: int = 400, source: str = "manual"):
 
 
 @app.post("/tracker/backfill")
-def tracker_backfill(source: str = "auto"):
+def tracker_backfill(source: str = "auto", key: str = "",
+                     x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """
     Record the ideas from the CURRENT scan, right now.
 
@@ -1676,7 +1819,12 @@ def tracker_backfill(source: str = "auto"):
     since 28 Aug 2026, so it recorded nothing and said so only as "added: 0".
     A deliberate press bypasses the gate. source=auto (the default) files them
     under the statistical record; source=manual files them as your own picks.
+
+    Admin key only, like add, remove and update below: there is one ledger
+    and it is the published track record, and no page calls these any more —
+    left open, anybody could add, delete or re-mark the rows behind it.
     """
+    _require_admin(x_admin_key or key)
     p = _state["payload"]
     if not p:
         raise HTTPException(404, "No scan available to record. Run a universe scan first.")
@@ -1695,27 +1843,30 @@ def tracker_stats(source: str = ""):
 
 
 @app.post("/tracker/add")
-def tracker_add(payload: dict = Body(...)):
+def tracker_add(payload: dict = Body(...), key: str = "",
+                x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Add one idea by hand. The scan records everything automatically anyway;
     this is for names spotted outside the Ideas list."""
+    _require_admin(x_admin_key or key)
     return tracker.add(payload, source="manual")
 
 
 @app.post("/tracker/purge-auto")
-def tracker_purge_auto(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+def tracker_purge_auto(key: str = "",
+                       x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Delete every row the scanner recorded on its own.
 
     Needed once after 28 Aug 2026: automatic recording ran from the start, so
     an existing tracker already holds rows nobody asked for. Manual rows and
     anything promoted by a click are untouched."""
-    expected = os.getenv("ADMIN_KEY")
-    if expected and x_admin_key != expected:
-        raise HTTPException(status_code=401, detail="admin key required")
+    _require_admin(x_admin_key or key, message="admin key required")
     return tracker.purge(source="auto")
 
 
 @app.post("/tracker/remove")
-def tracker_remove(id: str = ""):
+def tracker_remove(id: str = "", key: str = "",
+                   x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    _require_admin(x_admin_key or key)
     if not id:
         raise HTTPException(400, "id is required")
     return tracker.remove(id)
@@ -1728,24 +1879,22 @@ _marking = threading.Lock()
 
 
 @app.post("/tracker/update")
-def tracker_update(key: str = "", limit: int = 25, force: bool = False):
+def tracker_update(key: str = "", limit: int = 25, force: bool = False,
+                   x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """
     Mark tracked ideas with their current prices.
 
-    Two changes, both of which the Refresh prices button needed:
-
-    · No admin key. This endpoint reads public closes and writes the price
-      columns of rows the user already owns — it is not a control endpoint.
-      Guarding it meant the button prompted for a key, and anyone who had not
-      set ADMIN_KEY on Render (or typed it wrong once, since the wrong value is
-      cached for the session) got 401 and concluded the feature was broken.
-      It is protected instead by a lock and a batch cap, which is what actually
-      matters here: the risk was hammering the price feed, not authorship.
+    · Admin key again. It was dropped for a Refresh prices button that no
+      page has any more; what was left was a public POST that re-marks the
+      shared ledger and pulls price feeds for whoever asks. The daily marking
+      is /cron/tick's job and needs no key. Still one pass at a time, in
+      small batches.
 
     · force=true re-marks rows already marked today, which is the whole point
-      of a manual refresh button. Without it a press after the daily cron run
+      of a manual refresh. Without it a call after the daily cron run
       returned "updated: 0" and looked like a no-op.
     """
+    _require_admin(x_admin_key or key)
     if not _marking.acquire(blocking=False):
         raise HTTPException(409, "A marking pass is already running. Let it finish.")
     try:
@@ -4488,7 +4637,7 @@ def altaha_special_status():
 
 
 @app.post("/special/refresh")
-def altaha_special_refresh(days_back: int = 420,
+def altaha_special_refresh(days_back: int = 420, key: str = "",
                            x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """
     Extend the delivery cache. Incremental — it fetches only the sessions it is
@@ -4497,9 +4646,7 @@ def altaha_special_refresh(days_back: int = 420,
     Behind the admin key because it walks a few hundred NSE files and a public
     button that does that is a public button that gets the instance blocked.
     """
-    expected = os.getenv("ADMIN_KEY")
-    if expected and x_admin_key != expected:
-        raise HTTPException(status_code=401, detail="admin key required")
+    _require_admin(x_admin_key or key, message="admin key required")
     if special_engine is None:
         raise HTTPException(503, "The Special engine is not loaded on this instance.")
     return to_native(special_engine.refresh(days_back=max(30, min(int(days_back), 1100))))
@@ -5068,8 +5215,57 @@ def _site() -> str:
     return os.environ.get("SITE_URL", "https://altahascreener.in").rstrip("/")
 
 
+def _client_ip(request, default="unknown"):
+    """The visitor's address, for the rate limits.
+
+    The first X-Forwarded-For entry is whatever the caller typed: a proxy adds
+    its own entry after it. A limit keyed on that alone is a limit anybody can
+    step round by sending a different header each time. The address the edge
+    itself reports is used when there is one; without it, nothing changes."""
+    if request is None:
+        return default
+    headers = request.headers
+    for name in ("cf-connecting-ip", "true-client-ip"):
+        seen = (headers.get(name) or "").strip()
+        if seen:
+            return seen
+    fwd = headers.get("x-forwarded-for") or ""
+    return fwd.split(",")[0].strip() or (request.client.host if request.client else default)
+
+
+# Signing in had no limit per visitor: one machine could ask for sign-in
+# emails to any number of addresses, or guess at six-digit codes, as fast as
+# it could post. The ceilings are generous on purpose. Indian mobile carriers
+# put thousands of people behind one address, and a limit tight enough to
+# stop one person would lock out a neighbourhood.
+AUTH_LINKS_PER_HOUR = 60
+AUTH_CODES_PER_HOUR = 120
+_auth_hits = {}
+_auth_lock = threading.Lock()
+
+
+def _auth_throttle(kind: str, request, per_hour: int) -> bool:
+    """True when this visitor has done `kind` too often in the last hour.
+    A call with no request (the server's own, a test's) is never counted."""
+    if request is None:
+        return False
+    now = time.time()
+    who = (kind, _client_ip(request))
+    with _auth_lock:
+        hits = [t for t in _auth_hits.get(who, []) if now - t < 3600]
+        if len(hits) >= per_hour:
+            _auth_hits[who] = hits
+            return True
+        hits.append(now)
+        _auth_hits[who] = hits
+        if len(_auth_hits) > 5000:               # bounded, like every cache here
+            for k in list(_auth_hits)[:1000]:
+                _auth_hits.pop(k, None)
+    return False
+
+
 @app.post("/auth/request-link")
-def auth_request_link(payload: dict = Body(...)):
+def auth_request_link(payload: dict = Body(...), request: Request = None):
     """Email a one-time sign-in link.
 
     The response is deliberately the same whether or not the address has an
@@ -5079,8 +5275,11 @@ def auth_request_link(payload: dict = Body(...)):
     import accounts
     import mailer
 
-    debug = (mailer.provider() == "console" and bool(ADMIN_KEY)
-             and str(payload.get("key") or "") == ADMIN_KEY)
+    if _auth_throttle("link", request, AUTH_LINKS_PER_HOUR):
+        raise HTTPException(429, "Too many sign-in emails have been requested from "
+                                 "this network in the last hour. Please try again later.")
+    debug = (mailer.provider() == "console"
+             and _admin_key_ok(str(payload.get("key") or "")))
     if not accounts.valid_email(payload.get("email")):
         raise HTTPException(400, "That does not look like an email address.")
     if not debug and (mailer.provider() == "console" or not mailer.configured()):
@@ -5123,7 +5322,7 @@ def auth_verify(payload: dict = Body(...)):
 
 
 @app.post("/auth/verify-code")
-def auth_verify_code(payload: dict = Body(...)):
+def auth_verify_code(payload: dict = Body(...), request: Request = None):
     """Spend a typed six-digit code, receive a session token to keep.
 
     The answer is deliberately vague about which of the address and the code
@@ -5131,6 +5330,9 @@ def auth_verify_code(payload: dict = Body(...)):
     into a way to test which addresses have signed up.
     """
     import accounts
+    if _auth_throttle("code", request, AUTH_CODES_PER_HOUR):
+        raise HTTPException(429, "Too many sign-in codes have been tried from this "
+                                 "network in the last hour. Please try again later.")
     done = accounts.complete_login_code(str(payload.get("email") or ""),
                                         str(payload.get("code") or ""))
     if done.get("error"):
@@ -5529,8 +5731,7 @@ def join_pro_waitlist(request: Request, payload: dict = Body(...),
         except Exception:
             user = None
     email = (user or {}).get("email") or payload.get("email")
-    fwd = request.headers.get("x-forwarded-for") or ""
-    visitor = fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    visitor = _client_ip(request)
     if _waitlist_throttle(visitor):
         raise HTTPException(429, "That is a lot of sign-ups from one place. Try again in an hour.")
     try:
@@ -5554,7 +5755,7 @@ def admin_pro_waitlist(key: str = "", x_admin_key: Optional[str] = Header(None, 
     """Everyone who joined, for the owner. Addresses are personal data, so
     unlike the control endpoints this one is CLOSED when ADMIN_KEY is unset."""
     import accounts
-    if not ADMIN_KEY or (x_admin_key or key) != ADMIN_KEY:
+    if not _admin_key_ok(x_admin_key or key):
         raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
     try:
         return accounts.waitlist_summary()
@@ -5571,29 +5772,67 @@ def my_digest_settings(payload: dict = Body(...),
     return {"digest_opt_in": bool(payload.get("opt_in"))}
 
 
-@app.get("/unsubscribe")
-def unsubscribe(token: str = ""):
-    """One click, no login. Anything harder and people press the spam button
-    instead — which costs the sending domain rather than one subscriber."""
-    import accounts
-    ok = accounts.unsubscribe_by_token(token)
-    body = ("<p>You will not receive any more daily emails. "
-            "Your account and portfolio are untouched.</p>" if ok else
-            "<p>That unsubscribe link is not valid. Sign in and turn the daily "
-            "email off from your account instead.</p>")
+_UNSUB_DONE = ("<p>You will not receive any more daily emails. "
+               "Your account and portfolio are untouched.</p>")
+_UNSUB_BAD = ("<p>That unsubscribe link is not valid. Sign in and turn the daily "
+              "email off from your account instead.</p>")
+
+
+def _unsub_page(body: str) -> HTMLResponse:
+    import html
     return HTMLResponse(
         "<!doctype html><meta charset='utf-8'><title>Altaha Screener</title>"
         "<body style=\"font:400 15px/1.6 Arial,sans-serif;color:#1a1a1a;"
         "background:#faf9f7;padding:60px 20px;text-align:center\">" + body +
-        f"<p><a href='{_site()}' style='color:#6b6b6b'>Back to Altaha Screener</a></p>")
+        f"<p><a href='{html.escape(_site(), quote=True)}' style='color:#6b6b6b'>"
+        "Back to Altaha Screener</a></p>",
+        headers={"Cache-Control": "no-store"})
+
+
+def _unsub_token_known(token: str) -> bool:
+    """Whether the link names somebody, WITHOUT changing anything."""
+    import accounts
+    if not token:
+        return False
+    try:
+        return accounts._connect().execute(
+            "SELECT 1 FROM users WHERE unsub_token=?", (token,)).fetchone() is not None
+    except Exception:
+        return True          # cannot tell: offer the button, the POST answers
+
+
+@app.get("/unsubscribe")
+def unsubscribe(token: str = ""):
+    """One click, no login. Anything harder and people press the spam button
+    instead — which costs the sending domain rather than one subscriber.
+
+    Opening the link changes NOTHING. Mail scanners and link previews open
+    every link in an email, and a GET that unsubscribed meant they switched
+    people off who never asked. The page carries one button that POSTs."""
+    import html
+    from urllib.parse import quote
+    if not _unsub_token_known(token):
+        return _unsub_page(_UNSUB_BAD)
+    action = html.escape("?token=" + quote(str(token), safe="") + "&page=1", quote=True)
+    return _unsub_page(
+        "<p>Stop the daily emails to this address? "
+        "Your account and portfolio are untouched.</p>"
+        f"<form method='post' action='{action}'>"
+        "<button type='submit' style=\"font:600 15px/1 Arial,sans-serif;"
+        "padding:12px 24px;border:0;border-radius:6px;background:#1a1a1a;"
+        "color:#faf9f7;cursor:pointer\">Stop these emails</button></form>")
 
 
 @app.post("/unsubscribe")
-def unsubscribe_post(token: str = ""):
+def unsubscribe_post(token: str = "", page: str = ""):
     """List-Unsubscribe-Post — the one-click header Gmail and Yahoo look for
-    sends a POST, not a GET."""
+    sends a POST, not a GET. The button on the page above posts here too,
+    with page=1, and is answered in words rather than JSON."""
     import accounts
-    return {"ok": accounts.unsubscribe_by_token(token)}
+    ok = accounts.unsubscribe_by_token(token)
+    if page:
+        return _unsub_page(_UNSUB_DONE if ok else _UNSUB_BAD)
+    return {"ok": ok}
 
 
 # ---------------------------------------------------------------------------
@@ -5691,9 +5930,7 @@ def run_daily_digest(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
     IST (the daily send, on time, below); the scheduled workflow calls this as
     the fallback. Whoever arrives second finds everybody already marked.
     """
-    expected = ADMIN_KEY
-    if expected and (x_admin_key or key) != expected:
-        raise HTTPException(403, "Set X-Admin-Key.")
+    _require_admin(x_admin_key or key, status=403, message="Set X-Admin-Key.")
     return _send_daily_digests(dry_run=dry_run, limit=limit, by="request")
 
 
@@ -5923,6 +6160,10 @@ def policy_brief_today(days: int = 1):
     return policy_brief.brief(days=max(1, min(int(days), policy_brief.KEEP_DAYS)))
 
 
+_policy_busy = threading.Lock()
+_weekly_busy = threading.Lock()
+
+
 @app.post("/jobs/policy-brief")
 def run_policy_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key"),
                      key: str = "", send: bool = False, dry_run: bool = False):
@@ -5932,9 +6173,7 @@ def run_policy_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
     reads only what appeared since and mails nobody twice."""
     import policy_brief
 
-    expected = ADMIN_KEY
-    if expected and (x_admin_key or key) != expected:
-        raise HTTPException(403, "Set X-Admin-Key.")
+    _require_admin(x_admin_key or key, status=403, message="Set X-Admin-Key.")
     run = policy_brief.refresh()
     b = policy_brief.brief(days=1)
     out = {"run": run, "date": b["date"], "read": b["count"], "matter": b["matter"],
@@ -5943,20 +6182,33 @@ def run_policy_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
         return out
     import accounts
     import mailer
-    for person in accounts.digest_recipients():
-        if accounts.already_sent(person["id"], "brief", b["date"]):
-            out["skipped"] += 1
-            continue
-        if dry_run:
-            out["sent"] += 1
-            continue
-        unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
-        ok, detail = mailer.send(person["email"], policy_brief.email_subject(b),
-                                 policy_brief.email_html(b, site=_site(), unsubscribe_url=unsub),
-                                 policy_brief.email_text(b, site=_site(), unsubscribe_url=unsub),
-                                 unsubscribe_url=unsub)
-        accounts.record_send(person["id"], "brief", b["date"], ok, detail)
-        out["sent" if ok else "failed"] += 1
+    # The daily digest's two guards (see _send_daily_digests). With no email
+    # provider every "send" only prints, yet was recorded as delivered, so
+    # nobody got that brief once a provider was set. And two runs arriving
+    # together both found the same people unsent and mailed them twice.
+    if not dry_run and mailer.provider() == "console":
+        out.update(reason="EMAIL_PROVIDER is console; refusing batch send so send_log is not poisoned")
+        return out
+    if not _policy_busy.acquire(blocking=False):
+        out.update(busy=True, reason="another run is sending now")
+        return out
+    try:
+        for person in accounts.digest_recipients():
+            if accounts.already_sent(person["id"], "brief", b["date"]):
+                out["skipped"] += 1
+                continue
+            if dry_run:
+                out["sent"] += 1
+                continue
+            unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
+            ok, detail = mailer.send(person["email"], policy_brief.email_subject(b),
+                                     policy_brief.email_html(b, site=_site(), unsubscribe_url=unsub),
+                                     policy_brief.email_text(b, site=_site(), unsubscribe_url=unsub),
+                                     unsubscribe_url=unsub)
+            accounts.record_send(person["id"], "brief", b["date"], ok, detail)
+            out["sent" if ok else "failed"] += 1
+    finally:
+        _policy_busy.release()
     return out
 
 
@@ -5995,9 +6247,7 @@ def run_weekly_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
     rebuilds the issue and mails nobody twice."""
     import weekly_brief
 
-    expected = ADMIN_KEY
-    if expected and (x_admin_key or key) != expected:
-        raise HTTPException(403, "Set X-Admin-Key.")
+    _require_admin(x_admin_key or key, status=403, message="Set X-Admin-Key.")
     try:
         import market_week
         market_week.record_latest()          # Friday's flows, if nobody has asked since
@@ -6014,20 +6264,30 @@ def run_weekly_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
         return out
     import accounts
     import mailer
-    for person in accounts.digest_recipients():
-        if accounts.already_sent(person["id"], "weekly", wk):
-            out["skipped"] += 1
-            continue
-        if dry_run:
-            out["sent"] += 1
-            continue
-        unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
-        ok, detail = mailer.send(person["email"], weekly_brief.email_subject(iss),
-                                 weekly_brief.email_html(iss, site=_site(), unsubscribe_url=unsub),
-                                 weekly_brief.email_text(iss, site=_site(), unsubscribe_url=unsub),
-                                 unsubscribe_url=unsub)
-        accounts.record_send(person["id"], "weekly", wk, ok, detail)
-        out["sent" if ok else "failed"] += 1
+    # The same two guards as the policy brief's job above.
+    if not dry_run and mailer.provider() == "console":
+        out.update(reason="EMAIL_PROVIDER is console; refusing batch send so send_log is not poisoned")
+        return out
+    if not _weekly_busy.acquire(blocking=False):
+        out.update(busy=True, reason="another run is sending now")
+        return out
+    try:
+        for person in accounts.digest_recipients():
+            if accounts.already_sent(person["id"], "weekly", wk):
+                out["skipped"] += 1
+                continue
+            if dry_run:
+                out["sent"] += 1
+                continue
+            unsub = f"{_site()}/unsubscribe?token={person['unsub_token']}"
+            ok, detail = mailer.send(person["email"], weekly_brief.email_subject(iss),
+                                     weekly_brief.email_html(iss, site=_site(), unsubscribe_url=unsub),
+                                     weekly_brief.email_text(iss, site=_site(), unsubscribe_url=unsub),
+                                     unsubscribe_url=unsub)
+            accounts.record_send(person["id"], "weekly", wk, ok, detail)
+            out["sent" if ok else "failed"] += 1
+    finally:
+        _weekly_busy.release()
     return out
 
 
@@ -6040,7 +6300,7 @@ def admin_weekly_topics(payload: Optional[dict] = Body(None), key: str = "",
     Closed when ADMIN_KEY is unset: this writes what every subscriber reads."""
     import forum
     import weekly_brief
-    if not ADMIN_KEY or (x_admin_key or key) != ADMIN_KEY:
+    if not _admin_key_ok(x_admin_key or key):
         raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
     p = payload or {}
     wk = str(p.get("week") or "").strip() or weekly_brief.week_id(weekly_brief.today_ist())
@@ -6968,10 +7228,9 @@ def explain_score(ticker: str, request: Request, horizon: str = "position"):
     hit = score_explain.cached(key, horizon)
     if hit:
         return hit
-    # Render sits behind a proxy, so the visitor is the first forwarded
-    # address, not the socket's peer.
-    fwd = request.headers.get("x-forwarded-for") or ""
-    visitor = fwd.split(",")[0].strip() or (request.client.host if request.client else None)
+    # Render sits behind a proxy, so the visitor is the address the edge
+    # reports (else the first forwarded one), not the socket's peer.
+    visitor = _client_ip(request, default=None)
     blocked = score_explain.gate(visitor)
     if blocked:
         return blocked
@@ -7137,6 +7396,22 @@ def price_action_board():
 
 
 _track_day = {"on": None}
+_purge_day = {"on": None}
+
+
+def _purge_accounts_daily():
+    """Clear expired sessions and spent sign-in tokens, at most once a day.
+    Nothing ever called accounts.purge_expired(), so both piled up for good.
+    Never raises: housekeeping must not cost the tick its answer."""
+    try:
+        today = intraday.now_ist().date()
+        if _purge_day["on"] == today:
+            return None
+        _purge_day["on"] = today
+        import accounts
+        return accounts.purge_expired()
+    except Exception:
+        return None
 
 
 @app.get("/cron/tick")
@@ -7150,6 +7425,7 @@ def cron_tick():
         ann.poll_if_stale()
     except Exception:
         pass
+    _purge_accounts_daily()
 
     # Attach forward returns to anything whose horizon has now elapsed. This
     # has to be unattended: a label can only be written days or months after
@@ -7200,10 +7476,26 @@ def cron_tick():
             pass
         # Mark tracked ideas once after the close. Capped per tick so a single
         # cron call can never burn the Dhan daily quota.
+        #
+        # One pass at a time, and the day is claimed BEFORE the pass rather
+        # than after it. The pass takes minutes; with the day set only at the
+        # end, every tick that arrived meanwhile (the 5-minute cron, the
+        # scheduled workflow, a manual call) started the same pass again, each
+        # holding a request thread. A pass that fails gives the day back.
         try:
-            if intraday.now_ist().hour >= 16 and _track_day["on"] != intraday.now_ist().date():
-                tracker.update_all(limit=150)
-                _track_day["on"] = intraday.now_ist().date()
+            today = intraday.now_ist().date()
+            if (intraday.now_ist().hour >= 16 and _track_day["on"] != today
+                    and _marking.acquire(blocking=False)):
+                try:
+                    if _track_day["on"] != today:
+                        _track_day["on"] = today
+                        try:
+                            tracker.update_all(limit=150)
+                        except Exception:
+                            _track_day["on"] = None
+                            raise
+                finally:
+                    _marking.release()
         except Exception:
             pass
     return {"awake": True, "scanner_running": intraday._state["running"],
