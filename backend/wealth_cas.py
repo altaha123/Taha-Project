@@ -35,7 +35,10 @@ MAX_HOLDINGS = 400
 MF_BLOCK_LINES = 250
 # Limits on the process that opens the PDF. A real 150-page CAS needs a small
 # fraction of each; a decompression bomb hits the ceiling and is refused.
-READ_MAX_MB = int(os.environ.get("WEALTH_CAS_MAX_MB", "300") or 300)
+# The whole instance has 512 MB and the web process holds ~250-300 of it, so
+# the child's ceiling leaves room for both (a 150-page, 8 MB statement peaks
+# near 75 MB resident, the interpreter's own ~35 MB included).
+READ_MAX_MB = int(os.environ.get("WEALTH_CAS_MAX_MB", "160") or 160)
 READ_TIMEOUT = float(os.environ.get("WEALTH_CAS_TIMEOUT_SECONDS", "20") or 20)
 MAX_TEXT_CHARS = 2_000_000
 # ISIN occurrences looked at in one statement: each costs a search over its

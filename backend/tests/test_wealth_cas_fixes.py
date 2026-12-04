@@ -107,6 +107,25 @@ def test_many_inflating_pages_are_refused_too():
     assert str(e.value) == WC._TOO_BIG
 
 
+def test_the_memory_ceiling_leaves_room_for_the_web_process(monkeypatch):
+    # 512 MB instance, ~300 MB of it the web process: the child gets 160 by default
+    monkeypatch.delenv("WEALTH_CAS_MAX_MB", raising=False)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("wealth_cas_default", WC.__file__)
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    assert fresh.READ_MAX_MB == 160
+
+
+def test_a_long_statement_reads_under_the_ceiling():
+    # 150 dense pages, every one read in full, inside the default ceiling
+    lines = CAS[:3] + ["INF179K01XQ0 Folio No: 1234567/89 HDFC Mid Cap Fund Direct Growth Closing Unit Balance "
+                       "%d.000 NAV 150.00 Market Value 15,000.00" % i for i in range(70)]
+    pdf = _text_pdf(lines, pages=WC.MAX_PAGES)
+    out = WC.parse_cas_pdf(pdf)
+    assert out["summary"]["pages"] == WC.MAX_PAGES
+
+
 def test_a_reader_that_runs_out_of_time_is_stopped(monkeypatch):
     monkeypatch.setattr(WC, "READ_TIMEOUT", 0.001)
     with pytest.raises(ValueError) as e:
