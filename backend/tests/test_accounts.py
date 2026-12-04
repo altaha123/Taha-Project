@@ -162,12 +162,13 @@ def test_bad_rows_are_rejected_and_named_without_losing_the_good_ones():
 
 
 def test_a_duplicated_scrip_keeps_one_line():
-    """Pasting a broker CSV twice should not fail the whole import."""
+    """A scrip listed twice is two lots of one holding: one line, both lots
+    in it, and the import does not fail."""
     u = login()["user"]
     r = A.save_holdings(u["id"], [{"symbol": "INFY", "qty": 10},
                                   {"symbol": "INFY", "qty": 25}])
     assert r["saved"] == 1
-    assert A.get_holdings(u["id"])[0]["qty"] == 25
+    assert A.get_holdings(u["id"])[0]["qty"] == 35
 
 
 def test_the_holding_limit_holds():

@@ -556,7 +556,7 @@ def save_holdings(user_id: int, rows: list) -> dict:
     merge would make a deleted row reappear — the single most alarming thing a
     portfolio screen can do.
     """
-    good, rejected = {}, []
+    good, rejected, priced = {}, [], {}
     for r in rows or []:
         if not isinstance(r, dict):
             continue
@@ -578,11 +578,23 @@ def save_holdings(user_id: int, rows: list) -> dict:
                 avg = None
         except (TypeError, ValueError):
             avg = None
-        # Later rows win, so pasting a CSV with the same scrip twice keeps one
-        # line rather than failing the whole import.
         day = str(r.get("buy_date") or "")[:10]
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
             day = None
+        if avg is not None:
+            cost = priced.setdefault(sym, [0.0, 0.0])
+            cost[0] += qty * avg
+            cost[1] += qty
+        # The same scrip on two rows is one holding bought in two lots, so it
+        # stays one line: the shares add up, the average is weighted by
+        # quantity over the rows that gave one, and the earliest day stands.
+        # (The later row used to replace the earlier: 10 + 5 saved as 5.)
+        if sym in good:
+            held, _, since = good[sym]
+            qty += held
+            cost = priced.get(sym)
+            avg = round(cost[0] / cost[1], 4) if cost else None
+            day = min(since, day) if since and day else (since or day)
         good[sym] = (qty, avg, day)
         if len(good) > MAX_HOLDINGS:
             rejected.append({"symbol": sym, "why": f"over the {MAX_HOLDINGS}-holding limit"})
