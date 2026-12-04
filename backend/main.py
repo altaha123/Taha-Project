@@ -7364,6 +7364,22 @@ def price_action_board():
 
 
 _track_day = {"on": None}
+_purge_day = {"on": None}
+
+
+def _purge_accounts_daily():
+    """Clear expired sessions and spent sign-in tokens, at most once a day.
+    Nothing ever called accounts.purge_expired(), so both piled up for good.
+    Never raises: housekeeping must not cost the tick its answer."""
+    try:
+        today = intraday.now_ist().date()
+        if _purge_day["on"] == today:
+            return None
+        _purge_day["on"] = today
+        import accounts
+        return accounts.purge_expired()
+    except Exception:
+        return None
 
 
 @app.get("/cron/tick")
@@ -7377,6 +7393,7 @@ def cron_tick():
         ann.poll_if_stale()
     except Exception:
         pass
+    _purge_accounts_daily()
 
     # Attach forward returns to anything whose horizon has now elapsed. This
     # has to be unattended: a label can only be written days or months after

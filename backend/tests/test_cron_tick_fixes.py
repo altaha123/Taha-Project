@@ -35,8 +35,7 @@ def tick(monkeypatch):
     monkeypatch.setattr(main.tracker, "update_all",
                         lambda limit=25, force=False: passes.append(limit) or {"updated": 0})
     monkeypatch.setitem(main._track_day, "on", None)
-    if hasattr(main, "_purge_day"):
-        monkeypatch.setitem(main._purge_day, "on", EVENING.date())   # not under test here
+    monkeypatch.setitem(main._purge_day, "on", EVENING.date())   # off, but for its own tests
     return passes
 
 
@@ -112,3 +111,63 @@ def test_the_tick_waits_its_turn_behind_a_manual_marking_pass(tick):
         main._marking.release()
     main.cron_tick()
     assert tick == [150]
+
+
+# ── The daily tidy-up ────────────────────────────────────────────────────────
+
+@pytest.fixture
+def purges(tick, monkeypatch):
+    import accounts
+    calls = []
+    monkeypatch.setattr(accounts, "purge_expired",
+                        lambda: calls.append(1) or {"sessions_removed": 0,
+                                                    "login_tokens_removed": 0})
+    monkeypatch.setitem(main._purge_day, "on", None)
+    return calls
+
+
+def test_expired_sessions_are_cleared_once_a_day(purges, monkeypatch):
+    """Nothing called accounts.purge_expired(), so dead sessions and spent
+    sign-in tokens were kept for ever."""
+    for _ in range(4):
+        main.cron_tick()
+    assert purges == [1]
+    monkeypatch.setattr(main.intraday, "now_ist", lambda: EVENING + dt.timedelta(days=1))
+    main.cron_tick()
+    main.cron_tick()
+    assert purges == [1, 1]
+
+
+def test_a_tidy_up_that_fails_costs_the_tick_nothing(purges, monkeypatch):
+    import accounts
+
+    def boom():
+        purges.append("failed")
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(accounts, "purge_expired", boom)
+    out = main.cron_tick()
+    assert out["awake"] is True and purges == ["failed"]
+    # And it does not hammer a locked database on every tick after.
+    main.cron_tick()
+    assert purges == ["failed"]
+
+
+def test_the_tidy_up_removes_what_has_expired_and_keeps_what_has_not(purges, monkeypatch, tmp_path):
+    """Against the real store: a live session survives the tick."""
+    import accounts
+    monkeypatch.undo()                                   # the real purge, the real clock
+    accounts.reset_for_tests(str(tmp_path / "accounts.db"))
+    done = accounts.complete_login(accounts.start_login("reader@example.com")["token"])
+    conn = accounts._connect()
+    with conn:
+        conn.execute("INSERT INTO sessions(token_hash,user_id,created_at,expires_at) "
+                     "SELECT 'dead', user_id, created_at, '2000-01-01T00:00:00' FROM sessions")
+    assert conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0] == 2
+    main._purge_day["on"] = None
+    try:
+        out = main._purge_accounts_daily()
+    finally:
+        main._purge_day["on"] = None
+    assert out["sessions_removed"] == 1 and out["login_tokens_removed"] == 1
+    assert accounts.user_for_session(done["session"])["email"] == "reader@example.com"
