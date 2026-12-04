@@ -223,7 +223,12 @@ async function clean(page, label) {
       const first = ayesha.holdings[0];
       const row = await page.locator('.wd-table tbody tr').first().innerText();
       assert.ok(row.includes(first.symbol), row);
-      assert.ok(row.replace(/[^\d]/g, '').includes(String(Math.round(first.avg))), `average cost in "${row}"`);
+      /* The desk prints a price to the paisa unless it is a whole rupee
+         (px in wealth.js), and an average cost rarely is: ₹1,348.54 is what
+         the client paid, not ₹1,349. */
+      const paid = Math.round(first.avg * 100) / 100, paise = Number.isInteger(paid) ? 0 : 2;
+      const paidText = '₹' + paid.toLocaleString('en-IN', { minimumFractionDigits: paise, maximumFractionDigits: paise });
+      assert.ok(row.includes(paidText), `average cost ${paidText} is not in "${row}"`);
       assert.equal(await page.locator('.wd-table tbody tr .wd-logo').count(), ayesha.holdings.length + (ayesha.cash > 0.5 ? 1 : 0), 'a holding has no logo');
       assert.equal(await page.locator('.wd-table tbody tr').first().locator('.wd-logo i').innerText(), first.symbol.replace(/[^A-Z0-9]/g, '').slice(0, 2),
         'the initials under a logo are not the stock’s');
