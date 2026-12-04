@@ -36,7 +36,6 @@ def fresh_db(monkeypatch):
     with tempfile.TemporaryDirectory() as d:
         accounts.reset_for_tests(os.path.join(d, "accounts.db"))
         WMF.reset_for_tests(os.path.join(d, "amfi.json"))
-        WB._READY["db"] = None
         monkeypatch.setenv("AMFI_NAV_OFFLINE", "1")
         monkeypatch.delenv("WEALTH_BILLING_ENFORCE", raising=False)
         monkeypatch.delenv("RAZORPAY_KEY_ID", raising=False)
@@ -44,7 +43,6 @@ def fresh_db(monkeypatch):
         monkeypatch.delenv("RAZORPAY_WEBHOOK_SECRET", raising=False)
         yield d
         accounts.reset_for_tests(os.path.join(d, "accounts.db"))
-        WB._READY["db"] = None
 
 
 def _make_user(email):
@@ -125,9 +123,20 @@ def test_xirr_handles_over_1000_percent_short_window_return():
     assert rate is not None and rate > 10.0
 
 
+def test_the_billing_tables_are_made_for_every_database_the_process_opens(fresh_db):
+    """They were made once per process: readiness was remembered against
+    accounts.DB_PATH, a constant. A second database opened by the same
+    process had no wm_subscriptions, and reading a desk's plan failed."""
+    first = _make_user("first@example.com")
+    assert WB.plan_status(first["id"])["plan"] == "solo"
+    accounts.reset_for_tests(os.path.join(fresh_db, "second.db"))
+    second = _make_user("second@example.com")
+    assert WB.plan_status(second["id"])["plan"] == "solo"
+
+
 def test_record_past_sets_realised_hwm_for_realised_basis_client():
     u = _make_user("realised@example.com")
-    W.save_desk(u["id"], {"display_name": "R", "reg_kind": "none"})
+    W.save_desk(u["id"], {"display_name": "Rhea", "reg_kind": "none"})
     c = W.create_client(u["id"], {"name": "Sana", "since": "2025-01-01", "terms": {"basis": "realised", "share_pct": 20}})
     s = W.record_past(u["id"], c["id"], {"period_end": "2026-03-31", "level": 120000, "amount": 24000, "status": "paid"})
     assert s["level_realised"] == pytest.approx(120000.0)
@@ -135,7 +144,7 @@ def test_record_past_sets_realised_hwm_for_realised_basis_client():
 
 def test_atomic_corporate_action_skips_same_day_buyers():
     u = _make_user("split@example.com")
-    W.save_desk(u["id"], {"display_name": "S", "reg_kind": "none"})
+    W.save_desk(u["id"], {"display_name": "Sameer", "reg_kind": "none"})
     c1 = W.create_client(u["id"], {"name": "Early", "since": "2025-01-01"})
     c2 = W.create_client(u["id"], {"name": "ExDay", "since": "2025-01-01"})
     W.add_events(u["id"], c1["id"], [{"kind": "buy", "symbol": "INFY", "qty": 10, "price": 1500, "on_date": "2025-03-01"}])
@@ -157,9 +166,9 @@ def test_client_can_dismiss_unsolicited_shared_desk_without_deleting_manager_dat
 
 def test_import_desk_caps_manual_prices_at_1000():
     u = _make_user("restore@example.com")
-    bad = {"format": "altaha-wealth-desk", "version": 1, "desk": {"display_name": "D"},
+    bad = {"format": "altaha-wealth-desk", "version": 1, "desk": {"display_name": "Dev"},
            "clients": [], "prices": [{"symbol": f"S{i}", "price": 10} for i in range(1005)]}
-    with pytest.raises(ValueError, match="Too many hand-set prices"):
+    with pytest.raises(ValueError, match="at most 1,000 hand-set prices"):
         WS.import_desk(u["id"], bad)
 
 

@@ -6,8 +6,23 @@
   const media = matchMedia('(prefers-reduced-motion: reduce)');
   const previous = new Map(), watched = new WeakSet(), active = new Set();
   let observer;
+  /* The one place that reads the reader's reduced-motion setting, and so the
+     place that records it on <html>. Chromium tells a MediaQueryList that
+     the setting changed only if nothing has read its .matches since: a read
+     in between takes the new value and the change event never comes. A card
+     revealed in that moment (allowed() below) did exactly that, and
+     data-motion went on saying "on" to every script and stylesheet that
+     trusts it. Whoever reads the setting now writes it down as well. */
+  function reduced() {
+    const off = media.matches, root = document.documentElement;
+    if (root.dataset.motion !== (off ? 'off' : 'on')) {
+      root.dataset.motion = off ? 'off' : 'on';
+      if (off) cancel();
+    }
+    return off;
+  }
   // Motion stays on; an obsolete saved pause setting must not disable it.
-  const allowed = () => !media.matches && !document.hidden;
+  const allowed = () => !reduced() && !document.hidden;
 
   function run(node, frames, options) {
     if (!allowed() || !node.animate) return;
@@ -16,10 +31,7 @@
     animation.finished.catch(() => {}).finally(() => active.delete(animation));
   }
   function cancel() { active.forEach(a => a.cancel()); active.clear(); }
-  function applyPreference() {
-    document.documentElement.dataset.motion = media.matches ? 'off' : 'on';
-    if (!allowed()) cancel();
-  }
+  function applyPreference() { if (!allowed()) cancel(); }
 
   function reveal(node) {
     if (node.matches('[data-motion-key]')) {
