@@ -856,3 +856,6 @@
   .wd-nws .at small { display: none; }
   .wd-wa-go .wd-btn { flex: 1 1 auto; }
 }
+/* Filings-down notice sits above the press cards when the exchange feed fails. */
+.wd-nempty + .wd-nwrap { margin-top: 12px; }
+.wd-nempty details summary { cursor: pointer; }
