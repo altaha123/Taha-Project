@@ -129,6 +129,7 @@
   gap: var(--sp-4);
   min-width: 0;
   max-width: 100%;
+  animation: pxPanelIn 280ms var(--ease-soft) both;
 }
 .px-hero-copy { min-width: 0; max-width: 100%; }
 
@@ -150,7 +151,10 @@
   flex-direction: column;
   align-items: center;
   gap: var(--sp-1);
+  animation: pxSealIn 420ms var(--ease-soft) both;
+  transition: transform var(--t-fast) var(--ease-soft), box-shadow var(--t-fast) var(--ease);
 }
+.px-grade:hover { transform: translateY(-2px); box-shadow: var(--shadow-raised); }
 .px-grade.t-good { background: var(--gain-bg); border-color: var(--gain); color: var(--gain); }
 .px-grade.t-mid  { background: var(--warning-bg); border-color: var(--warning); color: var(--warning); }
 .px-grade.t-bad  { background: var(--loss-bg); border-color: var(--loss); color: var(--loss); }
@@ -201,7 +205,14 @@
   border-radius: var(--r-control);
   background: var(--surface-raised);
   border: 1px solid var(--border);
+  animation: pxPanelIn 360ms var(--ease-soft) both;
+  transition: transform var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
+.px-pil:nth-child(2) { animation-delay: 45ms; }
+.px-pil:nth-child(3) { animation-delay: 90ms; }
+.px-pil:nth-child(4) { animation-delay: 135ms; }
+.px-pil:nth-child(5) { animation-delay: 180ms; }
+.px-pil:hover { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-raised); }
 .px-pil-top {
   display: flex;
   justify-content: space-between;
@@ -218,7 +229,14 @@
   overflow: hidden;
   margin-bottom: var(--sp-2);
 }
-.px-pil-bar i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--highlight); }
+.px-pil-bar i {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--highlight);
+  transform-origin: left center;
+  animation: pxBarGrow 640ms var(--ease-soft) 140ms both;
+}
 .px-pil.t-good .px-pil-bar i { background: var(--gain); }
 .px-pil.t-mid  .px-pil-bar i { background: var(--warning); }
 .px-pil.t-bad  .px-pil-bar i { background: var(--loss); }
@@ -344,12 +362,14 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
+  transition: transform var(--t-fast) var(--ease-soft), background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
-.px-tab:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.px-tab:hover { border-color: var(--border-strong); color: var(--text-primary); transform: translateY(-1px); }
 .px-tab.on {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--on-accent);
+  box-shadow: var(--shadow-raised);
 }
 .px-tab em {
   font-style: normal;
@@ -501,8 +521,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  transition: transform var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), background var(--t-fast) var(--ease);
 }
-.px-sc:hover { border-color: var(--border-strong); }
+.px-sc:hover { border-color: var(--border-strong); transform: translateY(-2px); box-shadow: var(--shadow-raised); }
 .px-sc.on { border-color: var(--highlight); background: var(--highlight-subtle); }
 .px-sc-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--sp-2); }
 .px-sc-top b { font-size: var(--fs-small); }
@@ -624,4 +645,24 @@
   .px-share-preview { grid-template-columns: 1fr; }
   .px-sl-row { grid-template-columns: 1fr; gap: var(--sp-2); }
   .px-sl-val { text-align: left; }
+}
+
+@keyframes pxPanelIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes pxSealIn {
+  from { opacity: 0; transform: scale(.9); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@keyframes pxBarGrow {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .px-panel, .px-grade, .px-pil, .px-pil-bar i, .px-tab, .px-sc { animation: none; transition: none; }
+}
+html[data-motion="off"] .px-panel, html[data-motion="off"] .px-grade, html[data-motion="off"] .px-pil,
+html[data-motion="off"] .px-pil-bar i, html[data-motion="off"] .px-tab, html[data-motion="off"] .px-sc {
+  animation: none; transition: none;
 }

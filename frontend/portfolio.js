@@ -869,11 +869,20 @@
     }
   }
 
+  var boardAnimated = false;
+
   function paintSummary(F, tone) {
     var host = $('pf_board');
     if (!host) return;
-    if (!F.named) { host.innerHTML = ''; host.hidden = true; return; }
+    if (!F.named) { host.innerHTML = ''; host.hidden = true; boardAnimated = false; return; }
+    var firstShow = !boardAnimated || host.hidden;
     host.hidden = false;
+    if (firstShow) {
+      boardAnimated = true;
+      host.classList.add('is-entering');
+      clearTimeout(host._animTimer);
+      host._animTimer = setTimeout(function () { host.classList.remove('is-entering'); }, 750);
+    }
     var pl = F.valuedCost ? F.costed - F.valuedCost : null;
     var plPct = F.valuedCost ? 100 * pl / F.valuedCost : null;
     var dayPct = F.dayBase ? 100 * F.day / F.dayBase : null;
@@ -881,28 +890,65 @@
     var segs = F.rows.filter(function (f) { return f.weight; })
       .sort(function (a, b) { return b.weight - a.weight; });
     var strip = segs.map(function (f) {
-      return '<i style="width:' + f.weight.toFixed(2) + '%;background:' + tone(f.r.symbol) + '" title="' +
-        esc(f.r.symbol + ' ' + f.weight.toFixed(1) + '%') + '"></i>';
+      return '<i data-pfsym="' + esc(f.r.symbol) + '" style="width:' + f.weight.toFixed(2) + '%;background:' + tone(f.r.symbol) + '" title="' +
+        esc(f.r.symbol + ' ' + f.weight.toFixed(1) + '% — click to jump to row') + '"></i>';
     }).join('');
     var legend = segs.slice(0, 6).map(function (f) {
-      return '<span><i style="background:' + tone(f.r.symbol) + '"></i>' + esc(f.r.symbol) + ' <b>' + f.weight.toFixed(1) + '%</b></span>';
+      return '<button type="button" class="pf-leg-chip" data-pfsym="' + esc(f.r.symbol) + '"><i style="background:' + tone(f.r.symbol) + '"></i>' + esc(f.r.symbol) + ' <b>' + f.weight.toFixed(1) + '%</b></button>';
     }).join('') + (segs.length > 6 ? '<span class="pf-more">+' + (segs.length - 6) + ' more</span>' : '');
     var sorts = [['', 'As entered'], ['value', 'Biggest'], ['gain', 'Best return'], ['az', 'A-Z']];
+
+    var wlTotal = F.up + F.dn;
+    var winPct = wlTotal ? Math.round(100 * F.up / wlTotal) : 0;
+    var wlBar = wlTotal
+      ? '<div class="pf-wl-bar" aria-hidden="true"><i class="up" style="width:' + winPct + '%"></i><i class="dn" style="width:' + (100 - winPct) + '%"></i></div>'
+      : '';
+
+    var plTone = pl === null ? '' : (pl >= 0 ? ' is-up' : ' is-dn');
+    var dayTone = !F.dayBase ? '' : (F.day >= 0 ? ' is-up' : ' is-dn');
+
+    // Live spotlight chips (Top Gainer, Biggest Drag, Live MRI Grade Jump)
+    var topGain = null, topDrag = null;
+    F.rows.forEach(function (f) {
+      if (f.plPct !== null && f.plPct > 0 && (!topGain || f.plPct > topGain.plPct)) topGain = f;
+      if (f.plPct !== null && f.plPct < 0 && (!topDrag || f.plPct < topDrag.plPct)) topDrag = f;
+    });
+    var spots = [];
+    if (topGain) {
+      spots.push('<button type="button" class="pf-spot up" data-pfsym="' + esc(topGain.r.symbol) + '"><span>Top gainer</span><b>' +
+        esc(topGain.r.symbol) + ' +' + topGain.plPct.toFixed(1) + '%</b></button>');
+    }
+    if (topDrag) {
+      spots.push('<button type="button" class="pf-spot dn" data-pfsym="' + esc(topDrag.r.symbol) + '"><span>Biggest drag</span><b>' +
+        esc(topDrag.r.symbol) + ' ' + topDrag.plPct.toFixed(1) + '%</b></button>');
+    }
+    if (segs.length >= 2) {
+      spots.push('<button type="button" class="pf-spot" data-pfsym="' + esc(segs[0].r.symbol) + '"><span>Top weight</span><b>' +
+        esc(segs[0].r.symbol) + ' ' + segs[0].weight.toFixed(1) + '%</b></button>');
+    }
+    var xr = state.report && state.report.xray;
+    if (xr && xr.available && xr.mri_grade) {
+      spots.push('<button type="button" class="pf-spot mri" data-pfjump="xray"><span>Live MRI</span><b>Grade ' +
+        esc(xr.mri_grade) + (xr.mri_score != null ? ' · ' + xr.mri_score + '/100' : '') + ' ↓</b></button>');
+    }
 
     host.innerHTML =
       '<div class="pf-stats">' +
         '<div class="pf-stat pf-stat-main"><span>' + (shown ? 'Worth now' : 'Invested') + '</span>' +
           '<b>' + inrShort(shown ? F.value : F.cost) + '</b>' +
+          wlBar +
           '<small>' + F.named + (F.named === 1 ? ' stock' : ' stocks') +
-          (F.up + F.dn ? ' · <em class="up">' + F.up + ' in profit</em> · <em class="dn">' + F.dn + ' in loss</em>' : '') + '</small></div>' +
-        (shown && F.cost ? '<div class="pf-stat"><span>Invested</span><b>' + inrShort(F.cost) + '</b><small>at your average cost</small></div>' : '') +
-        '<div class="pf-stat"><span>Profit / loss</span><b class="' + upDn(pl).trim() + '">' + (pl !== null ? signed(pl, inrShort) : '—') + '</b>' +
+          (wlTotal ? ' · <em class="up">' + F.up + ' in profit</em> · <em class="dn">' + F.dn + ' in loss</em>' : '') + '</small></div>' +
+        (shown && F.cost ? '<div class="pf-stat pf-stat-cost"><span>Invested</span><b>' + inrShort(F.cost) + '</b><small>at your average cost</small></div>' : '') +
+        '<div class="pf-stat pf-stat-pl' + plTone + '"><span>Profit / loss</span><b class="' + upDn(pl).trim() + '">' + (pl !== null ? signed(pl, inrShort) : '—') + '</b>' +
           '<small class="' + upDn(pl).trim() + '">' + (plPct !== null ? signed(plPct, function (v) { return v.toFixed(1) + '%'; }) + ' overall' : 'add avg costs to see it') + '</small></div>' +
-        '<div class="pf-stat"><span>Today</span><b class="' + upDn(F.day).trim() + '">' + (F.dayBase ? signed(F.day, inrShort) : '—') + '</b>' +
+        '<div class="pf-stat pf-stat-day' + dayTone + '"><span><i class="pf-pulse-dot" aria-hidden="true"></i>Today</span><b class="' + upDn(F.day).trim() + '">' + (F.dayBase ? signed(F.day, inrShort) : '—') + '</b>' +
           '<small class="' + upDn(F.day).trim() + '">' + (dayPct !== null ? signed(dayPct, function (v) { return v.toFixed(2) + '%'; }) : 'waiting for prices') + '</small></div>' +
       '</div>' +
-      (strip ? '<div class="pf-strip" role="img" aria-label="How the portfolio is split, largest first">' + strip + '</div>' +
+      (strip ? '<div class="pf-strip-head"><span>Portfolio concentration · click any slice to spotlight</span><b>' + segs.length + ' priced</b></div>' +
+        '<div class="pf-strip" role="img" aria-label="How the portfolio is split, largest first">' + strip + '</div>' +
         '<div class="pf-legend">' + legend + '</div>' : '') +
+      (spots.length ? '<div class="pf-spots">' + spots.join('') + '</div>' : '') +
       '<div class="pf-boardfoot">' +
         '<div class="pf-sort" role="group" aria-label="Sort holdings">' + sorts.map(function (s) {
           return '<button type="button" data-pfsort="' + s[0] + '" aria-pressed="' + (LIVE.sort === s[0]) + '">' + s[1] + '</button>';
@@ -936,13 +982,67 @@
     renderRows();
   }
 
+  function setLedgerCollapsed(collapsed) {
+    var sec = $('pf_ledger_sec');
+    var btn = $('pf_ledger_toggle');
+    if (!sec) return;
+    sec.classList.toggle('is-collapsed', !!collapsed);
+    if (btn) {
+      var n = state.rows.filter(function (r) { return r.symbol; }).length;
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btn.textContent = collapsed ? ('Show ' + (n ? n + ' holdings' : 'list')) : 'Collapse list';
+    }
+  }
+
+  function applyRowFilter() {
+    var inp = $('pf_filter');
+    var host = $('pf_rows');
+    if (!inp || !host) return;
+    var q = String(inp.value || '').trim().toUpperCase();
+    for (var i = 0; i < host.children.length; i++) {
+      var row = host.children[i];
+      if (!q) { row.hidden = false; continue; }
+      var sym = (row.querySelector('.pf_sym') && row.querySelector('.pf_sym').value || '').toUpperCase();
+      var nm = (row.querySelector('.pf-name') && row.querySelector('.pf-name').textContent || '').toUpperCase();
+      row.hidden = sym.indexOf(q) === -1 && nm.indexOf(q) === -1;
+    }
+  }
+
+  function jumpToHolding(sym) {
+    if (!sym) return;
+    setLedgerCollapsed(false);
+    var flt = $('pf_filter');
+    if (flt && flt.value) { flt.value = ''; applyRowFilter(); }
+    var host = $('pf_rows');
+    if (!host) return;
+    for (var i = 0; i < host.children.length; i++) {
+      var row = host.children[i];
+      var s = row.querySelector('.pf_sym');
+      if (s && s.value === sym) {
+        row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        row.classList.remove('pf-flash');
+        void row.offsetWidth;
+        row.classList.add('pf-flash');
+        setTimeout(function (el) { el.classList.remove('pf-flash'); }, 1400, row);
+        break;
+      }
+    }
+  }
+
   function wireBoard() {
     var b = $('pf_board');
     if (!b || b._wired) return;
     b._wired = true;
     b.addEventListener('click', function (e) {
       var s = e.target.closest && e.target.closest('[data-pfsort]');
-      if (s) sortRows(s.dataset.pfsort);
+      if (s) { sortRows(s.dataset.pfsort); return; }
+      var symEl = e.target.closest && e.target.closest('[data-pfsym]');
+      if (symEl) { jumpToHolding(symEl.dataset.pfsym); return; }
+      var jmp = e.target.closest && e.target.closest('[data-pfjump="xray"]');
+      if (jmp) {
+        var xr = $('pf_xray');
+        if (xr && !xr.hidden) xr.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
   }
 
@@ -1073,6 +1173,7 @@
     });
 
     paintBoard();
+    applyRowFilter();
     loadQuotes(false);
     saveDraft();
   }
@@ -1325,23 +1426,73 @@
     return !!entry && (!entry.owner || entry.owner === me());
   }
 
+  function closeManage() {
+    var m = $('pf_manage') || document.querySelector('.pf-manage');
+    if (m) m.open = false;
+  }
+
   function refreshSaved() {
     var sel = $('pf_saved');
     if (!sel) return;
     var store = readStore();
     var names = Object.keys(store).filter(function (n) { return offered(store[n]); }).sort();
+    // If activeName was cleared across a page reload, match the current rows against saved snapshots
+    if (!state.activeName && names.length) {
+      var curSig = signature(collect());
+      if (curSig !== '[]') {
+        for (var k = 0; k < names.length; k++) {
+          var cand = (store[names[k]].rows || []).filter(function (r) { return r.symbol && Number(r.qty) > 0; }).map(function (r) {
+            return { symbol: r.symbol, qty: Number(r.qty), buy_price: r.buy === '' || r.buy == null ? null : Number(r.buy), buy_date: r.date || null };
+          });
+          if (signature(cand) === curSig) { state.activeName = names[k]; break; }
+        }
+      }
+    }
     if (names.indexOf(state.activeName) === -1) state.activeName = null;
     sel.innerHTML = '<option value="">Saved portfolios\u2026</option>' +
       names.map(function (n) {
         return '<option value="' + esc(n) + '"' +
                (n === state.activeName ? ' selected' : '') + '>' + esc(n) + '</option>';
       }).join('');
+    var active = state.activeName || '';
     var del = $('pf_delete');
-    if (del) del.disabled = !state.activeName;
+    if (del) del.disabled = !active;
+    var ren = $('pf_rename');
+    if (ren) ren.disabled = !active;
+    var delSub = $('pf_delete_sub');
+    if (delSub) delSub.textContent = active ? ('Remove "' + active + '" from saved list') : 'Select a saved portfolio first';
+    var renSub = $('pf_rename_sub');
+    if (renSub) renSub.textContent = active ? ('Rename "' + active + '"') : 'Select a saved portfolio first';
+    var mSub = $('pf_manage_sub');
+    if (mSub) mSub.textContent = active ? ('Active: "' + active + '"') : 'Organise, export, or reset your holdings list';
+    var mg = $('pf_manage');
+    if (mg) mg.classList.toggle('has-active', !!active);
     // A picker with nothing in it is one more control to puzzle over.
     sel.hidden = !names.length;
     var lab = document.querySelector('label[for="pf_saved"]');
     if (lab) lab.hidden = !names.length;
+  }
+
+  function renameSaved() {
+    var sel = $('pf_saved');
+    var oldName = state.activeName || (sel && sel.value) || '';
+    if (!oldName) return;
+    var next = prompt('Rename "' + oldName + '" to:', oldName);
+    if (!next) return;
+    next = next.trim().slice(0, 40);
+    if (!next || next === oldName) { closeManage(); return; }
+    var store = readStore();
+    if (!store[oldName]) return;
+    store[next] = store[oldName];
+    delete store[oldName];
+    if (!writeStore(store)) {
+      note('Could not rename: browser storage is blocked.', 'warn');
+      return;
+    }
+    state.activeName = next;
+    refreshSaved();
+    closeManage();
+    note('Renamed portfolio to "' + next + '".', 'good');
   }
 
   function saveCurrent() {
@@ -1392,21 +1543,28 @@
   }
 
   function deleteSaved() {
-    if (!state.activeName) return;
-    if (!confirm('Delete "' + state.activeName + '"? This cannot be undone.')) return;
+    var sel = $('pf_saved');
+    var name = state.activeName || (sel && sel.value) || '';
+    if (!name) return;
+    if (!confirm('Delete saved portfolio "' + name + '"? This cannot be undone.')) return;
     var store = readStore();
-    delete store[state.activeName];
+    delete store[name];
     writeStore(store);
     state.activeName = null;
     refreshSaved();
-    note('Deleted.', '');
+    closeManage();
+    note('Deleted saved portfolio "' + name + '". Rows remain in the editor — use Clear holdings to empty.', 'good');
   }
 
   /* ── 6. ANALYSIS ────────────────────────────────────────────────────────── */
 
   function setBusy(on, msg) {
     var btn = $('pf_go');
-    if (btn) { btn.disabled = on; btn.textContent = on ? 'Analysing\u2026' : 'Analyse portfolio'; }
+    if (btn) {
+      btn.disabled = on;
+      btn.classList.toggle('is-busy', !!on);
+      btn.textContent = on ? 'Analysing\u2026' : 'Analyse portfolio';
+    }
     var st = $('pf_state');
     if (st) {
       st.style.display = on || msg ? 'block' : 'none';
@@ -1763,6 +1921,7 @@
         onFull: function () { setFull(true, 'xray'); }
       });
     }
+    paintBoard();
     var told = !!(window.PortfolioStory && $('pf_story') &&
                   window.PortfolioStory.mount($('pf_story'), d, { onFull: function (from) { setFull(true, from); } }));
     if ($('pf_story')) $('pf_story').hidden = !(told && storyOpen);
@@ -2232,20 +2391,46 @@
     URL.revokeObjectURL(a.href);
   }
 
+  function exportHoldingsCSV() {
+    if (state.report) { exportCSV(); return; }
+    var F = figures();
+    var rows = F.rows.filter(function (f) { return f.r.symbol; });
+    if (!rows.length) { note('Add at least one holding before exporting.', 'warn'); closeManage(); return; }
+    var lines = [['Symbol', 'Qty', 'AvgCost', 'BuyDate', 'LivePrice', 'Value', 'PnL'].join(',')];
+    rows.forEach(function (f) {
+      lines.push([
+        csvCell(f.r.symbol), f.qty || '', f.buy === null ? '' : f.buy, csvCell(f.r.date || ''),
+        f.ltp === null ? '' : f.ltp, f.value === null ? '' : f.value.toFixed(2),
+        f.pl === null ? '' : f.pl.toFixed(2)
+      ].join(','));
+    });
+    var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'altaha-holdings-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    closeManage();
+    note('Exported ' + rows.length + ' holdings to CSV.', 'good');
+  }
+
   /* ── 10. INIT ───────────────────────────────────────────────────────────── */
 
   /* One empty row, and nothing left on the page describing the list that
      was there: not its report, its story or its plan. */
   function emptyTable() {
-    state.rows = []; state.activeName = null;
+    state.rows = []; state.activeName = null; state.report = null; boardAnimated = false;
     // A review still running is of the list that has just gone: without this
     // its report was drawn under an empty table a few seconds later.
     state.request += 1;
     clearTimeout(state.pollTimer);
     setBusy(false, '');
     try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+    var flt = $('pf_filter'); if (flt) flt.value = '';
+    setLedgerCollapsed(false);
     addRow(); refreshSaved(); clearNote();
     var rep = $('pf_report'); if (rep) rep.style.display = 'none';
+    var act = $('pf_reportact'); if (act) act.style.display = 'none';
     if (window.PortfolioXRay) window.PortfolioXRay.destroy($('pf_xray'));
     if (window.PortfolioStory) window.PortfolioStory.destroy($('pf_story'));
     if (window.PortfolioPlan) window.PortfolioPlan.destroy($('pf_plan'));
@@ -2271,6 +2456,9 @@
     $('pf_addrow').addEventListener('click', function () {
       // The new line is at the bottom of a list that may be long: bring it to
       // the reader and put the cursor in it.
+      setLedgerCollapsed(false);
+      var flt = $('pf_filter');
+      if (flt && flt.value) { flt.value = ''; applyRowFilter(); }
       if (!addRow()) return;
       var rows = document.querySelectorAll('#pf_rows .pfrow');
       var last = rows[rows.length - 1];
@@ -2392,13 +2580,38 @@
 
     $('pf_save').addEventListener('click', saveCurrent);
     $('pf_delete').addEventListener('click', deleteSaved);
+    if ($('pf_rename')) $('pf_rename').addEventListener('click', renameSaved);
+    if ($('pf_export_quick')) $('pf_export_quick').addEventListener('click', exportHoldingsCSV);
     $('pf_saved').addEventListener('change', function () { loadSaved(this.value); });
     $('pf_clear').addEventListener('click', function () {
       if (!confirm('Clear all rows?')) return;
       emptyTable();
+      closeManage();
+      queueAccountSave();
+      note('All holdings cleared.', 'good');
     });
     var exp = $('pf_export');
     if (exp) exp.addEventListener('click', exportCSV);
+
+    // Click-outside & Escape auto-close for the animated Manage Portfolio popover
+    document.addEventListener('click', function (ev) {
+      var mg = $('pf_manage');
+      if (mg && mg.open && !mg.contains(ev.target)) mg.open = false;
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') closeManage();
+    });
+
+    // Holdings live filter & 1-click collapse toggle
+    var fltInp = $('pf_filter');
+    if (fltInp) fltInp.addEventListener('input', applyRowFilter);
+    var togBtn = $('pf_ledger_toggle');
+    if (togBtn) {
+      togBtn.addEventListener('click', function () {
+        var sec = $('pf_ledger_sec');
+        setLedgerCollapsed(!(sec && sec.classList.contains('is-collapsed')));
+      });
+    }
 
     var policy = readPolicy() || {};
     var panel = el('details','pi-policy');

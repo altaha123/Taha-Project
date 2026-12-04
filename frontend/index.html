@@ -189,11 +189,11 @@
 </template>
 <template id="later-2">
 <link rel="stylesheet" href="patterns.css">
-<link rel="stylesheet" href="portfolio.css?v=20261202-table">
+<link rel="stylesheet" href="portfolio.css?v=20261204-dash">
 <link rel="stylesheet" href="portfolio-intelligence.css">
 <link rel="stylesheet" href="portfolio-story.css">
 <link rel="stylesheet" href="portfolio-plan.css?v=20261204-xray">
-<link rel="stylesheet" href="portfolio-xray.css?v=20261204-xray">
+<link rel="stylesheet" href="portfolio-xray.css?v=20261204-dash">
 </template>
 <template id="later-3">
 <link rel="stylesheet" href="share.css">
@@ -228,8 +228,8 @@
 <script src="portfolio-intelligence.js" defer></script>
 <script src="portfolio-story.js" defer></script>
 <script src="portfolio-plan.js?v=20261204-xray" defer></script>
-<script src="portfolio-xray.js?v=20261204-xray" defer></script>
-<script src="portfolio.js?v=20261204-xray" defer></script>
+<script src="portfolio-xray.js?v=20261204-dash" defer></script>
+<script src="portfolio.js?v=20261204-dash" defer></script>
 </template>
 <template id="later-10">
 <script src="scoring.js" defer></script>
@@ -1931,8 +1931,48 @@
 
 
 
-    <div class="psec">
-      <div class="lh"><h3>Your holdings</h3><span id="pf_count">Max 50 per analysis</span></div>
+    <div class="psec pf-cmd-sec">
+      <div class="pf-cmd-top">
+        <div class="pf-cmd-title">
+          <div class="lh"><h3>Portfolio dashboard</h3><span id="pf_count">Max 50 per analysis</span></div>
+        </div>
+        <div class="pf-cmd-actions">
+          <details class="pf-manage" id="pf_manage">
+            <summary>
+              <svg class="pf-m-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              <span>Manage portfolio</span>
+              <svg class="pf-m-chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            </summary>
+            <div class="pf-manage-menu">
+              <div class="pf-manage-head">
+                <b>Manage portfolio</b>
+                <span id="pf_manage_sub">Organise, export, or reset your holdings list</span>
+              </div>
+              <div class="pf-manage-list">
+                <button class="pf-m-item" type="button" id="pf_rename" disabled>
+                  <span class="pf-m-badge" aria-hidden="true">✎</span>
+                  <span class="pf-m-copy"><b>Rename saved portfolio</b><small id="pf_rename_sub">Select a saved portfolio first</small></span>
+                </button>
+                <button class="pf-m-item" type="button" id="pf_export_quick">
+                  <span class="pf-m-badge" aria-hidden="true">↓</span>
+                  <span class="pf-m-copy"><b>Export holdings to CSV</b><small>Download your current rows &amp; prices</small></span>
+                </button>
+                <div class="pf-manage-sep" role="separator"></div>
+                <button class="pf-m-item danger" type="button" id="pf_clear">
+                  <span class="pf-m-badge" aria-hidden="true">⌫</span>
+                  <span class="pf-m-copy"><b>Clear holdings</b><small>Reset the editor to a fresh blank table</small></span>
+                </button>
+                <button class="pf-m-item danger" type="button" id="pf_delete" disabled>
+                  <span class="pf-m-badge" aria-hidden="true">✕</span>
+                  <span class="pf-m-copy"><b>Delete saved portfolio</b><small id="pf_delete_sub">Select a saved portfolio first</small></span>
+                </button>
+              </div>
+            </div>
+          </details>
+          <button id="pf_go" type="button">Analyse portfolio</button>
+        </div>
+      </div>
+
       <div class="pf-workspace">
         <div class="pf-savebar">
           <label for="pf_saved">Your portfolios</label>
@@ -1965,30 +2005,18 @@
           <a class="pfbtn" id="pf_tmpl" download="altaha-portfolio-template.csv">Download CSV template</a>
         </details>
       </div>
-      <div id="pf_mapper" class="pfmapper"></div>
-      <!-- What the holdings are worth now, the profit, today's move and how
-           the money is split (portfolio.js, paintSummary). -->
-      <div id="pf_board" class="pf-board" hidden></div>
-      <div class="pfhead" aria-hidden="true"><span></span><span>Stock</span><span>Qty</span><span>Avg cost</span><span>Price</span><span class="h-val">Value</span><span class="h-pl">P&amp;L</span><span class="h-trend">30 days</span><span></span></div>
-      <div id="pf_rows"></div>
-      <div class="brun" style="margin-top:18px">
-        <button id="pf_go" type="button">Analyse portfolio</button>
-        <span class="brun-note" id="pf_note"></span>
+      <div class="brun pf-status-strip">
+        <span class="brun-note" id="pf_note" role="status" aria-live="polite"></span>
       </div>
-      <details class="pf-manage">
-        <summary>Manage holdings</summary>
-        <p>Clear the editor or delete the selected saved portfolio.</p>
-        <div class="pfinrow">
-          <button class="pfbtn ghost" type="button" id="pf_clear">Clear holdings</button>
-          <button class="pfbtn ghost" type="button" id="pf_delete" disabled>Delete saved portfolio</button>
-        </div>
-      </details>
       <div class="state" id="pf_state" style="display:none"></div>
+      <div id="pf_mapper" class="pfmapper"></div>
+      <!-- Animated Wealth Bento Dashboard (portfolio.js, paintSummary). -->
+      <div id="pf_board" class="pf-board" hidden></div>
     </div>
 
-    <!-- The review opens on the Portfolio X-Ray Command Hub & Action Plan
-         (portfolio-xray.js + portfolio-plan.js). The story and full report wait
-         behind one button each, closed until asked for. -->
+    <!-- The review opens right under your Wealth Dashboard: Portfolio X-Ray
+         Command Hub & Action Plan (portfolio-xray.js + portfolio-plan.js).
+         The story and full report wait behind one button each. -->
     <section id="pf_xray" class="pf-xray-host" hidden aria-label="Portfolio X-Ray &amp; Interactive Lab"></section>
     <section id="pf_plan" class="pf-plan-host" hidden aria-label="Your action plan"></section>
     <div class="pf-fullbar" id="pf_fullbar" hidden>
@@ -2002,6 +2030,23 @@
       <button class="pfbtn primary" type="button" id="pf_dl">Download report</button>
       <button class="pfbtn" type="button" id="pf_print">Print / Save as PDF</button>
       <button class="pfbtn ghost" type="button" id="pf_export">Export CSV</button>
+    </div>
+
+    <div class="psec pf-ledger-sec" id="pf_ledger_sec">
+      <div class="pf-ledger-bar">
+        <div class="pf-ledger-title">
+          <h4>Holdings editor</h4>
+          <span id="pf_ledger_sub">Click any figure to edit inline · live quotes refresh automatically</span>
+        </div>
+        <div class="pf-ledger-tools">
+          <input type="search" id="pf_filter" class="pf-filter" placeholder="Filter stocks…" aria-label="Filter holdings by symbol or name">
+          <button type="button" class="pfbtn pf-collapse-btn" id="pf_ledger_toggle" aria-expanded="true" aria-controls="pf_ledger_body">Collapse list</button>
+        </div>
+      </div>
+      <div id="pf_ledger_body" class="pf-ledger-body">
+        <div class="pfhead" aria-hidden="true"><span></span><span>Stock</span><span>Qty</span><span>Avg cost</span><span>Price</span><span class="h-val">Value</span><span class="h-pl">P&amp;L</span><span class="h-trend">30 days</span><span></span></div>
+        <div id="pf_rows"></div>
+      </div>
     </div>
   </div><!-- /view-portfolio -->
 

@@ -529,23 +529,45 @@
 /* "Do you already hold stocks?" and the account strip: plain cards. */
 #view-portfolio .pffork{ padding:var(--card-pad); margin:0 0 var(--sp-6); border:1px solid var(--border); border-radius:var(--r-card); background:var(--surface) }
 #view-portfolio .pffork h3{ font:600 var(--fs-h3)/var(--lh-h3) var(--font-sans); letter-spacing:normal }
-#view-portfolio .pf-import-options, #view-portfolio .pf-manage{ margin-top:20px; color:var(--pf-editor-muted); font:400 var(--fs-small)/var(--lh-body) var(--font-sans) }
-#view-portfolio .pf-import-options summary, #view-portfolio .pf-manage summary{ cursor:pointer; min-height:44px; padding:12px 0; color:var(--text-secondary) }
-#view-portfolio .pf-manage{ border-top:1px solid var(--border); padding-top:12px }
-#view-portfolio .brun{ display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding-top:8px }
-/* The primary action: accent fill, pill, 40px. */
-#view-portfolio #pf_go{ height:var(--control-h); min-height:0; padding:0 var(--sp-6); border:1px solid transparent; border-radius:var(--r-pill);
-  background:var(--accent); color:var(--on-accent); font:500 var(--fs-body)/var(--lh-none) var(--font-sans); letter-spacing:0; text-transform:none; box-shadow:none }
-#view-portfolio #pf_go:hover:not(:disabled){ background:var(--accent-hover); opacity:1; transform:none }
-#view-portfolio .brun-note{ font:400 var(--fs-small)/var(--lh-small) var(--font-sans); letter-spacing:normal; text-transform:none; color:var(--text-muted) }
+#view-portfolio .pf-import-options{ margin-top:8px; color:var(--pf-editor-muted); font:400 var(--fs-small)/var(--lh-body) var(--font-sans) }
+#view-portfolio .pf-import-options summary{ cursor:pointer; min-height:36px; padding:8px 0; color:var(--text-secondary) }
+#view-portfolio .brun{ display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding-top:4px }
+#view-portfolio .pf-status-strip:empty, #view-portfolio .pf-status-strip:has(#pf_note:empty){ display:none }
+/* The primary action: accent pill with subtle animated sheen sweep & busy pulse. */
+#view-portfolio #pf_go{
+  position:relative; overflow:hidden;
+  display:inline-flex; align-items:center; justify-content:center; gap:8px;
+  height:var(--control-h); min-height:0; padding:0 var(--sp-6);
+  border:1px solid transparent; border-radius:var(--r-pill);
+  background:var(--accent); color:var(--on-accent);
+  font:600 var(--fs-body)/var(--lh-none) var(--font-sans); letter-spacing:0; text-transform:none;
+  box-shadow:var(--shadow-raised); cursor:pointer;
+  transition:transform var(--t-fast) var(--ease-soft), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+#view-portfolio #pf_go::after{
+  content:""; position:absolute; top:0; bottom:0; left:-70%; width:50%;
+  background:linear-gradient(105deg, transparent, color-mix(in srgb, var(--on-accent) 20%, transparent), transparent);
+  transform:skewX(-18deg); pointer-events:none;
+  animation:pfSheen 4.4s var(--ease) infinite;
+}
+#view-portfolio #pf_go:hover:not(:disabled){
+  background:var(--accent-hover); transform:translateY(-1px);
+  box-shadow:0 6px 18px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+#view-portfolio #pf_go:active:not(:disabled){ transform:translateY(0) scale(.98) }
+#view-portfolio #pf_go.is-busy{ animation:pfPulseRing 1.4s var(--ease) infinite }
+#view-portfolio .brun-note{ font:500 var(--fs-small)/var(--lh-small) var(--font-sans); letter-spacing:normal; text-transform:none; color:var(--text-muted) }
 #view-portfolio .brun-note.warn{ color:var(--loss) } #view-portfolio .brun-note.good{ color:var(--gain) }
 #view-portfolio :where(button,a,summary,select,textarea):focus-visible{ outline:2px solid var(--focus-ring); outline-offset:3px }
 @media(max-width:780px){
-  #view-portfolio #pf_go{ width:100% }
+  #view-portfolio .pf-cmd-top{ flex-direction:column; align-items:stretch }
+  #view-portfolio .pf-cmd-actions{ width:100%; justify-content:space-between }
+  #view-portfolio #pf_go{ flex:1 1 auto }
+  #view-portfolio .pf-manage-menu{ left:0; right:auto }
   #view-portfolio .brun-note{ width:100% }
 }
 @media print{
-  #view-portfolio .pf-workspace, #view-portfolio .pf-manage{ display:none }
+  #view-portfolio .pf-workspace, #view-portfolio .pf-manage, #view-portfolio .pf-ledger-tools{ display:none }
 }
 
 /* ══ Holdings ledger (portfolio.js, section 3a) ═══════════════════════════
@@ -560,40 +582,209 @@
 #view-portfolio .lh{ margin-bottom:16px; justify-content:flex-start }
 #view-portfolio .lh > #pf_count{ margin-left:auto }
 
+/* ══ Top Executive Command Bar + Animated Manage Portfolio Popover ═════════ */
+#view-portfolio .pf-cmd-sec{ margin-bottom:var(--sp-5) }
+#view-portfolio .pf-cmd-top{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:12px 16px; padding-bottom:var(--sp-4); margin-bottom:var(--sp-4);
+  border-bottom:1px solid var(--border);
+}
+#view-portfolio .pf-cmd-title{ min-width:0; flex:1 1 240px }
+#view-portfolio .pf-cmd-title .lh{ margin:0; padding:0; border:0; align-items:center; gap:12px }
+#view-portfolio .pf-cmd-title #pf_count{
+  margin-left:0; padding:4px 10px; border-radius:var(--r-pill);
+  background:var(--surface-raised); border:1px solid var(--border);
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans);
+  letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-secondary);
+}
+#view-portfolio .pf-cmd-actions{ display:flex; align-items:center; gap:10px; flex-wrap:wrap }
+
+/* Animated Manage Portfolio popover button & spring drawer */
+#view-portfolio .pf-manage{ position:relative; margin:0 }
+#view-portfolio .pf-manage > summary{
+  list-style:none; cursor:pointer;
+  display:inline-flex; align-items:center; gap:8px;
+  height:var(--control-h); padding:0 var(--sp-4);
+  border:1px solid var(--border-strong); border-radius:var(--r-pill);
+  background:var(--surface-raised); color:var(--text-primary);
+  font:500 var(--fs-small)/var(--lh-none) var(--font-sans);
+  transition:transform var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-manage > summary::-webkit-details-marker{ display:none }
+#view-portfolio .pf-manage > summary:hover{
+  border-color:var(--highlight); background:var(--surface);
+  transform:translateY(-1px); box-shadow:var(--shadow-raised);
+}
+#view-portfolio .pf-manage[open] > summary{
+  border-color:var(--highlight); background:var(--highlight-subtle); color:var(--highlight-text);
+}
+#view-portfolio .pf-manage.has-active > summary::before{
+  content:""; width:7px; height:7px; border-radius:var(--r-pill);
+  background:var(--highlight); flex:none;
+}
+#view-portfolio .pf-m-ico{ transition:transform var(--t) var(--ease-soft); color:var(--highlight-text) }
+#view-portfolio .pf-manage > summary:hover .pf-m-ico,
+#view-portfolio .pf-manage[open] > summary .pf-m-ico{ transform:rotate(90deg) }
+#view-portfolio .pf-m-chev{ transition:transform var(--t) var(--ease-soft); opacity:.72 }
+#view-portfolio .pf-manage[open] > summary .pf-m-chev{ transform:rotate(180deg); opacity:1 }
+
+#view-portfolio .pf-manage-menu{
+  position:absolute; right:0; top:calc(100% + 8px); z-index:45;
+  width:min(316px, calc(100vw - 32px));
+  background:var(--surface); border:1px solid var(--border-strong);
+  border-radius:var(--r-card); box-shadow:var(--shadow-raised);
+  padding:var(--sp-2); transform-origin:top right;
+  animation:pfPopIn 220ms var(--ease-soft) both;
+}
+#view-portfolio .pf-manage-head{
+  padding:var(--sp-2) var(--sp-3) var(--sp-3);
+  border-bottom:1px solid var(--border); margin-bottom:var(--sp-1);
+}
+#view-portfolio .pf-manage-head b{ display:block; font:600 var(--fs-small)/var(--lh-small) var(--font-sans); color:var(--text-primary) }
+#view-portfolio .pf-manage-head span{ display:block; margin-top:2px; font:400 var(--fs-label)/var(--lh-label) var(--font-sans); color:var(--text-muted) }
+#view-portfolio .pf-manage-list{ display:flex; flex-direction:column; gap:2px }
+#view-portfolio .pf-manage-sep{ height:1px; background:var(--border); margin:4px var(--sp-2) }
+#view-portfolio .pf-m-item{
+  display:flex; align-items:center; gap:10px; width:100%; text-align:left;
+  padding:8px var(--sp-3); border:0; border-radius:var(--r-control);
+  background:transparent; color:var(--text-primary); cursor:pointer;
+  font-family:var(--font-sans);
+  transition:background var(--t-fast) var(--ease), transform var(--t-fast) var(--ease-soft);
+}
+#view-portfolio .pf-m-item:hover:not(:disabled){ background:var(--surface-raised); transform:translateX(2px) }
+#view-portfolio .pf-m-item:disabled{ opacity:.42; cursor:not-allowed }
+#view-portfolio .pf-m-badge{
+  width:28px; height:28px; border-radius:var(--r-control); flex:none;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--surface-raised); border:1px solid var(--border);
+  font-size:var(--fs-small); color:var(--text-secondary);
+  transition:background var(--t-fast) var(--ease), color var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-m-item:hover:not(:disabled) .pf-m-badge{
+  background:var(--highlight-subtle); border-color:var(--highlight); color:var(--highlight-text);
+}
+#view-portfolio .pf-m-copy{ min-width:0; flex:1 }
+#view-portfolio .pf-m-copy b{ display:block; font:500 var(--fs-small)/var(--lh-small) var(--font-sans); color:var(--text-primary) }
+#view-portfolio .pf-m-copy small{ display:block; font:400 var(--fs-label)/var(--lh-label) var(--font-sans); color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#view-portfolio .pf-m-item.danger:hover:not(:disabled){ background:var(--loss-bg) }
+#view-portfolio .pf-m-item.danger:hover:not(:disabled) .pf-m-copy b{ color:var(--loss) }
+#view-portfolio .pf-m-item.danger:hover:not(:disabled) .pf-m-badge{ background:var(--surface); border-color:var(--loss); color:var(--loss) }
+
 /* Toolbar: saved portfolios and Save on the left, Add and Import on the right. */
-#view-portfolio .pf-workspace{ display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px 16px; margin-bottom:20px }
-#view-portfolio .pf-savebar{ display:flex; align-items:flex-end; gap:8px; flex:1 1 360px; min-width:0; flex-wrap:wrap }
+#view-portfolio .pf-workspace{ display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px 16px; margin-bottom:14px }
+#view-portfolio .pf-savebar{ display:flex; align-items:flex-end; gap:8px; flex:1 1 320px; min-width:0; flex-wrap:wrap }
 #view-portfolio .pf-savebar > label{ width:100%; font:500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted) }
 #view-portfolio .pf-savebar .pfsel{ flex:1 1 200px; width:auto }
 #view-portfolio .pf-entrybar{ display:flex; flex-wrap:wrap; gap:8px; margin:0 }
 #view-portfolio .pf-import-options{ flex:1 1 100%; margin-top:0 }
-#view-portfolio .pf-import-options summary{ min-height:36px; padding:8px 0 }
+#view-portfolio .pf-import-options summary{ min-height:32px; padding:6px 0 }
+#view-portfolio .pfbtn{ transition:transform var(--t-fast) var(--ease-soft), background var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease) }
+#view-portfolio .pfbtn:hover:not(:disabled){ transform:translateY(-1px) }
 
-/* The board: the hero metrics. A raised panel inside the editor card, each
-   figure in Fraunces with its label above and its change beneath. */
-#view-portfolio .pf-board{ margin:0 0 var(--sp-6); padding:var(--card-pad); border:1px solid var(--border); border-radius:var(--r-card); color:var(--text-primary);
-  background:var(--surface-raised); box-shadow:none }
+/* ══ Animated Wealth Bento Dashboard (#pf_board) ═══════════════════════════ */
+#view-portfolio .pf-board{
+  margin:var(--sp-4) 0 0; padding:var(--sp-5);
+  border:1px solid var(--border); border-radius:var(--r-card); color:var(--text-primary);
+  background:var(--surface-raised); box-shadow:none;
+}
 #view-portfolio .pf-board[hidden]{ display:none }
-#view-portfolio .pf-stats{ display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:var(--sp-6) var(--sp-8) }
-#view-portfolio .pf-stat{ min-width:0 }
-#view-portfolio .pf-stat > span{ display:block; font:500 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted) }
-#view-portfolio .pf-stat b{ display:block; margin-top:var(--sp-2); font:400 var(--fs-display)/var(--lh-display) var(--font-display); letter-spacing:var(--ls-heading); font-variant-numeric:tabular-nums lining-nums; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#view-portfolio .pf-stats{ display:grid; grid-template-columns:repeat(auto-fit,minmax(185px,1fr)); gap:var(--sp-3) }
+@container pfed (min-width: 780px){
+  #view-portfolio .pf-stats{ grid-template-columns:repeat(4, minmax(0, 1fr)) }
+}
+#view-portfolio .pf-stat{
+  position:relative; overflow:hidden; min-width:0;
+  padding:var(--sp-4) var(--sp-5); border-radius:var(--r-card);
+  background:var(--surface); border:1px solid var(--border);
+  transition:transform var(--t-fast) var(--ease-soft), box-shadow var(--t-fast) var(--ease), border-color var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-board.is-entering .pf-stat{ animation:pfCardIn 380ms var(--ease-soft) both }
+#view-portfolio .pf-board.is-entering .pf-stat:nth-child(2){ animation-delay:45ms }
+#view-portfolio .pf-board.is-entering .pf-stat:nth-child(3){ animation-delay:90ms }
+#view-portfolio .pf-board.is-entering .pf-stat:nth-child(4){ animation-delay:135ms }
+#view-portfolio .pf-stat:hover{ transform:translateY(-2px); box-shadow:var(--shadow-raised); border-color:var(--border-strong) }
+#view-portfolio .pf-stat::before{
+  content:""; position:absolute; top:0; left:0; right:0; height:3px;
+  background:var(--border-strong);
+}
+#view-portfolio .pf-stat-main::before{ background:var(--accent) }
+#view-portfolio .pf-stat.is-up{ background:color-mix(in srgb, var(--gain-bg) 38%, var(--surface)); border-color:color-mix(in srgb, var(--gain) 28%, var(--border)) }
+#view-portfolio .pf-stat.is-up::before{ background:var(--gain) }
+#view-portfolio .pf-stat.is-dn{ background:color-mix(in srgb, var(--loss-bg) 38%, var(--surface)); border-color:color-mix(in srgb, var(--loss) 28%, var(--border)) }
+#view-portfolio .pf-stat.is-dn::before{ background:var(--loss) }
+#view-portfolio .pf-stat > span{ display:inline-flex; align-items:center; gap:6px; font:600 var(--fs-label)/var(--lh-label) var(--font-sans); letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted) }
+#view-portfolio .pf-stat b{ display:block; margin-top:var(--sp-2); font:500 var(--fs-h1)/var(--lh-h1) var(--font-display); letter-spacing:var(--ls-heading); font-variant-numeric:tabular-nums lining-nums; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#view-portfolio .pf-stat-main b{ font:400 var(--fs-display)/var(--lh-display) var(--font-display) }
 #view-portfolio .pf-stat small{ display:block; margin-top:var(--sp-2); font:500 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-secondary) }
 #view-portfolio .pf-stat em{ font-style:normal }
 #view-portfolio .pf-board .up{ color:var(--gain) } #view-portfolio .pf-board .dn{ color:var(--loss) }
 #view-portfolio .pf-stat :is(b, small).up::before, #view-portfolio .pf-live small.up::before{ content:"\25B2\00A0"; display:inline-block;transform:scale(.72);transform-origin:left center }
 #view-portfolio .pf-stat :is(b, small).dn::before, #view-portfolio .pf-live small.dn::before{ content:"\25BC\00A0"; display:inline-block;transform:scale(.72);transform-origin:left center }
-/* On a 40px figure the arrow is drawn at half size; the room the glyph leaves is the gap. */
-#view-portfolio .pf-stat b.up::before{ content:"\25B2"; transform:scale(.5) }
-#view-portfolio .pf-stat b.dn::before{ content:"\25BC"; transform:scale(.5) }
-#view-portfolio .pf-strip{ display:flex; height:8px; margin-top:var(--sp-6); border-radius:var(--r-xs); overflow:hidden; background:var(--wash-strong); gap:2px }
-#view-portfolio .pf-strip i{ display:block; min-width:3px; height:100% }
-#view-portfolio .pf-legend{ display:flex; flex-wrap:wrap; gap:8px var(--sp-4); margin-top:var(--sp-3); font:400 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-secondary) }
-#view-portfolio .pf-legend span{ display:inline-flex; align-items:center; gap:8px }
-#view-portfolio .pf-legend i{ width:8px; height:8px; border-radius:var(--r-xs); flex:none }
-#view-portfolio .pf-legend b{ font-weight:500; color:var(--text-primary) }
-#view-portfolio .pf-legend .pf-more{ color:var(--text-muted) }
-#view-portfolio .pf-boardfoot{ display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px var(--sp-6); margin-top:var(--sp-5); border-bottom:1px solid var(--border) }
+#view-portfolio .pf-stat b.up::before{ content:"\25B2"; transform:scale(.55) }
+#view-portfolio .pf-stat b.dn::before{ content:"\25BC"; transform:scale(.55) }
+#view-portfolio .pf-wl-bar{ display:flex; height:5px; margin-top:var(--sp-2); border-radius:var(--r-pill); overflow:hidden; gap:2px; background:var(--wash-strong) }
+#view-portfolio .pf-wl-bar i{ display:block; height:100%; border-radius:var(--r-pill); transition:width var(--t-slow) var(--ease-soft) }
+#view-portfolio .pf-wl-bar i.up{ background:var(--gain) }
+#view-portfolio .pf-wl-bar i.dn{ background:var(--loss) }
+#view-portfolio .pf-pulse-dot{
+  width:7px; height:7px; border-radius:var(--r-pill); background:var(--highlight);
+  display:inline-block; animation:pfBlink 2.2s ease-in-out infinite;
+}
+#view-portfolio .pf-stat.is-up .pf-pulse-dot{ background:var(--gain) }
+#view-portfolio .pf-stat.is-dn .pf-pulse-dot{ background:var(--loss) }
+
+/* Interactive 14px Segmented Allocation Ribbon + Clickable Legend + Spotlights */
+#view-portfolio .pf-strip-head{
+  display:flex; justify-content:space-between; align-items:center; gap:8px;
+  margin-top:var(--sp-5); font:500 var(--fs-label)/var(--lh-label) var(--font-sans);
+  letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted);
+}
+#view-portfolio .pf-strip-head b{ color:var(--text-secondary); font-weight:600 }
+#view-portfolio .pf-strip{
+  display:flex; height:14px; margin-top:var(--sp-2); border-radius:var(--r-pill);
+  overflow:hidden; background:var(--wash-strong); gap:2px; padding:2px;
+  transform-origin:left center;
+}
+#view-portfolio .pf-board.is-entering .pf-strip{ animation:pfRibbonIn 520ms var(--ease-soft) both }
+#view-portfolio .pf-strip i{
+  display:block; min-width:4px; height:100%; border-radius:var(--r-xs); cursor:pointer;
+  transition:transform var(--t-fast) var(--ease-soft), opacity var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-strip:hover i{ opacity:.55 }
+#view-portfolio .pf-strip i:hover{ opacity:1; transform:scaleY(1.25) }
+#view-portfolio .pf-legend{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:var(--sp-3); font:400 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-secondary) }
+#view-portfolio .pf-leg-chip{
+  display:inline-flex; align-items:center; gap:6px; padding:4px 10px;
+  border-radius:var(--r-pill); border:1px solid var(--border); background:var(--surface);
+  color:var(--text-secondary); font:400 var(--fs-label)/var(--lh-label) var(--font-sans); cursor:pointer;
+  transition:border-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease-soft), background var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-leg-chip:hover{ border-color:var(--highlight); background:var(--highlight-subtle); transform:translateY(-1px) }
+#view-portfolio .pf-leg-chip i{ width:8px; height:8px; border-radius:var(--r-pill); flex:none }
+#view-portfolio .pf-leg-chip b{ font-weight:600; color:var(--text-primary) }
+#view-portfolio .pf-legend .pf-more{ color:var(--text-muted); font-size:var(--fs-label); padding:0 4px }
+
+#view-portfolio .pf-spots{
+  display:flex; flex-wrap:wrap; gap:8px; margin-top:var(--sp-4); padding-top:var(--sp-3);
+  border-top:1px dashed var(--border);
+}
+#view-portfolio .pf-spot{
+  display:inline-flex; align-items:center; gap:8px; padding:6px 12px;
+  border-radius:var(--r-pill); border:1px solid var(--border); background:var(--surface);
+  font-family:var(--font-sans); cursor:pointer;
+  transition:transform var(--t-fast) var(--ease-soft), border-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-spot:hover{ transform:translateY(-1px); border-color:var(--border-strong); box-shadow:var(--shadow-raised) }
+#view-portfolio .pf-spot span{ font:500 var(--fs-label)/var(--lh-none) var(--font-sans); text-transform:uppercase; letter-spacing:var(--ls-label); color:var(--text-muted) }
+#view-portfolio .pf-spot b{ font:600 var(--fs-small)/var(--lh-none) var(--font-sans); color:var(--text-primary) }
+#view-portfolio .pf-spot.up{ border-color:color-mix(in srgb, var(--gain) 35%, var(--border)); background:var(--gain-bg) }
+#view-portfolio .pf-spot.up b{ color:var(--gain) }
+#view-portfolio .pf-spot.dn{ border-color:color-mix(in srgb, var(--loss) 35%, var(--border)); background:var(--loss-bg) }
+#view-portfolio .pf-spot.dn b{ color:var(--loss) }
+#view-portfolio .pf-spot.mri{ border-color:var(--accent); background:var(--accent); color:var(--on-accent); margin-left:auto }
+#view-portfolio .pf-spot.mri span, #view-portfolio .pf-spot.mri b{ color:var(--on-accent) }
+
+#view-portfolio .pf-boardfoot{ display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:12px var(--sp-6); margin-top:var(--sp-4); border-bottom:1px solid var(--border) }
 /* Sort: underline tabs. The chosen one is cognac with a 2px line, no fill. */
 #view-portfolio .pf-sort{ display:inline-flex; flex-wrap:wrap; gap:0 var(--sp-6) }
 #view-portfolio .pf-sort button{ min-height:40px; padding:var(--sp-3) 0; margin:0 0 -1px; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--text-secondary);
@@ -602,6 +793,58 @@
 #view-portfolio .pf-sort button[aria-pressed="true"]{ color:var(--highlight-text); border-bottom-color:var(--highlight) }
 #view-portfolio .pf-sort button:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px }
 #view-portfolio .pf-src{ padding-bottom:var(--sp-3); font:400 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-muted) }
+
+/* ══ Interactive Holdings Ledger Shell (filter + 1-click collapse) ═════════ */
+#view-portfolio .pf-ledger-sec{ margin-top:var(--sp-6) }
+#view-portfolio .pf-ledger-bar{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:10px 16px; margin-bottom:var(--sp-4);
+}
+#view-portfolio .pf-ledger-title h4{ margin:0; font:600 var(--fs-h3)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
+#view-portfolio .pf-ledger-title span{ display:block; margin-top:2px; font:400 var(--fs-small)/var(--lh-small) var(--font-sans); color:var(--text-muted) }
+#view-portfolio .pf-ledger-tools{ display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+#view-portfolio .pf-filter{
+  height:36px; width:190px; padding:0 var(--sp-3);
+  border:1px solid var(--border); border-radius:var(--r-pill);
+  background:var(--surface-raised); color:var(--text-primary);
+  font:400 var(--fs-small)/var(--lh-none) var(--font-sans);
+  transition:border-color var(--t-fast) var(--ease), width var(--t) var(--ease-soft), background var(--t-fast) var(--ease);
+}
+#view-portfolio .pf-filter:focus{ outline:none; border-color:var(--focus-ring); background:var(--surface); width:230px; box-shadow:var(--ring) }
+#view-portfolio .pf-collapse-btn{ min-height:36px; padding:0 var(--sp-4); border-radius:var(--r-pill); font-size:var(--fs-small) }
+#view-portfolio .pf-ledger-sec.is-collapsed .pf-ledger-bar{ margin-bottom:0 }
+#view-portfolio .pf-ledger-sec.is-collapsed .pf-ledger-body{ display:none }
+#view-portfolio .pfrow.pf-flash{ animation:pfRowFlash 1.3s var(--ease-soft) }
+
+@keyframes pfPopIn{
+  from{ opacity:0; transform:translateY(-6px) scale(.96) }
+  to{ opacity:1; transform:translateY(0) scale(1) }
+}
+@keyframes pfCardIn{
+  from{ opacity:0; transform:translateY(8px) }
+  to{ opacity:1; transform:translateY(0) }
+}
+@keyframes pfRibbonIn{
+  from{ transform:scaleX(.2); opacity:.4 }
+  to{ transform:scaleX(1); opacity:1 }
+}
+@keyframes pfSheen{
+  0%, 72%{ left:-70% }
+  100%{ left:130% }
+}
+@keyframes pfPulseRing{
+  0%{ box-shadow:0 0 0 0 color-mix(in srgb, var(--accent) 42%, transparent) }
+  70%{ box-shadow:0 0 0 10px transparent }
+  100%{ box-shadow:0 0 0 0 transparent }
+}
+@keyframes pfBlink{
+  0%, 100%{ opacity:1; transform:scale(1) }
+  50%{ opacity:.38; transform:scale(.82) }
+}
+@keyframes pfRowFlash{
+  0%{ background:var(--highlight-subtle); box-shadow:inset 3px 0 0 var(--highlight) }
+  100%{ background:transparent; box-shadow:inset 3px 0 0 transparent }
+}
 
 /* One header for every row. */
 #view-portfolio .pfhead,
@@ -796,9 +1039,14 @@ html[data-motion="off"] #view-portfolio .pf-av img{ animation:none }
   #view-portfolio .pf-entrybar > .pfbtn, #view-portfolio .pf-savebar .pfbtn{ flex:1; padding:0 var(--sp-3) }
 }
 
-@media (prefers-reduced-motion: reduce){ #view-portfolio .pfrow, #view-portfolio .pfrow input, #view-portfolio .pf-wbar, #view-portfolio .pfdel, #view-portfolio .pfacct-switch i, #view-portfolio .pfacct-switch i::after{ transition:none } }
+@media (prefers-reduced-motion: reduce){
+  #view-portfolio .pfrow, #view-portfolio .pfrow input, #view-portfolio .pf-wbar, #view-portfolio .pfdel, #view-portfolio .pfacct-switch i, #view-portfolio .pfacct-switch i::after,
+  #view-portfolio .pf-stat, #view-portfolio .pf-strip, #view-portfolio .pf-manage-menu, #view-portfolio #pf_go, #view-portfolio #pf_go::after, #view-portfolio .pf-pulse-dot{ transition:none; animation:none }
+}
 html[data-motion="off"] #view-portfolio .pfrow, html[data-motion="off"] #view-portfolio .pfrow input, html[data-motion="off"] #view-portfolio .pf-wbar,
-html[data-motion="off"] #view-portfolio .pfacct-switch i, html[data-motion="off"] #view-portfolio .pfacct-switch i::after{ transition:none }
+html[data-motion="off"] #view-portfolio .pfacct-switch i, html[data-motion="off"] #view-portfolio .pfacct-switch i::after,
+html[data-motion="off"] #view-portfolio .pf-stat, html[data-motion="off"] #view-portfolio .pf-strip, html[data-motion="off"] #view-portfolio .pf-manage-menu,
+html[data-motion="off"] #view-portfolio #pf_go, html[data-motion="off"] #view-portfolio #pf_go::after, html[data-motion="off"] #view-portfolio .pf-pulse-dot{ transition:none; animation:none }
 @media print{
   #view-portfolio .pf-board{ background:none }
   #view-portfolio .pf-sort, #view-portfolio .pfdel{ display:none }
