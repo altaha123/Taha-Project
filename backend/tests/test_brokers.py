@@ -386,13 +386,18 @@ def test_the_admin_routes_are_closed_without_a_key(fake, monkeypatch):
     assert R.admin_broker(key="k", x_admin_key=None)["halted"] is True
 
 
-def test_an_order_cut_off_mid_send_is_settled_not_left_sending(fake):
+def test_an_order_cut_off_mid_send_is_settled_not_left_sending(fake, monkeypatch):
     """The instance can die between writing the row and hearing from the
     broker. Ten minutes on, with no record at the broker, it was not placed."""
     import datetime as dt
     u, _ = connected()
     o = B.place_order(u, ticket())
-    old = (accounts._now() - dt.timedelta(minutes=11)).isoformat()
+    # Noon in India: "no record" settles an order only on the day it was sent,
+    # so the eleven minutes must not straddle midnight there.
+    noon = accounts._now().astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30))).replace(
+        hour=12, minute=0, second=0, microsecond=0).astimezone(dt.timezone.utc)
+    monkeypatch.setattr(B, "_now", lambda: noon)
+    old = (noon - dt.timedelta(minutes=11)).isoformat()
     conn = accounts._connect()
     with conn:
         conn.execute("UPDATE broker_orders SET status='sending', broker_order_id=NULL, created_at=? "
