@@ -225,7 +225,9 @@ def test_running_the_job_twice_does_not_mail_twice(main_mod, fresh, one_subscrib
     monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
     main_mod.run_daily_digest()
     again = main_mod.run_daily_digest()
-    assert again["sent"] == 0 and again["skipped"] == 1
+    # Somebody already mailed for the session is left out of the list itself,
+    # so the second run finds nobody to send to (not one person to skip).
+    assert again["sent"] == 0 and again["failed"] == 0 and again["recipients"] == 0
     assert len(fresh) == 1
 
 
@@ -352,7 +354,8 @@ def test_the_clock_sends_at_the_hour_and_only_once(main_mod, fresh, one_subscrib
     monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
     clock(main_mod, monkeypatch, SESSION + " 20:10")
     late = main_mod.run_daily_digest()
-    assert late["sent"] == 0 and late["skipped"] == 1 and len(fresh) == 1
+    assert late["sent"] == 0 and late["failed"] == 0 and late["recipients"] == 0
+    assert len(fresh) == 1
     # A call that is turned away does not write over the record of the send.
     clock(main_mod, monkeypatch, "2026-11-21 01:34")
     assert main_mod.run_daily_digest()["session"] is None
@@ -368,7 +371,8 @@ def test_a_restart_after_the_hour_still_sends(main_mod, fresh, one_subscriber, m
     # And a restart after the send (a fresh clock) mails nobody again.
     main_mod._digest_clock.update(day=None, tries=0, next_try=None, done=False)
     out = main_mod._digest_clock_tick()
-    assert out["sent"] == 0 and out["skipped"] == 1 and len(fresh) == 1
+    assert out["sent"] == 0 and out["failed"] == 0 and out["recipients"] == 0
+    assert len(fresh) == 1
 
 
 def test_the_clock_gives_up_on_a_day_with_no_session(main_mod, fresh, one_subscriber, monkeypatch):
