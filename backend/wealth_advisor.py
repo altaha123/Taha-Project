@@ -42,6 +42,7 @@ import datetime as dt
 import json
 import math
 import os
+import threading
 
 import wealth as W
 import wealth_mf as WMF
@@ -107,6 +108,24 @@ def _num(v):
 
 def _clamp(v, lo=0.0, hi=100.0):
     return max(lo, min(hi, float(v)))
+
+
+def long_term_from(buy) -> dt.date:
+    """The first day a lot bought on `buy` is long-term for Indian tax.
+
+    The law says held for MORE than twelve months, so the first anniversary
+    itself is still short-term: bought 4 Dec 2025, long-term from 5 Dec 2026.
+    A lot bought on 29 February completes its twelve months on 28 February."""
+    d = buy if isinstance(buy, dt.date) else W._d(buy)
+    try:
+        anniversary = d.replace(year=d.year + 1)
+    except ValueError:
+        anniversary = d.replace(year=d.year + 1, day=28)
+    return anniversary + dt.timedelta(days=1)
+
+
+def is_long_term(buy, on) -> bool:
+    return (on if isinstance(on, dt.date) else W._d(on)) >= long_term_from(buy)
 
 
 def _ter_drag_for(category: str) -> float:
@@ -290,20 +309,22 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
             if entry["score"] is None and _num(h.get("score")) is not None:
                 entry["score"] = _num(h.get("score"))
 
-            # Inspect FIFO lots for India 365-Day LTCG Tax Clock
+            # Inspect FIFO lots for India 365-Day LTCG Tax Clock. The 20% /
+            # 12.5% clock is the rule for shares and equity funds only: a debt,
+            # liquid, gold or overseas fund gets no clock and no STCG/LTCG label.
+            equity_taxed = (not is_mf) or WMF.is_equity_taxed(sym, h.get("sector"), h.get("name"))
             ltcg_soon = None
             all_long = True
             for lot in h.get("lots") or []:
-                ld = W._d(lot["date"])
-                days_held = (as_of_d - ld).days
-                if days_held < 365:
+                lt_from = long_term_from(lot["date"])
+                days_to_lt = (lt_from - as_of_d).days
+                if days_to_lt > 0:
                     all_long = False
-                days_to_lt = 365 - days_held
                 ltp_v = _num(h.get("ltp"))
-                if 1 <= days_to_lt <= LTCG_WINDOW_DAYS and ltp_v and lot.get("price"):
+                if equity_taxed and 1 <= days_to_lt <= LTCG_WINDOW_DAYS and ltp_v and lot.get("price"):
                     lot_gain = (ltp_v - float(lot["price"])) * float(lot["qty"])
                     if lot_gain > 2000.0:
-                        unlock_date = (ld + dt.timedelta(days=365)).isoformat()
+                        unlock_date = lt_from.isoformat()
                         tax_save = round(lot_gain * LTCG_SPREAD, 0)
                         if ltcg_soon is None or days_to_lt < ltcg_soon["days_left"]:
                             ltcg_soon = {
@@ -318,6 +339,7 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
                 "qty": _r(h.get("qty"), 4), "avg": _r(h.get("avg"), 2),
                 "value": _r(val, 2), "pnl": _r(pnl, 2), "pnl_pct": _r(h.get("pnl_pct"), 1),
                 "weight": _r(wt, 1), "all_long": all_long, "ltcg_soon": ltcg_soon,
+                "equity_taxed": equity_taxed,
             })
 
     all_syms = sorted(by_sym.keys())
@@ -512,8 +534,8 @@ def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, m
     elif sym_clocks:
         verdict = "TAX_WAIT"
         c0 = sym_clocks[0]
-        reasons.append(f"LTCG Tax Clock: {c0['client_name']}'s {c0['qty']:g} shares cross 365 days in {c0['days_left']} days ({c0['unlock_date']}).")
-        reasons.append(f"Holding past {c0['unlock_date']} drops tax from 20% STCG to 12.5% LTCG — saving ~{W._inr(c0['tax_saved'])} legally.")
+        reasons.append(f"LTCG Tax Clock: {c0['client_name']}'s {c0['qty']:g} shares turn long-term in {c0['days_left']} days (on {c0['unlock_date']}).")
+        reasons.append(f"Selling on or after {c0['unlock_date']} drops tax from 20% STCG to 12.5% LTCG — saving ~{W._inr(c0['tax_saved'])} legally.")
         action_headline = f"Hold {c0['days_left']} more days to unlock 12.5% LTCG and save {W._inr(c0['tax_saved'])}."
     elif (score is not None and score >= 68) or (has_good_news and pnl_pct >= 0):
         verdict = "ADD_CONVICTION"
@@ -585,7 +607,12 @@ def _analyze_mf(e, book_wt, pnl_pct, sym_clocks, eligible_non, client_mf_cats, m
     sym = e["symbol"]
     nm = e["name"] or sym
     cat = e["sector"] or "Mutual Fund"
-    is_reg = WMF.is_regular_plan(nm)
+    # Direct, Regular, or not known. A fund AMFI has no name for (the holding
+    # then shows as its bare MF:<code>) is not known: it must not be praised
+    # as a clean Direct plan, nor charged with a Regular plan's commission.
+    plan = WMF.plan_kind(sym, "" if nm == sym else nm)
+    is_reg = plan == "Regular"
+    equity_taxed = all(h.get("equity_taxed", True) for h in e["holders"])
     direct_twin = WMF.find_direct_counterpart(sym, nm) if is_reg else None
     drag = _ter_drag_for(cat) if is_reg else 0.0
     annual_save = round(e["total_value"] * drag, 0) if is_reg else 0.0
@@ -603,7 +630,8 @@ def _analyze_mf(e, book_wt, pnl_pct, sym_clocks, eligible_non, client_mf_cats, m
 
     reasons = []
     verdict = "CORE_HOLD"
-    action_headline = "Clean Direct-plan Mutual Fund — core compounding allocation."
+    action_headline = ("Clean Direct-plan Mutual Fund — core compounding allocation." if plan == "Direct"
+                       else "Mutual fund holding — plan type (Direct or Regular) not confirmed.")
 
     if is_reg and annual_save >= 500:
         verdict = "SWITCH_DIRECT"
@@ -611,7 +639,9 @@ def _analyze_mf(e, book_wt, pnl_pct, sym_clocks, eligible_non, client_mf_cats, m
         if direct_twin:
             reasons.append(f"Exact Direct counterpart found: {direct_twin['name']} ({direct_twin['symbol']} · NAV {W._inr(direct_twin['nav'])}).")
         long_ready = [h["name"] for h in e["holders"] if h["all_long"]]
-        if long_ready:
+        if not equity_taxed:
+            reasons.append("A switch is a sale for tax: check the exit load and the tax on the gain first (this fund is not taxed like shares); route all future SIPs to Direct immediately.")
+        elif long_ready:
             reasons.append(f"Zero exit load & LTCG-eligible right now for: {', '.join(long_ready[:3])}.")
         else:
             reasons.append("Check 12-month exit-load / STCG window before switching units; route all future SIPs to Direct immediately.")
@@ -627,16 +657,20 @@ def _analyze_mf(e, book_wt, pnl_pct, sym_clocks, eligible_non, client_mf_cats, m
     elif sym_clocks:
         verdict = "TAX_WAIT"
         c0 = sym_clocks[0]
-        reasons.append(f"LTCG Tax Clock: {c0['client_name']}'s units cross 365 days in {c0['days_left']} days ({c0['unlock_date']}), saving ~{W._inr(c0['tax_saved'])} in tax.")
+        reasons.append(f"LTCG Tax Clock: {c0['client_name']}'s units turn long-term in {c0['days_left']} days (on {c0['unlock_date']}), saving ~{W._inr(c0['tax_saved'])} in tax.")
         action_headline = f"Wait {c0['days_left']} days before redeeming to lock 12.5% LTCG."
     elif risk_mismatch:
         verdict = "TRIM_BOOK"
         reasons.append("Risk-profile mismatch: " + "; ".join(risk_mismatch[:2]) + ".")
         action_headline = "Review MF allocation against client's stated risk profile."
     else:
-        reasons.append(f"Direct Plan ({cat}) — zero distributor trail commission drag.")
+        if plan == "Direct":
+            reasons.append(f"Direct Plan ({cat}) — zero distributor trail commission drag.")
+        else:
+            reasons.append("AMFI's feed does not say whether this is a Direct or a Regular plan — check the "
+                           "statement before assuming there is no commission drag.")
         reasons.append(f"Held by {len(e['holders'])} client(s) ({book_wt:.1f}% of book, {pnl_pct:+.1f}% gain).")
-        if eligible_non and pnl_pct >= 8:
+        if plan == "Direct" and eligible_non and pnl_pct >= 8:
             verdict = "ADD_CONVICTION"
             reasons.append(f"{len(eligible_non)} client(s) have idle cash and could use this core {cat} anchor.")
             action_headline = f"Strong Direct-plan core fund — consider for {len(eligible_non)} uninvested client(s)."
@@ -644,7 +678,7 @@ def _analyze_mf(e, book_wt, pnl_pct, sym_clocks, eligible_non, client_mf_cats, m
     if overlap_clients:
         reasons.append(f"Category overlap notice: {', '.join(overlap_clients[:3])} hold 2+ funds in {cat} — consider consolidating.")
 
-    p_cost = 25 if is_reg else 95
+    p_cost = 25 if is_reg else (95 if plan == "Direct" else 60)
     p_fit = 55 if (risk_mismatch or overlap_clients) else 86
     p_perf = _clamp(60 + pnl_pct * 1.1)
     p_tax = 92 if sym_clocks else (82 if all(h["all_long"] for h in e["holders"]) else 62)
@@ -654,7 +688,7 @@ def _analyze_mf(e, book_wt, pnl_pct, sym_clocks, eligible_non, client_mf_cats, m
     wa = _draft_whatsapp(sym, nm, True, meta["label"], action_headline, reasons[:3])
     return {
         "symbol": sym, "name": nm, "asset_class": "mf", "sector": cat, "amc": e.get("amc") or "Mutual Fund",
-        "plan_type": "Regular" if is_reg else "Direct",
+        "plan_type": plan or "Unknown",
         "direct_counterpart": direct_twin,
         "annual_commission_drag": annual_save,
         "ten_year_commission_drag": ten_yr_save,
@@ -918,7 +952,16 @@ def client_mri(client: dict, radar: dict, desk: dict = None) -> dict:
 # 4. Optional AI Research Copilot Memo (Claude when key set, instant fallback)
 # ---------------------------------------------------------------------------
 
-def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
+# Each AI memo is a paid model call: a desk gets MEMO_DAILY of them a day
+# (IST), the same holding asked for again that day is answered from memory,
+# and past the cap the quantitative memo is returned as it is without a key.
+MEMO_DAILY = int(os.environ.get("WEALTH_MEMO_DAILY", "40") or 40)
+AI_NOTE = "Drafted with AI — review before sending."
+_memo_lock = threading.Lock()
+_memo_day = {"date": None, "used": {}, "cache": {}}
+
+
+def ai_research_memo(dossier: dict, desk: dict = None, desk_id=None) -> dict:
     """Draft a crisp 4-bullet SEBI-safe client research memo for any holding."""
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     firm = (desk or {}).get("firm") or (desk or {}).get("display_name") or "Your Advisory Desk"
@@ -938,6 +981,19 @@ def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
     }
     if not api_key:
         return fallback
+
+    who = str(desk_id if desk_id is not None else firm)
+    ckey = (who, dossier["symbol"])
+    with _memo_lock:
+        today = W.today().isoformat()
+        if _memo_day["date"] != today:
+            _memo_day.update(date=today, used={}, cache={})
+        if ckey in _memo_day["cache"]:
+            hit = _memo_day["cache"][ckey]
+            return dict(hit, bullets=list(hit["bullets"]))
+        if _memo_day["used"].get(who, 0) >= MEMO_DAILY:
+            return fallback
+        _memo_day["used"][who] = _memo_day["used"].get(who, 0) + 1
 
     try:
         import anthropic
@@ -959,7 +1015,7 @@ def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
             + json.dumps(facts, ensure_ascii=False)
         )
         resp = client.messages.create(
-            model=os.environ.get("WEALTH_AI_MODEL", "claude-sonnet-4-20250514"),
+            model=os.environ.get("WEALTH_AI_MODEL", "claude-sonnet-5-5"),
             max_tokens=500,
             messages=[{"role": "user", "content": prompt}],
         )
@@ -969,14 +1025,21 @@ def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
             parsed = json.loads(txt[start:end + 1])
             bullets = [str(x).strip() for x in (parsed.get("bullets") or []) if str(x).strip()][:4]
             if bullets:
-                return {
+                # The page prints the bullets; the last one says a model wrote them.
+                out = {
                     "source": "claude",
                     "symbol": dossier["symbol"],
                     "headline": str(parsed.get("headline") or fallback["headline"])[:120],
-                    "bullets": bullets,
+                    "bullets": bullets + [AI_NOTE],
                     "whatsapp": str(parsed.get("whatsapp") or fallback["whatsapp"])[:1200],
                     "disclaimer": fallback["disclaimer"],
+                    "ai_drafted": True,
+                    "ai_note": AI_NOTE,
                 }
+                with _memo_lock:
+                    if _memo_day["date"] == today:
+                        _memo_day["cache"][ckey] = out
+                return dict(out, bullets=list(out["bullets"]))
     except Exception:
         pass
     return fallback

@@ -370,6 +370,15 @@ def _pending_for(conn, transfer_id, email: str):
     return row
 
 
+def incoming_active_clients(transfer_id, email: str) -> int:
+    """How many clients that are not closed an offer made to this person
+    would bring, for the plan's client limit when two desks are merged."""
+    conn = _conn()
+    row = _pending_for(conn, transfer_id, email)
+    return conn.execute("SELECT COUNT(*) AS n FROM wm_clients WHERE user_id=? AND status<>'closed'",
+                        (row["user_id"],)).fetchone()["n"]
+
+
 def decline_transfer(transfer_id, email: str) -> dict:
     conn = _conn()
     row = _pending_for(conn, transfer_id, email)
@@ -440,6 +449,15 @@ def accept_transfer(transfer_id, user: dict, merge: bool = False, keep=None) -> 
                          (new, code, now, c["id"]))
         for table in ("wm_events", "wm_settlements", "wm_recs", "wm_activity"):
             conn.execute(f"UPDATE {table} SET user_id=? WHERE user_id=?", (new, old))
+        # The GST invoices already issued and the model portfolios belong to
+        # the desk and go with it. Left behind, an invoiced settlement could
+        # not be opened again (its number was taken) and the models were gone.
+        # wealth_billing makes these tables on first use, so they may not exist.
+        made = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' "
+                                                "AND name IN ('wm_invoices', 'wm_models')")}
+        for table in ("wm_invoices", "wm_models"):
+            if table in made:
+                conn.execute(f"UPDATE {table} SET user_id=? WHERE user_id=?", (new, old))
         # A hand-set price the receiving desk already has stands; the rest come over.
         conn.execute("INSERT OR IGNORE INTO wm_prices(user_id, symbol, price, as_of) "
                      "SELECT ?, symbol, price, as_of FROM wm_prices WHERE user_id=?", (new, old))

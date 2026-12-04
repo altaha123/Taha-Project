@@ -174,29 +174,70 @@ def test_import_desk_caps_manual_prices_at_1000():
 
 # ── 3. AMFI Mutual Fund NAV Engine ───────────────────────────────────────────
 
-SAMPLE_AMFI = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
+# The layout AMFI serves today: eight columns, Plan and Option in their own.
+# Rows copied from the real NAVAll.txt (only the NAVs of the two Parag Parikh
+# rows are rounded, to keep the sums below easy to read).
+SAMPLE_AMFI = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+\x20
+Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
+\x20
+PPFAS Mutual Fund
+\x20
+122639;INF879O01027;-;Parag Parikh Flexi Cap Fund;Direct Plan;Growth;85.1234;03-Dec-2026
+153964;-;INF879O01308;Parag Parikh Flexi Cap Fund;Direct Plan;Monthly IDCW Payout;85.1234;03-Dec-2026
+122640;INF879O01019;-;Parag Parikh Flexi Cap Fund;Regular Plan;Growth;79.4500;03-Dec-2026
+\x20
+Open Ended Schemes(Equity Scheme - Mid Cap Fund)
+\x20
+HDFC Mutual Fund
+\x20
+118989;INF179K01XQ0;-;HDFC Mid Cap Fund;Direct Plan;Growth Option;231.181;03-Dec-2026
+105758;INF179K01CR2;-;HDFC Mid Cap Fund;Regular Plan;Growth Option;208.2;03-Dec-2026
+\x20
+Open Ended Schemes(Equity Scheme - Large & Mid Cap Fund)
+\x20
+Mirae Asset Mutual Fund
+\x20
+118834;INF769K01BI1;-;Mirae Asset Large & Midcap Fund;Direct Plan;Growth;184.433;03-Dec-2026
+"""
+
+# The layout AMFI served before: six columns, the plan and option in the name.
+SAMPLE_AMFI_6COL = """Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date
 Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
 
 PPFAS Mutual Fund
 122639;INF879O01027;-;Parag Parikh Flexi Cap Fund - Direct Plan - Growth;85.1234;02-Dec-2026
 122640;INF879O01019;-;Parag Parikh Flexi Cap Fund - Regular Plan - Growth;79.4500;02-Dec-2026
-
-Open Ended Schemes(Equity Scheme - Mid Cap Fund)
-
-HDFC Mutual Fund
-118989;INF179K01XQ0;-;HDFC Mid-Cap Opportunities Fund - Direct Plan - Growth;198.2500;02-Dec-2026
 """
+
+
+def test_amfi_six_column_layout_still_parses():
+    schemes, by_isin = WMF.parse_nav_text(SAMPLE_AMFI_6COL)
+    assert set(schemes) == {"122639", "122640"} and by_isin["INF879O01019"] == "122640"
+    assert schemes["122639"]["name"] == "Parag Parikh Flexi Cap Fund - Direct Plan - Growth"
+    assert schemes["122639"]["nav"] == pytest.approx(85.1234) and schemes["122639"]["nav_date"] == "02-Dec-2026"
+    assert schemes["122639"]["plan"] == "Direct" and schemes["122640"]["plan"] == "Regular"
 
 
 def test_amfi_parser_search_isin_and_unified_asset_mix():
     schemes, by_isin = WMF.parse_nav_text(SAMPLE_AMFI)
+    assert len(schemes) == 6, "every row of the eight-column feed is read (it used to read none)"
     assert "122639" in schemes and by_isin["INF879O01027"] == "122639"
     assert schemes["122639"]["amc"] == "PPFAS Mutual Fund"
     assert schemes["122639"]["category"] == "Flexi Cap MF"
+    # The plan and option come back onto the name, and stand on their own too.
+    assert schemes["122639"]["name"] == "Parag Parikh Flexi Cap Fund - Direct Plan - Growth"
+    assert (schemes["122640"]["plan"], schemes["122640"]["option"]) == ("Regular", "Growth")
+    assert schemes["153964"]["option"] == "IDCW" and by_isin["INF879O01308"] == "153964"
+    assert schemes["118989"]["nav"] == pytest.approx(231.181) and schemes["118989"]["nav_date"] == "03-Dec-2026"
+    assert schemes["118834"]["category"] == "Large & Mid Cap MF"
+    assert schemes["118989"]["category"] == "Mid Cap MF"
 
     WMF.reset_for_tests(schemes=schemes)
     hits = WMF.search("parag parikh", direct_only=True)
-    assert len(hits) == 1 and hits[0]["symbol"] == "MF:122639"
+    # Direct plans only, the Growth option ahead of the IDCW one.
+    assert [h["symbol"] for h in hits] == ["MF:122639", "MF:153964"]
+    assert hits[0]["plan"] == "Direct" and hits[0]["option"] == "Growth"
 
     q, miss = WMF.nav_quotes(["MF:122639", "MF:999999"])
     assert q["MF:122639"]["ltp"] == pytest.approx(85.1234)
@@ -286,26 +327,57 @@ def test_gst_invoice_intra_vs_inter_state_and_words():
 
 # ── 6. Razorpay Signature Verification & Webhook ─────────────────────────────
 
+class _FakeResp:
+    def __init__(self, data):
+        self._data = data
+
+    def raise_for_status(self):
+        pass
+
+    def json(self):
+        return self._data
+
+
 def test_razorpay_verify_and_webhook_upgrade_plan(monkeypatch):
     u = _make_user("pay@example.com")
     W.save_desk(u["id"], {"display_name": "Pay Desk", "reg_kind": "none"})
     monkeypatch.setenv("RAZORPAY_KEY_ID", "rzp_test_123")
     monkeypatch.setenv("RAZORPAY_KEY_SECRET", "topsecret_key")
     monkeypatch.setenv("RAZORPAY_WEBHOOK_SECRET", "whsec_999")
+    # Razorpay itself is never called: it answers each order with the next id.
+    import requests
+    made = []
+    monkeypatch.setattr(requests, "post", lambda url, **kw: (
+        made.append(kw["json"]), _FakeResp({"id": f"order_{len(made)}"}))[1])
 
+    # A validly signed pair for an order this server never created activates
+    # nothing, whatever plan the browser asks for.
     sig = hmac.new(b"topsecret_key", b"order_abc|pay_xyz", hashlib.sha256).hexdigest()
-    st = WB.verify_payment(u["id"], "order_abc", "pay_xyz", sig, "firm", "yearly")
+    with pytest.raises(ValueError, match="does not match a checkout"):
+        WB.verify_payment(u["id"], "order_abc", "pay_xyz", sig, "firm", "yearly")
+    assert WB.plan_status(u["id"])["plan"] == "solo"
+
+    # The plan activated is the one the stored order was priced for: the
+    # browser naming Enterprise for a Firm order does not get Enterprise.
+    co = WB.create_checkout(u["id"], "firm", "yearly")
+    assert made[-1]["amount"] == 6999900
+    sig = hmac.new(b"topsecret_key", f"{co['order_id']}|pay_xyz".encode(), hashlib.sha256).hexdigest()
+    st = WB.verify_payment(u["id"], co["order_id"], "pay_xyz", sig, "enterprise", "monthly")
     assert st["plan"] == "firm" and st["client_limit"] == 150 and st["white_label"] is True
+    assert WB.plan_status(u["id"])["plan"] != "enterprise"
+    assert st["billing_cycle"] == "yearly"
 
     with pytest.raises(ValueError, match="verification failed"):
-        WB.verify_payment(u["id"], "order_abc", "pay_xyz", "bad_sig", "firm", "yearly")
+        WB.verify_payment(u["id"], co["order_id"], "pay_xyz", "bad_sig", "firm", "yearly")
 
-    # Webhook signature validation
+    # Webhook signature validation. The notes name Enterprise; the stored
+    # order says Advisor, and that is what a full payment activates.
+    co2 = WB.create_checkout(u["id"], "advisor", "monthly")
     body = json.dumps({
         "event": "payment.captured",
         "payload": {"payment": {"entity": {
-            "id": "pay_wh1", "order_id": "ord_wh1", "amount": 249900,
-            "notes": {"product": "altaha-wealth-desk", "user_id": str(u["id"]), "plan": "advisor", "cycle": "monthly"},
+            "id": "pay_wh1", "order_id": co2["order_id"], "amount": 249900,
+            "notes": {"product": "altaha-wealth-desk", "user_id": str(u["id"]), "plan": "enterprise", "cycle": "yearly"},
         }}},
     }).encode("utf-8")
     wh_sig = hmac.new(b"whsec_999", body, hashlib.sha256).hexdigest()
@@ -353,14 +425,16 @@ def test_model_portfolio_crud_and_multi_client_rebalance():
 def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
     u = _make_user("adv@example.com")
     W.save_desk(u["id"], {"display_name": "Riya", "firm": "Apex RIA", "reg_kind": "ria", "registration": "INA000012345"})
-    # Client bought TCS 345 days ago (20 days from LTCG!), holds a weak stock (BADCO) AND a Regular-plan MF!
+    # Client bought TCS 345 days ago, holds a weak stock (BADCO) AND a Regular-plan MF!
+    # The TCS lot is long-term from the day AFTER its first anniversary (held
+    # more than twelve months): 21 days from now in an ordinary year, not 20.
     as_of = W.today()
     d_345 = (as_of - dt.timedelta(days=345)).isoformat()
     d_old = (as_of - dt.timedelta(days=420)).isoformat()
     c = W.create_client(u["id"], {"name": "Dev Patel", "since": d_old})
     W.add_events(u["id"], c["id"], [
         {"kind": "deposit", "amount": 2000000, "on_date": d_old},
-        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": d_345},          # ₹1L gain -> LTCG in 20d!
+        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": d_345},          # ₹1L gain -> LTCG in 21d!
         {"kind": "buy", "symbol": "BADCO", "qty": 500, "price": 400, "on_date": d_old},         # Weak score -> EXIT_REVIEW
         {"kind": "buy", "symbol": "MF:122640", "qty": 5000, "price": 70.0, "on_date": d_old},   # Regular Plan MF -> SWITCH_DIRECT
     ])
@@ -382,7 +456,10 @@ def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
     assert by_s["MF:122640"]["verdict"] == "SWITCH_DIRECT"
     assert by_s["MF:122640"]["direct_counterpart"]["symbol"] == "MF:122639"
     assert len(radar["mf_leaks"]) == 1 and radar["mf_leaks"][0]["annual_saving"] > 3000
-    assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == 20
+    unlock = WA.long_term_from(d_345)
+    assert unlock.isoformat() > (as_of + dt.timedelta(days=20)).isoformat()
+    assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == (unlock - as_of).days
+    assert radar["tax_clocks"][0]["days_left"] in (21, 22) and radar["tax_clocks"][0]["unlock_date"] == unlock.isoformat()
     assert radar["tax_clocks"][0]["tax_saved"] == pytest.approx(7500.0)
 
     # Stress Test Lab
@@ -399,3 +476,28 @@ def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
     # Deterministic AI Research Memo fallback (no API key required)
     memo = WA.ai_research_memo(by_s["BADCO"], desk=book["desk"])
     assert memo["source"] == "quantitative" and len(memo["bullets"]) >= 2
+
+
+@pytest.mark.parametrize("held, clock", [(365, True), (366, False)])
+def test_advisor_tax_clock_at_365_and_366_days(held, clock):
+    # Long-term means held MORE than twelve months: on the first anniversary
+    # (365 days in an ordinary year) the lot is still short-term, one day to go.
+    u = _make_user(f"clock{held}@example.com")
+    W.save_desk(u["id"], {"display_name": "Clock Desk", "reg_kind": "none"})
+    as_of = dt.date(2026, 6, 10)
+    bought = (as_of - dt.timedelta(days=held)).isoformat()
+    c = W.create_client(u["id"], {"name": "Asha Rao", "since": "2024-01-01"})
+    W.add_events(u["id"], c["id"], [
+        {"kind": "deposit", "amount": 2000000, "on_date": "2024-01-01"},
+        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": bought},
+    ])
+    book = W.compute_book(W.load(u["id"]), {"TCS": {"symbol": "TCS", "ltp": 4000, "prev_close": 4000,
+                                                    "name": "TCS", "sector": "IT"}})
+    book["as_of"] = as_of.isoformat()
+    radar = WA.build_radar(book, scan_rows=[], fundamentals={}, mf_ownership={}, on=as_of.isoformat())
+    assert WA.is_long_term(bought, as_of) is (not clock)
+    if clock:
+        assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == 1
+        assert radar["tax_clocks"][0]["unlock_date"] == "2026-06-11"
+    else:
+        assert radar["tax_clocks"] == []
