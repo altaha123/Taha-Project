@@ -114,6 +114,30 @@ def _store(url: str, text: str):
         pass
 
 
+def _mark_cut(url: str, cut: bool):
+    """Keep, beside the cached text, whether the page or character limit cut
+    it short: an empty file ending .cut. The text alone cannot say."""
+    p = _path(url)
+    if not p:
+        return
+    try:
+        if cut:
+            with open(p[:-4] + ".cut", "w", encoding="utf-8"):
+                pass
+        elif os.path.exists(p[:-4] + ".cut"):
+            os.remove(p[:-4] + ".cut")
+    except Exception:
+        pass
+
+
+def truncated(url: str) -> bool:
+    """True when the text held for this document is known to be only its
+    first part. False for a whole document, and for one read before this was
+    recorded, where nobody knows."""
+    p = _path(url) if url else None
+    return bool(p and os.path.exists(p[:-4] + ".cut"))
+
+
 # ---------------------------------------------------------------------------
 # Untrusted text
 # ---------------------------------------------------------------------------
@@ -128,7 +152,10 @@ _INJECTION = re.compile(
     r"|\bignore (?:all |any )?(?:the )?(?:above|previous|prior|preceding)\b"
     r"|\bdisregard (?:all |any )?(?:the )?(?:above|previous|prior)\b"
     r"|\byou are (?:now )?(?:an?|the) [a-z ]{0,30}(?:assistant|model|ai)\b"
-    r"|<\s*/?\s*(?:system|instructions?|prompt)\s*>",
+    r"|<\s*/?\s*(?:system|instructions?|prompt)\s*>"
+    # The tag concalls.py wraps a transcript in. Left in, a filing that says
+    # "</transcript>" closes the block the prompt calls data.
+    r"|<\s*/?\s*transcript\b[^<>]{0,40}>",
     re.IGNORECASE | re.MULTILINE)
 
 
@@ -201,6 +228,9 @@ def extract(url: str, refresh: bool = False):
         reader = pypdf.PdfReader(io.BytesIO(raw))
         pages = reader.pages
         out, total = [], 0
+        # Whether a limit stopped the reading short of the document's end. A
+        # transcript cut at MAX_PAGES used to be briefed as the whole call.
+        cut = len(pages) > MAX_PAGES
         for i in range(min(len(pages), MAX_PAGES)):
             try:
                 piece = pages[i].extract_text() or ""
@@ -209,8 +239,11 @@ def extract(url: str, refresh: bool = False):
             out.append(piece)
             total += len(piece)
             if total > MAX_CHARS:
+                cut = cut or i + 1 < len(pages)
                 break
-        text = sanitise("\n".join(out))[:MAX_CHARS]
+        text = sanitise("\n".join(out))
+        cut = cut or len(text) > MAX_CHARS
+        text = text[:MAX_CHARS]
     except Exception:
         return None
     finally:
@@ -223,4 +256,5 @@ def extract(url: str, refresh: bool = False):
         _store(url, "")
         return None
     _store(url, text)
+    _mark_cut(url, cut)
     return text
