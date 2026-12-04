@@ -470,26 +470,78 @@
    nobody reaches. */
 
 .iv-cover{
-  margin:0 0 20px; font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-muted);
+  margin:0 0 16px; font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-muted);
   max-width:74ch;
 }
 .iv-cover b{ color:var(--text-secondary) }
 
+/* ── Directory toolbar (search + category pills) ─────────────────────────── */
+.iv-toolbar{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:10px 14px; margin:0 0 18px;
+}
+.iv-search{
+  flex:1 1 220px; max-width:340px; min-width:0;
+  padding:8px 14px; border:1px solid var(--border); border-radius:var(--r-pill);
+  background:var(--surface); color:var(--text-primary);
+  font:400 var(--fs-small)/var(--lh-body) var(--font-sans);
+  transition:border-color 160ms ease, box-shadow 160ms ease;
+}
+.iv-search::placeholder{ color:var(--text-muted) }
+.iv-search:focus{
+  outline:none; border-color:var(--highlight);
+  box-shadow:0 0 0 3px color-mix(in srgb, var(--highlight) 16%, transparent);
+}
+.iv-pills{ display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.iv-pill{
+  padding:6px 12px; cursor:pointer;
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-pill);
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-secondary);
+  transition:border-color 150ms ease, background-color 150ms ease, color 150ms ease, transform 150ms ease;
+}
+.iv-pill:hover{ border-color:var(--border-strong); color:var(--text-primary) }
+.iv-pill.is-on{
+  background:var(--accent); border-color:var(--accent); color:var(--on-accent);
+}
+.iv-pill:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+
+@keyframes ivFadeUp{
+  from{ opacity:0; transform:translateY(8px) }
+  to{ opacity:1; transform:translateY(0) }
+}
+@keyframes ivBarGrow{
+  from{ transform:scaleX(0) }
+  to{ transform:scaleX(1) }
+}
+
 .iv-grid{
-  display:grid; grid-template-columns:repeat(auto-fill,minmax(216px,1fr));
+  display:grid; grid-template-columns:repeat(auto-fill,minmax(236px,1fr));
   gap:12px;
 }
+.iv-span-all{ grid-column:1 / -1 }
 .iv-card{
   display:grid; gap:4px; text-align:left; padding:16px 16px; cursor:pointer;
   background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card);
   font-family:inherit; color:var(--text-secondary);
+  transition:transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  animation:ivFadeUp 320ms cubic-bezier(.22,.61,.36,1) both;
+  animation-delay:calc(var(--iv-i, 0) * 24ms);
 }
-.iv-card:hover{ border-color:var(--border-strong); box-shadow:var(--shadow-raised) }
+.iv-card:hover{
+  transform:translateY(-2px);
+  border-color:color-mix(in srgb, var(--highlight) 55%, var(--border-strong));
+  box-shadow:var(--shadow-raised);
+}
 .iv-card:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
-.iv-card b{ font-size:var(--fs-body); color:var(--text-primary) }
+.iv-card b{ font-size:var(--fs-body); color:var(--text-primary); font-weight:600 }
 .iv-card .iv-kind{
   font:500 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
   text-transform:uppercase; color:var(--text-muted);
+}
+.iv-card.has-pos .iv-kind{
+  display:inline-flex; align-items:center; width:max-content; max-width:100%;
+  padding:3px 8px; border-radius:var(--r-pill);
+  background:var(--highlight-subtle); color:var(--highlight-text);
 }
 .iv-card .iv-about{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-muted) }
 /* A card with a picture puts it in a column of its own. Asked for by class,
@@ -508,9 +560,30 @@
   position:relative; flex:none; width:44px; height:44px; border-radius:50%;
   overflow:hidden; display:grid; place-items:center;
   background:var(--surface-raised); border:1px solid var(--border); color:var(--text-primary);
+  transition:transform 200ms ease, border-color 200ms ease;
 }
+.iv-av[data-tone="0"]{
+  background:var(--highlight-subtle); color:var(--highlight-text);
+  border-color:color-mix(in srgb, var(--highlight) 30%, var(--border));
+}
+.iv-av[data-tone="1"]{
+  background:var(--info-bg); color:var(--info);
+  border-color:color-mix(in srgb, var(--info) 28%, var(--border));
+}
+.iv-av[data-tone="2"]{
+  background:var(--gain-bg); color:var(--gain);
+  border-color:color-mix(in srgb, var(--gain) 28%, var(--border));
+}
+.iv-av[data-tone="3"]{
+  background:var(--warning-bg); color:var(--warning);
+  border-color:color-mix(in srgb, var(--warning) 28%, var(--border));
+}
+.iv-av.has-pic{
+  border-color:color-mix(in srgb, var(--highlight) 48%, var(--border));
+}
+.iv-card:hover .iv-av{ transform:scale(1.04) }
 .iv-av i{
-  font:500 var(--fs-small)/var(--lh-none) var(--font-sans); font-style:normal; letter-spacing:normal;
+  font:600 var(--fs-small)/var(--lh-none) var(--font-sans); font-style:normal; letter-spacing:normal;
 }
 .iv-av img{
   position:absolute; inset:0; width:100%; height:100%;
@@ -526,7 +599,12 @@
 .iv-av.lg.is-org{ border-radius:var(--r-card) }
 .iv-av.lg.is-logo img{ padding:8px }
 
-.iv-who-head{ display:flex; align-items:center; gap:16px; margin:0 0 12px }
+.iv-who-head{
+  display:flex; align-items:center; gap:16px; margin:0 0 12px;
+  padding:16px 18px; border-radius:var(--r-card);
+  background:linear-gradient(135deg, color-mix(in srgb, var(--highlight) 7%, var(--surface)), var(--surface));
+  border:1px solid var(--border);
+}
 .iv-who-head > div{ min-width:0 }
 .iv-who-head .iv-about{ margin:0 }
 /* Whose photograph it is. A free licence asks for this where the picture is
@@ -538,11 +616,12 @@
 .iv-grid + .iv-credit{ margin-top:16px }
 
 .iv-back{
-  margin:0 0 16px; padding:8px 12px; cursor:pointer;
-  background:none; border:1px solid var(--border); border-radius:var(--r-pill);
+  margin:0 0 16px; padding:8px 14px; cursor:pointer;
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-pill);
   font:500 var(--fs-small)/var(--lh-none) var(--font-sans); color:var(--text-secondary);
+  transition:border-color 150ms ease, color 150ms ease, transform 150ms ease;
 }
-.iv-back:hover{ border-color:var(--highlight); color:var(--highlight-text) }
+.iv-back:hover{ border-color:var(--highlight); color:var(--highlight-text); transform:translateX(-2px) }
 
 .iv-name{
   margin:0 0 4px; font-family:var(--font-display);
@@ -557,32 +636,173 @@
 /* The floor and the lag, in the header of every portfolio rather than in a
    footnote. A reader who takes this for a live holdings list has been misled
    even though every figure on it is correct. */
-.iv-asof{ margin:0 0 20px; font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-muted); max-width:74ch }
+.iv-asof{ margin:0 0 16px; font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-muted); max-width:74ch }
 .iv-asof b{ color:var(--text-primary) }
 
-.iv-list{ list-style:none; margin:0 0 8px; padding:0; display:grid; gap:8px }
-.iv-pos{
-  padding:12px 16px; background:var(--surface);
-  border:1px solid var(--border); border-radius:var(--r-card);
+/* ── Portfolio summary KPI strip ─────────────────────────────────────────── */
+.iv-kpis{
+  display:grid; grid-template-columns:repeat(4, minmax(0, 1fr));
+  gap:10px; margin:0 0 18px;
 }
-.iv-pos-head{ display:flex; align-items:baseline; gap:12px; flex-wrap:wrap }
+.iv-kpi{
+  display:grid; gap:4px; padding:12px 14px;
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card);
+  min-width:0;
+}
+.iv-kpi-l{
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
+  text-transform:uppercase; color:var(--text-muted);
+}
+.iv-kpi-v{
+  font:500 var(--fs-h2)/var(--lh-none) var(--font-display); color:var(--text-primary);
+  font-variant-numeric:tabular-nums;
+}
+.iv-kpi-v.is-up{ color:var(--gain) }
+.iv-kpi-v.is-dn{ color:var(--loss) }
+.iv-kpi-s{
+  font:400 var(--fs-label)/var(--lh-small) var(--font-sans); color:var(--text-muted);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+
+/* ── Portfolio filter & sort controls ────────────────────────────────────── */
+.iv-controls{
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:10px 14px; margin:0 0 14px;
+}
+.iv-sorts{ display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.iv-sort-lbl{
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
+  text-transform:uppercase; color:var(--text-muted); margin-right:2px;
+}
+.iv-sort-btn{
+  padding:5px 10px; cursor:pointer;
+  background:transparent; border:1px solid var(--border); border-radius:var(--r-control);
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-secondary);
+  transition:border-color 150ms ease, color 150ms ease, background-color 150ms ease;
+}
+.iv-sort-btn:hover{ border-color:var(--border-strong); color:var(--text-primary) }
+.iv-sort-btn.is-on{
+  background:var(--highlight-subtle); border-color:color-mix(in srgb, var(--highlight) 45%, var(--border));
+  color:var(--highlight-text);
+}
+
+/* ── Equity holding cards ────────────────────────────────────────────────── */
+.iv-list{ list-style:none; margin:0 0 8px; padding:0; display:grid; gap:10px }
+.iv-list.iv-holdings{
+  grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px;
+}
+.iv-pos{
+  padding:14px 16px; background:var(--surface);
+  border:1px solid var(--border); border-radius:var(--r-card);
+  transition:transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  min-width:0;
+}
+.iv-list.iv-holdings .iv-pos{
+  animation:ivFadeUp 300ms cubic-bezier(.22,.61,.36,1) both;
+  animation-delay:calc(var(--iv-i, 0) * 28ms);
+}
+.iv-list.iv-holdings .iv-pos:hover{
+  transform:translateY(-2px);
+  border-color:color-mix(in srgb, var(--highlight) 50%, var(--border-strong));
+  box-shadow:var(--shadow-raised);
+}
+.iv-pos-head{
+  display:flex; align-items:center; gap:10px 12px; flex-wrap:wrap;
+}
+.iv-co-logo{
+  position:relative; flex:none; width:36px; height:36px; border-radius:var(--r-control);
+  overflow:hidden; display:grid; place-items:center;
+  background:var(--surface-raised); border:1px solid var(--border); color:var(--text-primary);
+}
+.iv-co-logo[data-tone="0"]{ background:var(--highlight-subtle); color:var(--highlight-text) }
+.iv-co-logo[data-tone="1"]{ background:var(--info-bg); color:var(--info) }
+.iv-co-logo[data-tone="2"]{ background:var(--gain-bg); color:var(--gain) }
+.iv-co-logo[data-tone="3"]{ background:var(--warning-bg); color:var(--warning) }
+.iv-co-logo i{
+  font:600 var(--fs-label)/var(--lh-none) var(--font-mono); font-style:normal;
+}
+.iv-co-logo img{
+  position:absolute; inset:0; width:100%; height:100%;
+  object-fit:contain; background:var(--surface); padding:4px; box-sizing:border-box;
+}
+.iv-pos-id{
+  display:flex; flex-direction:column; gap:3px; min-width:0; flex:1 1 120px;
+}
 .iv-pos-head .sym{
-  font:600 var(--fs-small)/var(--lh-none) var(--font-mono); letter-spacing:normal;
-  color:var(--text-primary); text-decoration:none;
+  font:600 var(--fs-body)/var(--lh-none) var(--font-mono); letter-spacing:normal;
+  color:var(--text-primary); text-decoration:none; width:max-content; max-width:100%;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
 }
 .iv-pos-head .sym:hover{ color:var(--highlight-text); text-decoration:underline }
+.iv-quote{
+  display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans);
+  font-variant-numeric:tabular-nums;
+}
+.iv-quote:empty{ display:none }
+.iv-q-price{ color:var(--text-secondary) }
+.iv-q-chg{
+  padding:2px 6px; border-radius:var(--r-xs);
+  background:var(--surface-raised); color:var(--text-muted);
+}
+.iv-q-chg.up{ background:var(--gain-bg); color:var(--gain) }
+.iv-q-chg.dn{ background:var(--loss-bg); color:var(--loss) }
+
 .iv-pos-head .vv{
-  margin-left:auto; font:600 var(--fs-body)/var(--lh-none) var(--font-sans); color:var(--text-primary);
+  margin-left:auto; font:600 var(--fs-h2)/var(--lh-none) var(--font-display);
+  color:var(--text-primary); font-variant-numeric:tabular-nums;
 }
-.iv-pos-head .vv.was{ color:var(--text-muted); font-size:var(--fs-small) }
+.iv-pos-head .vv.was{
+  color:var(--text-muted); font:600 var(--fs-small)/var(--lh-none) var(--font-sans);
+}
 .iv-pos-head .mv{
-  flex:0 0 100%; font:500 var(--fs-label)/var(--lh-label) var(--font-sans); color:var(--text-muted);
+  flex:0 0 auto; display:inline-flex; align-items:center;
+  padding:4px 9px; border-radius:var(--r-pill);
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans);
+  background:var(--surface-raised); color:var(--text-muted);
+  border:1px solid var(--border);
 }
-.iv-pos-head .mv.up{ color:var(--gain) } .iv-pos-head .mv.dn{ color:var(--loss) }
+.iv-pos-head .mv.up{
+  background:var(--gain-bg); color:var(--gain);
+  border-color:color-mix(in srgb, var(--gain) 28%, transparent);
+}
+.iv-pos-head .mv.new{
+  background:var(--highlight-subtle); color:var(--highlight-text);
+  border-color:color-mix(in srgb, var(--highlight) 32%, transparent);
+}
+.iv-pos-head .mv.dn{
+  background:var(--loss-bg); color:var(--loss);
+  border-color:color-mix(in srgb, var(--loss) 28%, transparent);
+}
 .iv-flag{
+  display:inline-flex; align-items:center; width:max-content;
   font:500 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
-  text-transform:uppercase; color:var(--text-muted); cursor:help;
-  border:1px solid var(--border); border-radius:var(--r-xs); padding:3px 8px;
+  text-transform:uppercase; color:var(--warning); cursor:help;
+  background:var(--warning-bg); border:1px solid color-mix(in srgb, var(--warning) 28%, transparent);
+  border-radius:var(--r-xs); padding:3px 7px;
+}
+
+/* ── Stake conviction bar & share count ──────────────────────────────────── */
+.iv-bar-wrap{
+  display:flex; align-items:center; gap:10px; margin-top:12px;
+}
+.iv-bar-track{
+  flex:1 1 auto; height:6px; border-radius:var(--r-pill); overflow:hidden;
+  background:var(--surface-raised); border:1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.iv-bar-fill{
+  display:block; height:100%; width:var(--bar-w, 0%); border-radius:var(--r-pill);
+  background:var(--highlight); transform-origin:left center;
+  animation:ivBarGrow 520ms cubic-bezier(.22,.61,.36,1) both;
+  animation-delay:calc(var(--iv-i, 0) * 32ms + 80ms);
+}
+.iv-bar-fill.up{ background:var(--gain) }
+.iv-bar-fill.new{ background:var(--highlight) }
+.iv-bar-fill.dn{ background:var(--loss) }
+.iv-bar-fill.flat{ background:var(--chart-2) }
+.iv-shares{
+  flex:none; font:500 var(--fs-label)/var(--lh-none) var(--font-sans);
+  color:var(--text-muted); font-variant-numeric:tabular-nums; white-space:nowrap;
 }
 
 /* The breakdown. Indented under its total and in the mono face, so it reads as
@@ -623,10 +843,23 @@
   color:var(--text-muted); font-size:var(--fs-body); line-height:var(--lh-body);
 }
 
+@media (max-width:860px){
+  .iv-list.iv-holdings{ grid-template-columns:1fr }
+  .iv-kpis{ grid-template-columns:repeat(2, minmax(0, 1fr)) }
+}
 @media (max-width:560px){
   .iv-grid{ grid-template-columns:1fr }
+  .iv-who-head{ padding:12px 14px; gap:12px }
   .iv-parts li{ grid-template-columns:minmax(0,1fr) auto }
   .iv-parts .rel{ grid-column:1; grid-row:2 }
+}
+@media (prefers-reduced-motion: reduce){
+  .iv-card, .iv-list.iv-holdings .iv-pos, .iv-bar-fill{ animation:none !important; transition:none !important }
+}
+html[data-motion="off"] .iv-card,
+html[data-motion="off"] .iv-list.iv-holdings .iv-pos,
+html[data-motion="off"] .iv-bar-fill{
+  animation:none !important; transition:none !important;
 }
 
 /* Fund house portfolios reuse the investor layout — the two are the same shape
