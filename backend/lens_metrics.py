@@ -481,8 +481,12 @@ def _eps_rising_years(c, n, ctx):
 
 
 def _price(c, ctx):
-    p = (ctx.get("prices") or {}).get(c.symbol)
-    if p is None:
+    prices = ctx.get("prices")
+    prices = {} if prices is None else prices
+    p = prices.get(c.symbol)
+    # The profile's price has no date here. For a stock the panel watched stop
+    # trading it is at best the same old close, so it is not borrowed.
+    if p is None and c.symbol not in getattr(prices, "stale", ()):
         p = _f((ctx.get("company") or {}).get("last_price"))
     return p
 
@@ -806,6 +810,54 @@ def iter_companies(conn):
         yield sym, rows, bal.pop(sym, []), cfs.pop(sym, [])
 
 
+# A close carried forward from the last day a stock traded is not a current
+# price. The panel used to be filled forward to its last row, so a stock that
+# was delisted, renamed or moved out of the equity series months ago still had
+# a price, a market cap and a P/E. Past this many sessions it has none.
+PRICE_MAX_SESSIONS = 10
+
+
+class Prices(dict):
+    """{symbol: close}. Also .dates, the day each close is from, and .stale,
+    the last day of trading of each stock the panel has stopped seeing."""
+
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.dates, self.stale = {}, {}
+
+
+def _latest(close):
+    """The last real close of each column of the panel, with its day. The
+    measure is the panel's own last session, not today: a panel that is behind
+    is behind for every stock, and that is not a reason to blank them all."""
+    import numpy as np
+    out = Prices()
+    n = len(close)
+    if not n:
+        return out
+    vals = close.to_numpy()
+    if vals.dtype.kind != "f":
+        vals = vals.astype(float)
+    real = ~np.isnan(vals)
+    held = real.any(axis=0)
+    age = real[::-1].argmax(axis=0)             # sessions since the last real close
+    for j, sym in enumerate(close.columns):
+        if not held[j]:
+            continue
+        at = n - 1 - int(age[j])
+        v = float(vals[at, j])
+        if not v > 0:
+            continue
+        day = close.index[at]
+        day = day.date().isoformat() if hasattr(day, "date") else str(day)[:10]
+        if age[j] > PRICE_MAX_SESSIONS:
+            out.stale[str(sym)] = day
+        else:
+            out[str(sym)] = v
+            out.dates[str(sym)] = day
+    return out
+
+
 def latest_prices():
     """{symbol: close} from the delivery panels, where they are held."""
     try:
@@ -813,7 +865,6 @@ def latest_prices():
         P = special._load_cache()
         if not P or P.get("close") is None:
             return {}
-        close = P["close"].ffill().iloc[-1]
-        return {str(k): float(v) for k, v in close.items() if v == v and v > 0}
+        return _latest(P["close"])
     except Exception:
         return {}

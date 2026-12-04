@@ -346,6 +346,10 @@ def company_row(c, ctx, today=None):
     shares = _f(prof.get("issued_shares"))
     mcap = price * shares / 1e7 if price and shares else None
     row["price"] = _r(price)
+    # The session the price is from, so "Current price" can say which day.
+    # None when the price came from the profile, which carries no date here.
+    row["price_date"] = (getattr(ctx.get("prices"), "dates", {}).get(c.symbol)
+                         if price is not None else None)
     row["market_cap"] = _r(mcap)
 
     # --- The P&L ---
@@ -980,7 +984,7 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None)
     limit = max(1, min(int(limit or 50), MAX_LIMIT))
     offset = max(0, int(offset or 0))
     page = matched[offset:offset + limit]
-    keep = ["symbol", "name", "industry", "fy", "quarter"] + cols
+    keep = ["symbol", "name", "industry", "fy", "quarter", "price_date"] + cols
     return {
         "query": q,
         "fields_used": used,
