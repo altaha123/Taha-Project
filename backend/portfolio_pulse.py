@@ -34,13 +34,17 @@ Pure function of the finished report rows. No network, no persistence.
 
 from datetime import datetime, timezone
 
+import score_bands
+
 VERSION = "portfolio-pulse-1"
 
 MATERIALITY = {"critical": 1.5, "high": 1.25, "medium": 1.0, "low": 0.6, "routine": 0.3}
 FILING_FOR = 2.0
 FILING_AGAINST = -2.5
 PRESS_VERIFIED = 1.0
-SCORE_STRONG, SCORE_WEAK = 70, 40
+# The same lines every other page draws (score_bands.py): 70 was a "strong"
+# that v4 scores almost never reach.
+SCORE_STRONG, SCORE_WEAK = score_bands.STRONG, score_bands.WEAK
 LEAN_AT = 1.5
 
 LABELS = {"positive": "Leaning positive", "negative": "Leaning negative",
@@ -49,8 +53,8 @@ LABELS = {"positive": "Leaning positive", "negative": "Leaning negative",
 METHOD = ("Lean = filings read by category (order win, buyback, capex, bonus, dividend count for; "
           "regulatory action and pledge count against; results, M&A, fundraise and ratings are listed "
           "unscored) × importance, plus verified press direction, plus ±1 for an Altaha Score at or "
-          "above 70 or below 40, plus ±0.5 for the 200-day trend. ±1.5 points or more leans; "
-          "seven-day window.")
+          f"above {SCORE_STRONG:.0f} or below {SCORE_WEAK:.0f}, plus ±0.5 for the 200-day trend. "
+          "±1.5 points or more leans; seven-day window.")
 DISCLAIMER = ("A tally of evidence the site holds, not a forecast. Prices can move against every "
               "reason listed here; read the filings before acting on any of them.")
 

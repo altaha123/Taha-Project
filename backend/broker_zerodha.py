@@ -271,10 +271,15 @@ def orders(sess: dict) -> list:
 
 
 def order_by_ref(sess: dict, ref: str):
-    """Kite has no lookup by tag, so today's book is searched for it."""
-    for r in orders(sess):
-        if r.get("ref") == ref:
-            return r
+    """Kite has no lookup by tag, so today's book is searched for it. None
+    means the book was read and the order is not in it; a book that could not
+    be read raises, because brokers.py takes None as "not placed"."""
+    got = _call("GET", "/orders", sess)
+    if not isinstance(got, list):
+        raise brokers.BrokerUnreachable("Zerodha returned no order book")
+    for o in got:
+        if isinstance(o, dict) and (o.get("tag") or None) == ref:
+            return _row(o)
     return None
 
 

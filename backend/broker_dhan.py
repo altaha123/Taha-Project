@@ -111,10 +111,11 @@ def _fail(status: int, body) -> None:
     if code == "DH-901" or (status == 401 and not code):
         raise brokers.NeedsReconnect("Your Dhan session has ended. Log in to Dhan again to continue.")
     if code == "DH-904" or status == 429:
-        raise brokers.BrokerError("Dhan is limiting requests just now. Wait a moment and try again.", code)
+        raise brokers.BrokerError("Dhan is limiting requests just now. Wait a moment and try again.",
+                                  code, status)
     if code in ("DH-908", "DH-909") or status >= 500:
         raise brokers.BrokerUnreachable(msg or f"Dhan answered {status}")
-    raise brokers.BrokerError(msg or f"Dhan refused this ({code or status}).", code)
+    raise brokers.BrokerError(msg or f"Dhan refused this ({code or status}).", code, status)
 
 
 def _call(method: str, path: str, sess: dict, json=None, timeout=TIMEOUT):
@@ -299,13 +300,23 @@ def order(sess: dict, broker_order_id: str) -> dict:
 
 
 def order_by_ref(sess: dict, ref: str):
+    """The order sent under our correlation id, or None when Dhan says plainly
+    that it has none. Every other refusal (a rate limit above all) is raised:
+    None is what lets brokers.py call an order "not placed", so "could not
+    look" must never come back as None."""
     try:
         got = _call("GET", f"/orders/external/{ref}", sess)
-    except brokers.BrokerError:
-        return None
+    except brokers.BrokerError as e:
+        # DH-907 is Dhan's "no data present"; a rate limit is never a "no".
+        if e.status != 429 and e.code != "DH-904" and (e.code == "DH-907" or e.status == 404):
+            return None
+        raise
     if isinstance(got, list):
-        got = got[0] if got else None
-    return _row(got) if got else None
+        return _row(got[0]) if got and isinstance(got[0], dict) else None
+    if not isinstance(got, dict) or not got:
+        # A 200 with nothing readable in it is not an answer either way.
+        raise brokers.BrokerUnreachable("Dhan returned no order and no reason")
+    return _row(got)
 
 
 def orders(sess: dict) -> list:
