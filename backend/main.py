@@ -1761,20 +1761,31 @@ def announcements_feed(limit: int = 60, min_importance: str = "low",
                     symbol=symbol, category=category)
 
 
+# Both of these make the server fetch from the exchanges for whoever asks,
+# and `days` set how much: ?days=100000 was a request that never ended. No
+# page calls either, so they need the admin key, and a week is the most one
+# call may ask for.
+ANN_ROUTE_MAX_DAYS = 7
+
+
 @app.get("/announcements/refresh")
-def announcements_refresh(days: int = 3, wait: bool = True):
+def announcements_refresh(days: int = 3, wait: bool = True, key: str = "",
+                          x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Force a poll. wait=true blocks until it finishes (useful for checking by
     hand); wait=false returns immediately and refreshes in the background."""
+    _require_admin(x_admin_key or key)
     if wait:
-        return ann.poll(days=days)
+        return ann.poll(days=max(1, min(int(days), ANN_ROUTE_MAX_DAYS)))
     return ann.poll_if_stale(seconds=0, background=True)
 
 
 @app.get("/announcements/probe")
-def announcements_probe(days: int = 2):
+def announcements_probe(days: int = 2, key: str = "",
+                        x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
     """Raw evidence for why the feed is empty: status, bytes, content type and
     the first slice of each response body. Read raw_head."""
-    return ann.probe(days=days)
+    _require_admin(x_admin_key or key)
+    return ann.probe(days=max(1, min(int(days), ANN_ROUTE_MAX_DAYS)))
 
 
 @app.get("/announcements/diag")
