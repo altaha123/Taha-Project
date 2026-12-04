@@ -133,6 +133,18 @@ def _warm_session(force=False):
 
 
 def _api(url, params=None):
+    """
+    One NSE API call, through nse_http when curl_cffi is installed. NSE's WAF
+    answers a plain `requests` call from a datacenter (Render) with 403 on
+    every try, whatever the headers: it reads the TLS handshake. This module
+    shipped on plain requests and the deals page sat on "did not answer".
+    """
+    try:
+        import nse_http
+        if nse_http.available():
+            return nse_http.get_json(url, params=params, referer=NSE_REFERER)
+    except Exception:
+        pass
     _warm_session()
     try:
         r = session().get(url, timeout=TIMEOUT, params=params or {})
@@ -233,16 +245,87 @@ def today(force=False):
     def build():
         d = _api(NSE_SNAPSHOT)
         if not isinstance(d, dict):
-            return None
+            return from_archive()
         rows = (_from_snapshot(d.get("BULK_DEALS_DATA"), "bulk") +
                 _from_snapshot(d.get("BLOCK_DEALS_DATA"), "block") +
                 _from_snapshot(d.get("SHORT_DEALS_DATA"), "short"))
-        return {"as_on": d.get("as_on_date"), "rows": rows,
+        return {"as_on": d.get("as_on_date"), "rows": rows, "source": "live",
                 "counts": {"bulk": int(d.get("BULK_DEALS") or 0),
                            "block": int(d.get("BLOCK_DEALS") or 0),
                            "short": int(d.get("SHORT_DEALS") or 0)}}
 
-    return _cached("today", build)
+    out = _cached("today", build)
+    if out is not None:
+        _last_good["snap"] = out
+        return out
+    # Neither source answered just now: the last good read, if any, rather
+    # than a blank page. It carries its own date.
+    return _last_good["snap"]
+
+
+_last_good = {"snap": None}
+
+# NSE's end-of-day files for the last completed session. They live on the
+# archive host, which answers from datacenters when the /api host refuses.
+ARCHIVE_HOSTS = ("https://nsearchives.nseindia.com", "https://archives.nseindia.com")
+ARCHIVE_FILES = (("bulk", "/content/equities/bulk.csv"),
+                 ("block", "/content/equities/block.csv"))
+
+
+def _archive_text(path):
+    """One archive file as text, or None. Kept apart so tests can stub it."""
+    try:
+        import nse_http
+        s = nse_http.session("https://www.nseindia.com/") if nse_http.available() else None
+    except Exception:
+        s = None
+    s = s or session()
+    for host in ARCHIVE_HOSTS:
+        try:
+            r = s.get(host + path, timeout=TIMEOUT,
+                      headers={"Referer": "https://www.nseindia.com/"})
+        except Exception:
+            continue
+        if r.status_code == 200 and r.text and "Symbol" in r.text[:300]:
+            return r.text
+    return None
+
+
+def _from_csv(text, kind):
+    import csv
+    import io
+    out = []
+    for r in csv.DictReader(io.StringIO(text)):
+        r = {(k or "").strip(): (v or "").strip() for k, v in r.items()}
+        if not r.get("Symbol"):
+            continue
+        out.append(_row(r.get("Symbol"), r.get("Security Name"), r.get("Client Name"),
+                        r.get("Buy/Sell"), r.get("Quantity Traded"),
+                        r.get("Trade Price / Wght. Avg. Price"), r.get("Date"),
+                        kind, r.get("Remarks")))
+    return out
+
+
+def from_archive():
+    """
+    The last completed session's bulk and block deals from NSE's end-of-day
+    CSVs, in the snapshot's shape. Short-sale disclosures have no such file.
+    None when neither file could be read.
+    """
+    rows, counts, read = [], {"bulk": 0, "block": 0, "short": 0}, False
+    for kind, path in ARCHIVE_FILES:
+        text = _archive_text(path)
+        if text is None:
+            continue
+        read = True
+        got = _from_csv(text, kind)
+        counts[kind] = len(got)
+        rows += got
+    if not read:
+        return None
+    day = next((r["date"] for r in rows if r.get("date")), None)
+    return {"as_on": day.title() if day else None, "rows": rows,
+            "counts": counts, "source": "archive"}
 
 
 def history(kind="bulk", days=30, symbol=None):
@@ -430,6 +513,10 @@ def board(min_value_cr=1.0, limit=40):
         "total_symbols": len(nets),
         "short_sold": sorted({r["symbol"] for r in shorts}),
         "min_value_cr": min_value_cr,
+        "source": snap.get("source") or "live",
+        "note": ("From the exchange's end-of-day file for %s: today's running "
+                 "list could not be read just now." % (snap.get("as_on") or "the last session")
+                 if snap.get("source") == "archive" else ""),
         "caveat": ("Disclosed after the trade, not live. Shows who traded, "
                    "not whether they were right."),
     }

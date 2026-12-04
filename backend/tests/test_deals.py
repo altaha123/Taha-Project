@@ -161,6 +161,8 @@ def test_netting_never_raises_on_junk():
 @pytest.fixture
 def offline(monkeypatch):
     monkeypatch.setattr(D, "_api", lambda *a, **k: None)
+    monkeypatch.setattr(D, "_archive_text", lambda *a, **k: None)
+    monkeypatch.setitem(D._last_good, "snap", None)
     D._cache.clear()
 
 
@@ -168,6 +170,38 @@ def test_a_dead_feed_explains_itself_rather_than_erroring(offline):
     out = D.board()
     assert out["available"] is False
     assert "after the close" in out["message"]
+
+
+BULK_CSV = """Date,Symbol,Security Name,Client Name,Buy/Sell,Quantity Traded,Trade Price / Wght. Avg. Price,Remarks
+03-DEC-2026,ACME,Acme Limited,A FUND LLP,BUY,1000000,100.00,-
+03-DEC-2026,ACME,Acme Limited,SELLER ONE,SELL,1000000,100.00,-
+"""
+BLOCK_CSV = """Date,Symbol,Security Name,Client Name,Buy/Sell,Quantity Traded,Trade Price / Wght. Avg. Price
+03-DEC-2026,BIGCO,Big Co Ltd.,ABU DHABI INVESTMENT AUTHORITY,BUY,700000,1628.00
+"""
+
+
+def test_a_refused_live_feed_falls_back_to_the_end_of_day_files(offline, monkeypatch):
+    """NSE's /api host refuses datacenters; its archive host does not. The
+    page shows the last session's deals, dated, rather than nothing."""
+    files = {"/content/equities/bulk.csv": BULK_CSV, "/content/equities/block.csv": BLOCK_CSV}
+    monkeypatch.setattr(D, "_archive_text", lambda path: files.get(path))
+    out = D.board(min_value_cr=0.0)
+    assert out["available"] is True
+    assert out["source"] == "archive" and out["as_on"] == "03-Dec-2026"
+    assert out["counts"] == {"bulk": 2, "block": 1, "short": 0}
+    assert {s["symbol"] for s in out["symbols"]} == {"ACME", "BIGCO"}
+    assert "03-Dec-2026" in out["note"]
+    D._cache.clear()
+
+
+def test_the_last_good_read_is_kept_when_every_source_fails(offline, monkeypatch):
+    monkeypatch.setattr(D, "_archive_text", lambda path: BULK_CSV if "bulk" in path else None)
+    assert D.today()["source"] == "archive"
+    monkeypatch.setattr(D, "_archive_text", lambda path: None)
+    D._cache.clear()
+    assert D.board(min_value_cr=0.0)["available"] is True
+    D._cache.clear()
 
 
 def test_the_board_always_carries_its_timing_and_its_caveat(monkeypatch):
