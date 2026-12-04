@@ -73,3 +73,92 @@ def test_many_threads_filling_the_price_cache_never_raise(monkeypatch):
         t.join(20)
     assert errors == []
     assert len(data_source._CACHE) <= 9 + 6
+
+
+# ---------------------------------------------------------------------------
+# 8. One Dhan login at a time
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def dhan(monkeypatch):
+    """The real dhan_source (the suite runs on a stub of it), with
+    auto-refresh switched on and an expired token."""
+    spec = importlib.util.spec_from_file_location(
+        "dhan_source_engines", os.path.join(BACKEND, "dhan_source.py"))
+    dhan_source = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dhan_source)
+    monkeypatch.setattr(dhan_source, "CLIENT_ID", "1000")
+    monkeypatch.setattr(dhan_source, "DHAN_PIN", "1111")
+    monkeypatch.setattr(dhan_source, "TOTP_SECRET", "JBSWY3DPEHPK3PXP")
+    monkeypatch.setattr(dhan_source, "_token", {"value": "old", "issued": time.time() - 60,
+                                                "source": "env", "error": None, "last_attempt": 0})
+    monkeypatch.setattr(dhan_source, "_status", {"ok": None, "checked": 0, "detail": ""})
+    monkeypatch.setitem(sys.modules, "pyotp", types.SimpleNamespace(
+        TOTP=lambda secret: types.SimpleNamespace(now=lambda: "123456")))
+    return dhan_source
+
+
+def _reply(status, body=None, text=""):
+    return types.SimpleNamespace(status_code=status, text=text, json=lambda: (body or {}))
+
+
+def test_a_second_thread_waits_for_the_login_and_uses_its_token(dhan, monkeypatch):
+    logins, started, release = [], threading.Event(), threading.Event()
+
+    def post(url, params=None, timeout=None, **_kw):
+        logins.append(url)
+        started.set()
+        assert release.wait(5)
+        if len(logins) > 1:                             # Dhan: one login every two minutes
+            return _reply(400, text="Token can be generated once every 2 minutes")
+        return _reply(200, {"accessToken": "fresh"})
+    monkeypatch.setattr(dhan, "requests", types.SimpleNamespace(post=post))
+
+    got = {}
+    a = threading.Thread(target=lambda: got.update(a=dhan.refresh_token(force=True)))
+    a.start()
+    assert started.wait(5)                              # the first login is with Dhan
+
+    def second():
+        got["b"] = dhan.refresh_token(force=True)
+        got["b_token"] = dhan._token["value"]           # what its retry would be sent with
+    b = threading.Thread(target=second)
+    b.start()
+    b.join(0.3)
+    waited = b.is_alive()
+    release.set()
+    a.join(5)
+    b.join(5)
+    assert waited, "the second caller went ahead with the expired token"
+    assert got == {"a": True, "b": True, "b_token": "fresh"}
+    assert len(logins) == 1, "two logins were sent; Dhan refuses the second"
+
+
+def test_a_login_that_failed_is_not_repeated_inside_dhans_two_minutes(dhan, monkeypatch):
+    logins = []
+
+    def post(url, params=None, timeout=None, **_kw):
+        logins.append(url)
+        return _reply(400, text="invalid totp")
+    monkeypatch.setattr(dhan, "requests", types.SimpleNamespace(post=post))
+    assert dhan.refresh_token(force=True) is False
+    assert dhan.refresh_token(force=True) is True       # as before: the old token is all there is
+    assert len(logins) == 1
+
+
+@pytest.mark.parametrize("fetch", ["daily_ohlcv", "intraday_ohlcv"])
+def test_the_retry_after_a_fresh_token_waits_its_turn_too(dhan, monkeypatch, fetch):
+    """Dhan allows a fixed number of history requests a second. The retry
+    after an expired token went out without waiting for its slot."""
+    order = []
+
+    def post(url, json=None, headers=None, timeout=None, **_kw):
+        order.append("request")
+        return _reply(401 if order.count("request") == 1 else 200, {})
+    monkeypatch.setattr(dhan, "requests", types.SimpleNamespace(post=post))
+    monkeypatch.setattr(dhan, "_throttle_hist", lambda: order.append("wait"))
+    monkeypatch.setattr(dhan, "refresh_token", lambda force=False: True)
+    monkeypatch.setattr(dhan, "security_id", lambda s: "2885")
+    monkeypatch.setattr(dhan, "_segment", lambda s: "NSE_EQ")
+    getattr(dhan, fetch)("RELIANCE")
+    assert order == ["wait", "request", "wait", "request"]
