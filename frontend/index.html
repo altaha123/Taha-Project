@@ -3408,22 +3408,30 @@ function renderResults(d){
   $("rcardwrap").scrollIntoView({behavior:"smooth", block:"start"});
 }
 
+/* Two companies asked for in quick succession: the slower answer used to
+   land last and sit under the other company's name. Each call takes a number
+   and only the newest one may paint. */
+let resultsReq = 0;
 async function getResults(sym){
   sym = (sym || $("rtk").value).trim();
   if(!sym) return;
+  const req = ++resultsReq;
   $("rtk").value = sym;
   $("rcardwrap").style.display="none";
   $("rstate").style.display="block";
   $("rstate").innerHTML = `Fetching latest results for <b style="font-family:var(--font-sans)">${esc(sym.toUpperCase())}</b>\u2026`;
   try{
     const res = await fetch(`${API_BASE}/results?ticker=${encodeURIComponent(sym)}`);
+    if(req !== resultsReq) return;
     const d = await res.json();
+    if(req !== resultsReq) return;
     if(!res.ok || d.available===false){
       $("rstate").innerHTML = esc(d.detail || d.message || "Results unavailable for this stock.");
       return;
     }
     renderResults(d);
   }catch(e){
+    if(req !== resultsReq) return;
     $("rstate").innerHTML = "Couldn\u2019t reach the engine, which may be waking from sleep. Try again in ~30 seconds.";
   }
 }
@@ -3671,15 +3679,24 @@ function renderFilterBars(){
 }
 
 let filingsTries = 0;
+/* A filter pressed while an earlier read was still out used to let the older
+   answer paint over the newer one, and a first-load check-back kept running
+   beside the new read, so the page polled twice. Only the newest call may
+   paint, and a fresh call cancels the pending check-back. */
+let filingsReq = 0, filingsTimer = null;
 
 async function loadFilings(retry){
+  const req = ++filingsReq;
+  if(!retry){ clearTimeout(filingsTimer); filingsTimer = null; }
   renderFilterBars();
   if(!retry){ filingsTries = 0; $("frows").innerHTML = SKEL(5); }
   try{
     const url = `${API_BASE}/announcements?limit=80&min_importance=${fImp}` +
                 (fCat ? `&category=${encodeURIComponent(fCat)}` : "");
     const res = await fetch(url);
+    if(req !== filingsReq) return;
     const d = await res.json();
+    if(req !== filingsReq) return;
     if(!res.ok){
       $("frows").innerHTML = `<div class="ideas-note" style="padding:14px 0">${esc(d.detail||"Couldn\u2019t load filings.")}</div>`;
       return;
@@ -3702,7 +3719,7 @@ async function loadFilings(retry){
       if((d.refreshing || d.first_load) && filingsTries < 12){
         filingsTries++;
         $("fnote").textContent = `Fetching filings from the exchange\u2026 (${filingsTries * 5}s)`;
-        setTimeout(()=>loadFilings(true), 5000);
+        filingsTimer = setTimeout(()=>loadFilings(true), 5000);
         return;
       }
       $("frows").innerHTML = `<div class="ideas-note" style="padding:14px 0">${
@@ -3732,6 +3749,7 @@ async function loadFilings(retry){
       el.addEventListener("click", ()=>{ window.AltahaOpenStock ? window.AltahaOpenStock(el.dataset.open, "filings")
                                           : location.href = "stock.html?ticker=" + encodeURIComponent(el.dataset.open); }));
   }catch(e){
+    if(req !== filingsReq) return;
     $("frows").innerHTML = `<div class="ideas-note" data-nosnippet style="padding:14px 0">Engine unreachable. It may be waking from sleep, so try again in ~30 seconds.</div>`;
   }
 }
@@ -4359,20 +4377,30 @@ function rowHTML(c){
 }
 
 /* ── Analyse ────────────────────────────────────────────────────────── */
+/* A second stock, or a second horizon tab, asked for before the first answer
+   arrived: whichever answer was slower used to win, so the box could name one
+   stock and the card show another. Only the newest call may paint. */
+let analyseReq = 0;
 async function analyse(sym){
   sym = (sym || $("tk").value).trim();
   if(!sym) return;
+  const req = ++analyseReq;
   $("tk").value = sym;
   show(`Running validations on <b style="font-family:var(--font-sans)">${esc(sym.toUpperCase())}</b>…`);
   try{
     const res = await fetch(`${API_BASE}/analyze?ticker=${encodeURIComponent(sym)}`);
+    if(req !== analyseReq) return;
     if(!res.ok){
       const e = await res.json().catch(()=>({}));
+      if(req !== analyseReq) return;
       show(esc(e.detail || "Couldn't find that symbol. Check the spelling, or try RELIANCE, TCS, INFY, NVDA, AAPL."));
       return;
     }
-    render(await res.json());
+    const d = await res.json();
+    if(req !== analyseReq) return;
+    render(d);
   }catch(err){
+    if(req !== analyseReq) return;
     show(API_BASE.includes("localhost")
       ? "The engine isn't connected. Set <b>API_BASE</b> near the bottom of index.html to your Render URL."
       : "Couldn't reach the engine. It may be waking from sleep. Try again in about 30 seconds.");
@@ -4408,7 +4436,10 @@ function sizePosition(){
   $("psize").style.display="flex";
   const cap=Math.max(0,+$("pcap").value||0), riskPct=+$("prisk").value/100;
   const perShare=p.entry-p.stop; if(perShare<=0) return;
-  const sh=Math.floor(cap*riskPct/perShare);
+  /* A tight stop makes the risk rule ask for more shares than the capital can
+     buy (₹1,00,000 was shown a ₹2,00,000 position). The capital is the limit,
+     and the loss figure below follows the quantity actually shown. */
+  const sh=Math.max(0,Math.min(Math.floor(cap*riskPct/perShare),Math.floor(cap/p.entry)));
   $("pshares").textContent=sh.toLocaleString("en-IN");
   $("pval").textContent=Math.round(sh*p.entry).toLocaleString("en-IN");
   $("ploss").textContent=Math.round(sh*perShare).toLocaleString("en-IN");
