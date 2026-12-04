@@ -141,6 +141,7 @@ def _is_pick(setup_key):
     return str(setup_key or "").startswith("pick_")
 
 _lock = threading.Lock()
+_load_lock = threading.Lock()
 _cache = {"rows": None}
 _bench_cache = {"day": None, "df": None}
 
@@ -152,14 +153,20 @@ _bench_cache = {"day": None, "df": None}
 def _load():
     if _cache["rows"] is not None:
         return _cache["rows"]
-    rows = []
-    if os.path.exists(TRACK_FILE):
-        try:
-            with open(TRACK_FILE) as f:
-                rows = json.load(f)
-        except Exception:
-            rows = []
-    _cache["rows"] = rows
+    # One reader at a time on a cold start. Two requests that both found the
+    # cache empty each built their own list, and the one stored second threw
+    # away whatever the other had already appended to its own.
+    with _load_lock:
+        if _cache["rows"] is not None:
+            return _cache["rows"]
+        rows = []
+        if os.path.exists(TRACK_FILE):
+            try:
+                with open(TRACK_FILE) as f:
+                    rows = json.load(f)
+            except Exception:
+                rows = []
+        _cache["rows"] = rows
     return rows
 
 
@@ -234,6 +241,14 @@ def add(row: dict, source: str = "manual", force: bool = False,
     re-reads the latest close and anchors there, keeping the scan's number
     alongside it as scan_price. If the feed is down the scan price is used and
     the row says so, rather than refusing the add.
+
+    BUGFIX: the duplicate check and the append ran outside the lock, with the
+    price fetch (a network call) between them. A remove or purge landing in
+    that gap swapped the ledger for a new list, so the row was appended to
+    the old one and lost while the caller was told "tracked"; two quick
+    clicks both passed the check and made two rows with one id. The price is
+    still fetched outside the lock, and the check is run again, with the
+    append, under it.
     """
     if source == "auto" and not AUTOTRACK and not force:
         return {"added": False, "reason": "automatic recording is off (AUTOTRACK=0)"}
@@ -249,27 +264,35 @@ def add(row: dict, source: str = "manual", force: bool = False,
         return {"added": False, "reason": "no price to anchor the record"}
 
     key = row.get("setup_key") or "unclassified"
-    rows = _load()
-    for r in rows:
-        if (r["symbol"] == sym and r.get("setup_key") == key
-                and _days_since(r["added_on"]) < DEDUPE_DAYS
-                and r.get("status") == "LIVE"):
-            # Pressing "Add to tracker" on something the scanner had already
-            # recorded automatically used to hit this branch and do nothing
-            # visible — the button said "already tracked" and the row never
-            # appeared in your list, because your list only shows manual rows.
-            # A deliberate click now promotes the existing row to yours and
-            # keeps its original entry price, so the record stays honest.
-            if source == "manual" and (r.get("source") or "auto") != "manual":
-                with _lock:
+
+    def _existing():
+        # The answer when this setup is already tracked, else None. Called
+        # with _lock held, on the ledger as it is at that moment.
+        for r in _load():
+            if (r["symbol"] == sym and r.get("setup_key") == key
+                    and _days_since(r["added_on"]) < DEDUPE_DAYS
+                    and r.get("status") == "LIVE"):
+                # Pressing "Add to tracker" on something the scanner had already
+                # recorded automatically used to hit this branch and do nothing
+                # visible — the button said "already tracked" and the row never
+                # appeared in your list, because your list only shows manual rows.
+                # A deliberate click now promotes the existing row to yours and
+                # keeps its original entry price, so the record stays honest.
+                if source == "manual" and (r.get("source") or "auto") != "manual":
                     r["source"] = "manual"
                     r["promoted_on"] = _today()
                     if not defer_save:
                         _save()
-                return {"added": True, "reason": "added to your tracker",
-                        "id": r["id"], "promoted": True}
-            return {"added": False, "reason": f"already tracking this setup on {sym}",
-                    "id": r["id"], "already": True}
+                    return {"added": True, "reason": "added to your tracker",
+                            "id": r["id"], "promoted": True}
+                return {"added": False, "reason": f"already tracking this setup on {sym}",
+                        "id": r["id"], "already": True}
+        return None
+
+    with _lock:
+        dup = _existing()
+    if dup:
+        return dup
 
     # Anchor a hand-picked idea on today's price, not on the cached scan's.
     scan_price, price_source = price, "scan price"
@@ -324,7 +347,12 @@ def add(row: dict, source: str = "manual", force: bool = False,
         "target_hit": None, "stop_hit": None, "outcome": "OPEN",
     }
     with _lock:
-        rows.append(rec)
+        # Again, now that the price is in: another click, a remove or a purge
+        # may have changed the ledger while the feed was being read.
+        dup = _existing()
+        if dup:
+            return dup
+        _load().append(rec)
         if not defer_save:
             _save()
     return {"added": True, "reason": "tracked", "id": rec["id"],
@@ -357,12 +385,14 @@ def add_many(rows: list, source: str = "auto", force: bool = False) -> dict:
 
 
 def remove(idea_id: str) -> dict:
-    rows = _load()
     with _lock:
+        rows = _load()
         before = len(rows)
-        _cache["rows"] = [r for r in rows if r["id"] != idea_id]
+        # In place, never a new list: anything already holding the ledger
+        # (an add, a marking pass) must go on seeing the one that is saved.
+        rows[:] = [r for r in rows if r["id"] != idea_id]
         _save()
-    return {"removed": before - len(_cache["rows"])}
+        return {"removed": before - len(rows)}
 
 
 # ---------------------------------------------------------------------------
@@ -796,12 +826,12 @@ def purge(source: str = "auto") -> dict:
     automatic rows but leaves the sixty already sitting there, and deleting
     them one at a time is not a reasonable ask.
     """
-    rows = _load()
     with _lock:
+        rows = _load()
         before = len(rows)
-        _cache["rows"] = [r for r in rows if (r.get("source") or "auto") != source]
+        rows[:] = [r for r in rows if (r.get("source") or "auto") != source]   # in place, as remove()
         _save()
-    return {"removed": before - len(_cache["rows"]), "remaining": len(_cache["rows"])}
+        return {"removed": before - len(rows), "remaining": len(rows)}
 
 
 # ---------------------------------------------------------------------------

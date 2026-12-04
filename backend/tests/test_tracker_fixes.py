@@ -124,3 +124,69 @@ def test_today_is_the_indian_date_not_the_servers(monkeypatch):
         datetime=At, date=Day, timedelta=dt.timedelta, timezone=dt.timezone))
     assert tracker._today() == "2026-12-04"
     assert tracker._days_since("2026-12-04") == 0, "a row added just now is 0 days old, not -1"
+
+
+# ---------------------------------------------------------------------------
+# 3. An add is never lost, and never made twice
+# ---------------------------------------------------------------------------
+
+def test_an_add_survives_a_remove_that_lands_during_the_price_fetch(clean_tracker, monkeypatch):
+    t = clean_tracker
+    t.add(_idea("OLD"), source="auto", force=True)
+    old_id = t._load()[0]["id"]
+
+    def fetch(sym):
+        t.remove(old_id)                  # another request, while the feed is being read
+        return 123.0
+    monkeypatch.setattr(t, "_last_close", fetch)
+    res = t.add(_idea("NEW"), source="manual")
+    assert res["added"]
+    assert [r["symbol"] for r in t._load()] == ["NEW"], "the add was appended to an orphaned list"
+    assert t.listing(source="manual")["count"] == 1
+
+
+def test_an_add_survives_a_purge_that_lands_during_the_price_fetch(clean_tracker, monkeypatch):
+    t = clean_tracker
+    t.add(_idea("AUTO1"), source="auto", force=True)
+
+    def fetch(sym):
+        t.purge(source="auto")
+        return 123.0
+    monkeypatch.setattr(t, "_last_close", fetch)
+    assert t.add(_idea("NEW"), source="manual")["added"]
+    assert [r["symbol"] for r in t._load()] == ["NEW"]
+
+
+def test_two_quick_clicks_make_one_row(clean_tracker, monkeypatch):
+    t = clean_tracker
+    inside = threading.Barrier(2, timeout=5)
+
+    def fetch(sym):
+        try:
+            inside.wait()                 # both clicks are past the first check
+        except threading.BrokenBarrierError:
+            pass
+        return 123.0
+    monkeypatch.setattr(t, "_last_close", fetch)
+    out = []
+    threads = [threading.Thread(target=lambda: out.append(t.add(_idea("TWICE"), source="manual")))
+               for _ in range(2)]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(10)
+    rows = t._load()
+    assert len(rows) == 1, "two rows with the same id"
+    assert sorted(bool(o["added"]) for o in out) == [False, True]
+    assert [o for o in out if not o["added"]][0].get("already") is True
+
+
+def test_remove_and_purge_keep_the_same_list(clean_tracker):
+    t = clean_tracker
+    t.add(_idea("A"), source="auto", force=True)
+    t.add(_idea("B"), source="manual")
+    rows = t._load()
+    assert t.purge(source="auto") == {"removed": 1, "remaining": 1}
+    assert t._load() is rows
+    assert t.remove(rows[0]["id"]) == {"removed": 1}
+    assert t._load() is rows and rows == []
