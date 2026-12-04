@@ -2531,9 +2531,10 @@ function switchTab(which){
 
 
 
-/* Admin key for control endpoints. Kept in memory for the session only \u2014
-   never hardcoded, because this file is public. Set ADMIN_KEY on Render and
-   enter it once when prompted. */
+/* Admin key for control endpoints. Never hardcoded, because this file is
+   public: set ADMIN_KEY on Render and enter it once when prompted. It is
+   saved in this browser's localStorage (see below) until the owner signs out
+   of owner mode or the server refuses it. */
 // Remembered on this browser under the same name the social desk uses, so the
 // owner enters it once and the Alerts page can show the owner's controls.
 const ADMIN_STORE = "altaha-admin-key";
@@ -2545,6 +2546,10 @@ function adminKey(){
   }
   return ADMIN_KEY;
 }
+/* The three routes this page calls (/intraday/start, /intraday/scan and
+   /alerts/test) read the key from the query string only. Once the server
+   also reads the X-Admin-Key header on them, send that instead, so the key
+   stays out of addresses and logs. */
 function withKey(url){
   const k = adminKey();
   if(!k) return url;
