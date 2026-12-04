@@ -47,6 +47,8 @@ KEEP_DAYS = 30
 NEW_WITHIN_DAYS = 4            # an item older than this on first sight is backlog, not news
 MAX_PER_RUN = int(os.environ.get("BRIEF_MAX_PER_RUN", "40") or 40)
 MAX_PDF_BYTES = 6 * 1024 * 1024
+MODEL_TRIES = 3                # times the model is asked about one circular before the keyword reading stands
+REREAD_PER_RUN = 8             # and how many such second askings one run makes
 UA = {"User-Agent": "Mozilla/5.0 (compatible; brief-reader)"}
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
 _lock = threading.Lock()
@@ -318,13 +320,29 @@ def _schema(industries):
 
 
 def _fetch_pdf(url):
+    # Read in pieces and dropped the moment it passes the limit: the whole file
+    # used to be downloaded before its size was looked at, on a 512 MB server.
+    r = None
     try:
         import requests
-        r = requests.get(url, headers=UA, timeout=30)
-        if r.ok and r.content[:4] == b"%PDF" and len(r.content) <= MAX_PDF_BYTES:
-            return base64.standard_b64encode(r.content).decode("ascii")
+        r = requests.get(url, headers=UA, timeout=30, stream=True)
+        said = str(r.headers.get("Content-Length") or "").strip()
+        if not r.ok or (said.isdigit() and int(said) > MAX_PDF_BYTES):
+            return None
+        body = b""
+        for piece in r.iter_content(65536):
+            body += piece
+            if len(body) > MAX_PDF_BYTES or (len(body) >= 4 and body[:4] != b"%PDF"):
+                return None
+        if body[:4] == b"%PDF":
+            return base64.standard_b64encode(body).decode("ascii")
     except Exception:
         pass
+    finally:
+        try:
+            r.close()
+        except Exception:
+            pass
     return None
 
 
@@ -397,28 +415,59 @@ def refresh(today=None, fetch=None, reader=None, pdf=None):
         state = load()
         items, status = (fetch or fetch_all)()
         use_claude = reader is not None or configured()
-        new = 0
+
+        def by_model(it):
+            try:
+                doc = (pdf or _fetch_pdf)(it["pdf"]) if it.get("pdf") else None
+                return (reader or read_with_claude)(it, pdf_b64=doc)
+            except Exception:
+                return None
+
+        new, fresh = 0, set()
         for it in sorted(items, key=lambda x: x.get("date") or "", reverse=True):
             if it["id"] in state["items"] or new >= MAX_PER_RUN or not worth_reading(it):
                 continue
             day = _parse_date(it.get("date") or "") or today
             if (today - day).days > NEW_WITHIN_DAYS:
                 continue
-            analysis = None
-            if use_claude:
-                try:
-                    doc = (pdf or _fetch_pdf)(it["pdf"]) if it.get("pdf") else None
-                    analysis = (reader or read_with_claude)(it, pdf_b64=doc)
-                except Exception:
-                    analysis = None
+            analysis = by_model(it) if use_claude else None
             if analysis is None:
                 analysis = read_by_rules(it)
-            state["items"][it["id"]] = dict(it, date=day.isoformat(), first_seen=today.isoformat(), **analysis)
+                if use_claude:
+                    # The model was asked and did not answer. The keyword
+                    # reading stands in, and the reread below asks again; the
+                    # feed's own summary is kept for it to be read from.
+                    analysis.update(model_tries=1, feed_summary=it.get("summary") or "")
+            # mailed_on: the day this circular went out in the email, None
+            # until it has. A circular stored before this was kept has no such
+            # key and is never carried into a later email.
+            state["items"][it["id"]] = dict(it, date=day.isoformat(), first_seen=today.isoformat(),
+                                            mailed_on=None, **analysis)
+            fresh.add(it["id"])
             new += 1
+        # One failed call used to leave the keyword reading in place for good.
+        # A few are asked again each run while they are still news, least
+        # tried first, and the pass stops at the first failure: the model is
+        # probably still not answering.
+        reread = 0
+        floor = (today - dt.timedelta(days=NEW_WITHIN_DAYS)).isoformat()
+        again = [v for k, v in state["items"].items()
+                 if use_claude and k not in fresh and (v.get("first_seen") or "") >= floor
+                 and 0 < int(v.get("model_tries") or 0) < MODEL_TRIES]
+        again.sort(key=lambda v: (int(v["model_tries"]), v.get("title") or ""))
+        for v in again[:REREAD_PER_RUN]:
+            analysis = by_model(dict(v, summary=v.get("feed_summary") or ""))
+            if analysis is None:
+                v["model_tries"] = int(v["model_tries"]) + 1
+                break
+            v.pop("model_tries", None)
+            v.pop("feed_summary", None)
+            v.update(analysis)
+            reread += 1
         cutoff = (today - dt.timedelta(days=KEEP_DAYS)).isoformat()
         state["items"] = {k: v for k, v in state["items"].items() if (v.get("first_seen") or "") >= cutoff}
-        run = {"at": dt.datetime.now(IST).strftime("%Y-%m-%d %H:%M"), "new": new, "sources": status,
-               "reader": "claude" if use_claude else "keywords"}
+        run = {"at": dt.datetime.now(IST).strftime("%Y-%m-%d %H:%M"), "new": new, "reread": reread,
+               "sources": status, "reader": "claude" if use_claude else "keywords"}
         state["runs"] = (state.get("runs") or [])[-20:] + [run]
         _save(state)
     return run
@@ -427,15 +476,32 @@ def refresh(today=None, fetch=None, reader=None, pdf=None):
 _RANK = {"high": 0, "medium": 1, "low": 2}
 
 
+def _order(v):
+    """What matters first, then the newest."""
+    return (_RANK.get(v.get("importance"), 3), v.get("impact") in ("none", "unclear"),
+            -(dt.date.fromisoformat(v["date"]).toordinal() if v.get("date") else 0), v["title"])
+
+
 def brief(days=1, today=None):
     """The brief for the last `days` days: what matters first."""
     today = today or dt.datetime.now(IST).date()
     state = load()
     since = (today - dt.timedelta(days=max(1, days) - 1)).isoformat()
     rows = [v for v in state["items"].values() if (v.get("first_seen") or "") >= since]
-    rows.sort(key=lambda v: (_RANK.get(v.get("importance"), 3), v.get("impact") in ("none", "unclear"),
-                             -(dt.date.fromisoformat(v["date"]).toordinal() if v.get("date") else 0), v["title"]))
+    rows.sort(key=_order)
     matter = [r for r in rows if r.get("impact") in ("positive", "negative", "mixed")]
+    # What the email owes its readers from before this period: circulars that
+    # matter, first read in the last few days, that no email has carried. A
+    # Saturday read is one (nobody is mailed at the weekend), and so is a day
+    # whose run slipped past midnight. One marked today stays in, so everyone
+    # mailed today is sent the same email. One with no mailed_on key at all was
+    # stored before this was kept, and is never carried.
+    floor = (today - dt.timedelta(days=NEW_WITHIN_DAYS)).isoformat()
+    carried = [v for v in state["items"].values()
+               if floor <= (v.get("first_seen") or "") < since and "mailed_on" in v
+               and v["mailed_on"] in (None, today.isoformat())
+               and v.get("impact") in ("positive", "negative", "mixed")]
+    carried.sort(key=_order)
     stocks = {}
     for r in matter:
         for s in r.get("stocks") or []:
@@ -447,8 +513,10 @@ def brief(days=1, today=None):
             sectors.setdefault(sec, {"positive": 0, "negative": 0, "mixed": 0})[r["impact"]] += 1
     last = (state.get("runs") or [None])[-1]
     return {
-        "date": today.isoformat(), "days": days, "count": len(rows), "matter": len(matter),
-        "items": rows, "stocks": [{"symbol": k, "mentions": v} for k, v in sorted(stocks.items())],
+        # matter counts what the email will list: this period's, and the carried.
+        "date": today.isoformat(), "days": days, "count": len(rows), "matter": len(matter) + len(carried),
+        "items": rows, "carried": carried,
+        "stocks": [{"symbol": k, "mentions": v} for k, v in sorted(stocks.items())],
         "sectors": [{"sector": k, **v} for k, v in sorted(sectors.items())],
         "last_run": last, "reader": (last or {}).get("reader"),
         "claude": configured(),
@@ -458,19 +526,61 @@ def brief(days=1, today=None):
     }
 
 
+EMAIL_LIMIT = 12
+AI_LINE = ("Summaries and stock mentions here were drafted by an AI model from the circular's text. "
+           "They are not advice.")
+
+
+def _mail_rows(b, limit):
+    """The circulars one email lists: this period's that matter and the ones
+    carried from earlier days, what matters first."""
+    rows = [r for r in b.get("items") or [] if r.get("impact") in ("positive", "negative", "mixed")]
+    return sorted(rows + list(b.get("carried") or []), key=_order)[:limit]
+
+
+def mark_mailed(b, limit=EMAIL_LIMIT):
+    """
+    Write down, on each circular this brief's email lists, the day it was
+    mailed. Called when the email is built, before anyone is sent it: a
+    circular that could not be written down as mailed would go out again the
+    next day, so a store that cannot be saved stops the email (it raises).
+    Once per brief; a second call does nothing. Returns how many were marked.
+    """
+    if b.get("_marked"):
+        return 0
+    ids = [r.get("id") for r in _mail_rows(b, limit)]
+    marked = 0
+    with _lock:
+        state = load()
+        for i in ids:
+            it = state["items"].get(i)
+            if it is not None and not it.get("mailed_on"):
+                it["mailed_on"] = b["date"]
+                marked += 1
+        if marked:
+            _save(state)
+    b["_marked"] = True
+    return marked
+
+
 def email_lines(b, limit=8):
     """The brief as short lines for the daily email: what matters only."""
     out = []
-    for r in b.get("items") or []:
-        if r.get("impact") not in ("positive", "negative", "mixed"):
-            continue
+    for r in _mail_rows(b, limit):
         names = ", ".join(f"{s['symbol']} ({s['direction']})" for s in (r.get("stocks") or [])[:4])
         out.append({"source": r["source"], "title": r["title"], "summary": r.get("summary") or "",
                     "impact": r["impact"], "sectors": r.get("sectors") or [], "stocks": names,
-                    "link": r.get("link")})
-        if len(out) >= limit:
-            break
+                    "link": r.get("link"), "read_by": r.get("read_by")})
     return out
+
+
+def _carried_note(b, shown):
+    """Said when the email holds circulars from before today, so 'today' is not a lie."""
+    ids = {r.get("id") for r in b.get("carried") or []}
+    n = sum(1 for r in _mail_rows(b, shown) if r.get("id") in ids)
+    if not n:
+        return ""
+    return (f"{n} of these {'is' if n == 1 else 'are'} from earlier days and had not been mailed.")
 
 
 def email_subject(b):
@@ -479,8 +589,16 @@ def email_subject(b):
 
 
 def email_text(b, site="", unsubscribe_url=""):
+    mark_mailed(b)
     lines = [email_subject(b), ""]
-    for r in email_lines(b, limit=12):
+    found = email_lines(b, limit=EMAIL_LIMIT)
+    if _carried_note(b, EMAIL_LIMIT):
+        lines += [_carried_note(b, EMAIL_LIMIT), ""]
+    # Said before the lines it is about: a reader should know who wrote
+    # "KRBL (hurt)" before reading it.
+    if any(r["read_by"] == "claude" for r in found):
+        lines += [AI_LINE, ""]
+    for r in found:
         lines += [f"{r['source']}: {r['title']}", f"  {r['impact'].upper()}. {r['summary']}"]
         if r["sectors"]:
             lines.append("  Sectors: " + ", ".join(r["sectors"]))
@@ -496,10 +614,14 @@ def email_text(b, site="", unsubscribe_url=""):
 
 
 def email_html(b, site="", unsubscribe_url=""):
+    mark_mailed(b)
     e = html_mod.escape
     tone = {"positive": "#1a7f4b", "negative": "#b3261e", "mixed": "#8a6d1a"}
     rows = []
-    for r in email_lines(b, limit=12):
+    found = email_lines(b, limit=EMAIL_LIMIT)
+    carried = _carried_note(b, EMAIL_LIMIT)
+    by_model = any(r["read_by"] == "claude" for r in found)
+    for r in found:
         title = e(r["title"])
         if r.get("link"):
             title = f'<a href="{e(r["link"])}" style="color:#1a1a1a">{title}</a>'
@@ -516,7 +638,9 @@ def email_html(b, site="", unsubscribe_url=""):
     return (
         '<div style="font-family:Georgia,serif;max-width:620px;margin:0 auto;color:#1a1a1a">'
         f'<h2 style="font-size:20px;margin:0 0 4px">{e(email_subject(b))}</h2>'
-        f'<div style="font-size:13px;color:#6b665c">{b.get("count", 0)} circulars read today.</div>'
+        f'<div style="font-size:13px;color:#6b665c">{b.get("count", 0)} circulars read today.'
+        + (" " + e(carried) if carried else "") + '</div>'
+        + (f'<div style="font-size:13px;color:#6b665c;margin-top:6px">{e(AI_LINE)}</div>' if by_model else "")
         + "".join(rows)
         + f'<p style="font-size:12px;color:#6b665c;border-top:1px solid #e5e1d8;padding-top:12px">{e(b["note"])}</p>'
         + (f'<p style="font-size:13px"><a href="{e(site)}/brief.html">All of today\u2019s circulars</a></p>' if site else "")
