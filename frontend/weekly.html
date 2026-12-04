@@ -273,7 +273,10 @@
         .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok) { var e = new Error((j.detail && j.detail.message) || j.detail || 'Not saved.'); e.sentence = j.detail && j.detail.sentence; throw e; }
           return j;
-        }); });
+        }); }, function () {
+          // No answer at all: the browser's own "Failed to fetch" is not shown.
+          throw new Error('Not saved. Couldn\u2019t reach the server. Please try again in a moment.');
+        });
     }
     if (form) form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -298,7 +301,11 @@
   var opened = false;
   function load(week) {
     fetch(API + '/weekly' + (week ? '?week=' + encodeURIComponent(week) : ''))
-      .then(function (r) { return r.ok ? r.json() : r.json().then(function (j) { throw new Error(j.detail || 'down'); }, function () { throw new Error('down'); }); })
+      .then(function (r) { return r.ok ? r.json() : r.json().then(function (j) {
+          // Only the server's own sentence is shown; anything else, and no
+          // answer at all ("Failed to fetch"), gets the friendly line below.
+          var e = new Error(typeof j.detail === 'string' && j.detail ? j.detail : 'down'); e.fromServer = true; throw e;
+        }, function () { throw new Error('down'); }); })
       .then(function (d) {
         render(d);
         if (!opened && window.AltahaTrack) {
@@ -306,7 +313,7 @@
           window.AltahaTrack('weekly_brief_opened', { week: d.week, from: (param('from') || 'direct').replace(/[^a-z]/g, '').slice(0, 20) });
         }
       }, function (err) {
-        body.innerHTML = '<p class="wk-empty">' + (err.message && err.message !== 'down' ? esc(err.message) : 'The brief could not be loaded. Try again in a moment.') + '</p>';
+        body.innerHTML = '<p class="wk-empty">' + (err && err.fromServer && err.message !== 'down' ? esc(err.message) : 'The brief could not be loaded. Try again in a moment.') + '</p>';
       });
   }
 

@@ -87,6 +87,10 @@
         }
         return j;
       });
+    }, function () {
+      // fetch() itself failed: no answer at all. Its own message is the
+      // browser's ("Failed to fetch"), which means nothing to a reader.
+      throw new Error('Couldn\u2019t reach the server. Please try again in a moment.');
     });
   }
 
