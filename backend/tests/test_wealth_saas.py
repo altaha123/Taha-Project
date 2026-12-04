@@ -424,14 +424,16 @@ def test_model_portfolio_crud_and_multi_client_rebalance():
 def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
     u = _make_user("adv@example.com")
     W.save_desk(u["id"], {"display_name": "Riya", "firm": "Apex RIA", "reg_kind": "ria", "registration": "INA000012345"})
-    # Client bought TCS 345 days ago (20 days from LTCG!), holds a weak stock (BADCO) AND a Regular-plan MF!
+    # Client bought TCS 345 days ago, holds a weak stock (BADCO) AND a Regular-plan MF!
+    # The TCS lot is long-term from the day AFTER its first anniversary (held
+    # more than twelve months): 21 days from now in an ordinary year, not 20.
     as_of = W.today()
     d_345 = (as_of - dt.timedelta(days=345)).isoformat()
     d_old = (as_of - dt.timedelta(days=420)).isoformat()
     c = W.create_client(u["id"], {"name": "Dev Patel", "since": d_old})
     W.add_events(u["id"], c["id"], [
         {"kind": "deposit", "amount": 2000000, "on_date": d_old},
-        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": d_345},          # ₹1L gain -> LTCG in 20d!
+        {"kind": "buy", "symbol": "TCS", "qty": 100, "price": 3000, "on_date": d_345},          # ₹1L gain -> LTCG in 21d!
         {"kind": "buy", "symbol": "BADCO", "qty": 500, "price": 400, "on_date": d_old},         # Weak score -> EXIT_REVIEW
         {"kind": "buy", "symbol": "MF:122640", "qty": 5000, "price": 70.0, "on_date": d_old},   # Regular Plan MF -> SWITCH_DIRECT
     ])
@@ -453,7 +455,10 @@ def test_advisor_radar_tax_clock_regular_mf_leak_stress_and_mri():
     assert by_s["MF:122640"]["verdict"] == "SWITCH_DIRECT"
     assert by_s["MF:122640"]["direct_counterpart"]["symbol"] == "MF:122639"
     assert len(radar["mf_leaks"]) == 1 and radar["mf_leaks"][0]["annual_saving"] > 3000
-    assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == 20
+    unlock = WA.long_term_from(d_345)
+    assert unlock.isoformat() > (as_of + dt.timedelta(days=20)).isoformat()
+    assert len(radar["tax_clocks"]) == 1 and radar["tax_clocks"][0]["days_left"] == (unlock - as_of).days
+    assert radar["tax_clocks"][0]["days_left"] in (21, 22) and radar["tax_clocks"][0]["unlock_date"] == unlock.isoformat()
     assert radar["tax_clocks"][0]["tax_saved"] == pytest.approx(7500.0)
 
     # Stress Test Lab

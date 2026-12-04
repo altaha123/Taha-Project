@@ -25,6 +25,8 @@ import re
 from urllib.parse import quote
 
 import wealth as W
+import wealth_advisor as WA
+import wealth_mf as WMF
 
 # ---------------------------------------------------------------------------
 # Indian GST State Codes (CBIC official 2-digit codes)
@@ -1114,10 +1116,13 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                 # Check FIFO lot holding period to flag short-term vs long-term tax!
                 lots = h.get("lots") or []
                 if lots:
-                    oldest_days = (as_of_d - W._d(lots[0]["date"])).days
                     pnl = float(h.get("pnl") or 0.0)
-                    if pnl > 500:
-                        tax_hint = "LTCG (12.5%)" if oldest_days >= 365 else "STCG (20%)"
+                    if pnl > 500 and is_mf and not WMF.is_equity_taxed(sym, h.get("sector"), h.get("name")):
+                        # Debt, liquid, gold and overseas funds are not taxed
+                        # at the share rates; no rate is named for them.
+                        tax_hint = "Tax depends on fund type"
+                    elif pnl > 500:
+                        tax_hint = "LTCG (12.5%)" if WA.is_long_term(lots[0]["date"], as_of_d) else "STCG (20%)"
                     elif pnl < -500:
                         tax_hint = "Tax-loss offset"
 
