@@ -130,8 +130,9 @@
     var c = d.counts || {};
     var rows = d.symbols || [];
     el.innerHTML =
-      '<div class="dl-hdr"><h3>Who traded size today</h3>' +
+      '<div class="dl-hdr"><h3>' + (d.source === "archive" ? "Who traded size, last session" : "Who traded size today") + "</h3>" +
         (d.as_on ? "<span>" + esc(d.as_on) + "</span>" : "") + "</div>" +
+      (d.note ? '<p class="dl-caveat">' + esc(d.note) + "</p>" : "") +
       '<div class="dl-counts">' +
         '<span><b>' + (c.bulk || 0) + "</b>bulk</span>" +
         '<span><b>' + (c.block || 0) + "</b>block</span>" +
@@ -140,7 +141,7 @@
       "</div>" +
       (rows.length
         ? '<div class="dl-rows">' + rows.map(symbolRow).join("") + "</div>"
-        : '<div class="dl-load">Nothing above the size filter today.</div>') +
+        : '<div class="dl-load">Nothing above the size filter ' + (d.source === "archive" ? "that session" : "today") + ".</div>") +
       '<p class="dl-caveat">' + esc(d.caveat || "") + "</p>";
   }
 
