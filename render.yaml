@@ -154,3 +154,14 @@ services:
         sync: false
       - key: WEALTH_BILLING_ENFORCE
         value: "off"
+      # Desk-owner emails (comma-separated) allowed to create Razorpay payment
+      # links for their CLIENTS' invoices. Those links are paid into this
+      # platform's Razorpay account, not the advisor's, so leave this empty
+      # until each advisor has a payout account; invoices then carry the
+      # advisor's own UPI QR instead.
+      - key: WEALTH_PAYLINK_EMAILS
+        sync: false
+      # Requests larger than this are refused with 413 (uploads have their own
+      # larger limits in main.py). Optional; 2 when unset.
+      - key: MAX_BODY_MB
+        value: "2"

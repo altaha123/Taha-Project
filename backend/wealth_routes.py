@@ -504,16 +504,21 @@ def wealth_add_events(client_id: int, payload: dict = Body(...), authorization: 
     evs = payload.get("events")
     if evs is None and payload.get("kind"):
         evs = [payload]
-    out = _do(W.add_events, user["id"], client_id, evs)
-    _note(user, "Added to the ledger", f"{_cname(user, client_id)}: {_events_line(evs)}", client_id)
+    # A browser that retries a request sends the same idempotency_key, and the
+    # trade is then written once (wealth.add_events). Without one, as before.
+    out = _do(W.add_events, user["id"], client_id, evs, idem_key=payload.get("idempotency_key"))
+    if not out.get("duplicate"):
+        _note(user, "Added to the ledger", f"{_cname(user, client_id)}: {_events_line(evs)}", client_id)
     return out
 
 
 @router.post("/wealth/clients/{client_id}/import")
 def wealth_import(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    out = _do(W.import_rows, user["id"], client_id, payload.get("text"), payload.get("date"))
-    _note(user, "Pasted rows into the ledger", _cname(user, client_id), client_id)
+    out = _do(W.import_rows, user["id"], client_id, payload.get("text"), payload.get("date"),
+              idem_key=payload.get("idempotency_key"))
+    if not out.get("duplicate"):
+        _note(user, "Pasted rows into the ledger", _cname(user, client_id), client_id)
     return out
 
 
