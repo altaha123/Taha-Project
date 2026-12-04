@@ -76,6 +76,7 @@ so the nightly backup already covers it.
 from __future__ import annotations
 
 import contextlib
+import csv
 import datetime as dt
 import json
 import math
@@ -1675,6 +1676,8 @@ _HEAD = {"symbol": "symbol", "stock": "symbol", "scrip": "symbol", "ticker": "sy
          "rec": "rec_price", "rec price": "rec_price", "recommended": "rec_price",
          "recommended price": "rec_price", "reco": "rec_price", "reco price": "rec_price",
          "side": "kind", "type": "kind", "action": "kind", "charges": "charges", "brokerage": "charges"}
+_SELL_WORDS = ("sell", "sold", "s", "sale")
+_BUY_WORDS = ("buy", "bought", "b", "purchase")
 
 
 def parse_import(text: str, default_date: str = None) -> list:
@@ -1689,11 +1692,15 @@ def parse_import(text: str, default_date: str = None) -> list:
     sep = "\t" if "\t" in lines[0] else (";" if lines[0].count(";") > lines[0].count(",") else ",")
 
     def cells(l):
-        return [c.strip().strip('"').strip() for c in l.split(sep)]
+        # Read as a spreadsheet writes it: a quoted cell keeps its commas, so
+        # "3,500.50" is one price and not a price of 3 with 500.50 left over.
+        row = next(csv.reader([l], delimiter=sep, skipinitialspace=True), [])
+        return [c.strip().strip('"').strip() for c in row]
 
     first = [c.lower() for c in cells(lines[0])]
     cols = None
-    if any(c in _HEAD for c in first) and not any(re.match(r"^[\d.,₹]+$", c) for c in first[1:3] if c):
+    headed = any(c in _HEAD for c in first) and not any(re.match(r"^[\d.,₹]+$", c) for c in first[1:3] if c)
+    if headed:
         cols = [_HEAD.get(c) for c in first]
         lines = lines[1:]
     else:
@@ -1703,12 +1710,25 @@ def parse_import(text: str, default_date: str = None) -> list:
     out = []
     for n, l in enumerate(lines, start=1):
         vals = cells(l)
+        # More values than the header has columns means a number was cut at
+        # its comma (3,500.50 without quotes). Refuse the row; never guess.
+        if headed and any(v != "" for v in vals[len(cols):]):
+            raise ValueError(f"Row {n}: more values than columns. Put quotes around a number "
+                             f"that has a comma in it, or remove the comma.")
         rec = {}
         for c, v in zip(cols, vals):
             if c and v != "":
                 rec[c] = v
-        kind = str(rec.get("kind") or "buy").lower()
-        kind = "sell" if kind.startswith("s") else "buy"
+        # Only the plain words for a sale make a sale. A Type column holding
+        # "Stock" used to be read as one because it starts with an s.
+        word = str(rec.get("kind") or "buy").strip().lower()
+        if word in _SELL_WORDS:
+            kind = "sell"
+        elif word in _BUY_WORDS:
+            kind = "buy"
+        else:
+            raise ValueError(f"Row {n}: {rec.get('kind')!r} is not buy or sell. "
+                             f"Remove that column to bring every row in as a buy.")
         raw = {"kind": kind, "symbol": rec.get("symbol"), "qty": rec.get("qty"),
                "price": rec.get("price"), "rec_price": rec.get("rec_price"),
                "charges": rec.get("charges"),
