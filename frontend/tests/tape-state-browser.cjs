@@ -9,8 +9,9 @@
  *   · /market says open: the tag reads Live, on gold, beating
  *   · /market says pre: the tag reads Pre-open, the word the Market page uses
  *   · /market cannot be read: the tag goes by the IST clock, wherever the
- *     reader's own clock is set. A weekday at 11:00 is Live; 21:42, a Sunday
- *     and 08:00 are not
+ *     reader's own clock is set. 21:42, a Sunday and 08:00 are not trading.
+ *     A weekday at 11:00 is, but with no word from /market the prices are not
+ *     moving, so the tag reads Delayed, quiet, and never Live
  *   · a tab left open across 15:30 with /market gone quiet turns to Closed by
  *     itself, with no reload
  *   · the tag is the same on the stock page: it belongs to the header
@@ -149,13 +150,13 @@ const IST = hhmm => `2026-11-23T${hhmm}:00+05:30`;
 
     /* ── 4 · /market cannot be read: the IST clock, in any reader's zone ───── */
     for (const [at, zone, want] of [
-      [IST('11:00'), 'Asia/Kolkata', 'Live'],
-      [IST('11:00'), 'America/Los_Angeles', 'Live'],       // Sunday evening there
+      [IST('11:00'), 'Asia/Kolkata', 'Delayed'],
+      [IST('11:00'), 'America/Los_Angeles', 'Delayed'],       // Sunday evening there
       [IST('21:42'), 'Asia/Kolkata', 'Closed'],
       [IST('21:42'), 'Pacific/Auckland', 'Closed'],        // Tuesday morning there
       [IST('09:14'), 'Europe/London', 'Pre-open'],
-      [IST('09:15'), 'Europe/London', 'Live'],
-      [IST('15:29'), 'Asia/Tokyo', 'Live'],
+      [IST('09:15'), 'Europe/London', 'Delayed'],
+      [IST('15:29'), 'Asia/Tokyo', 'Delayed'],
       [IST('15:30'), 'Asia/Tokyo', 'Closed'],
       ['2026-11-22T11:00:00+05:30', 'Asia/Kolkata', 'Closed'],   // a Sunday
       ['2026-11-21T11:00:00+05:30', 'America/New_York', 'Closed'] // a Saturday
@@ -164,6 +165,13 @@ const IST = hhmm => `2026-11-23T${hhmm}:00+05:30`;
       await reads(t.page, want).catch(async () => {
         assert.fail(`${at} read in ${zone}: wanted ${want}, the tag says ${(await tag(t.page)).text}`);
       });
+      if (want === 'Delayed') {
+        // A failed feed used to leave a beating gold Live tag over the tape.
+        g = await tag(t.page);
+        assert.ok(g.off, 'a feed that has not answered still wears the live tag');
+        assert.equal(g.beat, false, 'the dot beats with no word from /market');
+        assert.doesNotMatch(g.label, /live/i);
+      }
       await done(t);
     }
 

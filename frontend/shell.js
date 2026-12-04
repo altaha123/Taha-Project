@@ -1917,7 +1917,11 @@
      /market is the authority, because it knows a holiday and a special
      session and a clock does not. The clock answers only when /market has
      not: before its first reply, when it fails, and when its last reply is
-     too old to stand for now (a tab left open across the close). */
+     too old to stand for now (a tab left open across the close).
+
+     The clock can say the market is trading, but not that these prices are
+     moving: only /market can. So with no fresh reply the tag never reads
+     Live; in session hours it reads Delayed, quiet, like Closed. */
 
   var TAPE = { status: null, at: 0 };
   var TAPE_FRESH_MS = 150000;      // two missed refreshes of the tape
@@ -1934,7 +1938,9 @@
 
   function tapeStatus() {
     var fresh = TAPE.status && Date.now() - TAPE.at < TAPE_FRESH_MS;
-    return fresh ? TAPE.status : sessionByClock();
+    if (fresh) return TAPE.status;
+    var s = sessionByClock();
+    return s === 'open' ? 'delayed' : s;
   }
 
   function paintTape() {
@@ -1942,13 +1948,14 @@
     var text = document.getElementById('sh-livetag-t');
     if (!tag || !text) return;
     var s = tapeStatus(), open = s === 'open';
-    var label = open ? 'Live' : s === 'pre' ? 'Pre-open' : 'Closed';
+    var label = open ? 'Live' : s === 'pre' ? 'Pre-open' : s === 'delayed' ? 'Delayed' : 'Closed';
     if (text.textContent !== label) text.textContent = label;
     tag.classList.toggle('is-off', !open);
-    tag.setAttribute('data-state', open ? 'open' : s === 'pre' ? 'pre' : 'closed');
+    tag.setAttribute('data-state', open ? 'open' : s === 'pre' || s === 'delayed' ? s : 'closed');
     var ticker = document.getElementById('sh-ticker');
     if (ticker) ticker.setAttribute('aria-label', open ? 'Live market prices'
       : s === 'pre' ? 'Market prices from the last close. The market has not opened yet'
+      : s === 'delayed' ? 'Market prices are not updating right now'
       : 'Market prices from the last close. The market is closed');
   }
 
