@@ -128,6 +128,8 @@
     // Counts only — never a symbol, a call or a rupee figure.
     portfolio_plan_viewed:        ['moves', 'holdings'],
     portfolio_story_opened:       ['from'],
+    portfolio_sample_loaded:      ['holdings'],
+    portfolio_xray_tab:           ['tab'],
 
     // Does the planner give anybody a date, which of its tools get used, and
     // — the one that matters — does anyone come back to check in. Which tab,

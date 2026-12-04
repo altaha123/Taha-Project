@@ -192,7 +192,8 @@
 <link rel="stylesheet" href="portfolio.css?v=20261202-table">
 <link rel="stylesheet" href="portfolio-intelligence.css">
 <link rel="stylesheet" href="portfolio-story.css">
-<link rel="stylesheet" href="portfolio-plan.css">
+<link rel="stylesheet" href="portfolio-plan.css?v=20261204-xray">
+<link rel="stylesheet" href="portfolio-xray.css?v=20261204-xray">
 </template>
 <template id="later-3">
 <link rel="stylesheet" href="share.css">
@@ -226,8 +227,9 @@
 <script src="charts.js" defer></script>
 <script src="portfolio-intelligence.js" defer></script>
 <script src="portfolio-story.js" defer></script>
-<script src="portfolio-plan.js" defer></script>
-<script src="portfolio.js?v=20261202-table" defer></script>
+<script src="portfolio-plan.js?v=20261204-xray" defer></script>
+<script src="portfolio-xray.js?v=20261204-xray" defer></script>
+<script src="portfolio.js?v=20261204-xray" defer></script>
 </template>
 <template id="later-10">
 <script src="scoring.js" defer></script>
@@ -1940,7 +1942,21 @@
         <div class="pf-entrybar">
           <button class="pfbtn" type="button" id="pf_addrow">+ Add a stock</button>
           <button class="pfbtn" type="button" id="pf_upload">Import CSV</button>
+          <button class="pfbtn" type="button" id="pf_cas_btn">Import CAS PDF</button>
+          <button class="pfbtn ghost" type="button" id="pf_sample">Try sample portfolio</button>
           <input type="file" id="pf_file" accept=".csv,.txt,text/csv" hidden>
+        </div>
+        <div id="pf_cas_box" class="pf-cas-box" hidden>
+          <p class="pf-cas-head"><b>1-Click CDSL / NSDL / MFCentral CAS PDF Import:</b> Decrypted strictly in memory — neither your PDF nor your password is ever stored or logged.</p>
+          <div class="pf-cas-grid">
+            <label>CAS PDF file<input type="file" id="pf_cas_file" accept=".pdf,application/pdf"></label>
+            <label>PDF password (usually PAN in UPPERCASE)<input type="password" id="pf_cas_pass" autocomplete="off" placeholder="e.g. ABCDE1234F"></label>
+          </div>
+          <div class="pf-cas-act">
+            <button type="button" class="pfbtn" id="pf_cas_go">Read CAS PDF</button>
+            <button type="button" class="pfbtn ghost" id="pf_cas_cancel">Cancel</button>
+            <span class="pf-cas-err" id="pf_cas_err" role="alert"></span>
+          </div>
         </div>
         <details class="pf-import-options">
           <summary>Paste holdings or download a template</summary>
@@ -1970,9 +1986,10 @@
       <div class="state" id="pf_state" style="display:none"></div>
     </div>
 
-    <!-- The review opens on the action plan: what to do with each holding
-         (portfolio-plan.js). The story and the full report are there for
-         anyone who wants them, one button each, closed until asked for. -->
+    <!-- The review opens on the Portfolio X-Ray Command Hub & Action Plan
+         (portfolio-xray.js + portfolio-plan.js). The story and full report wait
+         behind one button each, closed until asked for. -->
+    <section id="pf_xray" class="pf-xray-host" hidden aria-label="Portfolio X-Ray &amp; Interactive Lab"></section>
     <section id="pf_plan" class="pf-plan-host" hidden aria-label="Your action plan"></section>
     <div class="pf-fullbar" id="pf_fullbar" hidden>
       <button type="button" id="pf_storybtn" aria-expanded="false" aria-controls="pf_story">Watch the 2-minute story</button>

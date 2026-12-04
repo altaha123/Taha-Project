@@ -196,7 +196,14 @@
 
   function filter(host, which) {
     host.querySelectorAll('.pp-filter button').forEach(function (b) {
-      b.classList.toggle('on', b.getAttribute('data-pp-filter') === which);
+      var on = b.getAttribute('data-pp-filter') === which;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    host.querySelectorAll('.pp-chip[data-pp-filter]').forEach(function (b) {
+      var on = b.getAttribute('data-pp-filter') === which;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     var shown = 0;
     host.querySelectorAll('.pp-card').forEach(function (c) {

@@ -4569,12 +4569,17 @@ def _pf_inputs(payload, limit=MAX_HOLDINGS):
             raise HTTPException(400, f"{symbol}: quantity must be positive and finite.")
         if raw_buy not in (None, "") and (buy is None or not 0 < buy <= 1e12):
             raise HTTPException(400, f"{symbol}: purchase price must be positive or omitted.")
-        row = merged.setdefault(symbol, {"symbol":symbol, "qty":0., "_cost":0., "_complete":True})
+        raw_date = str(item.get("buy_date") or "").strip()[:10]
+        bdate = raw_date if re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw_date) else None
+        row = merged.setdefault(symbol, {"symbol":symbol, "qty":0., "_cost":0., "_complete":True, "buy_date":None})
         row["qty"] += qty
         row["_cost"] += qty*buy if buy is not None else 0.
         row["_complete"] = row["_complete"] and buy is not None
+        if bdate and (row["buy_date"] is None or bdate < row["buy_date"]):
+            row["buy_date"] = bdate
     return [{"symbol":r["symbol"], "qty":r["qty"],
-             "buy_price":r["_cost"]/r["qty"] if r["_complete"] else None} for r in merged.values()]
+             "buy_price":r["_cost"]/r["qty"] if r["_complete"] else None,
+             "buy_date":r["buy_date"]} for r in merged.values()]
 
 
 def _pf_industries():
@@ -4653,7 +4658,7 @@ def _pf_row(item, scan_row=None, quote=None, checked_at=None):
     sec, src = sectors.resolve_sector(item["symbol"], scan_row)
     buy, qty = item.get("buy_price"), item["qty"]
     return {"symbol":item["symbol"], "name":scan_row.get("name") or item["symbol"],
-            "qty":qty, "buy_price":buy, "price":price,
+            "qty":qty, "buy_price":buy, "buy_date":item.get("buy_date"), "price":price,
             "value":round(price*qty, 2) if price is not None and price > 0 else None,
             "cost":round(buy*qty, 2) if buy is not None else None,
             "sector":sec, "sector_source":src, "composite":score,
@@ -4812,7 +4817,7 @@ def _pf_run(job_id, holdings, policy):
         if any(r.get('score_pending') for r in rows):
             with _pf_lock:
                 if job_id in _pf_jobs: _pf_jobs[job_id].update(stage='Scoring holdings outside the scan', touched=time.time())
-            _pf_collect_scores(rows, min(deadline, time.monotonic() + PF_SCORE_GRACE))
+            _pf_collect_scores(rows, time.monotonic() + min(12, PF_SCORE_GRACE))
         try:
             sector_data = sector_task.result(timeout=0) if sector_task.done() else {'available':False, 'message':'Sector index enrichment timed out; allocation proxy remains available.'}
         except Exception:
@@ -4840,6 +4845,21 @@ def _pf_run(job_id, holdings, policy):
                     job.update(status='done', revision=job.get('revision',0)+1, touched=time.time())
                 else:
                     job.update(status='error', error='Portfolio analysis unavailable. Please retry.', touched=time.time())
+
+
+@app.post('/portfolio/cas/parse')
+def portfolio_cas_parse(payload: dict = Body(...)):
+    """Decrypt & parse a CDSL / NSDL / MFCentral CAS PDF strictly in memory
+    for Retail Portfolio Review. Neither the file nor password is ever stored."""
+    import wealth_cas as WC
+    p = payload if isinstance(payload, dict) else {}
+    try:
+        res = WC.parse_cas_base64(p.get('pdf_base64') or '', p.get('password') or '')
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception:
+        raise HTTPException(400, 'Could not read that CAS PDF. Check the password (usually your PAN in UPPERCASE).')
+    return to_native(res)
 
 
 @app.post('/portfolio/start')

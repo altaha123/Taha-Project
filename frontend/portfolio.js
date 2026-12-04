@@ -336,8 +336,7 @@
         return Promise.resolve(cached.rows);
       }
     } catch (e) {}
-    return fetch(API + '/universe?v=4', { signal: AbortSignal.timeout(15000) })
-      .then(function (r) { return r.ok ? r.json() : null; })
+    return fetchJSON(API + '/universe?v=4', {}, 15000)
       .then(function (d) {
         var rows = (d && d.rows) || [];
         if (rows.length && d.v >= 4) {       // an older server's list is not saved (shell.js note)
@@ -350,6 +349,49 @@
         return rows;
       })
       .catch(function () { return []; });
+  }
+
+  /* Safe JSON fetch with AbortController timeout (works on every browser
+     including older Safari where AbortSignal.timeout throws) and clean error
+     messages when Render returns a 502/503 HTML cold-start page. */
+  function fetchJSON(url, opts, timeoutMs) {
+    opts = Object.assign({}, opts || {});
+    var ctl = null, timer = null;
+    if (typeof AbortController !== 'undefined' && timeoutMs) {
+      ctl = new AbortController();
+      opts.signal = ctl.signal;
+      timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, timeoutMs);
+    }
+    return fetch(url, opts).then(function (res) {
+      if (timer) clearTimeout(timer);
+      return res.text().then(function (txt) {
+        var d = null;
+        try { d = txt ? JSON.parse(txt) : {}; } catch (e) { d = null; }
+        if (!res.ok) {
+          var msg = (d && d.detail) ? String(d.detail)
+            : (res.status >= 502 && res.status <= 504)
+              ? 'Altaha engine is waking up. Retrying in a moment'
+              : 'Server returned HTTP ' + res.status;
+          var err = new Error(msg);
+          err.status = res.status;
+          throw err;
+        }
+        if (d === null) {
+          var perr = new Error('Altaha engine is waking up. Please retry in a few seconds');
+          perr.status = 502;
+          throw perr;
+        }
+        return d;
+      });
+    }, function (e) {
+      if (timer) clearTimeout(timer);
+      if (e && e.name === 'AbortError') {
+        var te = new Error('The request timed out while the engine was busy');
+        te.status = 408;
+        throw te;
+      }
+      throw e;
+    });
   }
 
   /* ── 2. STATE ───────────────────────────────────────────────────────────── */
@@ -453,7 +495,7 @@
      dash and the board says so; nothing is estimated. Nothing here is a call:
      it is arithmetic on what the reader typed and the last traded price. */
 
-  var LIVE = { q: {}, names: null, inflight: {}, at: 0, timer: null, tick: null, sort: '' };
+  var LIVE = { q: {}, names: null, uniRows: [], uniIndex: null, inflight: {}, at: 0, timer: null, tick: null, sort: '' };
   var SORT_KEY = 'altaha-pf-sort-v1';
   try { LIVE.sort = localStorage.getItem(SORT_KEY) || ''; } catch (e) {}
 
@@ -516,10 +558,22 @@
     } catch (e) { return false; }
   }
 
+  var SYM_ALIASES = {
+    'L&T': 'LT', 'LARSEN': 'LT', 'ZOMATO': 'ETERNAL', 'HDFC': 'HDFCBANK',
+    'SBI': 'SBIN', 'STATE BANK': 'SBIN', 'BAJAJ FINANCE': 'BAJFINANCE',
+    'RELIANCE': 'RELIANCE', 'TATA MOTORS': 'TATAMOTORS', 'TATA STEEL': 'TATASTEEL',
+    'ICICI': 'ICICIBANK', 'KOTAK': 'KOTAKBANK', 'AXIS': 'AXISBANK',
+    'INFOSYS': 'INFY', 'HINDUSTAN UNILEVER': 'HINDUNILVR', 'HUL': 'HINDUNILVR',
+    'SUN PHARMA': 'SUNPHARMA', 'MARUTI': 'MARUTI', 'MAHINDRA': 'M&M',
+    'BHARTI': 'BHARTIARTL', 'AIRTEL': 'BHARTIARTL', 'DMART': 'DMART'
+  };
+
   function loadNames() {
     if (LIVE.names) return;
     LIVE.names = {};
     loadUniverse().then(function (rows) {
+      LIVE.uniRows = (rows || []).filter(function (r) { return r && r.s; });
+      LIVE.uniIndex = indexUniverse(LIVE.uniRows);
       var list = document.getElementById('pf_symlist');
       if (!list) {
         list = el('datalist');
@@ -527,14 +581,87 @@
         document.body.appendChild(list);
       }
       var html = [];
-      (rows || []).forEach(function (r) {
-        if (!r || !r.s) return;
+      LIVE.uniRows.forEach(function (r) {
         LIVE.names[r.s] = r.n || '';
         html.push('<option value="' + esc(r.s) + '">' + esc(r.n || '') + '</option>');
       });
       list.innerHTML = html.join('');
       paintBoard();
     });
+  }
+
+  /* Custom fast autocomplete popover on .pf_sym so typing a company name like
+     "Bajaj Finance" or "Larsen" finds BAJFINANCE / LT cleanly instead of
+     mangling it into an invalid symbol on blur. */
+  var AC = { box: null, input: null, pick: null, items: [], idx: -1 };
+  function closeAC() {
+    if (AC.box) { AC.box.hidden = true; AC.box.innerHTML = ''; }
+    AC.input = null; AC.pick = null; AC.items = []; AC.idx = -1;
+  }
+  function searchUniverse(raw) {
+    var q = String(raw || '').trim();
+    if (!q || !LIVE.uniRows.length) return [];
+    var up = q.toUpperCase();
+    var low = q.toLowerCase();
+    var alias = SYM_ALIASES[up];
+    var exact = [], starts = [], contains = [], seen = {};
+    function push(arr, r) {
+      if (seen[r.s]) return;
+      seen[r.s] = 1;
+      arr.push(r);
+    }
+    if (alias && LIVE.names && Object.prototype.hasOwnProperty.call(LIVE.names, alias)) {
+      push(exact, { s: alias, n: LIVE.names[alias] || '' });
+    }
+    for (var i = 0; i < LIVE.uniRows.length; i++) {
+      var r = LIVE.uniRows[i];
+      var s = r.s, n = (r.n || '').toLowerCase();
+      if (s === up) push(exact, r);
+      else if (s.indexOf(up) === 0) push(starts, r);
+      else if (n.indexOf(low) === 0 || n.indexOf(' ' + low) !== -1) push(starts, r);
+      else if (s.indexOf(up) !== -1 || n.indexOf(low) !== -1) push(contains, r);
+      if (exact.length + starts.length >= 24) break;
+    }
+    return exact.concat(starts, contains).slice(0, 8);
+  }
+  function openAC(input, onPick) {
+    if (typeof document === 'undefined' || !document.body) return;
+    var items = searchUniverse(input.value);
+    if (!items.length || (items.length === 1 && items[0].s === cleanSymbol(input.value))) {
+      closeAC(); return;
+    }
+    if (!AC.box) {
+      AC.box = el('div', 'pf-ac');
+      AC.box.setAttribute('role', 'listbox');
+      AC.box.hidden = true;
+      AC.box.addEventListener('mousedown', function (ev) {
+        var btn = ev.target.closest && ev.target.closest('[data-ac-sym]');
+        if (!btn) return;
+        ev.preventDefault();
+        var fn = AC.pick, s = btn.getAttribute('data-ac-sym');
+        closeAC();
+        if (fn) fn(s);
+      });
+      document.body.appendChild(AC.box);
+    }
+    AC.input = input; AC.pick = onPick; AC.items = items; AC.idx = 0;
+    AC.box.innerHTML = items.map(function (r, i) {
+      return '<button type="button" class="pf-ac-it' + (i === 0 ? ' on' : '') + '" role="option" data-ac-sym="' + esc(r.s) + '">' +
+        '<b>' + esc(r.s) + '</b><span>' + esc(r.n || '') + '</span></button>';
+    }).join('');
+    var rect = input.getBoundingClientRect();
+    AC.box.style.left = Math.max(8, Math.min(rect.left + window.scrollX, window.innerWidth - 290)) + 'px';
+    AC.box.style.top = (rect.bottom + window.scrollY + 4) + 'px';
+    AC.box.style.minWidth = Math.max(240, rect.width) + 'px';
+    AC.box.hidden = false;
+  }
+  function moveAC(delta) {
+    if (!AC.box || AC.box.hidden || !AC.items.length) return false;
+    AC.idx = (AC.idx + delta + AC.items.length) % AC.items.length;
+    AC.box.querySelectorAll('.pf-ac-it').forEach(function (n, i) {
+      n.classList.toggle('on', i === AC.idx);
+    });
+    return true;
   }
 
   /* Prices for every symbol on screen that has none yet, or whose price is
@@ -877,14 +1004,58 @@
         }, 400);
       });
 
-      sym.addEventListener('input', function () {
-        r.symbol = cleanSymbol(sym.value);
+      function applySym(newSym) {
+        r.symbol = cleanSymbol(newSym);
+        sym.value = r.symbol;
         validateRow(row, r);
         clearNote();
         paintBoard();
         quotesSoon();
+        saveDraft();
+      }
+      sym.addEventListener('input', function () {
+        var raw = sym.value;
+        var clean = cleanSymbol(raw);
+        r.symbol = clean;
+        validateRow(row, r);
+        clearNote();
+        paintBoard();
+        quotesSoon();
+        openAC(sym, function (picked) {
+          applySym(picked);
+          if (qty && !qty.value) qty.focus();
+        });
       });
-      sym.addEventListener('blur', function () { sym.value = r.symbol; });
+      sym.addEventListener('keydown', function (ev) {
+        if (AC.input === sym && AC.box && !AC.box.hidden) {
+          if (ev.key === 'ArrowDown') { ev.preventDefault(); moveAC(1); return; }
+          if (ev.key === 'ArrowUp') { ev.preventDefault(); moveAC(-1); return; }
+          if (ev.key === 'Escape') { closeAC(); return; }
+          if (ev.key === 'Enter' && AC.items[AC.idx]) {
+            ev.preventDefault();
+            var pick = AC.items[AC.idx].s;
+            closeAC();
+            applySym(pick);
+            if (qty && !qty.value) qty.focus();
+            return;
+          }
+        }
+      });
+      sym.addEventListener('blur', function () {
+        if (AC.input === sym) closeAC();
+        var raw = String(sym.value || '').trim();
+        var up = raw.toUpperCase();
+        var resolved = SYM_ALIASES[up];
+        if (!resolved && raw && LIVE.uniIndex && !LIVE.uniIndex.bySymbol[cleanSymbol(raw)]) {
+          var hit = resolveOne(raw, LIVE.uniIndex);
+          if (hit && hit.symbol) resolved = hit.symbol;
+        }
+        if (resolved) {
+          applySym(resolved);
+        } else {
+          sym.value = r.symbol;
+        }
+      });
       qty.addEventListener('input', function () {
         r.qty = qty.value; validateRow(row, r); clearNote(); paintBoard();
       });
@@ -980,19 +1151,43 @@
   }
 
   function applyImport(parsed, sourceLabel, map, skipped) {
-    var over = parsed.length > MAX_ROWS;
-    state.rows = parsed.slice(0, MAX_ROWS).map(function (p) {
+    // Merge duplicate symbols cleanly (sum qty, weighted average buy price, earliest buy date)
+    var merged = {}, order = [], dupes = 0;
+    (parsed || []).forEach(function (p) {
+      var s = cleanSymbol(p.symbol);
+      if (!s || !(Number(p.qty) > 0)) return;
+      var q = Number(p.qty);
+      var b = p.buy === null || p.buy === undefined || p.buy === '' ? null : Number(p.buy);
+      if (b !== null && (!isFinite(b) || b <= 0)) b = null;
+      if (!merged[s]) {
+        merged[s] = { symbol: s, qty: q, _cost: b !== null ? q * b : 0, _hasCost: b !== null, date: p.date || '' };
+        order.push(s);
+      } else {
+        dupes++;
+        var m = merged[s];
+        m.qty += q;
+        if (m._hasCost && b !== null) m._cost += q * b;
+        else m._hasCost = false;
+        if (p.date && (!m.date || p.date < m.date)) m.date = p.date;
+      }
+    });
+    var list = order.map(function (s) {
+      var m = merged[s];
       return {
-        symbol: p.symbol, qty: p.qty,
-        buy: p.buy === null || p.buy === undefined ? '' : p.buy,
-        date: p.date || ''
+        symbol: m.symbol,
+        qty: Math.round(m.qty * 10000) / 10000,
+        buy: m._hasCost ? Math.round((m._cost / m.qty) * 100) / 100 : '',
+        date: m.date || ''
       };
     });
+    var over = list.length > MAX_ROWS;
+    state.rows = list.slice(0, MAX_ROWS);
     renderRows();
 
     var bits = ['Loaded ' + state.rows.length + ' holdings'];
     if (sourceLabel) bits.push('from ' + sourceLabel);
-    if (over) bits.push('(first ' + MAX_ROWS + ' of ' + parsed.length + ')');
+    if (dupes) bits.push('(' + dupes + ' duplicate ' + (dupes === 1 ? 'row' : 'rows') + ' merged)');
+    if (over) bits.push('(first ' + MAX_ROWS + ' of ' + list.length + ')');
     var loaded = bits.join(' ');
     if (skipped) loaded += ', ' + skipped + ' row' + (skipped === 1 ? '' : 's') + ' skipped';
     if (map && map.buy === undefined) loaded += '. No cost column found, so profit and loss is unavailable';
@@ -1161,7 +1356,11 @@
     if (!name) return;
 
     var store = readStore();
-    store[name] = { rows: state.rows, saved_at: new Date().toISOString(), owner: me() || undefined };
+    store[name] = {
+      rows: state.rows.map(function (r) { return Object.assign({}, r); }),
+      saved_at: new Date().toISOString(),
+      owner: me() || undefined
+    };
     if (!writeStore(store)) {
       note('Could not save: browser storage is full or blocked.', 'warn');
       return;
@@ -1185,7 +1384,7 @@
     if (!name) return;
     var entry = readStore()[name];
     if (!offered(entry)) return;
-    state.rows = (entry.rows || []).slice(0, MAX_ROWS);
+    state.rows = (entry.rows || []).slice(0, MAX_ROWS).map(function (r) { return Object.assign({}, r); });
     state.activeName = name;
     renderRows();
     refreshSaved();
@@ -1240,34 +1439,27 @@
     state.request += 1;
     var request = state.request;
     state.revision = -1; state.pollErrors = 0;
+    state.shouldScroll = true;
     state.snapshotKey = state.activeName ? 'named:' + state.activeName : 'symbols:' + holdings.map(function(h){ return h.symbol; }).sort().join(',');
     setBusy(true, progressBar(0, holdings.length) + '<div class="pi-skeleton" aria-hidden="true"></div>');
     var policy = currentPolicy();
 
-    fetch(API + '/portfolio/start', {
+    fetchJSON(API + '/portfolio/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ holdings: holdings, policy: policy })
-    })
-      .then(function (res) {
-        return res.json().then(function (d) {
-          if (!res.ok) throw new Error(d.detail || 'Analysis could not start.');
-          return d;
-        });
-      })
+    }, 25000)
       .then(function (d) { if (request !== state.request) return; state.jobId = d.job_id; poll(request); })
       .catch(function (err) {
-        setBusy(false, '<b>' + esc(err.message) + '</b>');
+        if (request !== state.request) return;
+        setBusy(false, '<b>' + esc(err.message || 'Analysis could not start.') + '</b>');
       });
   }
 
   function poll(request) {
     clearTimeout(state.pollTimer);
     if(request !== state.request) return;
-    fetch(API + '/portfolio/status?job=' + encodeURIComponent(state.jobId), {signal: AbortSignal.timeout(15000)})
-      .then(function(res) { return res.json().then(function(d) {
-        if(!res.ok) {var e = new Error(d.detail || 'Analysis unavailable'); e.status=res.status; throw e;} return d;
-      }); })
+    fetchJSON(API + '/portfolio/status?job=' + encodeURIComponent(state.jobId), {}, 20000)
       .then(function(d) {
         if(request !== state.request) return;
         state.pollErrors=0;
@@ -1275,6 +1467,14 @@
           state.revision=d.revision;
           if(d.status === 'done' && window.PortfolioIntelligence) window.PortfolioIntelligence.acceptSnapshot(d.report,state.snapshotKey);
           render(d.report);
+          if(state.shouldScroll && (d.status === 'done' || d.revision >= 1)) {
+            state.shouldScroll = false;
+            var target = ($('pf_xray') && !$('pf_xray').hidden) ? $('pf_xray')
+              : ($('pf_plan') && !$('pf_plan').hidden) ? $('pf_plan') : $('pf_report');
+            if(target && target.scrollIntoView && !still()) {
+              try { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) {}
+            }
+          }
         }
         if(d.status === 'running') {
           setBusy(true,progressBar(d.done,d.total)+'<p>'+esc(d.stage || 'Analysing')+'</p>');
@@ -1556,6 +1756,13 @@
     // closed until asked for. With neither plan nor story — scripts missing,
     // or nothing to tell yet — the report shows exactly as it always did.
     var planned = !!(window.PortfolioPlan && $('pf_plan') && window.PortfolioPlan.mount($('pf_plan'), d));
+    if (window.PortfolioXRay && $('pf_xray')) {
+      window.PortfolioXRay.mount($('pf_xray'), d, {
+        planHost: $('pf_plan'),
+        onStory: function () { setStory(true); },
+        onFull: function () { setFull(true, 'xray'); }
+      });
+    }
     var told = !!(window.PortfolioStory && $('pf_story') &&
                   window.PortfolioStory.mount($('pf_story'), d, { onFull: function (from) { setFull(true, from); } }));
     if ($('pf_story')) $('pf_story').hidden = !(told && storyOpen);
@@ -1995,17 +2202,27 @@
 
   /* ── 9. EXPORT ──────────────────────────────────────────────────────────── */
 
+  function csvCell(v) {
+    if (v === null || v === undefined) return '';
+    var s = String(v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
   function exportCSV() {
     var d = state.report;
     if (!d) { note('Run an analysis first.', 'warn'); return; }
     var lines = [['Symbol', 'Sector', 'Qty', 'Price', 'Value', 'Cost',
-                  'PnL', 'PnL%', 'Weight%', 'Score', 'Setup'].join(',')];
+                  'BuyDate', 'PnL', 'PnL%', 'Weight%', 'Score', 'Setup'].join(',')];
     (d.holdings || []).forEach(function (r) {
-      lines.push([r.symbol, '"' + (r.sector || '') + '"', r.qty, r.price, r.value,
-                  r.cost === null ? '' : r.cost, r.pnl === null ? '' : r.pnl,
-                  r.pnl_pct === null ? '' : r.pnl_pct, r.weight_pct,
-                  r.composite === null ? '' : r.composite,
-                  '"' + (r.setup || '') + '"'].join(','));
+      lines.push([
+        csvCell(r.symbol), csvCell(r.sector || ''), r.qty, r.price, r.value,
+        r.cost === null ? '' : r.cost, csvCell(r.buy_date || ''),
+        r.pnl === null ? '' : r.pnl, r.pnl_pct === null ? '' : r.pnl_pct,
+        r.weight_pct, r.composite === null ? '' : r.composite,
+        csvCell(r.setup || '')
+      ].join(','));
     });
     var blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
     var a = document.createElement('a');
@@ -2029,6 +2246,7 @@
     try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
     addRow(); refreshSaved(); clearNote();
     var rep = $('pf_report'); if (rep) rep.style.display = 'none';
+    if (window.PortfolioXRay) window.PortfolioXRay.destroy($('pf_xray'));
     if (window.PortfolioStory) window.PortfolioStory.destroy($('pf_story'));
     if (window.PortfolioPlan) window.PortfolioPlan.destroy($('pf_plan'));
     var fb = $('pf_fullbar'); if (fb) fb.hidden = true;
@@ -2094,6 +2312,84 @@
 
     var upload = $('pf_upload');
     if (upload) upload.addEventListener('click', function () { $('pf_file').click(); });
+
+    // 1-Click Try Sample Portfolio (with realistic Indian buy prices & LTCG/STCG buy dates)
+    var sampleBtn = $('pf_sample');
+    if (sampleBtn) sampleBtn.addEventListener('click', function () {
+      var daysAgo = function (d) {
+        var dt = new Date(Date.now() + 330 * 60000 - d * 86400000);
+        return dt.toISOString().slice(0, 10);
+      };
+      var sample = [
+        { symbol: 'HDFCBANK', qty: 180, buy: 1480, date: daysAgo(460) },  // >1yr LTCG winner + overweight
+        { symbol: 'RELIANCE', qty: 140, buy: 1280, date: daysAgo(410) },  // >1yr LTCG winner
+        { symbol: 'HAL',      qty: 42,  buy: 3950, date: daysAgo(346) },  // 20 days to LTCG Tax Clock!
+        { symbol: 'TCS',      qty: 45,  buy: 3980, date: daysAgo(210) },  // STCL Tax-Loss Harvest candidate
+        { symbol: 'TRENT',    qty: 28,  buy: 5850, date: daysAgo(155) },  // High-beta growth
+        { symbol: 'BAJFINANCE', qty: 140, buy: 760, date: daysAgo(352) }, // 14 days to LTCG Tax Clock!
+        { symbol: 'SUNPHARMA', qty: 70, buy: 1490, date: daysAgo(495) },  // Defensive pharma
+        { symbol: 'TATASTEEL', qty: 600, buy: 168, date: daysAgo(290) }   // Cyclical metals
+      ];
+      var fork = $('pf_fork');
+      if (fork) fork.style.display = 'none';
+      try { localStorage.setItem(FORK_KEY, 'has'); } catch (e) {}
+      state.activeName = null;
+      applyImport(sample, 'sample Indian portfolio', { symbol: 0, qty: 1, buy: 2, date: 3 }, 0);
+      if (window.AltahaTrack) window.AltahaTrack('portfolio_sample_loaded', { holdings: sample.length });
+      analyse();
+    });
+
+    // 1-Click CDSL / NSDL / MFCentral CAS PDF Importer (decrypted strictly in memory)
+    var casBtn = $('pf_cas_btn'), casBox = $('pf_cas_box'), casGo = $('pf_cas_go'),
+        casCancel = $('pf_cas_cancel'), casFile = $('pf_cas_file'), casPass = $('pf_cas_pass'), casErr = $('pf_cas_err');
+    if (casBtn && casBox) {
+      casBtn.addEventListener('click', function () {
+        casBox.hidden = !casBox.hidden;
+        if (!casBox.hidden && casFile) casFile.focus();
+      });
+    }
+    if (casCancel && casBox) casCancel.addEventListener('click', function () { casBox.hidden = true; });
+    if (casGo && casFile) {
+      casGo.addEventListener('click', function () {
+        var f = casFile.files && casFile.files[0];
+        if (!f) { if (casErr) casErr.textContent = 'Pick a CDSL, NSDL or MFCentral CAS PDF file first.'; return; }
+        if (f.size > 8 * 1024 * 1024) { if (casErr) casErr.textContent = 'PDF is larger than 8 MB.'; return; }
+        if (casErr) casErr.textContent = '';
+        casGo.disabled = true; casGo.textContent = 'Reading PDF…';
+        var reader = new FileReader();
+        reader.onload = function () {
+          var b64 = String(reader.result || '').split(',').pop() || '';
+          fetchJSON(API + '/portfolio/cas/parse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pdf_base64: b64, password: casPass ? casPass.value : '' })
+          }, 30000).then(function (d) {
+            casGo.disabled = false; casGo.textContent = 'Read CAS PDF';
+            var eqs = (d && d.equities) || [];
+            if (!eqs.length) {
+              if (casErr) casErr.textContent = 'No equity holdings found in that CAS PDF (or password did not match).';
+              return;
+            }
+            var parsed = eqs.map(function (h) {
+              return { symbol: h.symbol || h.isin || '', raw: h.name || h.symbol || '', qty: h.qty, buy: h.avg_price || h.price || null, date: null };
+            });
+            casBox.hidden = true;
+            if (casPass) casPass.value = '';
+            casFile.value = '';
+            finishImport(parsed, 'CAS PDF', { symbol: 0, qty: 1, buy: 2 });
+          }).catch(function (err) {
+            casGo.disabled = false; casGo.textContent = 'Read CAS PDF';
+            if (casErr) casErr.textContent = (err && err.message) || 'Could not parse that CAS PDF.';
+          });
+        };
+        reader.onerror = function () {
+          casGo.disabled = false; casGo.textContent = 'Read CAS PDF';
+          if (casErr) casErr.textContent = 'Could not read that file.';
+        };
+        reader.readAsDataURL(f);
+      });
+    }
+
     $('pf_save').addEventListener('click', saveCurrent);
     $('pf_delete').addEventListener('click', deleteSaved);
     $('pf_saved').addEventListener('change', function () { loadSaved(this.value); });
