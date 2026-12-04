@@ -202,11 +202,12 @@ ALERT_LOG_MAX = _i("ALERT_LOG_MAX", 20000)
 LIVE_SAVE_SEC = _i("LIVE_SAVE_SEC", 120)
 # Follow-ups after a call, to the private chat (and to the group too when it
 # gets full cards, TELEGRAM_PUBLIC_STYLE=full, and was shown the call):
-#   off     nothing (default)          target  the target only
-#   t1      half-book + target         all     half-book + target + stop loss
-ALERT_UPDATES_TG = os.environ.get("ALERT_UPDATES_TG", "").strip().lower() or "off"
-_UPDATE_EVENTS = {"off": (), "target": ("target",), "t1": ("t1", "target"),
-                  "all": ("t1", "target", "stop")}
+#   off     nothing                    target  the target only
+#   t1      half-book + target + cost  all     half-book + target + cost + stop loss
+# Default "t1" so the owner gets notified the moment half-book hits and stop moves to cost.
+ALERT_UPDATES_TG = os.environ.get("ALERT_UPDATES_TG", "").strip().lower() or "t1"
+_UPDATE_EVENTS = {"off": (), "target": ("target",), "t1": ("t1", "target", "be"),
+                  "all": ("t1", "target", "be", "stop")}
 
 
 def _lanes(text, default="classic,select,swing"):
@@ -1049,6 +1050,7 @@ def _track_live(snap, now=None):
             a["live_at"] = now.strftime("%H:%M:%S")
 
             events = []
+            had_t1 = bool(a.get("t1_hit"))
             t1 = _flt(a.get("t1"))
             if t1 is not None:
                 if a.get("t1_hit") is None:
@@ -1056,24 +1058,28 @@ def _track_live(snap, now=None):
                 if not a["t1_hit"] and sign * (px - t1) >= 0:
                     a["t1_hit"], a["t1_time"] = True, hhmm
                     events.append("t1")
-            out = exit_ = None
+            out = exit_ = ev_out = None
             if swing:
                 # Multi-day positional call: do not stop on intraday wicks or
                 # square off at 3:15 pm. Only close live if target fills.
                 if sign * (px - target) >= 0:
-                    out, exit_ = "TARGET", target
+                    out, exit_, ev_out = "TARGET", target, "target"
             else:
-                if sign * (px - stop) <= 0:
-                    out, exit_ = "STOP", stop
+                if a.get("trail_be") and had_t1 and sign * (px - entry) <= 0:
+                    # Half-book was reached on an earlier pass and stop trailed to cost.
+                    a["trailed_be"] = True
+                    out, exit_, ev_out = "OPEN_AT_CLOSE", entry, "be"
+                elif sign * (px - stop) <= 0:
+                    out, exit_, ev_out = "STOP", stop, "stop"
                 elif sign * (px - target) >= 0:
-                    out, exit_ = "TARGET", target
+                    out, exit_, ev_out = "TARGET", target, "target"
                 elif closing:
-                    out, exit_ = "OPEN_AT_CLOSE", px
+                    out, exit_, ev_out = "OPEN_AT_CLOSE", px, "close"
             if out:
                 a["live_outcome"], a["live_time"], a["live_exit"] = out, hhmm, round(exit_, 2)
                 a["live_pnl_pct"] = round(sign * (exit_ - entry) / entry * 100, 2)
                 a["live_r"] = round(sign * (exit_ - entry) / risk, 2)
-                events.append({"STOP": "stop", "TARGET": "target", "OPEN_AT_CLOSE": "close"}[out])
+                events.append(ev_out)
             if not events:
                 continue
             moved = True
@@ -1595,7 +1601,7 @@ def _select_brief(st):
         return None
     frm, _sep, to = str(lane.get("window") or "").replace("-", "–").partition("–")
     return {"cap_day": lane.get("cap_day") or 6,
-            "from": frm.strip() or "09:30", "to": to.strip() or "14:00"}
+            "from": frm.strip() or "09:30", "to": to.strip() or "13:30"}
 
 
 def _swing_brief(st):
@@ -1606,7 +1612,7 @@ def _swing_brief(st):
     frm, _sep, to = str(lane.get("window") or "").replace("-", "–").partition("–")
     return {"cap_day": lane.get("cap_day") or 3,
             "hold_days": lane.get("hold_days") or 15,
-            "from": frm.strip() or "09:45", "to": to.strip() or "15:10"}
+            "from": frm.strip() or "10:15", "to": to.strip() or "15:10"}
 
 
 MARKS_FILE = os.path.join(DATA_DIR, "intraday_marks.json")
@@ -1665,7 +1671,27 @@ def _ensure_levels():
     if _state.get("levels_day") == day or (breakouts.usable() and not breakouts.behind()):
         return
     _state["levels_day"] = day
-    syms = breakouts.universe() or list(_state["watch"])
+    # Build up to breakouts.UNIVERSE (400) candidates so a short prior feed or
+    # small watchlist never permanently shrinks the universe to ~150 stocks.
+    target_n = int(getattr(breakouts, "UNIVERSE", 400) or 400)
+    pool = list(breakouts.universe() or [])
+    if len(pool) < target_n:
+        pool.extend(list(_state["watch"] or []))
+    if len(pool) < target_n:
+        try:
+            ps = getattr(breakouts, "profile_symbols", None)
+            if ps:
+                pool.extend(list(ps() or []))
+        except Exception:
+            pass
+    if len(pool) < target_n:
+        try:
+            p = getattr(breakouts, "_profiles", None)
+            if p:
+                pool.extend(list(((p() or {}).get("map") or {}).keys()))
+        except Exception:
+            pass
+    syms = list(dict.fromkeys(s for s in pool if s))[:target_n]
     if not syms:
         return
     threading.Thread(target=breakouts.rebuild,
@@ -2120,6 +2146,40 @@ def _first_touch(up, stop, target, bars):
     return "OPEN_AT_CLOSE"
 
 
+def _first_touch_trail(up, entry, stop, t1, target, bars):
+    """Bar-by-bar intraday outcome with automatic stop-to-cost trail after T1.
+    Returns (outcome, exit_price_or_None, trailed_be_bool)."""
+    hit_t1 = False
+    for hi, lo in bars:
+        if not hit_t1:
+            if up:
+                if lo <= stop:
+                    return "STOP", None, False
+                if hi >= target:
+                    return "TARGET", None, False
+                if t1 is not None and hi >= t1:
+                    hit_t1 = True
+            else:
+                if hi >= stop:
+                    return "STOP", None, False
+                if lo <= target:
+                    return "TARGET", None, False
+                if t1 is not None and lo <= t1:
+                    hit_t1 = True
+        else:
+            if up:
+                if lo <= entry:
+                    return "OPEN_AT_CLOSE", entry, True
+                if hi >= target:
+                    return "TARGET", None, False
+            else:
+                if hi >= entry:
+                    return "OPEN_AT_CLOSE", entry, True
+                if lo <= target:
+                    return "TARGET", None, False
+    return "OPEN_AT_CLOSE", None, False
+
+
 def _bar_day(ts):
     try:
         return ts.date().isoformat()
@@ -2321,11 +2381,21 @@ def mark_outcomes():
                         source = "daily"
 
                     up = a.get("direction", "UP") == "UP"
+                    bars = seq if seq else [(hi, lo)]
+                    t1_val = _flt(a.get("t1"))
                     with _lock:
-                        # Bar by bar, the first level to trade. The daily bar
-                        # is one bar: both inside it is the loss.
-                        a["outcome"] = _first_touch(up, a["stop"], a["target"],
-                                                    seq if seq else [(hi, lo)])
+                        # Bar by bar, the first level to trade. When trail_be is
+                        # active on 5-min candles, reaching half-book trails the
+                        # stop to cost (entry) from the next bar onward.
+                        if a.get("trail_be") and seq and t1_val is not None:
+                            out, be_px, trailed = _first_touch_trail(
+                                up, float(a["entry"]), float(a["stop"]), t1_val, float(a["target"]), bars)
+                            a["outcome"] = out
+                            if trailed:
+                                a["trailed_be"] = True
+                                last = be_px
+                        else:
+                            a["outcome"] = _first_touch(up, a["stop"], a["target"], bars)
                         a["closed_at"] = round(last, 2)
                         a["approx"] = approx
                         a["source"] = source

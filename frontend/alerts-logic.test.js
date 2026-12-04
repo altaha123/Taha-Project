@@ -502,4 +502,21 @@ assert.strictEqual(L.countCalls(ROWS), 7, "a paired Select record is not counted
 assert.strictEqual(L.reason("novwap").label, "No VWAP on the quote");
 assert.strictEqual(L.funnel({ novwap: 1 })[0].label, "No VWAP on the quote yet");
 
+// Phase 2: trailed-to-cost exit label, custom T1 rail position (0.8R / 1.5R), and new gate labels.
+{
+  const beLive = L.liveState({ live_outcome: "OPEN_AT_CLOSE", trailed_be: true, live_pnl_pct: 0 });
+  assert.strictEqual(beLive.label, "EXITED AT COST (T1)");
+  assert.strictEqual(beLive.trailed, true);
+  const beFinal = L.liveState({ outcome: "OPEN_AT_CLOSE", trailed_be: true, pnl_pct: 0 });
+  assert.strictEqual(beFinal.label, "Exited at cost (after T1)");
+  assert.strictEqual(beFinal.trailed, true);
+  const selRail = L.rail({ entry: 100, stop: 99, t1: 100.8, rr: 1.5, live_price: 100.8 });
+  assert.strictEqual(selRail.t1, 72);
+  assert.strictEqual(L.reason("climax").label, "Climax volume spike");
+  assert.strictEqual(L.reason("chased").label, "Already alerted earlier");
+  assert.strictEqual(L.reason("flow", "UP").label, "Lagging sector flow");
+  assert.strictEqual(L.reason("flow", "DOWN").label, "Leading sector flow");
+  assert.strictEqual(L.reason("coil").label, "Volatility too loose");
+}
+
 console.log("alerts-logic.test.js: all good");

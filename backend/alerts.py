@@ -462,7 +462,8 @@ def format_update(a, event):
     """
     A one-line follow-up on a call already sent, for the private chat only:
     event is 't1' (half the position can be booked and the stop moved to
-    cost), 'target', 'stop' or 'close' (still open at the 3:15 pm exit).
+    cost), 'be' (trailed stop exited at cost after T1), 'target', 'stop' or
+    'close' (still open at the 3:15 pm exit).
     Returns '' when the call lacks the number the line needs, so a caller
     never sends a message with a hole in it.
     """
@@ -476,6 +477,11 @@ def format_update(a, event):
             return ""
         return (f"✅ {who} reached half-book {_e(_rupee(x))} ({_move(a, x)})"
                 f" · move the stop loss to cost {_e(_rupee(a.get('entry')))}")
+    if event == "be":
+        x = a.get("entry")
+        if x is None:
+            return ""
+        return f"🛡️ {who} exited at cost {_e(_rupee(x))} (0.0%) after half-book"
     if event == "target":
         x = a.get("target")
         if x is None:

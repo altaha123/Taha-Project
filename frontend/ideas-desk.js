@@ -1005,11 +1005,11 @@
     var m = {
       live: ['ACTIVE', 'is-info'], none: ['ACTIVE', 'is-info'], last: ['NO FRESH PRICE', 'is-quiet'],
       t1: ['T1 HIT', 'is-gain is-win'], target: ['TARGET HIT', 'is-gain is-win'], stop: ['STOPPED', 'is-loss'],
-      closed: ['CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet']
+      closed: [st.trailed ? 'AT COST' : 'CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet']
     }[st.key];
     if (st.key === 'final') {
       m = st.outcome === 'TARGET' ? ['TARGET HIT', 'is-gain is-win'] : st.outcome === 'STOP' ? ['STOPPED', 'is-loss']
-        : ['CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet'];
+        : [st.trailed ? 'AT COST' : 'CLOSED 3:15', st.tone === 'won' ? 'is-gain' : st.tone === 'lost' ? 'is-loss' : 'is-quiet'];
     }
     m = m || ['ACTIVE', 'is-info'];
     return '<span class="idk-badge ' + m[1] + '">' + m[0] + '</span>';
@@ -1017,12 +1017,15 @@
 
   /* Stop → trigger → half-book → target, on one line, with where the price
      is now. Positions are in risk units (the stop is −1R, the trigger 0, the
-     half-book +1R, the target +RR), the same scale as the Alerts page. */
+     half-book +T1_R, the target +RR), the same scale as the Alerts page. */
   function railHTML(a, st) {
     var L = logic(), rr = (L && L.num(a.rr)) || 2;
     var at = function (x) { return Math.round(Math.max(0, Math.min(1, (x + 1) / (rr + 1))) * 1000) / 10; };
     var rl = st.key === 'final' ? null : (L ? L.rail(a) : null);
-    var e = at(0), t1 = at(1);
+    var entry = L && L.num(a.entry), stop = L && L.num(a.stop), t1Val = L && L.num(a.t1);
+    var risk = entry !== null && stop !== null ? Math.abs(entry - stop) : null;
+    var t1R = t1Val !== null && risk ? (a.direction === 'DOWN' ? -1 : 1) * (t1Val - entry) / risk : 1;
+    var e = at(0), t1 = at(t1R);
     var nowPos = rl ? rl.now : null;
     var fill = nowPos === null ? '' : '<span class="idk-rail-fill ' + (nowPos >= e ? 'up' : 'dn') + '" style="left:' + Math.min(e, nowPos) + '%;width:' + Math.abs(nowPos - e).toFixed(1) + '%"></span>';
     var words = 'Stop ' + px(a.stop) + ', trigger ' + px(a.entry) + ', half-book ' + px(a.t1) + ', target ' + px(a.target) +
@@ -1141,8 +1144,8 @@
   }
 
   function laneSwitch(c) {
-    var cap = S.lane === 'select' ? 'Curated intraday setups aligned with daily trend & Nifty · 9:30 am to 2:00 pm'
-      : S.lane === 'swing' ? 'Positional 5–15 day breakouts · daily-close stop · 9:45 am to 3:10 pm'
+    var cap = S.lane === 'select' ? 'Curated intraday setups · 1.5R target & cost trail · 9:30 am to 1:30 pm'
+      : S.lane === 'swing' ? 'Positional 5–15 day tight-coil breakouts · daily-close stop · 10:15 am to 3:10 pm'
       : 'Every live breakout and intraday call as it fires';
     return '<div class="idk-lanes">' +
       '<div class="idk-seg" role="tablist" aria-label="Alert lane">' +

@@ -686,9 +686,9 @@ def _autostart_intraday():
     if os.environ.get("INTRADAY_AUTOSTART", "1").strip().lower() in ("0", "false", "no", "off"):
         return
     try:
-        limit = int(os.environ.get("INTRADAY_WATCHLIST", "200"))
+        limit = int(os.environ.get("INTRADAY_WATCHLIST", "400"))
     except ValueError:
-        limit = 200
+        limit = 400
     try:
         if dhan is not None and dhan.configured():
             intraday.start(_default_watchlist(limit))
