@@ -499,6 +499,118 @@ app.add_middleware(
 )
 
 # ---------------------------------------------------------------------------
+# How large a request may be
+#
+# Nothing limited a request's body, and FastAPI reads the whole of it into
+# memory before a route (or its login check) runs. One 300 MB POST to any
+# public route was enough to take a 512 MB instance down.
+#
+# A request that declares more than its route's limit is refused with 413
+# before a byte of it is read; one that does not declare a length is counted
+# as it arrives. Plain ASGI on purpose: BaseHTTPMiddleware would have to hold
+# the body to count it. Added after CORS, so it sits outside it, and the
+# refusal therefore carries its own Access-Control-Allow-Origin.
+# ---------------------------------------------------------------------------
+def _mb_env(name: str, default: float) -> int:
+    try:
+        mb = float(os.environ.get(name, "") or default)
+    except ValueError:
+        mb = default
+    return int((mb if mb > 0 else default) * 1024 * 1024)
+
+
+MAX_BODY_BYTES = _mb_env("MAX_BODY_MB", 2)
+
+# The routes that take a file, each set comfortably above its own cap:
+# a research photo is 15 MB before base64 (research_deck.MAX_UPLOAD_BYTES),
+# a CAS PDF 8 MB before base64 (wealth_cas.MAX_PDF_BYTES), and the wealth
+# desk's page accepts a backup file of up to 25 MB.
+BODY_LIMITS = (
+    ("/admin/research/media", 24 * 1024 * 1024),
+    ("/wealth/cas/parse", 16 * 1024 * 1024),
+    ("/wealth/restore", 32 * 1024 * 1024),
+)
+
+
+def _body_limit(path: str) -> int:
+    for prefix, limit in BODY_LIMITS:
+        if path.startswith(prefix):
+            return max(limit, MAX_BODY_BYTES)
+    return MAX_BODY_BYTES
+
+
+def _too_large(limit: int) -> str:
+    return ("That request is too large: this endpoint takes at most "
+            f"{limit / (1024 * 1024):g} MB.")
+
+
+class BodyLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        limit = _body_limit(scope.get("path") or "")
+        declared = None
+        for name, value in scope.get("headers") or ():
+            if name == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    declared = None
+        if declared is not None and declared > limit:
+            return await self._refuse(send, limit)
+
+        state = {"seen": 0, "over": False, "started": False, "refused": False}
+
+        async def counted_receive():
+            message = await receive()
+            if message["type"] != "http.request":
+                return message
+            if state["over"]:
+                # Already refused: whatever else arrives is dropped, not kept.
+                return {"type": "http.request", "body": b"",
+                        "more_body": message.get("more_body", False)}
+            state["seen"] += len(message.get("body") or b"")
+            if state["seen"] > limit:
+                state["over"] = True
+                # Answered from here, because what the app makes of the error
+                # below depends on what sits between (a 400 as often as not).
+                if not state["started"]:
+                    state["refused"] = True
+                    await self._refuse(send, limit)
+                raise HTTPException(413, _too_large(limit))
+            return message
+
+        async def watched_send(message):
+            if state["refused"]:
+                return                     # the 413 above is the answer
+            if message["type"] == "http.response.start":
+                state["started"] = True
+            await send(message)
+
+        try:
+            await self.app(scope, counted_receive, watched_send)
+        except Exception:
+            if not state["refused"]:
+                raise
+
+    @staticmethod
+    async def _refuse(send, limit: int):
+        body = json.dumps({"detail": _too_large(limit), "limit_bytes": limit}).encode("utf-8")
+        await send({"type": "http.response.start", "status": 413, "headers": [
+            (b"content-type", b"application/json"),
+            (b"content-length", str(len(body)).encode("ascii")),
+            (b"access-control-allow-origin", b"*"),
+            (b"connection", b"close"),
+        ]})
+        await send({"type": "http.response.body", "body": body})
+
+
+app.add_middleware(BodyLimitMiddleware)
+
+# ---------------------------------------------------------------------------
 # Unhandled errors, and why the browser could not see them
 #
 # An exception inside a route returns 500 from Starlette's ServerErrorMiddleware,
