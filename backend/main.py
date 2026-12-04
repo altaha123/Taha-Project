@@ -5228,8 +5228,39 @@ def _client_ip(request, default="unknown"):
     return fwd.split(",")[0].strip() or (request.client.host if request.client else default)
 
 
+# Signing in had no limit per visitor: one machine could ask for sign-in
+# emails to any number of addresses, or guess at six-digit codes, as fast as
+# it could post. The ceilings are generous on purpose. Indian mobile carriers
+# put thousands of people behind one address, and a limit tight enough to
+# stop one person would lock out a neighbourhood.
+AUTH_LINKS_PER_HOUR = 60
+AUTH_CODES_PER_HOUR = 120
+_auth_hits = {}
+_auth_lock = threading.Lock()
+
+
+def _auth_throttle(kind: str, request, per_hour: int) -> bool:
+    """True when this visitor has done `kind` too often in the last hour.
+    A call with no request (the server's own, a test's) is never counted."""
+    if request is None:
+        return False
+    now = time.time()
+    who = (kind, _client_ip(request))
+    with _auth_lock:
+        hits = [t for t in _auth_hits.get(who, []) if now - t < 3600]
+        if len(hits) >= per_hour:
+            _auth_hits[who] = hits
+            return True
+        hits.append(now)
+        _auth_hits[who] = hits
+        if len(_auth_hits) > 5000:               # bounded, like every cache here
+            for k in list(_auth_hits)[:1000]:
+                _auth_hits.pop(k, None)
+    return False
+
+
 @app.post("/auth/request-link")
-def auth_request_link(payload: dict = Body(...)):
+def auth_request_link(payload: dict = Body(...), request: Request = None):
     """Email a one-time sign-in link.
 
     The response is deliberately the same whether or not the address has an
@@ -5239,6 +5270,9 @@ def auth_request_link(payload: dict = Body(...)):
     import accounts
     import mailer
 
+    if _auth_throttle("link", request, AUTH_LINKS_PER_HOUR):
+        raise HTTPException(429, "Too many sign-in emails have been requested from "
+                                 "this network in the last hour. Please try again later.")
     debug = (mailer.provider() == "console"
              and _admin_key_ok(str(payload.get("key") or "")))
     if not accounts.valid_email(payload.get("email")):
@@ -5283,7 +5317,7 @@ def auth_verify(payload: dict = Body(...)):
 
 
 @app.post("/auth/verify-code")
-def auth_verify_code(payload: dict = Body(...)):
+def auth_verify_code(payload: dict = Body(...), request: Request = None):
     """Spend a typed six-digit code, receive a session token to keep.
 
     The answer is deliberately vague about which of the address and the code
@@ -5291,6 +5325,9 @@ def auth_verify_code(payload: dict = Body(...)):
     into a way to test which addresses have signed up.
     """
     import accounts
+    if _auth_throttle("code", request, AUTH_CODES_PER_HOUR):
+        raise HTTPException(429, "Too many sign-in codes have been tried from this "
+                                 "network in the last hour. Please try again later.")
     done = accounts.complete_login_code(str(payload.get("email") or ""),
                                         str(payload.get("code") or ""))
     if done.get("error"):
