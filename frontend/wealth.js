@@ -1057,14 +1057,31 @@
 
     var c = n.counts || {};
     if (!c.held) return '<div class="wd-nempty"><p>News appears here for the stocks your clients hold. Nothing is held yet.</p></div>';
+    // When every exchange source refused us, an empty list says nothing about
+    // the companies. Say the feed is down instead of calling it a quiet week,
+    // and keep the raw source errors folded away for whoever is debugging.
+    var fs = (n.sources && n.sources.filings) || {};
+    var filingsDown = !n.loading && !!fs.unavailable;
+    var downDetail = fs.error ? '<details class="wd-note"><summary>Details</summary><p>' + esc(String(fs.error).slice(0, 400)) + '</p></details>' : '';
     if (!stocks.length) {
+      if (filingsDown && kind !== 'press') {
+        return '<div class="wd-nempty"><p>Exchange filings can’t be loaded right now. An empty list here doesn’t mean nothing was filed. ' +
+          'Check BSE or NSE directly for anything urgent.' +
+          (kind === 'all' ? ' There was no press on ' + (cid ? 'their stocks' : 'your ' + plural(c.held, 'stock')) + ' in the last seven days either.' : '') +
+          '</p>' + downDetail + '<button type="button" class="wd-btn sm" data-act="news-refresh">Try again</button></div>';
+      }
       var why = n.loading ? 'Reading the exchange feed. The first read after the server wakes up takes about half a minute.'
         : (cid ? 'Nothing filed or in the press on their stocks in the last seven days.'
                : 'No important filings or press on your ' + plural(c.held, 'stock') + ' in the last seven days.') +
           (kind !== 'all' ? ' Try “Everything”.' : ' A quiet week is normal.');
-      var err = n.sources && n.sources.filings && n.sources.filings.error;
-      return '<div class="wd-nempty"><p>' + esc(why) + '</p>' + (err ? '<p class="wd-note">The filing feed reported: ' + esc(String(err).slice(0, 160)) + '</p>' : '') + '</div>';
+      return '<div class="wd-nempty"><p>' + esc(why) + '</p></div>';
     }
+    // Press arrived but filings did not: show the press, and say plainly that
+    // filings are missing from it.
+    var downBanner = filingsDown && kind !== 'press' && mode === 'full'
+      ? '<div class="wd-nempty"><p>Exchange filings can’t be loaded right now. Showing press only. ' +
+        'Check BSE or NSE directly for anything urgent.</p>' + downDetail + '</div>'
+      : '';
 
     if (mode === 'brief') {
       var fresh = 0;
@@ -1086,7 +1103,7 @@
 
     var cards = stocks.map(function (s) { return newsCardHTML(s, mode === 'client' ? cid : 0); }).join('');
     if (mode === 'client') return '<div class="wd-nwrap">' + cards + '</div>';
-    return '<div class="wd-nwrap">' + cards + '</div>' +
+    return downBanner + '<div class="wd-nwrap">' + cards + '</div>' +
       '<p class="wd-note">' + esc((n.briefs && n.briefs.note) || '') + ' ' + esc(n.note || '') + '</p>' +
       '<details class="wd-nhow"><summary>How these are chosen</summary><p class="wd-note">' + esc(n.method || '') + '</p></details>';
   }
