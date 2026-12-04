@@ -26,6 +26,10 @@ services:
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
+    # Deploy only after the CI checks on the commit pass. A push that failed
+    # its tests used to go live anyway, because the deploy and the tests ran
+    # side by side and neither waited for the other.
+    autoDeployTrigger: checksPass
     disk:
       name: altaha-data
       # Render fixes a disk's mount path at creation and it cannot be edited
