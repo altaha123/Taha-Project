@@ -5210,6 +5210,24 @@ def _site() -> str:
     return os.environ.get("SITE_URL", "https://altahascreener.in").rstrip("/")
 
 
+def _client_ip(request, default="unknown"):
+    """The visitor's address, for the rate limits.
+
+    The first X-Forwarded-For entry is whatever the caller typed: a proxy adds
+    its own entry after it. A limit keyed on that alone is a limit anybody can
+    step round by sending a different header each time. The address the edge
+    itself reports is used when there is one; without it, nothing changes."""
+    if request is None:
+        return default
+    headers = request.headers
+    for name in ("cf-connecting-ip", "true-client-ip"):
+        seen = (headers.get(name) or "").strip()
+        if seen:
+            return seen
+    fwd = headers.get("x-forwarded-for") or ""
+    return fwd.split(",")[0].strip() or (request.client.host if request.client else default)
+
+
 @app.post("/auth/request-link")
 def auth_request_link(payload: dict = Body(...)):
     """Email a one-time sign-in link.
@@ -5671,8 +5689,7 @@ def join_pro_waitlist(request: Request, payload: dict = Body(...),
         except Exception:
             user = None
     email = (user or {}).get("email") or payload.get("email")
-    fwd = request.headers.get("x-forwarded-for") or ""
-    visitor = fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    visitor = _client_ip(request)
     if _waitlist_throttle(visitor):
         raise HTTPException(429, "That is a lot of sign-ups from one place. Try again in an hour.")
     try:
@@ -7142,10 +7159,9 @@ def explain_score(ticker: str, request: Request, horizon: str = "position"):
     hit = score_explain.cached(key, horizon)
     if hit:
         return hit
-    # Render sits behind a proxy, so the visitor is the first forwarded
-    # address, not the socket's peer.
-    fwd = request.headers.get("x-forwarded-for") or ""
-    visitor = fwd.split(",")[0].strip() or (request.client.host if request.client else None)
+    # Render sits behind a proxy, so the visitor is the address the edge
+    # reports (else the first forwarded one), not the socket's peer.
+    visitor = _client_ip(request, default=None)
     blocked = score_explain.gate(visitor)
     if blocked:
         return blocked
