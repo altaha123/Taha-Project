@@ -7427,10 +7427,26 @@ def cron_tick():
             pass
         # Mark tracked ideas once after the close. Capped per tick so a single
         # cron call can never burn the Dhan daily quota.
+        #
+        # One pass at a time, and the day is claimed BEFORE the pass rather
+        # than after it. The pass takes minutes; with the day set only at the
+        # end, every tick that arrived meanwhile (the 5-minute cron, the
+        # scheduled workflow, a manual call) started the same pass again, each
+        # holding a request thread. A pass that fails gives the day back.
         try:
-            if intraday.now_ist().hour >= 16 and _track_day["on"] != intraday.now_ist().date():
-                tracker.update_all(limit=150)
-                _track_day["on"] = intraday.now_ist().date()
+            today = intraday.now_ist().date()
+            if (intraday.now_ist().hour >= 16 and _track_day["on"] != today
+                    and _marking.acquire(blocking=False)):
+                try:
+                    if _track_day["on"] != today:
+                        _track_day["on"] = today
+                        try:
+                            tracker.update_all(limit=150)
+                        except Exception:
+                            _track_day["on"] = None
+                            raise
+                finally:
+                    _marking.release()
         except Exception:
             pass
     return {"awake": True, "scanner_running": intraday._state["running"],
