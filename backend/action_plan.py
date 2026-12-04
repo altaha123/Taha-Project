@@ -41,11 +41,14 @@ evidence toward 50, so 45 is not "bad", it is ordinary. Calling EXIT below
 
   EXIT     POOR; or WEAK and (industry trailing, or down past the reader's
            review mark); or WEAK and too small to matter
-  TRIM     WEAK (sell half); or above the reader's per-stock limit (sell
-           down to it)
+  TRIM     WEAK (sell half, or down to the per-stock limit if that is
+           more); or above the reader's per-stock limit (sell down to it)
   AVERAGE  GOOD, 10%+ below cost, industry not trailing, room under the limit
   ADD      STRONG, under the add target, industry not trailing
   HOLD     everything else
+
+  AVERAGE and ADD are never given for a holding the reader's own rules flag:
+  down past their review mark, or scoring under their floor.
 
 Every figure a call prints is arithmetic on the report the reader already
 has — shares, rupees, weights after the trade, the new average cost — so
@@ -85,9 +88,12 @@ DISCLAIMER = (
 METHOD = (
     "Strong = score 60+, good = 55+, weak = under 40 (or your own floor if lower), poor = "
     "under 33. Exit: poor, or weak with a trailing industry or a loss past your review "
-    "mark. Trim: weak (sell half), or above your per-stock limit (sell down to it). "
+    "mark. Trim: weak (sell half, or down to your per-stock limit if that is more), or "
+    "above your per-stock limit (sell down to it). "
     "Average down: good score, 10%+ below your cost, industry not trailing. Add: strong "
-    "score, below 10% of your money (or your limit), industry not trailing. Otherwise hold.")
+    "score, below 10% of your money (or your limit), industry not trailing. Nothing is "
+    "bought more of while it is past your review mark or under your own score floor. "
+    "Otherwise hold.")
 
 
 def _num(v):
@@ -227,6 +233,10 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
     leading = sector_state in LEADING
     add_target = min(cap, ADD_TARGET_PCT)
     pctile = _percentile(s, cohort_scores or [])
+    # What the breach list beside the plan flags from the reader's own rules.
+    # A holding it flags is never one the plan says to buy more of.
+    past_review = p is not None and p <= -review
+    under_floor = floor is not None and s is not None and s < floor
 
     reasons = []
     if s is not None:
@@ -294,6 +304,14 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
                f"and keeps you in if it recovers.")
         if price_ok:
             n = int(qty // 2)
+            # Over the reader's limit too: the breach list says how many shares
+            # get it back under, so sell that many when it is more than half.
+            n_cap = _sell_to_weight(qty, row["price"], row["value"], total, cap) if w > cap else None
+            if n_cap and n < n_cap < qty:
+                n = n_cap
+                why = (f"Weak evidence (score {s:.0f}), and at {w:.1f}% it is over your {cap:.0f}% "
+                       f"limit for one stock. Selling down to the limit cuts the damage if it "
+                       f"keeps slipping.")
             move = _move("sell", n, row, total) if n >= 1 else None
     elif w > cap:
         action = "TRIM"
@@ -302,7 +320,7 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
                 f"stock, so one bad quarter would hit your whole portfolio.")
                if s >= GOOD else
                (f"At {w:.1f}% it is over your {cap:.0f}% limit, and its evidence is only "
-                f"average (score {s:.0f})."))
+                f"{score_bands.band(s).lower()} (score {s:.0f})."))
         if price_ok:
             n = _sell_to_weight(qty, row["price"], row["value"], total, cap)
             move = _move("sell", n, row, total) if n else None
@@ -312,16 +330,19 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
                 action, conviction, move = "HOLD", "low", None
                 why = (f"At {w:.1f}% it is over your {cap:.0f}% limit, but selling even one share "
                        f"would take it well below. Keep it, and do not add more.")
-    elif s >= GOOD and p is not None and p <= -AVERAGE_BELOW_PCT and not trailing and w < cap and price_ok:
+    elif (s >= GOOD and p is not None and p <= -AVERAGE_BELOW_PCT and not trailing and w < cap
+          and price_ok and not (past_review or under_floor)):
         n_cap = _buy_to_weight(qty, row["price"], row["value"], total, cap)
         n = int(min(qty, n_cap)) if n_cap else 0
         if n >= 1:
             action = "AVERAGE"
             conviction = "high" if s >= STRONG else "medium"
             move = _move("buy", n, row, total)
-            why = (f"Strong evidence (score {s:.0f}) while the price is {_pct(p)} below what you "
-                   f"paid, so buying more now lowers your average cost.")
-    if action == "HOLD" and s is not None and s >= STRONG and not trailing and w < add_target - 1 and price_ok:
+            # The band's own word: 55-60 is Good, and was being called Strong.
+            why = (f"{score_bands.band(s)} evidence (score {s:.0f}) while the price is {_pct(p)} "
+                   f"below what you paid, so buying more now lowers your average cost.")
+    if (action == "HOLD" and s is not None and s >= STRONG and not trailing and w < add_target - 1
+            and price_ok and not (past_review or under_floor)):
         n = _buy_to_weight(qty, row["price"], row["value"], total, add_target)
         if n:
             action = "ADD"
@@ -330,7 +351,14 @@ def call(row, total, policy, sector_state=None, sector_rel_3m=None,
             why = (f"One of your strongest holdings (score {s:.0f}) but only {w:.1f}% of your money"
                    + (", in an industry beating the market." if leading else "."))
     if action == "HOLD" and not why:
-        if s >= GOOD:
+        if s >= GOOD and past_review:
+            why = (f"{score_bands.band(s)} evidence (score {s:.0f}), but it is {_pct(p)} below what "
+                   f"you paid, past the {review:.0f}% mark you set for a rethink. Look at why before "
+                   f"buying any more.")
+        elif s >= GOOD and under_floor:
+            why = (f"A score of {s:.0f} is under the floor of {floor:.0f} you set, so this is not "
+                   f"one to buy more of. Keep it, and look again after the next quarterly results.")
+        elif s >= GOOD:
             conviction = "high"
             why = f"Solid evidence (score {s:.0f}) at a sensible size. Nothing to do."
         elif trailing:
