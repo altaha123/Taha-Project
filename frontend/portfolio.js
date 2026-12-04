@@ -193,18 +193,38 @@
       .replace(/[^A-Z0-9&\-]/g, '');
   }
 
+  /* A buy date is a calendar day, so it is worked out by arithmetic and never
+     through Date: read at local midnight and written back in UTC, "05-Jan-2024"
+     became the 4th in India. India writes day, month, year, so that is the
+     order unless it is impossible (12/31/2024 has no month 31, so it is
+     31 December). A date that cannot exist is no date. */
+  var MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+
+  function ymd(y, m, d) {
+    y = +y; m = +m; d = +d;
+    if (y < 100) y += 2000;
+    if (!(y >= 1900 && y <= 2100) || !(m >= 1 && m <= 12) || !(d >= 1)) return null;
+    var leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+    if (d > [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1]) return null;
+    return y + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2);
+  }
+
   function cleanDate(raw) {
     if (!raw) return null;
     var s = String(raw).trim();
-    var m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (m) return m[0];
-    m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    var m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?!\d)/);
+    if (m) return ymd(m[1], m[2], m[3]);
+    var time = '(?:[ T]+\\d{1,2}:\\d{2}.*)?$';
+    m = s.match(new RegExp('^(\\d{1,2})[-\\/. ](\\d{1,2}|[A-Za-z]{3,9})[-\\/. ,]+(\\d{4}|\\d{2})' + time));
     if (m) {
-      var y = m[3].length === 2 ? '20' + m[3] : m[3];
-      return y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+      if (isNaN(+m[2])) return ymd(m[3], MONTHS[m[2].slice(0, 3).toLowerCase()], m[1]);
+      // Month first only where day first cannot be: 12/31 yes, 12/11 never.
+      if (+m[2] > 12 && +m[1] <= 12) return ymd(m[3], m[1], m[2]);
+      return ymd(m[3], m[2], m[1]);
     }
-    var d = new Date(s);
-    return isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+    m = s.match(new RegExp('^([A-Za-z]{3,9})[-\\/. ]+(\\d{1,2})[-\\/. ,]+(\\d{4})' + time));
+    if (m) return ymd(m[3], MONTHS[m[1].slice(0, 3).toLowerCase()], m[2]);
+    return null;
   }
 
   /* Broker files end with a totals line — Dhan's reads
@@ -567,13 +587,30 @@
           (d.rows || []).forEach(function (q) {
             if (q && q.symbol && isFinite(q.ltp)) LIVE.q[q.symbol] = q;
           });
-          if (d.rows && d.rows[0] && d.rows[0].source) LIVE.source = d.rows[0].source;
           paintBoard();
           if ((d.pending || []).length && (tries || 0) < 6) {
             setTimeout(function () { loadQuotes(false, (tries || 0) + 1); }, 1500);
           }
         });
     });
+  }
+
+  /* Where the prices on screen came from. One source: its name. More than
+     one: the commonest, then how many rows came from each of the others. It
+     used to be the first row's source alone, so "Dhan (live)" could sit over
+     rows priced from an old scan. */
+  function sourceLine(sources) {
+    var count = {}, order = [];
+    (sources || []).forEach(function (s) {
+      s = s || 'delayed';
+      if (!count[s]) { count[s] = 0; order.push(s); }
+      count[s]++;
+    });
+    if (!order.length) return 'delayed';
+    order.sort(function (a, b) { return count[b] - count[a]; });
+    return order.map(function (s, i) {
+      return i ? count[s] + ' from ' + (/scan/i.test(s) ? 'the last scan' : s) : s;
+    }).join(' · ');
   }
 
   var quoteSoon = null;
@@ -781,7 +818,8 @@
           return '<button type="button" data-pfsort="' + s[0] + '" aria-pressed="' + (LIVE.sort === s[0]) + '">' + s[1] + '</button>';
         }).join('') + '</div>' +
         '<span class="pf-src">' + (F.priced
-          ? 'Prices ' + esc(LIVE.source || 'delayed') + ' · ' + F.priced + ' of ' + F.named + ' priced'
+          ? 'Prices ' + esc(sourceLine(F.rows.filter(function (f) { return f.value !== null; })
+              .map(function (f) { return f.q.source; }))) + ' · ' + F.priced + ' of ' + F.named + ' priced'
           : 'Reading prices…') + '</span>' +
       '</div>';
   }
@@ -1221,6 +1259,18 @@
            '<div class="pfprogtx">Processed ' + done + ' of ' + total + ' holdings</div>';
   }
 
+  /* The JSON body of an answer, or an Error whose message is fit to show.
+     A gateway's 502 is an HTML page, and res.json() on it throws "Unexpected
+     token '<'", which used to be put in front of the reader as it came. */
+  function readJson(res, fallback) {
+    return res.json().catch(function () { return null; }).then(function (d) {
+      if (res.ok && d) return d;
+      var e = new Error((d && d.detail) || fallback);
+      e.status = res.status;
+      throw e;
+    });
+  }
+
   function analyse() {
     var holdings = collect();
     if (!holdings.length) {
@@ -1249,12 +1299,7 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ holdings: holdings, policy: policy })
     })
-      .then(function (res) {
-        return res.json().then(function (d) {
-          if (!res.ok) throw new Error(d.detail || 'Analysis could not start.');
-          return d;
-        });
-      })
+      .then(function (res) { return readJson(res, 'Analysis could not start.'); })
       .then(function (d) { if (request !== state.request) return; state.jobId = d.job_id; poll(request); })
       .catch(function (err) {
         setBusy(false, '<b>' + esc(err.message) + '</b>');
@@ -1265,9 +1310,7 @@
     clearTimeout(state.pollTimer);
     if(request !== state.request) return;
     fetch(API + '/portfolio/status?job=' + encodeURIComponent(state.jobId), {signal: AbortSignal.timeout(15000)})
-      .then(function(res) { return res.json().then(function(d) {
-        if(!res.ok) {var e = new Error(d.detail || 'Analysis unavailable'); e.status=res.status; throw e;} return d;
-      }); })
+      .then(function(res) { return readJson(res, 'Analysis unavailable'); })
       .then(function(d) {
         if(request !== state.request) return;
         state.pollErrors=0;
@@ -2479,5 +2522,6 @@
 
   window.AltahaPortfolio = { parseCSV: parseCSV, findHeader: findHeader, init: init, collect: collect,
     rowsFromMap: rowsFromMap, normName: normName, indexUniverse: indexUniverse,
-    resolveOne: resolveOne, resolveRows: resolveRows, istToday: istToday, dayOpenPrice: dayOpenPrice };
+    resolveOne: resolveOne, resolveRows: resolveRows, istToday: istToday, dayOpenPrice: dayOpenPrice,
+    cleanDate: cleanDate, sourceLine: sourceLine, readJson: readJson };
 })();
