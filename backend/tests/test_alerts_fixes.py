@@ -213,3 +213,25 @@ def test_what_is_posted_is_the_safe_cut(monkeypatch):
     text = "<b>" + "a" * 5000 + "</b>"
     assert alerts._post("me", text) == (True, "sent")
     assert sent[0]["text"] == alerts._clip(text) and sent[0]["text"].endswith("</b>")
+
+
+# ---------------------------------------------------------------------------
+# 10. The day's counts turn over on the Indian day
+# ---------------------------------------------------------------------------
+
+def test_the_daily_counts_reset_on_the_indian_date(monkeypatch):
+    monkeypatch.setattr(alerts, "_LAST", {"ok": None, "at": None, "detail": "", "sent_today": 0,
+                                          "failed_today": 0, "day": None, "last_hash": None})
+    when = {"utc": dt.datetime(2026, 12, 3, 18, 0, tzinfo=dt.timezone.utc)}    # 23:30 IST, the 3rd
+    monkeypatch.setattr(alerts, "_ist_now", lambda: when["utc"].astimezone(alerts.IST))
+    alerts._mark(True, "sent")
+    assert alerts._LAST["day"] == "2026-12-03" and alerts._LAST["sent_today"] == 1
+    # 00:30 IST on the 4th: still the 3rd in UTC. A new Indian day, so a new count.
+    when["utc"] = dt.datetime(2026, 12, 3, 19, 0, tzinfo=dt.timezone.utc)
+    alerts._mark(True, "sent")
+    assert alerts._LAST["day"] == "2026-12-04" and alerts._LAST["sent_today"] == 1
+    # 09:30 IST on the 4th (04:00 UTC, a new UTC date): the same Indian day,
+    # so the morning's count carries on instead of starting again at 05:30.
+    when["utc"] = dt.datetime(2026, 12, 4, 4, 0, tzinfo=dt.timezone.utc)
+    alerts._mark(False, "HTTP 500")
+    assert alerts._LAST["sent_today"] == 1 and alerts._LAST["failed_today"] == 1

@@ -57,6 +57,7 @@ Environment (unchanged):
 """
 
 import collections
+import datetime as dt
 import hashlib
 import html
 import os
@@ -783,12 +784,19 @@ def send_wow(r) -> bool:
 # ---------------------------------------------------------------------------
 
 _mark_lock = threading.Lock()
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def _ist_now():
+    return dt.datetime.now(IST)
 
 
 def _mark(ok, detail):
     # Under a lock: the sender thread and a caller's own thread both count.
     with _mark_lock:
-        day = time.strftime("%Y-%m-%d")
+        # "Today" is the Indian day. On the server's UTC date the counts
+        # turned over at 05:30 IST, not at midnight.
+        day = _ist_now().strftime("%Y-%m-%d")
         if _LAST["day"] != day:
             _LAST.update({"day": day, "sent_today": 0, "failed_today": 0})
         _LAST["ok"] = ok
