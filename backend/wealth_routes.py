@@ -478,6 +478,12 @@ def wealth_add_client(payload: dict = Body(...), authorization: Optional[str] = 
 @router.put("/wealth/clients/{client_id}")
 def wealth_edit_client(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
+    # Reopening a closed client adds an active client, exactly as a new one
+    # does, so it meets the same plan limit (only when billing is enforced).
+    if WB.billing_enforced() and isinstance(payload, dict) and "status" in payload \
+            and str(payload.get("status") or "").strip().lower() != "closed" \
+            and _do(W._client_row, W._conn(), user["id"], client_id)["status"] == "closed":
+        _do(WB.check_client_quota, user["id"])
     c = _do(W.update_client, user["id"], client_id, payload)
     _note(user, "Edited a client", c["name"], c["id"])
     return {"client": c}
@@ -831,6 +837,10 @@ def wealth_accept_transfer(transfer_id: int, payload: dict = Body(default={}),
     user = _user(authorization)
     payload = payload or {}
     keep = payload.get("keep")
+    # Merging brings the offered desk's clients onto this one: the plan's
+    # client limit counts them (only when billing is enforced).
+    if WB.billing_enforced() and payload.get("merge") and _do(W.has_desk, user["id"]):
+        _do(WB.check_client_quota, user["id"], _do(WS.incoming_active_clients, transfer_id, user["email"]))
     return _do(WS.accept_transfer, transfer_id, user, bool(payload.get("merge")),
                bool(keep) if keep is not None else None)
 
@@ -858,6 +868,14 @@ def wealth_restore(payload: dict = Body(...), authorization: Optional[str] = Hea
     user = _user(authorization)
     if _other_desk(user)[0] is not None:
         raise HTTPException(403, "A backup is restored into your own desk. Switch to it first.")
+    if WB.billing_enforced():
+        # Every client in the file that is not closed arrives as an active
+        # client, so a restore meets the plan limit like any other way in.
+        doc = (payload or {}).get("backup")
+        rows = doc.get("clients") if isinstance(doc, dict) else None
+        _do(WB.check_client_quota, user["id"], sum(
+            1 for c in (rows if isinstance(rows, list) else [])
+            if isinstance(c, dict) and str(c.get("status") or "active").strip().lower() != "closed"))
     out = _do(WS.import_desk, user["id"], (payload or {}).get("backup"))
     WS.log(user["id"], user["email"], "Restored a backup",
            f"{out['clients']} clients, {out['entries']} ledger entries")
@@ -876,6 +894,12 @@ def wealth_activity(limit: int = 60, authorization: Optional[str] = Header(None)
 def wealth_save_branding(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     """Save firm white-label branding, GSTIN, address, SAC code and UPI VPA (owner only)."""
     user = _manager(authorization, owner_only=True)
+    # White-label is a Firm and Enterprise feature. Held to that only when
+    # billing is enforced; otherwise every desk may switch it on, as before.
+    if WB.billing_enforced() and isinstance(payload, dict) and payload.get("white_label") \
+            and not _do(WB.plan_status, user["id"])["white_label"]:
+        raise HTTPException(400, "White-label branding is part of the Firm and Enterprise plans. "
+                                 "Untick it to save the rest, or upgrade your plan in Settings.")
     desk = _do(W.save_branding, user["id"], payload)
     _note(user, "Updated firm branding & GST profile")
     return {"desk": desk, "branding": desk["branding"]}

@@ -336,12 +336,14 @@ def plan_status(user_id: int) -> dict:
     }
 
 
-def check_client_quota(user_id: int) -> None:
-    """Enforce plan client cap on NEW clients only when WEALTH_BILLING_ENFORCE=on."""
-    if not billing_enforced():
+def check_client_quota(user_id: int, adding: int = 1) -> None:
+    """Enforce plan client cap on NEW clients only when WEALTH_BILLING_ENFORCE=on.
+    `adding` is how many active clients are about to arrive: one for a new or
+    reopened client, several for a restored backup or a merged desk."""
+    if not billing_enforced() or adding <= 0:
         return
     st = plan_status(user_id)
-    if st["clients_used"] >= st["client_limit"]:
+    if st["clients_used"] + adding > st["client_limit"]:
         raise ValueError(
             f"Your {st['plan_name']} plan includes up to {st['client_limit']} active clients. "
             "Upgrade your Wealth Desk plan in Settings to add more clients — your existing clients stay untouched."

@@ -1,5 +1,6 @@
 """Wealth desk routes: a malformed request is answered with a plain 400, never
-a 500.
+a 500, and the plan limits hold on every way a client can come back to a desk
+(only when WEALTH_BILLING_ENFORCE is on; off, nothing changes).
 
 No network: quotes and the market pulse are fixed tables."""
 import os
@@ -136,3 +137,101 @@ def test_memo_for_a_stock_nobody_holds_is_a_404_and_a_held_one_is_drafted(http):
     r = http.post("/wealth/advisor/memo", json={"symbol": "tcs"}, headers=auth)
     assert r.status_code == 200 and r.json()["bullets"]
 
+
+# ── 2. Plan limits on every way a client comes back (ENFORCE on only) ───────
+def full_solo_desk(email, closed=1):
+    """A Solo desk (3 active clients allowed) holding 3 active clients and
+    `closed` closed ones."""
+    auth, u = person(email)
+    W.save_desk(u["id"], {"display_name": email.split("@")[0], "firm": "Rahman Wealth"})
+    active = [W.create_client(u["id"], {"name": f"Active {i}", "since": "2025-01-01"}) for i in range(3)]
+    shut = [W.create_client(u["id"], {"name": f"Closed {i}", "since": "2025-01-01", "status": "closed"})
+            for i in range(closed)]
+    return auth, u, active, shut
+
+
+@pytest.fixture
+def enforce(monkeypatch):
+    monkeypatch.setenv("WEALTH_BILLING_ENFORCE", "on")
+
+
+def test_with_enforcement_off_nothing_is_capped(http, monkeypatch):
+    monkeypatch.delenv("WEALTH_BILLING_ENFORCE", raising=False)
+    auth, u, active, shut = full_solo_desk("nadia@example.com")
+    assert http.put(f"/wealth/clients/{shut[0]['id']}", json={"status": "active"}, headers=auth).status_code == 200
+    backup = WS.export_desk(u["id"])
+    r = http.post("/wealth/restore", json={"backup": backup}, headers=auth)
+    assert r.status_code == 200 and r.json()["clients"] == 4
+    assert http.put("/wealth/branding", json={"white_label": True}, headers=auth).status_code == 200
+    assert W.get_desk(u["id"])["branding"]["white_label"] is True
+
+
+def test_reopening_a_closed_client_counts_against_the_plan(http, enforce):
+    auth, u, active, shut = full_solo_desk("nadia@example.com")
+    r = http.put(f"/wealth/clients/{shut[0]['id']}", json={"status": "active"}, headers=auth)
+    assert "Solo plan includes up to 3 active clients" in _plain(r)
+    assert W._client_row(W._conn(), u["id"], shut[0]["id"])["status"] == "closed"
+    # Everything else about a closed client can still be edited, and an
+    # active one can be paused, closed and edited as before.
+    assert http.put(f"/wealth/clients/{shut[0]['id']}", json={"notes": "Left in March"}, headers=auth).status_code == 200
+    assert http.put(f"/wealth/clients/{shut[0]['id']}", json={"status": "closed", "city": "Pune"}, headers=auth).status_code == 200
+    assert http.put(f"/wealth/clients/{active[0]['id']}", json={"status": "paused"}, headers=auth).status_code == 200
+    assert http.put(f"/wealth/clients/{active[0]['id']}", json={"status": "active"}, headers=auth).status_code == 200
+    # With room on the plan the same reopen goes through.
+    assert http.put(f"/wealth/clients/{active[1]['id']}", json={"status": "closed"}, headers=auth).status_code == 200
+    assert http.put(f"/wealth/clients/{shut[0]['id']}", json={"status": "active"}, headers=auth).status_code == 200
+
+
+def test_restoring_a_backup_counts_its_active_clients(http, enforce):
+    auth, u, active, shut = full_solo_desk("nadia@example.com")
+    backup = WS.export_desk(u["id"])
+    before = len(W.load(u["id"])["clients"])
+    r = http.post("/wealth/restore", json={"backup": backup}, headers=auth)
+    assert "up to 3 active clients" in _plain(r)
+    assert len(W.load(u["id"])["clients"]) == before
+    # A backup of closed clients only adds no active client, and is taken.
+    only_closed = dict(backup, clients=[c for c in backup["clients"] if c.get("status") == "closed"])
+    r = http.post("/wealth/restore", json={"backup": only_closed}, headers=auth)
+    assert r.status_code == 200 and r.json()["clients"] == 1
+    # On a plan with room the whole file is taken.
+    WB._activate_plan(u["id"], "advisor", "monthly")
+    r = http.post("/wealth/restore", json={"backup": backup}, headers=auth)
+    assert r.status_code == 200 and r.json()["clients"] == 4
+
+
+def test_a_restore_with_no_backup_in_it_is_still_a_plain_400(http, enforce):
+    auth, u, active, shut = full_solo_desk("nadia@example.com")
+    for body in ({}, {"backup": "x"}, {"backup": {"clients": 5}}, {"backup": {"clients": ["x", 3]}}):
+        _plain(http.post("/wealth/restore", json=body, headers=auth))
+
+
+def test_merging_an_offered_desk_counts_its_active_clients(http, enforce):
+    auth_a, a, _, _ = full_solo_desk("sender@example.com")
+    auth_b, b, _, _ = full_solo_desk("receiver@example.com")
+    t = WS.start_transfer(a["id"], {"email": "receiver@example.com"})
+    r = http.post(f"/wealth/share/transfer/{t['id']}/accept", json={"merge": True}, headers=auth_b)
+    assert "up to 3 active clients" in _plain(r)
+    assert len(W.load(a["id"])["clients"]) == 4 and len(W.load(b["id"])["clients"]) == 4
+    WB._activate_plan(b["id"], "advisor", "monthly")
+    r = http.post(f"/wealth/share/transfer/{t['id']}/accept", json={"merge": True}, headers=auth_b)
+    assert r.status_code == 200 and len(W.load(b["id"])["clients"]) == 8
+
+
+def test_an_offer_that_is_not_yours_reads_as_not_there(http, enforce):
+    auth_a, a, _, _ = full_solo_desk("sender@example.com")
+    auth_c, c, _, _ = full_solo_desk("stranger@example.com")
+    t = WS.start_transfer(a["id"], {"email": "receiver@example.com"})
+    assert http.post(f"/wealth/share/transfer/{t['id']}/accept", json={"merge": True}, headers=auth_c).status_code == 404
+
+
+def test_white_label_needs_a_plan_that_includes_it(http, enforce):
+    auth, u, _, _ = full_solo_desk("nadia@example.com")
+    r = http.put("/wealth/branding", json={"white_label": True, "gstin": "27AABCR1234F1Z5"}, headers=auth)
+    assert "White-label" in _plain(r)
+    assert W.get_desk(u["id"])["branding"]["white_label"] is False
+    # The rest of the form saves without it.
+    assert http.put("/wealth/branding", json={"white_label": False, "gstin": "27AABCR1234F1Z5"}, headers=auth).status_code == 200
+    assert W.get_desk(u["id"])["branding"]["gstin"] == "27AABCR1234F1Z5"
+    WB._activate_plan(u["id"], "firm", "monthly")
+    assert http.put("/wealth/branding", json={"white_label": True}, headers=auth).status_code == 200
+    assert W.get_desk(u["id"])["branding"]["white_label"] is True

@@ -370,6 +370,15 @@ def _pending_for(conn, transfer_id, email: str):
     return row
 
 
+def incoming_active_clients(transfer_id, email: str) -> int:
+    """How many clients that are not closed an offer made to this person
+    would bring, for the plan's client limit when two desks are merged."""
+    conn = _conn()
+    row = _pending_for(conn, transfer_id, email)
+    return conn.execute("SELECT COUNT(*) AS n FROM wm_clients WHERE user_id=? AND status<>'closed'",
+                        (row["user_id"],)).fetchone()["n"]
+
+
 def decline_transfer(transfer_id, email: str) -> dict:
     conn = _conn()
     row = _pending_for(conn, transfer_id, email)
