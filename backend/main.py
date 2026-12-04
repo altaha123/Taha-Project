@@ -1261,7 +1261,9 @@ def health():
         extras["email"] = {"error": type(e).__name__}
     try:
         import accounts
-        extras["accounts"] = accounts.stats()
+        # Everything the store reports except where its file is: this page is
+        # public, and a path on the server's disk is nobody else's business.
+        extras["accounts"] = {k: v for k, v in accounts.stats().items() if k != "path"}
     except Exception as e:
         extras["accounts"] = {"ok": False, "error": type(e).__name__}
     try:
