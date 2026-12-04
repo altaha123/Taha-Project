@@ -86,9 +86,29 @@ _mcap_cache = {}
 READER = 2
 KEY_LEN = 12
 
+def _rate(names, default):
+    """The first of these environment settings that is a positive number."""
+    for name in names:
+        try:
+            v = float(os.environ.get(name, "") or 0)
+        except ValueError:
+            continue
+        if v > 0:
+            return v
+    return default
+
+
 # Rupees to the US dollar for an order stated only in dollars. Assumed, said
 # so on the row, and a rupee figure in the same sentence is always preferred.
-USD_INR = float(os.environ.get("WOW_USD_INR", "93.5") or 93.5)
+# ONE table of assumed rates, rupees to a unit of the currency. social_posts
+# imports it, so an order is the same number of crore on the Order wins page
+# and in the post drafted for it (it was 93.5 here and 87 there). The dirham
+# is pegged to the dollar, so it follows whatever the dollar is set to.
+FX_INR = {"USD": _rate(("ALTAHA_USDINR", "WOW_USD_INR"), 93.5)}
+FX_INR["EUR"] = _rate(("ALTAHA_EURINR",), 108.0)
+FX_INR["GBP"] = _rate(("ALTAHA_GBPINR",), 125.0)
+FX_INR["AED"] = _rate(("ALTAHA_AEDINR",), round(FX_INR["USD"] / 3.6725, 2))
+USD_INR = FX_INR["USD"]
 
 # Phrases a filing uses immediately around the number that IS the order.
 VALUE_CUE = re.compile(
@@ -134,7 +154,7 @@ _SENT_BREAK = re.compile(r"(?:(?<=[.;:!?])\s+(?!\d))|\n")
 # at the very end of the text before a figure is the figure's own prefix.
 _CLAUSE_END = re.compile(r"(?<!\bRs)(?<!\bNo)[.;!?•]\s+(?=[^\d\s])")
 
-_UNIT = r"(?:crores?|cr\b|lakhs?|lacs?|millions?|mn\b|billions?|bn\b)"
+_UNIT = r"(?:crores?|crs?\b|lakhs?|lacs?|millions?|mn\b|billions?|bn\b)"
 
 # An amount written out in rupees, with no unit after it: "Rs. 1,24,00,00,000",
 # "Rs.90740000/-". This is how most small companies state an order, and they
@@ -142,11 +162,6 @@ _UNIT = r"(?:crores?|cr\b|lakhs?|lacs?|millions?|mn\b|billions?|bn\b)"
 PLAIN_RUPEES = re.compile(
     r"(?:rs\.?|inr|₹)\s*((?:\d{1,3}(?:,\d{2,3})+|\d{6,})(?:\.\d+)?)"
     r"(?![,.]?\d)(?!\s*(?:/-\s*)?" + _UNIT + ")", re.I)
-
-_DOLLARS = [
-    (re.compile(r"(?:usd|us\$|\$)\s*((?:\d{1,3}(?:,\d{2,3})*|\d+)(?:\.\d+)?)\s*(?:million|mn\b)", re.I), 0.1),
-    (re.compile(r"(?:usd|us\$|\$)\s*((?:\d{1,3}(?:,\d{2,3})*|\d+)(?:\.\d+)?)\s*(?:billion|bn\b)", re.I), 100.0),
-]
 
 
 def _sentence_spans(text: str):
@@ -197,7 +212,8 @@ _BARE_IN_TABLE = re.compile(r"(?<![\d,.])(\d{1,3}(?:,\d{2,3}){2,}(?:\.\d+)?)(?![
 
 
 def _figures(text: str, sizes=()):
-    """Every money figure in the text: (start, end, crore, in dollars)."""
+    """Every money figure in the text: (start, end, crore, currency or "")."""
+    import social_posts as posts
     out = []
     for a, b, _t in sizes:
         for m in _BARE_IN_TABLE.finditer(text, a, b):
@@ -210,7 +226,7 @@ def _figures(text: str, sizes=()):
             continue                    # dollars are read below, at USD_INR
         for m in rx.finditer(text):
             try:
-                out.append((m.start(), m.end(), float(m.group(1).replace(",", "")) * mult, False))
+                out.append((m.start(), m.end(), posts.match_cr(m, mult), ""))
             except (ValueError, IndexError):
                 continue
     for m in PLAIN_RUPEES.finditer(text):
@@ -219,14 +235,9 @@ def _figures(text: str, sizes=()):
         except ValueError:
             continue
         if rupees >= 100000:            # under a lakh is a fee, a rate, a clause number
-            out.append((m.start(), m.end(), rupees / 1e7, False))
-    for rx, mult in _DOLLARS:
-        for m in rx.finditer(text):
-            try:
-                out.append((m.start(), m.end(),
-                            float(m.group(1).replace(",", "")) * mult * USD_INR, True))
-            except ValueError:
-                continue
+            out.append((m.start(), m.end(), rupees / 1e7, ""))
+    # Dollars, euros, pounds and dirhams, at the one table of assumed rates.
+    out.extend(posts.foreign_figures(text))
     return out
 
 
@@ -302,7 +313,7 @@ def order_value_cr(text: str, company: str = ""):
         hits.append({
             "cr": round(val, 2),
             "near_cue": bool(VALUE_CUE.search(before) or VALUE_CUE.search(after[:70])),
-            "table": table, "foreign": foreign, "at": start,
+            "table": table, "foreign": bool(foreign), "cur": foreign or None, "at": start,
             "excerpt": excerpt, "whole": whole,
         })
     if not hits:
@@ -363,7 +374,9 @@ def order_value_cr(text: str, company: str = ""):
         "basis": basis,
         "confident": bool(tabled or cued),
         "currency_converted": best["foreign"],
-        "fx_rate": USD_INR if best["foreign"] else None,
+        "fx_rate": FX_INR[best["cur"]] if best["foreign"] else None,
+        # Which currency the filing stated the order in, when not rupees.
+        "fx_currency": best["cur"] if best["foreign"] else None,
         "excerpt": best["excerpt"][:420],
     }
 
@@ -764,7 +777,8 @@ def read_filing(item: dict, text: str) -> dict:
         "period": None, "size_text": None,
         "value_cr": None, "value_state": "unread" if not text else "not_stated",
         "value_basis": None, "value_confident": False,
-        "currency_converted": False, "fx_rate": None, "excerpt": None,
+        "currency_converted": False, "fx_rate": None, "fx_currency": None,
+        "excerpt": None,
         "market_cap_cr": None, "pct_of_market_cap": None,
         "sales_cr": None, "sales_year": None, "pct_of_sales": None,
         "months_of_sales": None,
@@ -786,7 +800,8 @@ def read_filing(item: dict, text: str) -> dict:
             "value_cr": found["value_cr"], "value_state": "stated",
             "value_basis": found["basis"], "value_confident": found["confident"],
             "currency_converted": found["currency_converted"],
-            "fx_rate": found.get("fx_rate"), "excerpt": found["excerpt"],
+            "fx_rate": found.get("fx_rate"), "fx_currency": found.get("fx_currency"),
+            "excerpt": found["excerpt"],
         })
     elif text and told["confidential"]:
         row["value_state"] = "confidential"
@@ -1319,7 +1334,7 @@ def record(rows) -> int:
 
 
 _DETAIL = ("kind", "customer", "nature", "period", "size_text", "value_state",
-           "value_basis", "fx_rate", "excerpt", "sales_cr", "sales_year",
+           "value_basis", "fx_rate", "fx_currency", "excerpt", "sales_cr", "sales_year",
            "pct_of_sales", "months_of_sales", "wow", "outsized", "filings", "quarter")
 
 

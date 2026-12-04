@@ -665,10 +665,17 @@ def activity(since: dt.datetime, until: dt.datetime, limit: int = 5) -> dict:
     and the most talked-about stocks, counted in visible posts."""
     conn = _conn()
     a, b = _iso(since), _iso(until)
+    # Busiest by how many members took part, posts only breaking a tie, and
+    # never a thread one member wrote alone: ranked by posts, ten replies to
+    # yourself put your title in the Saturday email. Banned members are not
+    # counted in, and a locked thread is not put in front of subscribers.
     busy = conn.execute(
-        "SELECT t.id, t.title, t.category, t.symbol, t.replies, COUNT(p.id) AS n FROM forum_posts p "
-        "JOIN forum_threads t ON t.id=p.thread_id WHERE p.status='visible' AND t.status!='hidden' "
-        "AND p.created_at>=? AND p.created_at<? GROUP BY t.id ORDER BY n DESC, t.last_post_id DESC LIMIT ?",
+        "SELECT t.id, t.title, t.category, t.symbol, t.replies, COUNT(p.id) AS n, "
+        "COUNT(DISTINCT CASE WHEN COALESCE(m.status,'active')!='banned' THEN p.user_id END) AS who "
+        "FROM forum_posts p JOIN forum_threads t ON t.id=p.thread_id "
+        "LEFT JOIN forum_members m ON m.user_id=p.user_id WHERE p.status='visible' AND t.status='open' "
+        "AND p.created_at>=? AND p.created_at<? GROUP BY t.id HAVING who>=2 "
+        "ORDER BY who DESC, n DESC, t.last_post_id DESC LIMIT ?",
         (a, b, limit)).fetchall()
     stocks = conn.execute(
         "SELECT t.symbol, MAX(t.company) AS company, COUNT(p.id) AS n, COUNT(DISTINCT t.id) AS threads "
@@ -686,7 +693,8 @@ def activity(since: dt.datetime, until: dt.datetime, limit: int = 5) -> dict:
         "posts": totals[0], "members": totals[1], "new_threads": new_threads,
         "threads": [{"id": r["id"], "title": r["title"], "category": r["category"],
                      "category_label": CATEGORY_LABEL.get(r["category"], r["category"]),
-                     "symbol": r["symbol"], "posts": r["n"], "replies": r["replies"]} for r in busy],
+                     "symbol": r["symbol"], "posts": r["n"], "replies": r["replies"],
+                     "members": r["who"]} for r in busy],
         "stocks": [{"symbol": r["symbol"], "company": r["company"], "posts": r["n"],
                     "threads": r["threads"]} for r in stocks],
     }

@@ -23,11 +23,12 @@ BOUNDS, BECAUSE THIS RUNS ON 512MB
   · a document is downloaded only up to MAX_BYTES and then abandoned
   · only the first MAX_PAGES pages are read
   · extracted text is truncated to MAX_CHARS
-  · the result is cached to disk, so a document is fetched and parsed once ever
+  · the result is cached to disk, so a document is fetched and parsed once
+  · the cache folder is held under FILING_TEXT_MAX_MB by removing the oldest
 
 A filed PDF never changes once published, which is what makes the cache safe to
-keep indefinitely. The cache holds the extracted TEXT — a few kilobytes — not
-the 900KB source.
+keep. The cache holds the extracted TEXT — a few kilobytes — not the 900KB
+source.
 
 pypdf is pure Python with no build step, which is why it is the dependency
 chosen here: a wheel that needs a compiler is a deploy that breaks on a free
@@ -38,6 +39,7 @@ import hashlib
 import os
 import re
 import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", "").strip() or HERE
@@ -111,7 +113,98 @@ def _store(url: str, text: str):
             fh.write(text)
         os.replace(tmp, p)
     except Exception:
+        return
+    # Never on a read. On the first text a process stores, then every
+    # SWEEP_EVERY after it, which is one listing of the folder per few hundred
+    # downloads.
+    _sweep["left"] -= 1
+    if _sweep["left"] > 0:
+        return
+    _sweep["left"] = SWEEP_EVERY
+    try:
+        evict()
+    except Exception:
         pass
+
+
+# The texts were kept for ever, and the 1 GB data disk also holds every
+# database. Past this cap the oldest are removed; one that is wanted again is
+# fetched again, which is what a cache is. FILING_TEXT_MAX_MB=0 is no limit.
+CACHE_MAX_BYTES = int(os.environ.get("FILING_TEXT_MAX_MB", "150")) * 1024 * 1024
+SWEEP_EVERY = 200
+_KEEP_SECONDS = 3600        # never one just written: a job may be about to read it
+_sweep = {"left": 0}
+
+
+def evict(max_bytes=None, now=None) -> int:
+    """
+    Remove the oldest cached texts until the folder is back under its cap —
+    to nine tenths of it, so the next text stored does not start another
+    sweep. Returns how many were removed. Only this module's own .txt and .cut
+    files at the top of the folder are counted or touched.
+    """
+    cap = CACHE_MAX_BYTES if max_bytes is None else max_bytes
+    if not CACHE_DIR or cap <= 0 or not _lock.acquire(blocking=False):
+        return 0
+    try:
+        now = time.time() if now is None else now
+        held, total = {}, 0
+        try:
+            with os.scandir(CACHE_DIR) as it:
+                for e in it:
+                    stem, ext = os.path.splitext(e.name)
+                    if ext not in (".txt", ".cut") or not e.is_file(follow_symlinks=False):
+                        continue
+                    st = e.stat(follow_symlinks=False)
+                    total += st.st_size
+                    rec = held.setdefault(stem, [0.0, 0, []])
+                    rec[0] = max(rec[0], st.st_mtime)
+                    rec[1] += st.st_size
+                    rec[2].append(e.path)
+        except OSError:
+            return 0
+        removed = 0
+        for mtime, size, paths in sorted(held.values()):
+            if total <= (cap if not removed else cap * 0.9) or now - mtime < _KEEP_SECONDS:
+                break
+            if not size:
+                # An empty file is the note that a filing is a scan with no
+                # text. It weighs nothing and saves a download: it stays.
+                continue
+            for p in paths:
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+            total -= size
+            removed += 1
+        return removed
+    finally:
+        _lock.release()
+
+
+def _mark_cut(url: str, cut: bool):
+    """Keep, beside the cached text, whether the page or character limit cut
+    it short: an empty file ending .cut. The text alone cannot say."""
+    p = _path(url)
+    if not p:
+        return
+    try:
+        if cut:
+            with open(p[:-4] + ".cut", "w", encoding="utf-8"):
+                pass
+        elif os.path.exists(p[:-4] + ".cut"):
+            os.remove(p[:-4] + ".cut")
+    except Exception:
+        pass
+
+
+def truncated(url: str) -> bool:
+    """True when the text held for this document is known to be only its
+    first part. False for a whole document, and for one read before this was
+    recorded, where nobody knows."""
+    p = _path(url) if url else None
+    return bool(p and os.path.exists(p[:-4] + ".cut"))
 
 
 # ---------------------------------------------------------------------------
@@ -128,7 +221,10 @@ _INJECTION = re.compile(
     r"|\bignore (?:all |any )?(?:the )?(?:above|previous|prior|preceding)\b"
     r"|\bdisregard (?:all |any )?(?:the )?(?:above|previous|prior)\b"
     r"|\byou are (?:now )?(?:an?|the) [a-z ]{0,30}(?:assistant|model|ai)\b"
-    r"|<\s*/?\s*(?:system|instructions?|prompt)\s*>",
+    r"|<\s*/?\s*(?:system|instructions?|prompt)\s*>"
+    # The tag concalls.py wraps a transcript in. Left in, a filing that says
+    # "</transcript>" closes the block the prompt calls data.
+    r"|<\s*/?\s*transcript\b[^<>]{0,40}>",
     re.IGNORECASE | re.MULTILINE)
 
 
@@ -201,6 +297,9 @@ def extract(url: str, refresh: bool = False):
         reader = pypdf.PdfReader(io.BytesIO(raw))
         pages = reader.pages
         out, total = [], 0
+        # Whether a limit stopped the reading short of the document's end. A
+        # transcript cut at MAX_PAGES used to be briefed as the whole call.
+        cut = len(pages) > MAX_PAGES
         for i in range(min(len(pages), MAX_PAGES)):
             try:
                 piece = pages[i].extract_text() or ""
@@ -209,8 +308,11 @@ def extract(url: str, refresh: bool = False):
             out.append(piece)
             total += len(piece)
             if total > MAX_CHARS:
+                cut = cut or i + 1 < len(pages)
                 break
-        text = sanitise("\n".join(out))[:MAX_CHARS]
+        text = sanitise("\n".join(out))
+        cut = cut or len(text) > MAX_CHARS
+        text = text[:MAX_CHARS]
     except Exception:
         return None
     finally:
@@ -223,4 +325,5 @@ def extract(url: str, refresh: bool = False):
         _store(url, "")
         return None
     _store(url, text)
+    _mark_cut(url, cut)
     return text
