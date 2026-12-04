@@ -166,3 +166,136 @@ def test_a_statement_of_nothing_but_isins_is_cut_off(monkeypatch):
     text = "Statement as on 30-Nov-2026\n" + "\n".join("INE467B01029 1 2 3 4 5 6 7 8 9 10" for _ in range(5000))
     WC.parse_cas_text(text, isin_eq_map={}, isin_mf_map={})
     assert calls["n"] <= 2 * 52
+
+
+# ── 2. Which number on the statement is the holding ─────────────────────────
+def _mf(text):
+    return WC.parse_cas_text("Statement as on 30-Nov-2026\n" + text, isin_eq_map=EQ, isin_mf_map=MF)
+
+
+def _row(res, sym):
+    return {r["symbol"]: r for r in res["rows"]}[sym]
+
+
+def test_the_closing_unit_balance_is_the_holding_not_the_opening_one():
+    res = _mf("""Folio No: 1234567 / 89
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Opening Unit Balance: 1,000.000
+05-Nov-2026 Purchase 15,000.00 150.00 100.000 1,100.000
+Closing Unit Balance: 1,100.000 NAV on 30-Nov-2026: INR 150.00 Valuation on 30-Nov-2026: INR 1,65,000.00
+""")
+    r = _row(res, "MF:118989")
+    assert r["qty"] == pytest.approx(1100.0)
+    assert r["close"] == pytest.approx(150.0) and r["value"] == pytest.approx(165000.0)
+
+
+def test_a_long_list_of_transactions_does_not_hide_the_closing_balance():
+    txns = "\n".join("%02d-%s-2026 Systematic Investment 5,000.00 125.00 40.000 %.3f" % (5, mon, 40.0 * (i + 1))
+                     for i, mon in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov"] * 3))
+    res = _mf("Folio No: 1234567 / 89\nHDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0\n"
+              "Opening Unit Balance: 0.000\n" + txns + "\n"
+              "Closing Unit Balance: 1,320.000 NAV on 30-Nov-2026: INR 150.00 Valuation on 30-Nov-2026: INR 1,98,000.00\n")
+    assert _row(res, "MF:118989")["qty"] == pytest.approx(1320.0)
+
+
+def test_a_fund_with_no_closing_balance_is_not_given_one_transactions_units():
+    # Nothing here states the holding, so nothing is imported for it: a
+    # missing row is seen and fixed, a wrong quantity is not.
+    res = _mf("""HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+05-Jan-2026 Purchase 15,000.00 150.00 100.000
+05-Feb-2026 Purchase 15,000.00 150.00 100.000
+""")
+    assert not [r for r in res["rows"] if r["symbol"] == "MF:118989"]
+
+
+def test_a_dated_trade_line_is_not_added_to_the_holding():
+    res = _mf("""Holdings
+INE467B01029  TATA CONSULTANCY SERVICES LTD   25   3,500.00   87,500.00
+Transactions for the period
+05-Nov-2026 INE467B01029 TATA CONSULTANCY SERVICES LTD Buy 10 3,400.00 34,000.00
+""")
+    assert _row(res, "TCS")["qty"] == pytest.approx(25.0)
+
+
+def test_a_folio_redeemed_in_full_is_not_a_holding():
+    res = _mf("""Folio No: 1234567 / 89
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Opening Unit Balance: 100.000
+05-Nov-2026 Redemption 15,000.00 150.00 100.000 0.000
+Closing Unit Balance: 0.000 NAV on 30-Nov-2026: INR 150.00 Valuation on 30-Nov-2026: INR 0.00
+""")
+    assert res["rows"] == [] and res["unmatched"] == []
+
+
+def test_the_same_holding_printed_on_two_pages_is_counted_once():
+    row = "INE467B01029  TATA CONSULTANCY SERVICES LTD   25   3,500.00   87,500.00"
+    res = _mf("DP ID: IN300123 Client ID: 12345678\nSummary of holdings\n" + row + "\nPage 2\nHoldings in detail\n" + row + "\n")
+    r = _row(res, "TCS")
+    assert r["qty"] == pytest.approx(25.0) and r["value"] == pytest.approx(87500.0)
+
+
+def test_a_fund_in_the_summary_and_again_under_its_folio_is_counted_once():
+    res = _mf("""Portfolio summary
+INF179K01XQ0 HDFC Mid Cap Fund - Direct Growth 1,100.000 150.00 1,65,000.00
+Folio No: 1234567 / 89
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Closing Unit Balance: 1,100.000 NAV on 30-Nov-2026: INR 150.00 Total Cost Value: 1,32,000.00 Valuation on 30-Nov-2026: INR 1,65,000.00
+""")
+    r = _row(res, "MF:118989")
+    assert r["qty"] == pytest.approx(1100.0) and r["value"] == pytest.approx(165000.0)
+    # the second print carried the cost the first did not: it is kept
+    assert r["avg"] == pytest.approx(120.0) and r["avg_estimated"] is False
+
+
+def test_two_folios_and_two_demat_accounts_still_add_up():
+    res = _mf("""Folio No: 1111111 / 11
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Closing Unit Balance: 500.000 NAV on 30-Nov-2026: INR 150.00 Valuation on 30-Nov-2026: INR 75,000.00
+Folio No: 2222222 / 22
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Closing Unit Balance: 500.000 NAV on 30-Nov-2026: INR 150.00 Valuation on 30-Nov-2026: INR 75,000.00
+DP ID: IN300123 Client ID: 11111111
+INE467B01029  TATA CONSULTANCY SERVICES LTD   25   3,500.00   87,500.00
+DP ID: IN300123 Client ID: 22222222
+INE467B01029  TATA CONSULTANCY SERVICES LTD   25   3,500.00   87,500.00
+INE002A01018  RELIANCE INDUSTRIES LTD   10   1,300.00   13,000.00
+""")
+    assert _row(res, "MF:118989")["qty"] == pytest.approx(1000.0)
+    assert _row(res, "MF:118989")["value"] == pytest.approx(150000.0)
+    # neither folio prints a cost, and none is borrowed from anywhere else
+    assert _row(res, "MF:118989")["avg_estimated"] is True
+    assert _row(res, "TCS")["qty"] == pytest.approx(50.0)
+    assert _row(res, "RELIANCE")["qty"] == pytest.approx(10.0)
+
+
+def test_one_folios_cost_is_not_given_to_the_folio_printed_before_it():
+    res = _mf("""Folio No: 1111111 / 11
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Closing Unit Balance: 500.000 NAV on 30-Nov-2026: INR 150.00 Valuation on 30-Nov-2026: INR 75,000.00
+Folio No: 2222222 / 22
+HDFC Mid Cap Fund - Direct Growth - ISIN: INF179K01XQ0
+Closing Unit Balance: 300.000 NAV on 30-Nov-2026: INR 150.00 Total Cost Value: 30,000.00 Valuation on 30-Nov-2026: INR 45,000.00
+""")
+    r = _row(res, "MF:118989")
+    assert r["qty"] == pytest.approx(800.0) and r["value"] == pytest.approx(120000.0)
+    # 500 units with no cost stand at the closing price, 300 at their own Rs 100
+    assert r["avg"] == pytest.approx((500 * 150.0 + 300 * 100.0) / 800)
+
+
+def test_cost_is_never_made_up_from_a_number_that_is_not_labelled_cost():
+    # 10 is the face value and 13,500 is nothing the parser can name: neither
+    # may become the buying price. With no cost on the row the closing price
+    # stands in, and the row says so.
+    res = _mf("INE002A01018  RELIANCE INDUSTRIES LTD   10   50   1,300.00   65,000.00   13,500.00\n")
+    r = _row(res, "RELIANCE")
+    assert r["qty"] == pytest.approx(50.0) and r["close"] == pytest.approx(1300.0)
+    assert r["avg"] == pytest.approx(1300.0) and r["avg_estimated"] is True
+
+
+def test_a_labelled_cost_is_still_read():
+    res = _mf("""Folio No: 1234567 / 89
+SBI Blue Chip Fund - Direct Growth (ISIN: INF200K01RJ1)
+Closing Unit Balance: 2,000.000   NAV on 30-Nov-2026: INR 80.00   Total Cost Value: 1,20,000.00   Market Value on 30-Nov-2026: INR 1,60,000.00
+""")
+    r = _row(res, "MF:119598")
+    assert r["avg"] == pytest.approx(60.0) and r["avg_estimated"] is False
