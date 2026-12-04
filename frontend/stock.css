@@ -851,6 +851,24 @@ html[data-theme="dark"] .lg img{ background:var(--text-primary) }
 
 .stk-state{ padding:72px 20px; text-align:center; color:var(--text-muted); font-size:var(--fs-body) }
 .stk-state .big{ font-size:var(--fs-body); color:var(--text-primary); margin-bottom:12px }
+/* A company listed too recently to score (stock.js newListing). */
+.nl-card{ max-width:720px; margin:32px auto 72px; padding:24px; border:1px solid var(--border);
+  border-radius:var(--r-card); background:var(--surface-raised); color:var(--text-secondary); font-size:var(--fs-body) }
+.nl-card h2{ margin:0 0 8px; color:var(--text-primary); font:400 var(--fs-h3, 1.4rem)/1.2 var(--font-display) }
+.nl-card p{ margin:0 0 12px }
+.nl-lead{ color:var(--text-primary) }
+.nl-facts{ display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; margin:16px 0 }
+.nl-facts div{ padding:12px; border-radius:var(--r-control); background:var(--surface, transparent); border:1px solid var(--border) }
+.nl-facts dt{ font-size:var(--fs-label); color:var(--text-muted); margin-bottom:4px }
+.nl-facts dd{ margin:0; color:var(--text-primary); font-variant-numeric:tabular-nums }
+.nl-facts dd.up{ color:var(--gain) } .nl-facts dd.dn{ color:var(--loss) }
+.nl-spark{ display:block; width:100%; height:120px; margin:4px 0 8px }
+.nl-spark polyline{ fill:none; stroke-width:2; vector-effect:non-scaling-stroke }
+.nl-spark.up polyline{ stroke:var(--gain) } .nl-spark.dn polyline{ stroke:var(--loss) }
+.nl-src{ font-size:var(--fs-label); color:var(--text-muted) }
+.nl-links{ display:flex; flex-wrap:wrap; gap:20px; margin:16px 0 0 !important }
+.nl-links a{ color:var(--text-primary) }
+.stk-tag.nl-tag{ border-color:var(--text-secondary); color:var(--text-primary) }
 /* The skeleton itself (its fill and its slow pass of light) is the shared
    one in components.css; this only gives it the page's corner. */
 .skel{ border-radius:var(--r-control) }

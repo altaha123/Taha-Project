@@ -25,7 +25,7 @@ import ythreads
 ythreads.serial_downloads()
 
 from engine import technical_score, fundamental_score, composite
-from data_source import resolve, fundamentals, shareholding, NotFound, dividend_yield_pct
+from data_source import resolve, fundamentals, shareholding, NotFound, NewListing, MIN_SESSIONS, dividend_yield_pct
 import market_calendar
 # Start reading NSE's holiday list now, so the first reader after a deploy is
 # not answered by the clock alone. It is read on its own thread; nothing waits.
@@ -6744,6 +6744,113 @@ def _header_ratios(info, tech, fund):
     }
 
 
+# ---------------------------------------------------------------------------
+# Newly listed companies
+#
+# The engine needs MIN_SESSIONS sessions of prices before it can score, and
+# /analyze used to answer anything shorter with "Couldn't find X. Check the
+# spelling" — about a hundred real companies at any time, every IPO of the
+# last three months. /analyze still answers 404 for them (nothing that calls
+# it can score one either), but the body now says what the company is, when it
+# listed and what it has traded so far, and the stock page shows that.
+# ---------------------------------------------------------------------------
+
+_main_board = {"text_id": None, "map": {}}
+
+
+def _main_board_listing(base):
+    """{"n": name, "d": ISO listing date} for an NSE main-board symbol, read
+    from the equity list the scan and the search box already downloaded, or
+    None. Never downloads: a typo's 404 must not wait on NSE."""
+    text = (getattr(scanner, "_list_cache", None) or {}).get("text")
+    if not text:
+        return None
+    if _main_board["text_id"] != id(text):
+        m = {}
+        try:
+            for raw in csv.DictReader(io.StringIO(text)):
+                row = {str(k or "").strip().upper(): str(v or "").strip() for k, v in raw.items()}
+                sym = row.get("SYMBOL", "").upper()
+                if sym:
+                    m[sym] = {"n": row.get("NAME OF COMPANY") or sym,
+                              "d": listings.listing_date(row.get("DATE OF LISTING"))}
+        except Exception:
+            m = {}
+        _main_board.update({"text_id": id(text), "map": m})
+    return _main_board["map"].get(base)
+
+
+def _listing_facts(raw):
+    """Name and listing date for an Indian symbol the exchanges list, from the
+    SME list or the main-board list. None when neither knows it."""
+    base = listings.clean(raw)
+    if not base or "." in base or base.startswith("^"):
+        return None
+    try:
+        row = listings.info(base)
+    except Exception:
+        row = None
+    if row:
+        return {"name": row.get("n") or base, "listed_on": row.get("d")}
+    hit = _main_board_listing(base)
+    if hit:
+        return {"name": hit["n"], "listed_on": hit["d"]}
+    return None
+
+
+def _new_listing_detail(ticker, err=None):
+    """The 404 body for a company too new to score, or None when the symbol is
+    not a known listing at all (a real "couldn't find")."""
+    raw = ticker.strip().upper()
+    hist = getattr(err, "hist", None)
+    facts = _listing_facts(raw) or {}
+    if err is None and not facts:
+        return None
+    sym = getattr(err, "sym", None) or listings.ticker_key(raw)
+    base = listings.clean(sym)
+    sessions = int(len(hist)) if hist is not None else 0
+    out = {
+        "reason": "new_listing",
+        "ticker": sym,
+        "symbol": base,
+        "name": facts.get("name") or base,
+        "listing": _listing_of(sym),
+        "listed_on": facts.get("listed_on"),
+        "sessions": sessions,
+        "min_sessions": MIN_SESSIONS,
+        "has_prices": sessions > 0,
+        "currency": "INR",
+    }
+    if sessions:
+        try:
+            closes = hist["Close"].astype(float)
+            last, first = float(closes.iloc[-1]), float(closes.iloc[0])
+            prev = float(closes.iloc[-2]) if sessions > 1 else None
+            out.update({
+                "first_session": str(hist.index[0].date()),
+                "last_session": str(hist.index[-1].date()),
+                "price": round(last, 2),
+                "change_pct": round((last / prev - 1) * 100, 2) if prev else None,
+                "since_first_pct": round((last / first - 1) * 100, 2) if first else None,
+                "high": round(float(hist["High"].astype(float).max()), 2),
+                "low": round(float(hist["Low"].astype(float).min()), 2),
+                "closes": [round(float(c), 2) for c in closes.tolist()],
+                "price_source": hist.attrs.get("price_source"),
+            })
+        except Exception:
+            out["has_prices"] = False
+    left = max(0, MIN_SESSIONS - sessions)
+    out["message"] = (
+        f"{out['name']} is newly listed"
+        + (f" (listed {out['listed_on']})" if out.get("listed_on") else "")
+        + (f" and has traded {sessions} session{'s' if sessions != 1 else ''}. "
+           if sessions else ". Its prices are not available from our data provider yet. ")
+        + f"Scores start after {MIN_SESSIONS} sessions"
+        + (f", about {left} more." if sessions else ".")
+    )
+    return out
+
+
 @app.get("/analyze")
 def analyze(ticker: str, horizon: str = "position"):
     if not ticker or len(ticker) > 20:
@@ -6751,7 +6858,16 @@ def analyze(ticker: str, horizon: str = "position"):
 
     try:
         sym, t, hist = resolve(ticker)
-    except NotFound:
+    except NotFound as e:
+        # A company listed too recently to score is not a spelling mistake.
+        # Still a 404, so every other caller of analyze() is unchanged; the
+        # body carries what the stock page needs to say so.
+        try:
+            detail = _new_listing_detail(ticker, e if isinstance(e, NewListing) else None)
+        except Exception:
+            detail = None
+        if detail:
+            raise HTTPException(404, detail)
         raise HTTPException(
             404,
             f"Couldn't find '{ticker.upper()}'. Check the spelling, or "
