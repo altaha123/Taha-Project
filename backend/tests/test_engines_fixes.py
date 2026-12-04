@@ -162,3 +162,86 @@ def test_the_retry_after_a_fresh_token_waits_its_turn_too(dhan, monkeypatch, fet
     monkeypatch.setattr(dhan, "_segment", lambda s: "NSE_EQ")
     getattr(dhan, fetch)("RELIANCE")
     assert order == ["wait", "request", "wait", "request"]
+
+
+# ---------------------------------------------------------------------------
+# 5. A call to the exchange can be given a deadline
+# ---------------------------------------------------------------------------
+
+class _Exchange:
+    """NSE on a bad day, on a clock the test owns. `answer` is what every
+    request gets: "hang" (no reply until the timeout), or a status code."""
+
+    def __init__(self, clock, answer):
+        self.clock, self.answer, self.calls = clock, answer, []
+
+    def get(self, url, timeout=None, **kw):
+        self.calls.append((url, timeout))
+        if self.answer == "hang":
+            self.clock["t"] += timeout
+            raise OSError("timed out")
+        self.clock["t"] += 0.2
+        return types.SimpleNamespace(status_code=self.answer, text="", json=lambda: {"data": [1]})
+
+
+@pytest.fixture
+def nse(monkeypatch):
+    import nse_http
+    clock = {"t": 5000.0}
+
+    def sleep(seconds):
+        clock["t"] += seconds
+    monkeypatch.setattr(nse_http, "time", types.SimpleNamespace(
+        time=lambda: clock["t"], monotonic=lambda: clock["t"], sleep=sleep))
+    monkeypatch.setattr(nse_http, "_sessions", {})
+    monkeypatch.setattr(nse_http, "TIMEOUT", 30)
+    monkeypatch.setattr(nse_http, "RETRIES", 2)
+    monkeypatch.setattr(nse_http, "BACKOFF", 1.5)
+
+    def install(answer):
+        ex = _Exchange(clock, answer)
+        monkeypatch.setattr(nse_http, "session", lambda referer=nse_http.NSE_HOME: ex)
+        return ex
+    return nse_http, clock, install
+
+
+@pytest.mark.parametrize("answer", ["hang", 403], ids=["no-reply", "refused"])
+def test_a_call_with_a_deadline_gives_the_thread_back_in_time(nse, answer):
+    nse_http, clock, install = nse
+    ex = install(answer)
+    began = clock["t"]
+    got = nse_http.get_json("https://nse.test/api", referer="https://nse.test/page",
+                            deadline=nse_http.INTERACTIVE_DEADLINE)
+    assert got is None
+    assert clock["t"] - began <= 20.0 + 1e-6, "the call outlived its deadline"
+    assert all(0 < t <= 10.0 for _url, t in ex.calls), "one request waited longer than 10 s"
+
+
+def test_without_a_deadline_the_long_patience_is_unchanged(nse):
+    """A nightly crawl still waits as it always did: three attempts of 30 s
+    after a 2 x 30 s warm-up."""
+    nse_http, clock, install = nse
+    ex = install("hang")
+    began = clock["t"]
+    assert nse_http.get("https://nse.test/api", referer="https://nse.test/page") is None
+    assert [t for _url, t in ex.calls] == [30, 30, 30, 30, 30]
+    assert clock["t"] - began == 150 + 1.5 + 3.0
+
+
+def test_a_deadline_does_not_get_in_the_way_of_an_answer(nse):
+    nse_http, clock, install = nse
+    ex = install(200)
+    got = nse_http.get_json("https://nse.test/api", referer="https://nse.test/page", deadline=20)
+    assert got == {"data": [1]}
+    assert [url for url, _t in ex.calls] == [nse_http.NSE_HOME, "https://nse.test/page",
+                                            "https://nse.test/api"]
+
+
+def test_a_warm_up_cut_short_by_the_deadline_is_done_again_next_time(nse):
+    nse_http, clock, install = nse
+    ex = install("hang")
+    nse_http.get("https://nse.test/api", referer="https://nse.test/page", deadline=8)
+    # All 8 s went on the home page: the referer page was never asked for,
+    # so the session is not marked as warm.
+    assert [t for _url, t in ex.calls] == [8.0]
+    assert nse_http._sessions.get("https://nse.test/page", {}).get("warm", 0.0) == 0.0
