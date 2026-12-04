@@ -178,3 +178,65 @@ def test_a_fund_with_no_known_name_is_not_called_a_clean_direct_plan():
                              price=60.0, ltp=80.0, qty=5000)
     d = radar["dossiers"][0]
     assert d["plan_type"] == "Direct" and d["action_headline"].startswith("Clean Direct-plan")
+
+
+# ── 4. The research memo: current model, a daily cap, and a same-day cache ──
+DOSSIER = {"symbol": "TCS", "name": "Tata Consultancy Services", "verdict_label": "Core Hold", "conviction": 72,
+           "action_headline": "Hold", "reasons": ["Quality compounder", "Fair value"], "whatsapp": "Hi",
+           "asset_class": "Equity", "sector": "IT", "ltp": 4000.0, "pnl_pct": 12.0, "total_value": 400000.0}
+
+
+@pytest.fixture
+def fake_claude(monkeypatch):
+    import sys
+    import types
+    calls = []
+
+    class Msgs:
+        def create(self, **kw):
+            calls.append(kw)
+            txt = '{"headline": "TCS steady", "bullets": ["a", "b", "c", "d"], "whatsapp": "Dear client"}'
+            return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=txt)])
+
+    class Client:
+        def __init__(self, **kw):
+            self.messages = Msgs()
+    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(Anthropic=Client))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    monkeypatch.delenv("WEALTH_AI_MODEL", raising=False)
+    monkeypatch.setattr(WA, "_memo_day", {"date": None, "used": {}, "cache": {}})
+    return calls
+
+
+def test_the_memo_without_a_key_is_the_quantitative_one():
+    memo = WA.ai_research_memo(dict(DOSSIER), desk={"firm": "Desk"}, desk_id=1)
+    assert memo["source"] == "quantitative" and WA.AI_NOTE not in memo["bullets"]
+    assert "ai_drafted" not in memo
+
+
+def test_an_ai_memo_uses_the_current_model_and_says_it_was_drafted_by_ai(fake_claude):
+    memo = WA.ai_research_memo(dict(DOSSIER), desk={"firm": "Desk"}, desk_id=1)
+    assert fake_claude[0]["model"] == "claude-sonnet-5-5"
+    assert memo["source"] == "claude" and memo["bullets"] == ["a", "b", "c", "d", WA.AI_NOTE]
+    assert memo["ai_drafted"] is True and memo["whatsapp"] == "Dear client"
+
+
+def test_the_same_holding_the_same_day_is_not_drafted_twice(fake_claude, monkeypatch):
+    a = WA.ai_research_memo(dict(DOSSIER), desk_id=1)
+    a["bullets"].append("changed by the caller")
+    b = WA.ai_research_memo(dict(DOSSIER), desk_id=1)
+    assert len(fake_claude) == 1 and b["bullets"][-1] == WA.AI_NOTE
+    monkeypatch.setattr(W, "today", lambda: dt.date(2099, 1, 2))
+    WA.ai_research_memo(dict(DOSSIER), desk_id=1)
+    assert len(fake_claude) == 2                       # a new day drafts afresh
+
+
+def test_a_desk_past_its_daily_cap_gets_the_quantitative_memo(fake_claude, monkeypatch):
+    monkeypatch.setattr(WA, "MEMO_DAILY", 2)
+    for sym in ("A", "B"):
+        assert WA.ai_research_memo(dict(DOSSIER, symbol=sym), desk_id=1)["source"] == "claude"
+    over = WA.ai_research_memo(dict(DOSSIER, symbol="C"), desk_id=1)
+    assert over["source"] == "quantitative" and len(fake_claude) == 2
+    assert WA.ai_research_memo(dict(DOSSIER, symbol="A"), desk_id=1)["source"] == "claude"   # cached
+    assert WA.ai_research_memo(dict(DOSSIER, symbol="C"), desk_id=2)["source"] == "claude"   # another desk
+    assert len(fake_claude) == 3

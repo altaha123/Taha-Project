@@ -1139,7 +1139,7 @@ def wealth_advisor_memo(payload: dict = Body(...), authorization: Optional[str] 
     dossier = next((d for d in radar["dossiers"] if d["symbol"] == sym), None)
     if not dossier:
         raise HTTPException(404, f"No active client holds {sym}.")
-    return WA.ai_research_memo(dossier, desk=book.get("desk"))
+    return WA.ai_research_memo(dossier, desk=book.get("desk"), desk_id=user["id"])
 
 
 @router.get("/wealth/demo/radar")

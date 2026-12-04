@@ -42,6 +42,7 @@ import datetime as dt
 import json
 import math
 import os
+import threading
 
 import wealth as W
 import wealth_mf as WMF
@@ -951,7 +952,16 @@ def client_mri(client: dict, radar: dict, desk: dict = None) -> dict:
 # 4. Optional AI Research Copilot Memo (Claude when key set, instant fallback)
 # ---------------------------------------------------------------------------
 
-def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
+# Each AI memo is a paid model call: a desk gets MEMO_DAILY of them a day
+# (IST), the same holding asked for again that day is answered from memory,
+# and past the cap the quantitative memo is returned as it is without a key.
+MEMO_DAILY = int(os.environ.get("WEALTH_MEMO_DAILY", "40") or 40)
+AI_NOTE = "Drafted with AI — review before sending."
+_memo_lock = threading.Lock()
+_memo_day = {"date": None, "used": {}, "cache": {}}
+
+
+def ai_research_memo(dossier: dict, desk: dict = None, desk_id=None) -> dict:
     """Draft a crisp 4-bullet SEBI-safe client research memo for any holding."""
     api_key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
     firm = (desk or {}).get("firm") or (desk or {}).get("display_name") or "Your Advisory Desk"
@@ -971,6 +981,19 @@ def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
     }
     if not api_key:
         return fallback
+
+    who = str(desk_id if desk_id is not None else firm)
+    ckey = (who, dossier["symbol"])
+    with _memo_lock:
+        today = W.today().isoformat()
+        if _memo_day["date"] != today:
+            _memo_day.update(date=today, used={}, cache={})
+        if ckey in _memo_day["cache"]:
+            hit = _memo_day["cache"][ckey]
+            return dict(hit, bullets=list(hit["bullets"]))
+        if _memo_day["used"].get(who, 0) >= MEMO_DAILY:
+            return fallback
+        _memo_day["used"][who] = _memo_day["used"].get(who, 0) + 1
 
     try:
         import anthropic
@@ -992,7 +1015,7 @@ def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
             + json.dumps(facts, ensure_ascii=False)
         )
         resp = client.messages.create(
-            model=os.environ.get("WEALTH_AI_MODEL", "claude-sonnet-4-20250514"),
+            model=os.environ.get("WEALTH_AI_MODEL", "claude-sonnet-5-5"),
             max_tokens=500,
             messages=[{"role": "user", "content": prompt}],
         )
@@ -1002,14 +1025,21 @@ def ai_research_memo(dossier: dict, desk: dict = None) -> dict:
             parsed = json.loads(txt[start:end + 1])
             bullets = [str(x).strip() for x in (parsed.get("bullets") or []) if str(x).strip()][:4]
             if bullets:
-                return {
+                # The page prints the bullets; the last one says a model wrote them.
+                out = {
                     "source": "claude",
                     "symbol": dossier["symbol"],
                     "headline": str(parsed.get("headline") or fallback["headline"])[:120],
-                    "bullets": bullets,
+                    "bullets": bullets + [AI_NOTE],
                     "whatsapp": str(parsed.get("whatsapp") or fallback["whatsapp"])[:1200],
                     "disclaimer": fallback["disclaimer"],
+                    "ai_drafted": True,
+                    "ai_note": AI_NOTE,
                 }
+                with _memo_lock:
+                    if _memo_day["date"] == today:
+                        _memo_day["cache"][ckey] = out
+                return dict(out, bullets=list(out["bullets"]))
     except Exception:
         pass
     return fallback
