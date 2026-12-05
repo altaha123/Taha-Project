@@ -38,6 +38,7 @@
 .pp-chip.t-avg{--tone:var(--pp-avg);--tint:var(--pp-avg-bg)}.pp-chip.t-add{--tone:var(--pp-add);--tint:var(--pp-add-bg)}
 .pp-chip.zero{background:transparent;border-color:var(--border);color:var(--text-muted);cursor:default}
 .pp-chip:not(.zero):hover{border-color:var(--tone)}
+.pp-chip.is-active{border-color:var(--tone);box-shadow:0 0 0 1px var(--tone)}
 .pp-chip:focus-visible,.pp-filter button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 
 /* ── Filter ──────────────────────────────────────────────────────────────── */

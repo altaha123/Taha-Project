@@ -475,4 +475,11 @@ def build_report(rows: list, scan_payload: dict | None,
     except Exception as e:                                  # pragma: no cover
         out["action_plan"] = {"available": False,
                               "message": f"The action plan could not be built ({type(e).__name__})."}
+    # Interactive Portfolio X-Ray: 5-pillar MRI, India LTCG Tax Clock, MF backing,
+    # NSE quarterly earnings, Crash Stress Lab & Fresh-Cash Deploy candidates.
+    try:
+        import portfolio_xray
+        out["xray"] = portfolio_xray.build_xray(out, scan_payload, now=now)
+    except Exception:                                       # pragma: no cover
+        out["xray"] = {"available": False}
     return out

@@ -231,6 +231,7 @@ GET     /pit/label
 GET     /pit/suggested-weights
 GET     /planner/questions
 POST    /portfolio
+POST    /portfolio/cas/parse
 GET     /portfolio/policy
 POST    /portfolio/start
 GET     /portfolio/status

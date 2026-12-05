@@ -61,8 +61,92 @@ HEAD = {
 # cold request; the announcements endpoint returns an empty JSON object — 200,
 # no error, no data — which is precisely the symptom seen in production.
 # Every request now goes through a session warmed on the public pages first.
-_session = requests.Session()
 _warm = {"at": 0.0}
+
+# BSE and NSE sit behind firewalls that refuse cloud data-centre addresses,
+# above all ones outside India: from Render both answer HTTP 403 to every
+# request, warmed session or not, because the block is on the IP. The fix is
+# to leave from an Indian address. EXCHANGE_PROXY takes a proxy URL such as
+#     http://user:password@in.proxy.example:8000
+# and routes this module's exchange requests through it, and nothing else:
+# HTTPS_PROXY would also work but would send every outbound call the app makes
+# (the AI APIs, R2 backups, press feeds) through a paid proxy too.
+# Unset = direct, as before. The URL carries a password, so it is never echoed
+# back: see _proxy_label and _scrub.
+EXCHANGE_PROXY = (os.environ.get("EXCHANGE_PROXY") or "").strip()
+
+
+def _proxy_problem(url):
+    """Why a proxy URL cannot be used, or '' when it can. A value copied from
+    an example ("http://username:password@host:port") must be ignored with a
+    plain note, not handed to requests: that turned every exchange request
+    into "InvalidURL", including the NSE route that needs no proxy at all."""
+    if not url:
+        return ""
+    try:
+        from urllib.parse import urlsplit
+        u = urlsplit(url)
+        if u.scheme not in ("http", "https", "socks5", "socks5h"):
+            return "it must start with http://"
+        if not u.hostname or "." not in u.hostname:
+            return "it has no proxy host"
+        if u.port is None:
+            return "it has no port number"
+    except ValueError:
+        return "its port is not a number"
+    except Exception:
+        return "it could not be read"
+    return ""
+
+
+PROXY_PROBLEM = _proxy_problem(EXCHANGE_PROXY)
+if PROXY_PROBLEM:
+    PROXY_PROBLEM = "EXCHANGE_PROXY is set but ignored: " + PROXY_PROBLEM + "."
+PROXIES = ({"http": EXCHANGE_PROXY, "https": EXCHANGE_PROXY}
+           if EXCHANGE_PROXY and not PROXY_PROBLEM else {})
+
+
+class _ExchangeSession(requests.Session):
+    """A Session that sends every request through EXCHANGE_PROXY when set.
+    Setting Session.proxies is not enough: requests lets an HTTPS_PROXY
+    environment variable override it, so the proxy goes on each request."""
+
+    def request(self, method, url, **kw):
+        if PROXIES and not kw.get("proxies"):
+            kw["proxies"] = PROXIES
+        return super().request(method, url, **kw)
+
+
+_session = _ExchangeSession()
+
+
+def _proxy_label() -> str:
+    """Host and port of the proxy, never the credentials. '' when direct."""
+    if not PROXIES:
+        return ""
+    try:
+        from urllib.parse import urlsplit
+        u = urlsplit(EXCHANGE_PROXY if "://" in EXCHANGE_PROXY else "http://" + EXCHANGE_PROXY)
+        return f"{u.hostname}:{u.port}" if u.port else (u.hostname or "set")
+    except Exception:
+        return "set"
+
+
+def _scrub(text) -> str:
+    """Remove the proxy URL and its password from anything shown to a user.
+    requests puts the proxy in some error messages."""
+    t = str(text or "")
+    if EXCHANGE_PROXY:
+        t = t.replace(EXCHANGE_PROXY, "[proxy]")
+        try:
+            from urllib.parse import urlsplit
+            u = urlsplit(EXCHANGE_PROXY if "://" in EXCHANGE_PROXY else "http://" + EXCHANGE_PROXY)
+            for secret in (u.password, u.username):
+                if secret and len(secret) >= 3:
+                    t = t.replace(secret, "***")
+        except Exception:
+            pass
+    return t
 
 
 def _warm_session(force=False):
@@ -182,9 +266,17 @@ def _build_maps(force=False):
     isin_sym, scrip_isin = {}, {}
 
     try:
-        r = _session.get(NSE_LIST, headers={"User-Agent": HEAD["User-Agent"],
-                                            "Referer": "https://www.nseindia.com/"},
-                         timeout=25)
+        r = None
+        try:
+            import nse_http                      # the handshake NSE accepts
+            if nse_http.available():
+                r = nse_http.get(NSE_LIST, referer="https://www.nseindia.com/")
+        except Exception:
+            r = None
+        if r is None or "SYMBOL" not in (r.text or "")[:200]:
+            r = _session.get(NSE_LIST, headers={"User-Agent": HEAD["User-Agent"],
+                                                "Referer": "https://www.nseindia.com/"},
+                             timeout=25)
         if r.status_code == 200 and "SYMBOL" in r.text[:200]:
             rows_csv = list(csv.reader(io.StringIO(r.text)))
             hdr = [c.strip().upper() for c in rows_csv[0]] if rows_csv else []
@@ -205,7 +297,7 @@ def _build_maps(force=False):
                     if isin and sym:
                         isin_sym[isin] = sym
     except Exception as e:
-        _state["error"] = f"NSE list: {str(e)[:120]}"
+        _state["error"] = f"NSE list: {_scrub(e)[:120]}"
 
     try:
         _warm_session()
@@ -222,7 +314,7 @@ def _build_maps(force=False):
                 if code and name:
                     _scrip_names[code] = name
     except Exception as e:
-        _state["error"] = f"BSE scrip list: {str(e)[:120]}"
+        _state["error"] = f"BSE scrip list: {_scrub(e)[:120]}"
 
     if isin_sym or scrip_isin:
         with _lock:
@@ -363,7 +455,7 @@ def _fetch_day(day, page):
         rows = _rows_from(payload)
         return rows, f"{d} p{page}: {len(rows)} rows"
     except Exception as e:
-        return [], f"{d} p{page}: {type(e).__name__} {str(e)[:60]}"
+        return [], f"{d} p{page}: {type(e).__name__} {_scrub(e)[:60]}"
 
 
 MAX_POLL_DAYS = 120
@@ -418,6 +510,8 @@ def poll(days: int = None) -> dict:
             _state["error"] = None
             _merge(got, lambda i: (i["symbol"], i["headline"], i["at"]))
 
+    if PROXY_PROBLEM:
+        notes.insert(0, PROXY_PROBLEM)
     _state["attempts"] = notes
     if not _state["items"]:
         _state["error"] = "No source returned rows. Attempts: " + " | ".join(notes[:8])
@@ -490,17 +584,56 @@ _nse_warm = {"at": 0.0}
 
 def _nse_rows(days: int = None):
     """
-    Fallback source. NSE needs a browser-shaped session before its API answers,
-    which is why BSE was chosen as primary — but a fallback that works only
-    sometimes still beats a Filings tab that is permanently empty.
+    Fallback source, and the one production runs on whenever BSE refuses the
+    data-centre IP (from Render it refuses every request with 403).
 
     NSE keys announcements by symbol directly, so no ISIN join is needed here.
     """
+    # Without a date range NSE returns only its latest few dozen filings,
+    # which on a busy evening is thirty minutes of AGM voting results.
+    today = dt.datetime.now(IST).date()
+    start = today - dt.timedelta(days=max(1, days or LOOKBACK_DAYS) - 1)
+    params = {"index": "equities", "from_date": start.strftime("%d-%m-%Y"),
+              "to_date": today.strftime("%d-%m-%Y")}
+
+    # First the browser-shaped handshake (nse_http, curl_cffi). NSE refuses a
+    # plain `requests` call from a data-centre IP on its TLS fingerprint alone,
+    # whatever the headers: from Render this route answered while the one
+    # below answered 403. The stock page's own filings section has always used
+    # it; this feed was the one NSE reader still going the plain way.
+    first = ""
     try:
-        # Without a date range NSE returns only its latest few dozen filings,
-        # which on a busy evening is thirty minutes of AGM voting results.
-        today = dt.datetime.now(IST).date()
-        start = today - dt.timedelta(days=max(1, days or LOOKBACK_DAYS) - 1)
+        import nse_http
+    except Exception:
+        nse_http = None
+    if nse_http is not None and nse_http.available():
+        try:
+            r = nse_http.get(NSE_ANN.split("?")[0], params=params, referer=NSE_ANN_PAGE,
+                             timeout=NSE_FEED_TIMEOUT)
+            if r is not None:
+                data = r.json()
+                rows = data if isinstance(data, list) else _rows_from(data)
+                if rows:
+                    out = [i for i in (_nse_item(row) for row in rows) if i]
+                    return out, f"NSE: {len(out)} rows"
+                first = "NSE: 200 but no rows"
+            else:
+                first = "NSE: refused"
+        except Exception as e:
+            first = f"NSE: {type(e).__name__} {_scrub(e)[:60]}"
+
+    # Then the plain session, which is the one EXCHANGE_PROXY routes.
+    plain = _nse_rows_plain(start, today)
+    if plain[0] or not first:
+        return plain
+    return [], first + " | plain " + plain[1]
+
+
+NSE_FEED_TIMEOUT = int(os.environ.get("ANN_NSE_TIMEOUT", "45") or 45)
+
+
+def _nse_rows_plain(start, today):
+    try:
         # NSE's cookies expire without notice and the API answers 403 until
         # the session is re-warmed, so one re-warm and one retry.
         for attempt in range(2):
@@ -528,7 +661,7 @@ def _nse_rows(days: int = None):
         out = [i for i in (_nse_item(row) for row in rows) if i]
         return out, f"NSE: {len(out)} rows"
     except Exception as e:
-        return [], f"NSE: {type(e).__name__} {str(e)[:80]}"
+        return [], f"NSE: {type(e).__name__} {_scrub(e)[:80]}"
 
 
 def _nse_item(row):
@@ -733,6 +866,14 @@ def poll_if_stale(seconds: int = None, background: bool = True):
 # Reading
 # ---------------------------------------------------------------------------
 
+def _unavailable() -> bool:
+    """True when a poll has run and every source failed, so there is nothing
+    stored at all. The page must then say the feed is down, not that the week
+    was quiet: an empty list from a refused request looks identical to an
+    empty list from a quiet day."""
+    return bool(_state["last_poll"] and not _state["items"] and _state["error"])
+
+
 def feed(limit: int = 60, min_importance: str = "low", symbol: str = "",
          category: str = "") -> dict:
     order = ["routine", "low", "medium", "high", "critical"]
@@ -752,6 +893,8 @@ def feed(limit: int = 60, min_importance: str = "low", symbol: str = "",
         "refreshing": _polling["on"],
         "first_load": _state["last_poll"] is None,
         "error": _state["error"],
+        "unavailable": _unavailable(),
+        "via_proxy": bool(PROXIES),
         "source": "BSE corporate announcements (primary exchange filing feed)",
         "note": ("Categories and importance are keyword rules applied to the exchange's own "
                  "headline. They are transparent, and wrong sometimes. Nothing here is a summary of "
@@ -825,7 +968,8 @@ def probe(days: int = 2) -> dict:
                 _warm_session()
                 r = _session.get(url, headers=hdrs, params=params, timeout=25)
             else:
-                r = requests.get(url, headers=hdrs, params=params, timeout=25)
+                r = requests.get(url, headers=hdrs, params=params, timeout=25,
+                                 proxies=PROXIES or None)
             body = r.text or ""
             row.update({
                 "status": r.status_code,
@@ -839,12 +983,13 @@ def probe(days: int = 2) -> dict:
             except Exception:
                 row["rows_found"] = "not JSON"
         except Exception as e:
-            row["error"] = f"{type(e).__name__}: {str(e)[:120]}"
+            row["error"] = f"{type(e).__name__}: {_scrub(e)[:120]}"
         out.append(row)
 
     return {"probed_at": dt.datetime.now(IST).isoformat(),
             "date_range": f"{f} to {t}",
             "session_cookies": sorted(_session.cookies.get_dict().keys())[:12],
+            "via_proxy": _proxy_label() or None,
             "attempts": out,
             "read_this": ("Look at raw_head. JSON starting with a bracket means the endpoint "
                           "works and the parameters are wrong. HTML, or a body mentioning a "
@@ -866,7 +1011,12 @@ def diagnose() -> dict:
         "last_poll": _state["last_poll"],
         "error": _state["error"],
         "company_names_loaded": len(_scrip_names),
+        "via_proxy": _proxy_label() or None,
+        "proxy_problem": PROXY_PROBLEM or None,
+        "unavailable": _unavailable(),
         "hint": ("If isin_to_symbol_entries is 0 the NSE list is unreachable from this "
                  "server; if bse_scrip_entries is 0 BSE is blocking the request. Filings "
-                 "still show with company names but cannot be joined to your watchlist."),
+                 "still show with company names but cannot be joined to your watchlist. "
+                 "HTTP 403 on every attempt means the exchanges are refusing this server's "
+                 "IP address: set EXCHANGE_PROXY to an Indian proxy."),
     }

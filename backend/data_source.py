@@ -91,6 +91,28 @@ class NotFound(Exception):
     pass
 
 
+# The engine's scores need this many sessions of prices: moving averages,
+# a year's range and the levels all read back that far.
+MIN_SESSIONS = 60
+
+
+class NewListing(NotFound):
+    """
+    The company is listed but has traded fewer than MIN_SESSIONS sessions, so
+    there is not yet enough history to score. `hist` is what there is (it can
+    be empty when the provider has no prices for it yet).
+
+    A NotFound on purpose: every caller that already handles NotFound (the
+    scan, portfolios, share cards) keeps treating it as "cannot score". Only
+    the stock page looks closer, so a company listed last month is not
+    reported as a spelling mistake.
+    """
+
+    def __init__(self, sym, ticker=None, hist=None):
+        super().__init__(sym)
+        self.sym, self.ticker, self.hist = sym, ticker, hist
+
+
 def _yahoo_name(sym):
     """Yahoo's name for a candidate ticker. Only a BSE-only company's differs
     (534708.BO is SHANTIGURU.BO there); anything else, a bare US ticker
@@ -134,6 +156,10 @@ def resolve(raw: str):
     else:
         candidates = [f"{raw}.NS", f"{raw}.BO", raw]
 
+    # The best short history seen on the way, for NewListing. Never cached
+    # under px:: : every other caller reads that cache as "long enough".
+    short = None
+
     # Dhan first, for Indian equities only
     if dhan is not None and dhan.configured() and (
             "." not in raw or raw.endswith((".NS", ".BO"))):
@@ -150,7 +176,10 @@ def resolve(raw: str):
                 df = dhan.daily_ohlcv(base)
             except Exception:
                 df = None
-            if df is not None and len(df) >= 60:
+            if df is not None and 0 < len(df) < MIN_SESSIONS:
+                df.attrs.update(price_source="Dhan", adjustment="unverified")
+                short = (tk, yf.Ticker(listings.yahoo_ticker(tk)), df)
+            if df is not None and len(df) >= MIN_SESSIONS:
                 df.attrs.update(price_source="Dhan", adjustment="unverified")
                 # A refetch can add a session or correct one. It can never
                 # take the newest one away: settled_bars.py has the night
@@ -169,7 +198,13 @@ def resolve(raw: str):
             # company (534708.BO here, SHANTIGURU.BO there).
             t = yf.Ticker(_yahoo_name(sym))
             h = t.history(period="1y", auto_adjust=True)
-            if h is not None and len(h) >= 60:
+            if (short is None and h is not None and 0 < len(h) < MIN_SESSIONS
+                    and sym.endswith((".NS", ".BO"))):
+                h2 = h.dropna(subset=["Close"])
+                if len(h2):
+                    h2.attrs.update(price_source="Yahoo Finance", adjustment="adjusted")
+                    short = (sym, t, h2)
+            if h is not None and len(h) >= MIN_SESSIONS:
                 h = h.dropna(subset=["Close"])
                 h.attrs.update(price_source="Yahoo Finance", adjustment="adjusted")
                 h = settled_bars.keep(sym, h)
@@ -177,6 +212,8 @@ def resolve(raw: str):
                 return sym, t, h
         except Exception:
             continue
+    if short is not None:
+        raise NewListing(*short)
     raise NotFound(raw)
 
 

@@ -68,6 +68,13 @@ services:
         sync: false
       - key: R2_BUCKET
         sync: false
+      - key: EXCHANGE_PROXY        # BSE and NSE answer HTTP 403 to Render's
+        sync: false                # data-centre IPs, which empties the Filings
+                                   # feed. An Indian residential/ISP proxy URL,
+                                   # http://user:pass@host:port, routes only the
+                                   # exchange filing requests (announcements.py)
+                                   # through India. A secret: dashboard only.
+                                   # Unset = direct, as before.
       - key: SENTRY_DSN            # crash reporting. Unset = off, silently.
         sync: false                # an address rather than a secret, but it
                                    # belongs with the deploy, not in git.

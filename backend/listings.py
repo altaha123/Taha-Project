@@ -217,6 +217,18 @@ def _sme_text():
     return None
 
 
+def listing_date(text):
+    """NSE's listing date ("27-Nov-26" on the SME list, "17-SEP-2026" on the
+    main one) as an ISO date string, or None."""
+    t = str(text or "").strip()
+    for fmt in ("%d-%b-%y", "%d-%b-%Y", "%d-%m-%Y", "%Y-%m-%d"):
+        try:
+            return dt.datetime.strptime(t.title() if "%b" in fmt else t, fmt).date().isoformat()
+        except Exception:
+            continue
+    return None
+
+
 def parse_sme(text, lots=None):
     """Rows of the NSE SME list, series SM and ST, sorted by symbol."""
     lots = lots or {}
@@ -236,6 +248,9 @@ def parse_sme(text, lots=None):
             name = row.get("NAME_OF_COMPANY") or sym
             isin = row.get("ISIN_NUMBER") or row.get("ISIN") or ""
             rec = {"s": sym, "n": name, "x": NSE_SME, "series": series, "isin": isin}
+            listed = listing_date(row.get("DATE_OF_LISTING"))
+            if listed:
+                rec["d"] = listed
             lot = lots.get(sym)
             if lot and lot > 1:
                 rec["lot"] = lot

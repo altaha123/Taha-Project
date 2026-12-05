@@ -229,9 +229,10 @@ def gather(symbols):
         if not want:
             last = ann.feed(limit=1) or {}
         status["filings"] = {"last_poll": last.get("last_poll"), "first_load": bool(last.get("first_load")),
-                             "refreshing": bool(last.get("refreshing")), "error": last.get("error")}
+                             "refreshing": bool(last.get("refreshing")), "error": last.get("error"),
+                             "unavailable": bool(last.get("unavailable"))}
     except Exception as e:                                    # pragma: no cover
-        status["filings"] = {"error": f"Filing feed unavailable ({type(e).__name__})"}
+        status["filings"] = {"error": f"Filing feed unavailable ({type(e).__name__})", "unavailable": True}
     try:
         import news_feed
         try:

@@ -43,6 +43,11 @@
     /* Authum is listed on NSE as AIIL. */
     'authum': { kind: 'logo', src: 'https://images.dhan.co/symbol/AIIL.png' },
 
+    /* Listed investment companies — official marks keyed by NSE symbol. */
+    'tata-investment': { kind: 'logo', src: 'https://images.dhan.co/symbol/TATAINVEST.png' },
+    'bajaj-holdings': { kind: 'logo', src: 'https://images.dhan.co/symbol/BAJAJHLDNG.png' },
+    'pilani-investment': { kind: 'logo', src: 'https://images.dhan.co/symbol/PILANIINVS.png' },
+
     /* Wikimedia Commons, where the file's own page says who it is of. The
        960 px rendering, cropped to the head and shoulders. */
     'porinju-veliyath': {
@@ -60,6 +65,39 @@
       kind: 'photo', src: 'assets/investors/ashish-dhawan.jpg',
       credit: 'The Nudge Institute', source: 'https://commons.wikimedia.org/wiki/File:AshishDhawan.png',
       license: 'CC BY 4.0', license_url: 'https://creativecommons.org/licenses/by/4.0/',
+      changes: 'cropped'
+    },
+
+    /* Commons: cropped to Mohnish Pabrai from the CC0 photograph of Guy Spier
+       with Mohnish Pabrai. */
+    'mohnish-pabrai': {
+      kind: 'photo', src: 'assets/investors/mohnish-pabrai.jpg',
+      credit: 'AbrahamAumann', source: 'https://commons.wikimedia.org/wiki/File:Guy_Spier_with_Mohnish_Pabrai.jpg',
+      license: 'CC0 1.0', license_url: 'https://creativecommons.org/publicdomain/zero/1.0/',
+      changes: 'cropped'
+    },
+
+    /* Commons: portrait of Vikas Khemani, cropped square to head and shoulders. */
+    'vikas-khemani': {
+      kind: 'photo', src: 'assets/investors/vikas-khemani.jpg',
+      credit: 'Prashamshah', source: 'https://commons.wikimedia.org/wiki/File:Vk_wiki_pic.jpg',
+      license: 'CC BY-SA 4.0', license_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
+      changes: 'cropped'
+    },
+
+    /* Commons: Nikhil Kamath at the World Economic Forum, cropped square. */
+    'nikhil-kamath': {
+      kind: 'photo', src: 'assets/investors/nikhil-kamath.jpg',
+      credit: 'SP2904', source: 'https://commons.wikimedia.org/wiki/File:Nikhil_Kamath_at_World_Economic_Forum.png',
+      license: 'CC BY-SA 4.0', license_url: 'https://creativecommons.org/licenses/by-sa/4.0/',
+      changes: 'cropped'
+    },
+
+    /* Commons: Nithin Kamath (Zerodha Broking Limited), cropped square. */
+    'nithin-kamath': {
+      kind: 'photo', src: 'assets/investors/nithin-kamath.jpg',
+      credit: 'Karthik Rangappa', source: 'https://commons.wikimedia.org/wiki/File:Nithin_Kamath_(Zerodha_Broking_Limited).jpg',
+      license: 'CC BY 2.0', license_url: 'https://creativecommons.org/licenses/by/2.0/',
       changes: 'cropped'
     }
 

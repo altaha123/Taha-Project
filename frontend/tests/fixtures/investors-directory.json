@@ -66,6 +66,22 @@
    "positions": 0
   },
   {
+   "id": "bajaj-holdings",
+   "name": "Bajaj Holdings & Investment",
+   "kind": "fund",
+   "about": "Listed Bajaj Group holding and investment company.",
+   "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "basant-maheshwari",
+   "name": "Basant Maheshwari",
+   "kind": "individual",
+   "about": "Founder of Basant Maheshwari Wealth Advisers; growth-focused equity investor.",
+   "entities": 1,
+   "positions": 0
+  },
+  {
    "id": "bhavook-tripathi",
    "name": "Bhavook Tripathi",
    "kind": "individual",
@@ -79,6 +95,14 @@
    "kind": "individual",
    "about": "Small-cap investor.",
    "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "dilipkumar-lakhi",
+   "name": "Dilipkumar Lakhi",
+   "kind": "individual",
+   "about": "Mumbai-based HNI investor active across small- and mid-cap registers.",
+   "entities": 2,
    "positions": 0
   },
   {
@@ -106,11 +130,27 @@
    "positions": 0
   },
   {
+   "id": "hitesh-ramji-javeri",
+   "name": "Hitesh Ramji Javeri",
+   "kind": "individual",
+   "about": "Mumbai investor appearing across small-cap shareholder registers.",
+   "entities": 2,
+   "positions": 0
+  },
+  {
    "id": "jagdish-master",
    "name": "Jagdish Amritlal Master",
    "kind": "individual",
    "about": "Long-standing small-cap investor.",
    "entities": 2,
+   "positions": 0
+  },
+  {
+   "id": "kenneth-andrade",
+   "name": "Kenneth Andrade",
+   "kind": "individual",
+   "about": "Founder of Old Bridge Capital Management; focused on cyclical leaders and mid caps.",
+   "entities": 3,
    "positions": 0
   },
   {
@@ -138,6 +178,30 @@
    "positions": 0
   },
   {
+   "id": "manish-chokhani",
+   "name": "Manish Chokhani",
+   "kind": "individual",
+   "about": "Director at Enam Holdings and former MD & CEO of Enam Securities.",
+   "entities": 2,
+   "positions": 0
+  },
+  {
+   "id": "marcellus",
+   "name": "Marcellus Investment Managers",
+   "kind": "fund",
+   "about": "Mumbai portfolio management house founded by Saurabh Mukherjea.",
+   "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "mohnish-pabrai",
+   "name": "Mohnish Pabrai",
+   "kind": "individual",
+   "about": "Managing partner of Pabrai Investment Funds; concentrates in deep-value Indian equities.",
+   "entities": 4,
+   "positions": 0
+  },
+  {
    "id": "mukul-agrawal",
    "name": "Mukul Agrawal",
    "kind": "individual",
@@ -162,11 +226,51 @@
    "positions": 0
   },
   {
+   "id": "nikhil-kamath",
+   "name": "Nikhil Kamath",
+   "kind": "individual",
+   "about": "Co-founder of Zerodha, True Beacon, and Gruhas.",
+   "entities": 3,
+   "positions": 0
+  },
+  {
+   "id": "nithin-kamath",
+   "name": "Nithin Kamath",
+   "kind": "individual",
+   "about": "Founder and CEO of Zerodha and Rainmatter.",
+   "entities": 2,
+   "positions": 0
+  },
+  {
+   "id": "pilani-investment",
+   "name": "Pilani Investment & Industries",
+   "kind": "fund",
+   "about": "Listed Birla Group investment company holding long-term equity stakes.",
+   "entities": 1,
+   "positions": 0
+  },
+  {
    "id": "porinju-veliyath",
    "name": "Porinju Veliyath",
    "kind": "individual",
    "about": "Kochi-based; also invests through Equity Intelligence India.",
    "entities": 3,
+   "positions": 0
+  },
+  {
+   "id": "prashant-jain",
+   "name": "Prashant Jain",
+   "kind": "individual",
+   "about": "Founder of 3P Investment Managers; former CIO of HDFC AMC.",
+   "entities": 3,
+   "positions": 0
+  },
+  {
+   "id": "raamdeo-agrawal",
+   "name": "Raamdeo Agrawal",
+   "kind": "individual",
+   "about": "Co-founder of Motilal Oswal Financial Services; known for quality-growth investing.",
+   "entities": 2,
    "positions": 0
   },
   {
@@ -178,6 +282,22 @@
    "positions": 0
   },
   {
+   "id": "ramesh-damani",
+   "name": "Ramesh Damani",
+   "kind": "individual",
+   "about": "BSE member and veteran Mumbai value investor.",
+   "entities": 3,
+   "positions": 0
+  },
+  {
+   "id": "ravi-dharamshi",
+   "name": "Ravi Dharamshi",
+   "kind": "individual",
+   "about": "Founder and CIO of ValueQuest Investment Advisors.",
+   "entities": 3,
+   "positions": 0
+  },
+  {
    "id": "ricky-kirpalani",
    "name": "Ricky Ishwardas Kirpalani",
    "kind": "individual",
@@ -186,11 +306,43 @@
    "positions": 0
   },
   {
+   "id": "sageone",
+   "name": "SageOne Investment Managers",
+   "kind": "fund",
+   "about": "Mid- and small-cap portfolio manager founded by Samit Vartak.",
+   "entities": 2,
+   "positions": 0
+  },
+  {
+   "id": "samir-arora",
+   "name": "Samir Arora",
+   "kind": "individual",
+   "about": "Founder of Helios Capital; long-short and long-only India fund manager.",
+   "entities": 3,
+   "positions": 0
+  },
+  {
    "id": "sangeetha-s",
    "name": "Sangeetha S",
    "kind": "individual",
    "about": "Chennai-based investor who appears in a number of small-cap registers.",
    "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "sanjay-bakshi",
+   "name": "Sanjay Bakshi",
+   "kind": "individual",
+   "about": "Managing partner at ValueQuest Capital and value investing educator.",
+   "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "shankar-sharma",
+   "name": "Shankar Sharma",
+   "kind": "individual",
+   "about": "Co-founder of First Global and GQuant; invests personally across small and mid caps.",
+   "entities": 2,
    "positions": 0
   },
   {
@@ -210,11 +362,51 @@
    "positions": 0
   },
   {
+   "id": "tata-investment",
+   "name": "Tata Investment Corporation",
+   "kind": "fund",
+   "about": "Listed Tata Group investment company with a diversified Indian equity portfolio.",
+   "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "utpal-sheth",
+   "name": "Utpal Sheth",
+   "kind": "individual",
+   "about": "CEO of RARE Enterprises; also holds personal stakes in listed companies.",
+   "entities": 2,
+   "positions": 0
+  },
+  {
+   "id": "vallabh-bhanshali",
+   "name": "Vallabh Bhanshali",
+   "kind": "individual",
+   "about": "Co-founder of Enam Group; longtime institutional and personal investor.",
+   "entities": 2,
+   "positions": 0
+  },
+  {
    "id": "vanaja-sundar-iyer",
    "name": "Vanaja Sundar Iyer",
    "kind": "individual",
    "about": "Appears in several small-cap shareholder registers.",
    "entities": 1,
+   "positions": 0
+  },
+  {
+   "id": "vikas-khemani",
+   "name": "Vikas Khemani",
+   "kind": "individual",
+   "about": "Founder of Carnelian Asset Management; invests through Carnelian funds and personally.",
+   "entities": 4,
+   "positions": 0
+  },
+  {
+   "id": "westbridge",
+   "name": "WestBridge Capital",
+   "kind": "fund",
+   "about": "Long-horizon crossover fund holding major stakes in Indian public companies.",
+   "entities": 4,
    "positions": 0
   }
  ],

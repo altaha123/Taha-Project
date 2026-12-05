@@ -633,8 +633,105 @@ def market_flow(rows, sessions=None):
 # ---------------------------------------------------------------------------
 
 def _index_frames(since):
-    names = [C.BENCHMARK] + [s["index"] for s in C.SECTORS if s["index"]] + [t["index"] for t in C.THEMES]
+    cap_names = [c["index"] for c in C.CAP_TIERS] + [fb for c in C.CAP_TIERS for fb in c.get("fallbacks", [])]
+    names = ([C.BENCHMARK]
+             + [s["index"] for s in C.SECTORS if s["index"]]
+             + [t["index"] for t in C.THEMES]
+             + cap_names)
     return store.index_series(sorted(set(names)), since=since)
+
+
+def _cap_tiers(frames, bench):
+    """Daily market-cap rotation: Large vs Next 50 vs Mid vs Small vs Micro Cap."""
+    import pandas as pd
+    if bench is None or len(bench) < 6:
+        return [], None
+    out = []
+    for spec in C.CAP_TIERS:
+        idx_name = spec["index"]
+        s = _series(frames.get(idx_name))
+        if s is None or len(s) < 6:
+            for fb in spec.get("fallbacks") or []:
+                cand = _series(frames.get(fb))
+                if cand is not None and len(cand) >= 6:
+                    s, idx_name = cand, fb
+                    break
+        if s is None or len(s) < 6:
+            continue
+        pair = pd.concat([s.rename("s"), bench.rename("b")], axis=1).dropna()
+        if len(pair) < 6:
+            continue
+
+        def _ret(col, n):
+            if len(pair) <= n:
+                return None
+            prev = float(pair[col].iloc[-1 - n])
+            return _round((float(pair[col].iloc[-1]) / prev - 1.0) * 100.0, 2) if prev else None
+
+        ret_5d, b_5d = _ret("s", 5), _ret("b", 5)
+        ret_1m, b_1m = _ret("s", C.RS_1M), _ret("b", C.RS_1M)
+        ret_3m, b_3m = _ret("s", C.RS_3M), _ret("b", C.RS_3M)
+        is_bench = idx_name == C.BENCHMARK
+        rs_5d = 0.0 if is_bench else (_round(ret_5d - b_5d, 2) if ret_5d is not None and b_5d is not None else None)
+        rs_1m = 0.0 if is_bench else (_round(ret_1m - b_1m, 2) if ret_1m is not None and b_1m is not None else None)
+        rs_3m = 0.0 if is_bench else (_round(ret_3m - b_3m, 2) if ret_3m is not None and b_3m is not None else None)
+
+        quad = None
+        if not is_bench and len(pair) >= C.RS_1M + 2:
+            pts = rrg_points(s, bench)
+            if pts:
+                quad = quadrant(pts[-1]["ratio"], pts[-1]["momentum"])
+
+        # 20-session relative performance sparkline (rebased to 0% at start of window)
+        tail = pair.iloc[-20:]
+        rel = (tail["s"] / tail["b"]) if not is_bench else tail["s"]
+        base = float(rel.iloc[0]) if len(rel) and float(rel.iloc[0]) else None
+        spark = [_round((float(v) / base - 1.0) * 100.0, 2) for v in rel] if base else []
+
+        if is_bench:
+            sig = "Benchmark"
+        elif (rs_5d or 0) > 0.4 and (rs_1m or 0) > 0.4:
+            sig = "Leading"
+        elif (rs_5d or 0) > 0.35 and (rs_1m or 0) <= 0.4:
+            sig = "Rotating in"
+        elif (rs_5d or 0) < -0.35 and (rs_1m or 0) > 0.4:
+            sig = "Cooling off"
+        elif (rs_5d or 0) < -0.35 and (rs_1m or 0) < -0.35:
+            sig = "Losing ground"
+        else:
+            sig = "In line"
+
+        out.append({
+            "key": spec["key"], "name": spec["name"], "index": _index_label(idx_name),
+            "note": spec["note"], "is_benchmark": is_bench,
+            "ret_5d": ret_5d, "ret_1m": ret_1m, "ret_3m": ret_3m,
+            "rs_5d": rs_5d, "rs_1m": rs_1m, "rs_3m": rs_3m,
+            "quadrant": quad, "signal": sig, "spark": spark,
+        })
+
+    if not out:
+        return [], None
+
+    # Composite early-flow rank: 60% 5-session RS + 40% 1-month RS
+    ranked = sorted(out, key=lambda r: -((r.get("rs_5d") or 0) * 0.6 + (r.get("rs_1m") or 0) * 0.4))
+    leader = ranked[0]
+    broad_out = [r for r in out if r["key"] in ("mid", "small", "micro") and (r.get("rs_5d") or 0) > 0.3]
+    if leader["key"] in ("small", "micro", "mid") and broad_out:
+        regime = "Risk-on broadening"
+        summary = ("%s is leading relative money flow (%+.1f%% vs Nifty 50 over 5 sessions). "
+                   "Domestic risk appetite is broadening beyond index heavyweights."
+                   % (leader["name"], leader.get("rs_5d") or 0.0))
+    elif leader["key"] == "large":
+        regime = "Flight to large caps"
+        summary = ("Large Caps (Nifty 50) are outperforming Mid and Small caps over the past 5 sessions. "
+                   "Institutional money is favouring liquid index leaders over broader beta.")
+    else:
+        regime = "Selective rotation"
+        summary = ("%s is showing the strongest near-term relative pace (%+.1f%% vs Nifty 50 over 5 sessions)."
+                   % (leader["name"], leader.get("rs_5d") or 0.0))
+
+    return out, {"leader": leader["name"], "leader_key": leader["key"],
+                 "regime": regime, "summary": summary}
 
 
 def build_snapshot(today=None, panel="load"):
@@ -802,6 +899,7 @@ def build_snapshot(today=None, panel="load"):
                        "quadrant": quadrant(pts[-1]["ratio"], pts[-1]["momentum"]) if pts else None,
                        "rs": relative_strength(s, bench), "points": pts})
     rrg_series += [dict(t, full=t["name"], score=None, source="index") for t in themes if t["points"]]
+    cap_tiers, cap_rotation = _cap_tiers(frames, bench)
 
     rrg_weeks = sorted({p["week"] for s in rrg_series for p in s["points"]})[-C.RRG_TRAIL_WEEKS:]
     index_last = bench.index[-1].date() if bench is not None else None
@@ -837,6 +935,8 @@ def build_snapshot(today=None, panel="load"):
                 "fast_sessions": C.RRG_FAST, "slow_sessions": C.RRG_SLOW,
                 "momentum_sessions": C.RRG_MOMENTUM},
         "themes": themes,
+        "cap_tiers": cap_tiers,
+        "cap_rotation": cap_rotation,
         "weights": C.SCORE_WEIGHTS,
         "method": METHOD,
         "mapping": C.mapping_table(),
