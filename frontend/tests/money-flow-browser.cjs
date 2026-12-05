@@ -147,7 +147,11 @@ const invisible = page => page.evaluate(() => {
   assert.equal(zeros.length, 2);
   assert.ok(zeros[0] < zeros[1]);
   // The crosshair finds the session; the tooltip names both and both totals.
-  const svg = hero.locator('.mf-hero-svg'), box = await svg.boundingBox();
+  // The chart sits below the new rotation and regime panels, past the bottom
+  // of the window: a pointer can only reach what is on screen.
+  const svg = hero.locator('.mf-hero-svg');
+  await svg.scrollIntoViewIfNeeded();
+  const box = await svg.boundingBox();
   await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.3);
   const tip = page.locator('.mf-tip');
   await tip.waitFor({ state: 'visible' });
