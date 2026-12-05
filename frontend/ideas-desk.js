@@ -382,10 +382,18 @@
   function isOwner() { return !!ownerKey(); }
   /* One call that needs the key. A key the server refuses is forgotten, and
      the page says so rather than prompting again in a loop. */
+  /* The key goes in the X-Admin-Key header, which keeps it out of addresses,
+     server logs and error reports. The two live-scanner routes read it from
+     the query string only, so they still get it there until the server reads
+     the header on them too. */
+  var KEY_IN_QUERY = /^\/intraday\/(start|scan)(\?|$)/;
   function ownerCall(path, method) {
     var k = ownerKey();
     if (!k) return Promise.resolve({ ok: false, status: 401, body: {} });
-    return fetch(API + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(k), { method: method || 'GET' })
+    var url = API + path, opts = { method: method || 'GET' };
+    if (KEY_IN_QUERY.test(path)) url += (path.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(k);
+    else opts.headers = { 'X-Admin-Key': k };
+    return fetch(url, opts)
       .then(function (res) {
         return res.json().catch(function () { return {}; }).then(function (body) {
           if (res.status === 401) { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }

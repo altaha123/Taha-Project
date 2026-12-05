@@ -266,10 +266,42 @@ def _snapshot(src, dst):
     s = sqlite3.connect("file:%s?mode=ro" % src, uri=True, timeout=60)
     d = sqlite3.connect(dst)
     try:
-        s.backup(d, pages=2048, sleep=0.01)      # 8 MB at a time; yields to writers
+        # A copy made in steps starts again from the first page whenever
+        # another connection commits between two steps. Measured against a
+        # writer committing once a step, it never finished. In WAL mode a
+        # reader blocks no writer (measured too: no write refused during the
+        # copy), so a WAL database is copied in one pass. One still on a
+        # rollback journal would have its writers locked out for the whole
+        # of a single pass, so that one keeps the steps.
+        try:
+            wal = str(s.execute("PRAGMA journal_mode").fetchone()[0]).lower() == "wal"
+        except sqlite3.Error:
+            wal = False
+        if wal:
+            s.backup(d, pages=-1)
+        else:
+            s.backup(d, pages=2048, sleep=0.01)  # 8 MB at a time; yields to writers
     finally:
         d.close()
         s.close()
+
+
+def _integrity(path):
+    """SQLite's own verdict on a snapshot: "ok", or what it found wrong. Run
+    on the copy, never on the live database."""
+    try:
+        # immutable: the copy of a WAL database says WAL in its header, and
+        # opening it any other way leaves -shm and -wal files in the scratch
+        # folder. Nothing else has this file open, so it is safe to say so.
+        con = sqlite3.connect("file:%s?mode=ro&immutable=1" % path, uri=True, timeout=60)
+        try:
+            rows = con.execute("PRAGMA integrity_check(5)").fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        return "%s: %s" % (type(e).__name__, e)
+    found = "; ".join(str(r[0]) for r in rows)
+    return "ok" if found.strip().lower() == "ok" else (found or "no answer")
 
 
 def _fs_type(path):
@@ -404,6 +436,13 @@ def run(client=None, data_dir=None, today=None, keep_days=KEEP_DAYS,
                 kind = "sqlite" if _is_sqlite(path) else "file"
                 if kind == "sqlite":
                     _snapshot(path, snap)
+                    # A copy that will not restore is not a backup. It is
+                    # checked before it is uploaded, and a bad one fails this
+                    # file: that keeps tonight from pruning the good days.
+                    verdict = _integrity(snap)
+                    if verdict != "ok":
+                        raise RuntimeError("the copy failed SQLite's integrity_check "
+                                           "and was not uploaded: %s" % verdict)
                 else:
                     shutil.copyfile(path, snap)
                 raw = os.path.getsize(snap)
@@ -414,8 +453,11 @@ def run(client=None, data_dir=None, today=None, keep_days=KEEP_DAYS,
                 files.append({"name": name, "kind": kind, "bytes": raw,
                               "gzip_bytes": os.path.getsize(gz), "sha256": digest,
                               "scratch": base})
+                if kind == "sqlite":
+                    files[-1]["integrity"] = "ok"
             except Exception as e:
                 errors.append({"name": name, "error": ("%s: %s" % (type(e).__name__, e))[:300]})
+                print("[backup] %s was NOT backed up: %s" % (name, errors[-1]["error"]), flush=True)
             finally:
                 for p in (snap, gz):
                     if not p:

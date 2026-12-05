@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# One run at a time. GitHub can start a scheduled run hours late, and two
+# arriving together would both find the same people unsent.
+concurrency:
+  group: weekly-brief
+  cancel-in-progress: false
+
 jobs:
   weekly:
     runs-on: ubuntu-latest

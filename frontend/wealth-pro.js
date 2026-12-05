@@ -174,8 +174,38 @@
         '<rect width="' + dim + '" height="' + dim + '" fill="#FFFFFF"/>' + // theme-ok: QR white quiet zone
         '<path d="' + d + '" fill="#0F1A30"/></svg>'; // theme-ok: QR dark modules for mobile scanners
     }
-    return { svg: svg };
+    // Whether text fits the largest version drawn here (10-L, 271 bytes).
+    function fits(text) {
+      var top = VER[VER.length - 1];
+      return utf8Bytes(String(text || '')).length + 3 <= top[2] * top[3] + top[4] * top[5];
+    }
+    return { svg: svg, fits: fits };
   })();
+
+  // A payee name in Hindi is three bytes a letter and then percent-encoded, so
+  // a long one pushes the UPI link past what a QR here can hold. The name, and
+  // after it the note, are cut a letter at a time until it fits; the payment
+  // address and the amount are never touched. '' when even that is not enough.
+  function fitUpi(link) {
+    link = String(link || '');
+    if (!link || QR.fits(link)) return link;
+    var q = link.indexOf('?');
+    if (q < 0) return '';
+    var parts = link.slice(q + 1).split('&');
+    function build() { return link.slice(0, q + 1) + parts.join('&'); }
+    ['pn', 'tn'].forEach(function (key) {
+      for (var i = 0; i < parts.length; i++) {
+        if (parts[i].indexOf(key + '=') !== 0) continue;
+        var val;
+        try { val = Array.from(decodeURIComponent(parts[i].slice(key.length + 1))); } catch (e) { val = []; }
+        while (val.length > 1 && !QR.fits(build())) {
+          val.pop();
+          parts[i] = key + '=' + encodeURIComponent(val.join('').trim() || val[0]);
+        }
+      }
+    });
+    return QR.fits(build()) ? build() : '';
+  }
 
   window.AltahaWealthPro = function (K) {
     var S = K.S, esc = K.esc, num = K.num, finite = K.finite, inr = K.inr, px = K.px, signed = K.signed,
@@ -549,11 +579,14 @@
         taxRows = '<div><span>CGST (' + halfPct + '%)</span><b>' + esc(inr(a.cgst, 2)) + '</b></div>' +
                   '<div><span>SGST (' + halfPct + '%)</span><b>' + esc(inr(a.sgst, 2)) + '</b></div>';
       }
-      var qrSvg = inv.upi_link ? QR.svg(inv.upi_link) : '';
+      var upiQr = fitUpi(inv.upi_link);
+      var qrSvg = upiQr ? QR.svg(upiQr) : '';
       var qrPanel = qrSvg
         ? '<div class="wdp-qr-box">' + qrSvg + '<small>Scan with GPay · PhonePe · Paytm</small>' +
           '<span class="wdp-qr-vpa">' + esc(s.upi_id) + '</span></div>'
-        : '<div class="wd-panel" style="padding:12px"><small class="wd-muted">Add your firm’s UPI ID in Desk → White-Label &amp; GST to embed a scannable UPI QR code on every invoice.</small></div>';
+        : inv.upi_link
+          ? '<div class="wd-panel" style="padding:12px"><small class="wd-muted">These UPI payment details are too long for a QR code. Clients can pay to ' + esc(s.upi_id || 'your UPI ID') + ' or use Pay via UPI App.</small></div>'
+          : '<div class="wd-panel" style="padding:12px"><small class="wd-muted">Add your firm’s UPI ID in Desk → White-Label &amp; GST to embed a scannable UPI QR code on every invoice.</small></div>';
 
       return '<div class="wdp-inv">' +
         '<div class="wdp-inv-top">' +
@@ -1233,4 +1266,5 @@
       after: after
     };
   };
+  window.AltahaWealthPro.fitUpi = fitUpi;
 })();

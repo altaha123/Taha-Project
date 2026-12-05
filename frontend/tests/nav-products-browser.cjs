@@ -485,13 +485,17 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
      is a bar there. Without the admin key there is no button. */
   assert.equal(await page.locator('#view-ideahub [data-own="scan"]').count(), 0, 'Run a fresh scan is shown without the admin key');
   await page.evaluate(() => localStorage.setItem('altaha-admin-key', 'test-key'));
-  let scanAsked = 0;
-  await page.route('**/scan/start*', route => { scanAsked++; return route.fulfill({ json: { started: true, status: 'running', total: 100, done: 0 } }); });
+  let scanAsked = 0, scanReq = null;
+  await page.route('**/scan/start*', route => { scanAsked++; scanReq = route.request(); return route.fulfill({ json: { started: true, status: 'running', total: 100, done: 0 } }); });
   await page.route('**/scan/status*', route => route.fulfill({ json: { status: 'running', total: 100, done: 50 } }));
   await page.evaluate(() => window.AltahaIdeasDesk.open('fundamentals'));  // redraw, with the key in place
   await page.locator('#view-ideahub [data-own="scan"]').click();
   await page.locator('#view-ideahub .idk-scan-prog').waitFor({ state: 'visible' });
   assert.equal(scanAsked, 1, 'the scan was not asked for once');
+  // The admin key travels in a header, never in the address, where server
+  // logs and error reports would keep it.
+  assert.equal(scanReq.headers()['x-admin-key'], 'test-key', 'the scan was started without the admin key');
+  assert.ok(!/key=/.test(scanReq.url()), 'the admin key was put in the address: ' + scanReq.url());
   assert.match(page.url(), /#ideas\/fundamentals$|\/$|#research\/ideahub$/, 'starting a scan left Ideas');
   assert.equal(await page.locator('#view-ideahub').isVisible(), true, 'starting a scan opened another page');
   await page.unroute('**/scan/status*');

@@ -396,6 +396,32 @@ async function onTab(page, id) {
     }
   }
 
+  // ── The engine down: something to press, and the tab asks again too ──────
+  const page9 = await context.newPage();
+  let down = true, asks = 0;
+  await context.route('**/investors*', route => {
+    if (new URL(route.request().url()).pathname !== '/investors') return route.fallback();
+    asks++;
+    return down ? route.fulfill({ status: 503, json: {} }) : route.fallback();
+  });
+  await page9.goto('http://127.0.0.1:8775/', { waitUntil: 'domcontentloaded' });
+  await openTab(page9, 'investors');
+  await page9.locator('#investors-retry').waitFor();
+  assert.match(await page9.locator('#investors-body .iv-empty').innerText(), /unreachable/i);
+  const failedAsks = asks;
+  await page9.locator('#investors-retry').click();
+  await page9.waitForTimeout(400);
+  assert.equal(asks, failedAsks + 1, '"Try again" did not ask again');
+  await page9.locator('#investors-retry').waitFor();
+  // Leaving the tab and coming back asks again by itself.
+  down = false;
+  await page9.evaluate(() => window.AltahaNav.go('screener', 'funds', true));
+  await page9.locator('#view-funds').waitFor({ state: 'visible' });
+  await page9.evaluate(() => window.AltahaNav.go('screener', 'investors', true));
+  await page9.locator('#investors-body .iv-card').first().waitFor({ state: 'visible', timeout: 5000 })
+    .catch(() => { throw new Error('an investor list that failed once was never asked for again on reopening the tab'); });
+  assert.equal(asks, failedAsks + 2);
+
   assert.deepEqual(errors, [], 'page errors: ' + errors.join('\n'));
   await browser.close();
   server.close();

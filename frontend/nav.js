@@ -208,6 +208,20 @@
   var HOME = { section: 'research', tab: 'ideahub' };
   var current = { section: HOME.section, tab: HOME.tab };
   var booting = true;
+  var HOME_TITLE = document.title;
+
+  /* Every tool on this one page used to share the home page's title, so a
+     tab strip, a bookmark and the history list all read the same. A tool
+     gets its own name ("Screener · Altaha Screener"; a door's Overview goes
+     by the door's name), and the home page keeps the title it was served
+     with. The full-window chart (?chart=) names itself. */
+  function retitle(section, tabId) {
+    if (document.body.classList.contains('fullchart')) return;
+    if (section.id === HOME.section && (tabId || HOME.tab) === HOME.tab) { document.title = HOME_TITLE; return; }
+    var t = tabId ? tabById(section, tabId) : null;
+    var name = t && t.label !== 'Overview' ? t.label : section.label;
+    if (name) document.title = name + ' \u00b7 Altaha Screener';
+  }
 
   function allTabs(s) {
     return s.tabs.concat(s.extras || []);
@@ -478,6 +492,7 @@
     if (blurb) blurb.textContent = section.blurb || '';
 
     syncMobile(section.id);
+    retitle(section, tabId);
     window.dispatchEvent(new CustomEvent('altaha:navigate', { detail: { section: section.id, tab: tabId, sub: sub || null } }));
   }
 

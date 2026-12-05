@@ -346,6 +346,10 @@ def company_row(c, ctx, today=None):
     shares = _f(prof.get("issued_shares"))
     mcap = price * shares / 1e7 if price and shares else None
     row["price"] = _r(price)
+    # The session the price is from, so "Current price" can say which day.
+    # None when the price came from the profile, which carries no date here.
+    row["price_date"] = (getattr(ctx.get("prices"), "dates", {}).get(c.symbol)
+                         if price is not None else None)
     row["market_cap"] = _r(mcap)
 
     # --- The P&L ---
@@ -563,6 +567,9 @@ _KEYWORDS = {"and": "AND", "or": "OR", "not": "NOT", "contains": "CONTAINS"}
 _OPS = [">=", "<=", "!=", "<>", "==", ">", "<", "=", "+", "-", "*", "/", "(", ")"]
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_%'.&]*|[0-9]+[A-Za-z][A-Za-z0-9_%]*")
 _NUM = re.compile(r"(\d{1,3}(?:,\d{2,3})+|\d+)(\.\d+)?|\.\d+")
+# "²", "①", "₅": Python calls these digits, and no number pattern matches
+# them. Unguarded, that was an AttributeError and a 503 blaming the tables.
+_ODD_DIGIT = "'%s' is not a number a query can read. Type it with the digits 0 to 9."
 
 
 def tokenize(text):
@@ -608,12 +615,16 @@ def tokenize(text):
             if words and ch.isdigit():
                 # A number inside a name ("ROE 3 years") belongs to the name.
                 m = re.compile(r"[0-9]+").match(text, i)
+                if m is None:
+                    raise QueryError(_ODD_DIGIT % ch, i)
                 words.append((m.group(0), i))
                 i = m.end()
                 continue
             if words:
                 flush()
             m = _NUM.match(text, i)
+            if m is None:
+                raise QueryError(_ODD_DIGIT % ch, i)
             num = m.group(0).replace(",", "")
             i = m.end()
             # Trailing units that change nothing: "15%", "500 cr", "1,000 crore".
@@ -973,7 +984,7 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None)
     limit = max(1, min(int(limit or 50), MAX_LIMIT))
     offset = max(0, int(offset or 0))
     page = matched[offset:offset + limit]
-    keep = ["symbol", "name", "industry", "fy", "quarter"] + cols
+    keep = ["symbol", "name", "industry", "fy", "quarter", "price_date"] + cols
     return {
         "query": q,
         "fields_used": used,

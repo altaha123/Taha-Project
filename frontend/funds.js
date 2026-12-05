@@ -195,7 +195,7 @@
       '<p class="iv-asof"><b>' + esc(cr(total)) + '</b> in ' + esc(String(pos.length)) +
         ' listed compan' + (pos.length === 1 ? 'y' : 'ies') + ' · ' + esc(String(sectors.length)) + ' sectors · ' +
         esc(monthName(d.month)) + ', about six weeks old' +
-        (d.source ? ' · <a href="' + esc(d.source) + '" target="_blank" rel="noopener">Source</a>' : '') +
+        (d.source ? ' · <a href="' + esc(webHref(d.source)) + '" target="_blank" rel="noopener">Source</a>' : '') +
       '</p>';
 
     if (!pos.length) {
@@ -255,6 +255,15 @@
     if (b) b.addEventListener('click', function () { paintDirectory(directory); });
   }
 
+  /* An address somebody else wrote (here, a fund house's own page)
+     is followed only over http or https, or as a path on this site. Escaping
+     it does not stop "javascript:" from being an address; anything else
+     becomes "#". */
+  function webHref(u) {
+    u = String(u == null ? '' : u).trim();
+    return /^https?:\/\//i.test(u) || /^\/(?![\/\\])/.test(u) ? u : '#';
+  }
+
   /* ── Loading ───────────────────────────────────────────────────────────── */
 
   function busy(msg) {
@@ -265,12 +274,17 @@
     }
   }
 
-  function fail() {
+  /* "Try again" had nothing to press, and the list was marked as loaded
+     before it was asked for, so coming back to the tab did not ask again. */
+  function fail(again) {
     var box = $('funds-body');
     if (box) {
       // data-nosnippet: not to be quoted by a search engine as the page.
       box.innerHTML = '<div class="iv-empty" data-nosnippet>The engine is unreachable. ' +
-        'If it has been idle it takes about thirty seconds to wake. Try again.</div>';
+        'If it has been idle it takes about thirty seconds to wake. Try again.' +
+        (again ? '<div><button type="button" class="iv-back" id="funds-retry" style="margin:12px 0 0">Try again</button></div>' : '') +
+        '</div>';
+      if (again) $('funds-retry').addEventListener('click', again);
     }
   }
 
@@ -279,7 +293,7 @@
     fetch(API + '/fund?amc=' + encodeURIComponent(id))
       .then(function (r) { if (!r.ok) throw new Error('down'); return r.json(); })
       .then(paintFund)
-      .catch(fail);
+      .catch(function () { fail(function () { open(id); }); });
   }
 
   function load() {
@@ -287,7 +301,7 @@
     fetch(API + '/funds')
       .then(function (r) { if (!r.ok) throw new Error('down'); return r.json(); })
       .then(function (d) { directory = d; paintDirectory(d); })
-      .catch(fail);
+      .catch(function () { loaded = false; fail(function () { loaded = true; load(); }); });
   }
 
   function watch() {

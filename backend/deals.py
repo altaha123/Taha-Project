@@ -472,9 +472,13 @@ def for_symbol(symbol, days=90):
         if h:
             rows += [r for r in h if r["symbol"] == sym]
     # The snapshot and the history overlap on the current day.
+    # The price is part of what a deal is: the same client buying the same
+    # quantity twice at two prices is two deals, and used to be shown as one.
+    # To the paisa, so the two feeds' spellings of one price still match.
     seen, unique = set(), []
     for r in rows:
-        key = (r["date"], r["client"], r["side"], r["qty"], r["kind"])
+        price = round(r["price"], 2) if r.get("price") is not None else None
+        key = (r["date"], r["client"], r["side"], r["qty"], r["kind"], price)
         if key in seen:
             continue
         seen.add(key)

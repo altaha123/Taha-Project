@@ -25,6 +25,8 @@ import re
 from urllib.parse import quote
 
 import wealth as W
+import wealth_advisor as WA
+import wealth_mf as WMF
 
 # ---------------------------------------------------------------------------
 # Indian GST State Codes (CBIC official 2-digit codes)
@@ -163,6 +165,18 @@ CREATE TABLE IF NOT EXISTS wm_models (
     updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_wm_models_user ON wm_models(user_id, id DESC);
+
+CREATE TABLE IF NOT EXISTS wm_billing_orders (
+    order_id      TEXT PRIMARY KEY,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    plan          TEXT NOT NULL,
+    billing_cycle TEXT NOT NULL,
+    amount_paise  INTEGER NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'created',
+    payment_id    TEXT,
+    created_at    TEXT NOT NULL,
+    paid_at       TEXT
+);
 """
 
 def _conn():
@@ -322,12 +336,14 @@ def plan_status(user_id: int) -> dict:
     }
 
 
-def check_client_quota(user_id: int) -> None:
-    """Enforce plan client cap on NEW clients only when WEALTH_BILLING_ENFORCE=on."""
-    if not billing_enforced():
+def check_client_quota(user_id: int, adding: int = 1) -> None:
+    """Enforce plan client cap on NEW clients only when WEALTH_BILLING_ENFORCE=on.
+    `adding` is how many active clients are about to arrive: one for a new or
+    reopened client, several for a restored backup or a merged desk."""
+    if not billing_enforced() or adding <= 0:
         return
     st = plan_status(user_id)
-    if st["clients_used"] >= st["client_limit"]:
+    if st["clients_used"] + adding > st["client_limit"]:
         raise ValueError(
             f"Your {st['plan_name']} plan includes up to {st['client_limit']} active clients. "
             "Upgrade your Wealth Desk plan in Settings to add more clients — your existing clients stay untouched."
@@ -376,13 +392,27 @@ def create_checkout(user_id: int, plan: str, cycle: str = "monthly") -> dict:
         )
         resp.raise_for_status()
         order = resp.json()
+        order_id = str(order["id"]).strip()
+        if not order_id:
+            raise KeyError("id")
     except Exception as e:
         raise ValueError(f"Could not start Razorpay checkout right now ({type(e).__name__}). Try again in a moment.")
+
+    # What was ordered is written down here, by the server. A payment is later
+    # matched to this row, so the plan it activates is the plan that was
+    # priced, for the desk that asked: never whatever the browser sends back.
+    conn = _conn()
+    with W._tx_immediate(conn):
+        conn.execute(
+            "INSERT OR IGNORE INTO wm_billing_orders(order_id, user_id, plan, billing_cycle, amount_paise, "
+            "status, created_at) VALUES(?,?,?,?,?,'created',?)",
+            (order_id, user_id, pid, cyc, amount_paise, _now_iso()),
+        )
 
     return {
         "mode": "razorpay",
         "key_id": key_id,
-        "order_id": order["id"],
+        "order_id": order_id,
         "amount_paise": amount_paise,
         "amount_inr": amount_inr,
         "currency": "INR",
@@ -418,26 +448,57 @@ def _activate_plan(user_id: int, plan_id: str, cycle: str, order_id: str = "", p
     return plan_status(user_id)
 
 
+def _settle_order(order_id: str, payment_id: str, user_id: int = None, paid_paise: int = None):
+    """Mark a stored checkout order paid and activate what it ordered, once.
+    Returns (order row or None, outcome): "activated", "already" (paid before,
+    nothing extended), "short" (less was paid than the order's price) or
+    "unknown" (no such order, or it is another desk's)."""
+    conn = _conn()
+    with W._tx_immediate(conn):
+        row = conn.execute("SELECT * FROM wm_billing_orders WHERE order_id=?", (order_id,)).fetchone()
+        if not row or row["plan"] not in PLANS or row["plan"] == "solo":
+            return None, "unknown"
+        if user_id is not None and int(row["user_id"]) != int(user_id):
+            return None, "unknown"
+        if row["status"] != "created":
+            return row, "already"
+        if paid_paise is not None and paid_paise < int(row["amount_paise"]):
+            return row, "short"
+        conn.execute("UPDATE wm_billing_orders SET status='paid', payment_id=?, paid_at=? WHERE order_id=?",
+                     (payment_id or None, _now_iso(), order_id))
+        _activate_plan(int(row["user_id"]), row["plan"], row["billing_cycle"], order_id=order_id,
+                       payment_id=payment_id, amount_inr=round(int(row["amount_paise"]) / 100.0, 2))
+    return row, "activated"
+
+
 def verify_payment(user_id: int, order_id: str, payment_id: str, signature: str,
-                   plan: str, cycle: str = "monthly") -> dict:
-    """Verify Razorpay checkout HMAC-SHA256 signature and activate the plan."""
+                   plan: str = "", cycle: str = "monthly") -> dict:
+    """Verify Razorpay checkout HMAC-SHA256 signature and activate the plan.
+
+    The signature covers only order|payment, so it says nothing about which
+    plan was bought or by whom. Both are read from the order this server
+    stored at checkout; `plan` and `cycle` from the browser are not used.
+    An order activates once: a repeat answers with the plan as it stands."""
     W._require_desk(user_id)
     key_secret = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
     if not key_secret:
         raise ValueError("Razorpay is not configured on this server.")
-    pid = str(plan or "").strip().lower()
-    if pid not in ("advisor", "firm", "enterprise"):
-        raise ValueError("Invalid plan.")
-    cyc = "yearly" if str(cycle or "").strip().lower() in ("yearly", "annual", "year") else "monthly"
     oid = str(order_id or "").strip()
     pay_id = str(payment_id or "").strip()
     sig = str(signature or "").strip()
     if not oid or not pay_id or not sig:
         raise ValueError("Missing payment confirmation fields.")
     expected = hmac.new(key_secret.encode("utf-8"), f"{oid}|{pay_id}".encode("utf-8"), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
+    if not sig.isascii() or not hmac.compare_digest(expected, sig):
         raise ValueError("Payment signature verification failed.")
-    return _activate_plan(user_id, pid, cyc, order_id=oid, payment_id=pay_id)
+    row, outcome = _settle_order(oid, pay_id, user_id=user_id)
+    if row is None:
+        raise ValueError("This payment does not match a checkout started from this desk. "
+                         "If money left your account, write to support with the payment id.")
+    st = plan_status(user_id)
+    if outcome != "activated":
+        st["already_processed"] = True
+    return st
 
 
 def handle_webhook(raw_body: bytes, signature: str) -> dict:
@@ -449,31 +510,46 @@ def handle_webhook(raw_body: bytes, signature: str) -> dict:
     if not sig:
         raise ValueError("Missing X-Razorpay-Signature header.")
     expected = hmac.new(secret.encode("utf-8"), raw_body or b"", hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(expected, sig):
+    if not sig.isascii() or not hmac.compare_digest(expected, sig):
         raise ValueError("Invalid webhook signature.")
     try:
         ev = json.loads((raw_body or b"{}").decode("utf-8"))
     except Exception:
         raise ValueError("Malformed JSON payload.")
+    if not isinstance(ev, dict):
+        raise ValueError("Malformed JSON payload.")
 
     event_name = str(ev.get("event") or "")
-    payload = ev.get("payload") or {}
+    payload = ev.get("payload") if isinstance(ev.get("payload"), dict) else {}
     handled = "ignored"
 
+    def _ent(key):
+        box = payload.get(key)
+        ent = box.get("entity") if isinstance(box, dict) else None
+        return ent if isinstance(ent, dict) else {}
+
     if event_name in ("payment.captured", "order.paid"):
-        ent = ((payload.get("payment") or {}).get("entity")
-               or (payload.get("order") or {}).get("entity") or {})
-        notes = ent.get("notes") or {}
-        if notes.get("product") == "altaha-wealth-desk" and notes.get("user_id") and notes.get("plan") in PLANS:
-            uid = int(notes["user_id"])
-            cyc = "yearly" if notes.get("cycle") == "yearly" else "monthly"
-            _activate_plan(uid, notes["plan"], cyc,
-                           order_id=str(ent.get("order_id") or ent.get("id") or ""),
-                           payment_id=str(ent.get("id") or ""),
-                           amount_inr=round(float(ent.get("amount") or 0) / 100.0, 2))
-            handled = "subscription_activated"
+        # The `notes` on a payment are whatever the payer's browser attached,
+        # and its amount can be anything. So the plan, the desk and the price
+        # all come from the order stored at checkout, found by its order id,
+        # and nothing is activated unless at least that price was captured.
+        pay, order = _ent("payment"), _ent("order")
+        oid = str(pay.get("order_id") or order.get("id") or "").strip()
+        try:
+            paid_paise = int(float((pay.get("amount") if pay else order.get("amount_paid")) or 0))
+        except (TypeError, ValueError):
+            paid_paise = 0
+        currency = str((pay or order).get("currency") or "INR").upper()
+        if oid and currency == "INR":
+            _row, outcome = _settle_order(oid, str(pay.get("id") or "").strip(), paid_paise=paid_paise)
+            if outcome == "activated":
+                handled = "subscription_activated"
+            elif outcome == "already":
+                handled = "already_processed"
+            elif outcome == "short":
+                handled = "amount_mismatch"
     elif event_name == "payment_link.paid":
-        ent = (payload.get("payment_link") or {}).get("entity") or {}
+        ent = _ent("payment_link")
         link_id = str(ent.get("id") or "")
         if link_id:
             conn = _conn()
@@ -588,9 +664,12 @@ def _compute_tax_split(total_amount: float, gst_amount: float, state_seller: str
     inter_state = bool(state_seller and state_buyer and state_seller != state_buyer)
     if inter_state:
         return {"subtotal": subtotal, "cgst": 0.0, "sgst": 0.0, "igst": gst, "total": total}
-    half = round(gst / 2.0, 2)
-    other = round(gst - half, 2)
-    return {"subtotal": subtotal, "cgst": half, "sgst": other, "igst": 0.0, "total": total}
+    # CGST and SGST are the same rate on the same value, so they must be the
+    # same amount: an odd paisa of GST cannot be split (it used to make
+    # CGST 900.00 / SGST 900.01). It stays in the taxable value instead, so
+    # the parts still add up to the total the client is asked to pay.
+    half = (int(round(gst * 100)) // 2) / 100.0
+    return {"subtotal": round(total - 2 * half, 2), "cgst": half, "sgst": half, "igst": 0.0, "total": total}
 
 
 def get_or_create_invoice(user_id: int, settlement_id: int) -> dict:
@@ -696,6 +775,21 @@ def get_client_invoice(email: str, settlement_id: int) -> dict:
     raise LookupError("No such invoice.")
 
 
+def paylinks_allowed(user_id: int) -> bool:
+    """May this desk make Razorpay payment links for its clients' invoices?
+
+    The server holds ONE Razorpay key, the platform's. A link made with it
+    collects the client's fee into the platform's account, not the advisor's.
+    So links are off for every desk unless its owner's sign-in email is named
+    in WEALTH_PAYLINK_EMAILS (comma-separated; empty or unset = no desk) —
+    desks whose collections the platform has agreed to receive and pass on."""
+    allowed = {e.strip().lower() for e in os.environ.get("WEALTH_PAYLINK_EMAILS", "").split(",") if e.strip()}
+    if not allowed:
+        return False
+    row = _conn().execute("SELECT email FROM users WHERE id=?", (user_id,)).fetchone()
+    return bool(row and str(row["email"] or "").strip().lower() in allowed)
+
+
 def create_paylink(user_id: int, settlement_id: int) -> dict:
     """Generate a live Razorpay Payment Link for a client GST invoice."""
     inv = get_or_create_invoice(user_id, settlement_id)
@@ -712,6 +806,15 @@ def create_paylink(user_id: int, settlement_id: int) -> dict:
             "invoice_no": inv["invoice_no"],
             "mode": "upi_only",
             "message": "Razorpay keys are not set on the server yet — clients can pay directly using the UPI QR code.",
+        }
+    if not paylinks_allowed(user_id):
+        return {
+            "url": "",
+            "upi_link": inv["upi_link"],
+            "invoice_no": inv["invoice_no"],
+            "mode": "upi_only",
+            "message": "Online payment links are not switched on for this desk — "
+                       "clients can pay you directly using the UPI QR code on the invoice.",
         }
     import requests
     body = {
@@ -966,6 +1069,7 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
         all_syms = sorted(set(targets.keys()) | set(held.keys()))
 
         trades = []
+        buy_px = {}
         abs_drift_sum = 0.0
         c_buy = c_sell = 0.0
 
@@ -998,9 +1102,14 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                     raw_q = abs(delta_val) / ltp
                     if action == "SELL" and h:
                         raw_q = min(raw_q, float(h["qty"]))
-                    order_qty = round(raw_q, 3) if is_mf else float(max(1, round(raw_q)))
+                    # Shares trade whole, and the count is rounded DOWN:
+                    # max(1, round()) turned a Rs 3,000 gap in a Rs 1,35,000
+                    # share into "BUY 1". A gap under one share is no order.
+                    order_qty = round(raw_q, 3) if is_mf else float(math.floor(raw_q + 1e-9))
                     if action == "SELL" and h:
                         order_qty = min(order_qty, float(h["qty"]))
+                    if order_qty <= 0:
+                        action = "HOLD"
                     est_val = round(order_qty * ltp, 2)
                 else:
                     est_val = round(abs(delta_val), 2)
@@ -1009,17 +1118,20 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                 # Check FIFO lot holding period to flag short-term vs long-term tax!
                 lots = h.get("lots") or []
                 if lots:
-                    oldest_days = (as_of_d - W._d(lots[0]["date"])).days
                     pnl = float(h.get("pnl") or 0.0)
-                    if pnl > 500:
-                        tax_hint = "LTCG (12.5%)" if oldest_days >= 365 else "STCG (20%)"
+                    if pnl > 500 and is_mf and not WMF.is_equity_taxed(sym, h.get("sector"), h.get("name")):
+                        # Debt, liquid, gold and overseas funds are not taxed
+                        # at the share rates; no rate is named for them.
+                        tax_hint = "Tax depends on fund type"
+                    elif pnl > 500:
+                        tax_hint = "LTCG (12.5%)" if WA.is_long_term(lots[0]["date"], as_of_d) else "STCG (20%)"
                     elif pnl < -500:
                         tax_hint = "Tax-loss offset"
 
-            if action == "BUY":
-                c_buy += est_val
-            elif action in ("SELL", "EXIT"):
+            if action in ("SELL", "EXIT"):
                 c_sell += est_val
+            elif action == "BUY" and ltp and ltp > 0:
+                buy_px[sym] = ltp
 
             trades.append({
                 "symbol": sym,
@@ -1037,6 +1149,24 @@ def rebalance_book(book: dict, model: dict, quotes: dict = None, client_ids: lis
                 "est_val": round(est_val, 2),
                 "tax_hint": tax_hint,
             })
+
+        # Buys are paid for with the cash in the account plus what the sells
+        # raise, and no more. Largest gap first; the buy that does not fit is
+        # cut to what is left, and dropped if that is under the minimum trade.
+        left = max(float(c.get("cash") or 0.0), 0.0) + c_sell
+        for t in sorted((t for t in trades if t["action"] == "BUY"), key=lambda t: -t["delta_val"]):
+            if t["est_val"] > left + 0.005:
+                px = buy_px.get(t["symbol"])
+                if px:
+                    t["qty"] = (math.floor(left / px * 1000) / 1000.0 if t["asset_class"] == "mf"
+                                else float(math.floor(left / px + 1e-9)))
+                    t["est_val"] = round(t["qty"] * px, 2)
+                else:
+                    t["est_val"] = round(max(left, 0.0), 2)
+                if t["est_val"] < min_trade_inr or (px and t["qty"] <= 0):
+                    t["action"], t["qty"], t["est_val"] = "HOLD", 0.0, 0.0
+            left -= t["est_val"]
+            c_buy += t["est_val"]
 
         cur_cash_wt = 100.0 * max(float(c.get("cash") or 0.0), 0.0) / val
         abs_drift_sum += abs(cur_cash_wt - target_cash_pct)

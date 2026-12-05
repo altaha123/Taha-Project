@@ -135,6 +135,7 @@
 .qs-sum p:first-child span{ font:400 var(--fs-body)/var(--lh-none) var(--font-sans); letter-spacing:normal; color:var(--text-muted) }
 .qs-unk{ font-size:var(--fs-small); color:var(--text-muted); flex:1 1 260px }
 .qs-csv{ margin-left:auto; min-height:36px; font-size:var(--fs-small) }
+.qs-sum p.qs-csvnote{ font-size:var(--fs-small); color:var(--text-muted) }
 
 /* The results table is the shared table (components.css, by way of .ln-table
    in lenses.css): a label-style header on the raised surface, 48px rows, a

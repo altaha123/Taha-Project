@@ -37,9 +37,9 @@ not follow markets: what happened, in everyday words, with the one number
 that matters in rupees and crore. BRIEF_STYLE is the version of that
 instruction; a brief written to an older one is written again.
 A filed document never changes, so each is read once and the brief is kept
-on disk. Reading happens on a background thread, MAX_PER_RUN filings a pass
-and HOURLY an hour, so a page load never waits on a model and a large book
-cannot run up a bill. Without a key, or for a scanned filing with no text,
+on disk. Reading happens on a background thread, MAX_PER_RUN filings a pass,
+HOURLY an hour and DAILY a day, so a page load never waits on a model and a
+large book cannot run up a bill. Without a key, or for a scanned filing with no text,
 the exchange's own headline stands and the page says which it is showing.
 
 Press headlines are never rewritten. news_feed.py's rule holds here: a wrong
@@ -88,6 +88,9 @@ MODEL = os.environ.get("WEALTH_NEWS_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("WEALTH_NEWS_EFFORT", "low")
 MAX_PER_RUN = int(os.environ.get("WEALTH_NEWS_MAX_PER_RUN", "12") or 12)
 HOURLY = int(os.environ.get("WEALTH_NEWS_HOURLY", "60") or 60)
+# A ceiling per IST day as well, so a busy results season cannot run the
+# hourly allowance all day long.
+DAILY = int(os.environ.get("WEALTH_NEWS_DAILY", "300") or 300)
 TEXT_CHARS = 24000             # the covering letter and the figures are at the front
 BRIEF_STYLE = 2                # 1: two analyst sentences. 2: a title and one plain sentence.
 LIVE_SECONDS = int(os.environ.get("WEALTH_NEWS_POLL_SECONDS", "90") or 90)
@@ -423,6 +426,7 @@ _store = {"loaded": False, "items": {}}
 _run = {"on": False, "last": None}
 _failed = {}
 _calls = deque()
+_day = {"date": None, "n": 0}
 
 
 def configured() -> bool:
@@ -480,6 +484,7 @@ def reset_for_tests(path=None):
         _run.update(on=False, last=None)
         _failed.clear()
         _calls.clear()
+        _day.update(date=None, n=0)
 
 
 SYSTEM = (
@@ -556,7 +561,10 @@ def read_with_claude(item, text, client=None):
 def _over_cap(now):
     while _calls and now - _calls[0] > 3600:
         _calls.popleft()
-    return len(_calls) >= HOURLY
+    today = dt.datetime.fromtimestamp(now, IST).date()
+    if _day["date"] != today:
+        _day.update(date=today, n=0)
+    return len(_calls) >= HOURLY or _day["n"] >= DAILY
 
 
 def work(todo, reader=None, extract=None):
@@ -581,6 +589,7 @@ def work(todo, reader=None, extract=None):
             _put(it["id"], {"status": "unreadable"})
             continue
         _calls.append(now)
+        _day["n"] += 1
         try:
             res = reader(it, text)
         except _Halt:

@@ -25,6 +25,15 @@ def main_mod():
     return main
 
 
+@pytest.fixture(autouse=True)
+def _past_the_admin_guard(monkeypatch):
+    """The memory guard is what is under test. The admin key in front of it is
+    closed when ADMIN_KEY is unset and has its own tests (test_admin_auth.py),
+    so these direct calls step past it."""
+    import main
+    monkeypatch.setattr(main, "_require_admin", lambda *a, **k: None)
+
+
 # ---------------------------------------------------------------------------
 # 1. force ignores the cache. It does not ignore the memory guard.
 # ---------------------------------------------------------------------------

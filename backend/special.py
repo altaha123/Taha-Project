@@ -185,6 +185,43 @@ def _bhav(sess, day):
         return None, "blocked"
 
 
+def _write_atomic(path, write, mode="wb", encoding=None):
+    """
+    Write a file through a temporary one in the same folder, then swap it in.
+
+    Opening the real file for writing empties it at once. On this box a write
+    can be cut short (a restart, an out-of-memory kill), and that left half a
+    file under the real name: a store that would not load and was rebuilt
+    from the archive, session by session. With the swap, the old file stays
+    whole until the new one is complete. Raises what the write raises.
+    """
+    tmp = f"{path}.{os.getpid()}.tmp"
+    try:
+        with io.open(tmp, mode, encoding=encoding) as fh:
+            write(fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        except Exception:
+            pass
+        raise
+
+
+def _save_cache(P) -> bool:
+    """The panels onto disk, whole or not at all. Never raises."""
+    try:
+        _write_atomic(CACHE, lambda fh: pd.to_pickle(P, fh))
+        return True
+    except Exception as e:
+        print(f"[special] delivery cache could not be written: "
+              f"{type(e).__name__}: {str(e)[:200]}", flush=True)
+        return False
+
+
 def _load_blanks():
     try:
         with io.open(BLANKS, encoding="utf-8") as fh:
@@ -195,8 +232,8 @@ def _load_blanks():
 
 def _save_blanks(days):
     try:
-        with io.open(BLANKS, "w", encoding="utf-8") as fh:
-            json.dump(sorted(days), fh)
+        _write_atomic(BLANKS, lambda fh: json.dump(sorted(days), fh),
+                      mode="w", encoding="utf-8")
     except Exception:
         pass
 
@@ -274,10 +311,7 @@ def refresh(days_back=420, max_days=None):
             # holding both at once is the peak that matters on a 512 MB box.
             have = _merge(have, pd.concat(rows, ignore_index=True))
             del rows
-            try:
-                pd.to_pickle(have, CACHE)
-            except Exception:
-                pass
+            _save_cache(have)
         _save_blanks(blanks)
 
         _state["panel"] = have
@@ -512,6 +546,9 @@ def _merge(old, new_long):
     return out
 
 
+_load_failed = {"sig": None}     # the unreadable file already reported
+
+
 def _load_cache():
     if _state["panel"] is not None:
         return _state["panel"]
@@ -526,10 +563,21 @@ def _load_cache():
             if isinstance(P, pd.DataFrame):
                 P = _to_panels(P)
                 _state["panel"] = P
-                pd.to_pickle(P, CACHE)
+                _save_cache(P)
                 return P
-    except Exception:
-        pass
+    except Exception as e:
+        # A store that will not load is rebuilt from the archive, which takes
+        # many minutes. This used to pass in silence. Said once per file, not
+        # on every request that asks for the store.
+        try:
+            st = os.stat(CACHE)
+            sig = (CACHE, st.st_mtime, st.st_size)
+        except Exception:
+            sig = (CACHE, None, None)
+        if _load_failed.get("sig") != sig:
+            _load_failed["sig"] = sig
+            print(f"[special] delivery cache could not be read: "
+                  f"{type(e).__name__}: {str(e)[:200]}", flush=True)
     return None
 
 

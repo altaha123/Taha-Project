@@ -84,9 +84,10 @@ class NeedsReconnect(Exception):
 class BrokerError(Exception):
     """The broker answered and said no, with a reason worth showing."""
 
-    def __init__(self, message: str, code: str = ""):
+    def __init__(self, message: str, code: str = "", status: int = 0):
         super().__init__(message)
         self.code = code
+        self.status = status        # the HTTP status, where the adapter knows it
 
 
 class BrokerUnreachable(Exception):
@@ -790,19 +791,42 @@ def order(user_id: int, order_id: int) -> dict:
         if row["broker_order_id"]:
             got = a.order(sess, row["broker_order_id"])
         else:
+            # None is the broker saying it has no such order. A lookup that
+            # failed (a rate limit, a timeout) raises instead and is caught
+            # below, leaving the row as it was: "could not look" read as "not
+            # there" told a member to place again an order the broker had.
             got = a.order_by_ref(sess, row["correlation_id"])
             # "sending" this old means the instance died between writing the
             # row and hearing back; it is resolved the same way as "unknown".
             if got is None and row["status"] in ("unknown", "sending"):
                 age = (_now() - dt.datetime.fromisoformat(row["created_at"])).total_seconds()
-                if age > 600:
+                if age > 600 and row["created_at"] >= _ist_day_start_utc():
                     got = {"status": "rejected", "message":
                            f"{a.LABEL} has no record of this order, so it was not placed."}
+                elif age > 600:
+                    # A broker's book lists today alone, so an order sent on an
+                    # earlier day missing from it proves nothing. Still unknown.
+                    got = {"status": "unknown", "message":
+                           f"{a.LABEL} did not confirm this order on the day it was sent. Check "
+                           f"your order history in {a.LABEL}'s app before placing it again."}
         if got:
             _update(conn, row["id"], got)
     except (NeedsReconnect, BrokerError, BrokerUnreachable, NotSwitchedOn, LookupError):
         pass
     return _order_dict(conn.execute("SELECT * FROM broker_orders WHERE id=?", (row["id"],)).fetchone())
+
+
+def _ist_clock(stamp) -> str:
+    """Altaha's own UTC stamp as the brokers write theirs: India time,
+    "YYYY-MM-DD HH:MM:SS". The page prints the clock part as it comes, so a
+    15:15 order kept in UTC was listed at 09:45 beside the broker's rows."""
+    try:
+        t = dt.datetime.fromisoformat(str(stamp))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=dt.timezone.utc)
+        return t.astimezone(dt.timezone(dt.timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d %H:%M:%S")
+    except (TypeError, ValueError):
+        return stamp
 
 
 def orders(user_id: int) -> dict:
@@ -834,7 +858,7 @@ def orders(user_id: int) -> dict:
                         "side": d["side"], "qty": d["qty"], "filled_qty": d["filled_qty"],
                         "type": d["order_type"], "product": d["product"], "price": d["price"],
                         "trigger": d["trigger_price"], "status": d["status"],
-                        "message": d["message"], "time": d["created_at"],
+                        "message": d["message"], "time": _ist_clock(d["created_at"]),
                         "via_altaha": True, "altaha_id": d["id"]})
     return {"orders": out}
 

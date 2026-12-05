@@ -1,0 +1,76 @@
+Scheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Plan;Option;Net Asset Value;Date
+ 
+Open Ended Schemes(Debt Scheme - Banking and PSU Fund)
+ 
+Franklin Templeton Mutual Fund
+ 
+129008;INF090I01KR8;-;Franklin India Banking & PSU Debt Fund;Direct Plan;Growth;25.4616;03-Dec-2026
+Open Ended Schemes(Equity Scheme - Flexi Cap Fund)
+ 
+PGIM India Mutual Fund
+ 
+133839;INF663L01FF1;-;PGIM India Flexi Cap Fund;Direct Plan;Direct Growth;46.66;03-Dec-2026
+133836;INF663L01FJ3;-;PGIM India Flexi Cap Fund;Regular Plan;Regular Growth;39.21;03-Dec-2026
+PPFAS Mutual Fund
+ 
+122639;INF879O01027;-;Parag Parikh Flexi Cap Fund;Direct Plan;Growth;96.1525;03-Dec-2026
+153964;-;INF879O01308;Parag Parikh Flexi Cap Fund;Direct Plan;Monthly IDCW Payout;96.1525;03-Dec-2026
+122640;INF879O01019;-;Parag Parikh Flexi Cap Fund;Regular Plan;Growth;87.4758;03-Dec-2026
+153965;-;INF879O01324;Parag Parikh Flexi Cap Fund;Regular Plan;Monthly IDCW Payout;87.4758;03-Dec-2026
+Open Ended Schemes(Equity Scheme - Mid Cap Fund)
+ 
+HDFC Mutual Fund
+ 
+118989;INF179K01XQ0;-;HDFC Mid Cap Fund;Direct Plan;Growth Option;231.181;03-Dec-2026
+105758;INF179K01CR2;-;HDFC Mid Cap Fund;Regular Plan;Growth Option;208.2;03-Dec-2026
+118988;INF179K01XO5;INF179K01XP2;HDFC Mid Cap Fund;Direct Plan;IDCW Option;82.088;03-Dec-2026
+Open Ended Schemes(Equity Scheme - Small Cap Fund)
+ 
+quant Mutual Fund
+ 
+100177;INF966L01AA0;-;Quant Small Cap Fund;Regular Plan;Growth Option;282.1739;03-Dec-2026
+120828;INF966L01689;-;Quant Small Cap Fund;Direct Plan;Growth Option;310.1398;03-Dec-2026
+Open Ended Schemes(Equity Schemes - Large & Mid Cap Fund)
+ 
+Mirae Asset Mutual Fund
+ 
+118834;INF769K01BI1;-;Mirae Asset Large & Midcap Fund;Direct Plan;Growth;184.433;03-Dec-2026
+112932;INF769K01101;-;Mirae Asset Large & Midcap Fund;Regular Plan;Growth;161.821;03-Dec-2026
+Open Ended Schemes(Equity Schemes - Large Cap Fund)
+ 
+Mirae Asset Mutual Fund
+ 
+118825;INF769K01AX2;-;Mirae Asset Large Cap Fund;Direct Plan;Growth;135.824;03-Dec-2026
+107578;INF769K01010;-;Mirae Asset Large Cap Fund;Regular Plan;Growth;118.916;03-Dec-2026
+Open Ended Schemes(Equity Schemes - Small Cap Fund)
+ 
+HSBC Mutual Fund
+ 
+151130;INF917K01QA1;-;HSBC Small Cap Fund;;;103.5757;03-Dec-2026
+Open Ended Schemes(Exchange Traded Funds (ETFs) - Gold ETF)
+ 
+360 ONE Mutual Fund
+ 
+153357;INF579M01BB5;-;360 ONE Gold ETF;Direct Plan;GROWTH Option;123.8360;03-Dec-2026
+Open Ended Schemes(Hybrid Scheme - Dynamic Asset Allocation or Balanced Advantage)
+ 
+HDFC Mutual Fund
+ 
+100119;INF179K01830;-;HDFC Balanced Advantage Fund;Regular Plan;Growth Option;540.587;03-Dec-2026
+118968;INF179K01WA6;-;HDFC Balanced Advantage Fund;Direct Plan;Growth Option;588.833;03-Dec-2026
+Open Ended Schemes(Income/Debt Oriented Schemes - Dynamic Term Fund)
+ 
+Baroda BNP Paribas Mutual Fund
+ 
+150181;INF251K01HD8;INF251K01HE6;Baroda BNP Paribas Dynamic Term Fund;Direct Plan;Direct Plan - Half Yearly IDCW Option;10.0000;28-Jun-2024
+Open Ended Schemes(Income/Debt Oriented Schemes - Liquid Fund)
+ 
+Aditya Birla Sun Life Mutual Fund
+ 
+100047;INF209K01RU9;-;Aditya Birla Sun Life Liquid Fund;Regular Plan;GROWTH;458.9780;03-Dec-2026
+119568;INF209K01VA3;-;Aditya Birla Sun Life Liquid Fund;Direct Plan;GROWTH;465.4146;03-Dec-2026
+Open Ended Schemes(Other Scheme - Index Funds)
+ 
+UTI Mutual Fund
+ 
+120716;INF789F01XA0;-;UTI Nifty 50 Index Fund;Direct Plan;Growth;180.6938;03-Dec-2026

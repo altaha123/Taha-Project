@@ -135,6 +135,33 @@ def _do(fn, *a, **k):
         raise HTTPException(503, "The wealth desk is unavailable just now. Try again in a minute.")
 
 
+def _whole(v, what: str) -> int:
+    """A whole number out of a request body, or a plain 400. A bare int("x")
+    in a route is a 500, which tells the person who sent it nothing."""
+    f = W._num(v)
+    if f is None or f != int(f):
+        raise HTTPException(400, f"{what} must be a whole number.")
+    return int(f)
+
+
+def _client_ids(v):
+    """The clients a request is limited to: None for all of them."""
+    if not v:
+        return None
+    if not isinstance(v, list):
+        raise HTTPException(400, "client_ids must be a list of client numbers.")
+    return [_whole(x, "Each client id") for x in v]
+
+
+def _min_trade(v) -> float:
+    if not v:
+        return 2500.0
+    f = W._num(v)
+    if f is None:
+        raise HTTPException(400, "The smallest trade must be a number of rupees.")
+    return max(100.0, f)
+
+
 def _user(authorization: Optional[str]) -> dict:
     user = _do(accounts.user_for_session, _bearer(authorization))
     if not user:
@@ -451,6 +478,12 @@ def wealth_add_client(payload: dict = Body(...), authorization: Optional[str] = 
 @router.put("/wealth/clients/{client_id}")
 def wealth_edit_client(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
+    # Reopening a closed client adds an active client, exactly as a new one
+    # does, so it meets the same plan limit (only when billing is enforced).
+    if WB.billing_enforced() and isinstance(payload, dict) and "status" in payload \
+            and str(payload.get("status") or "").strip().lower() != "closed" \
+            and _do(W._client_row, W._conn(), user["id"], client_id)["status"] == "closed":
+        _do(WB.check_client_quota, user["id"])
     c = _do(W.update_client, user["id"], client_id, payload)
     _note(user, "Edited a client", c["name"], c["id"])
     return {"client": c}
@@ -471,16 +504,21 @@ def wealth_add_events(client_id: int, payload: dict = Body(...), authorization: 
     evs = payload.get("events")
     if evs is None and payload.get("kind"):
         evs = [payload]
-    out = _do(W.add_events, user["id"], client_id, evs)
-    _note(user, "Added to the ledger", f"{_cname(user, client_id)}: {_events_line(evs)}", client_id)
+    # A browser that retries a request sends the same idempotency_key, and the
+    # trade is then written once (wealth.add_events). Without one, as before.
+    out = _do(W.add_events, user["id"], client_id, evs, idem_key=payload.get("idempotency_key"))
+    if not out.get("duplicate"):
+        _note(user, "Added to the ledger", f"{_cname(user, client_id)}: {_events_line(evs)}", client_id)
     return out
 
 
 @router.post("/wealth/clients/{client_id}/import")
 def wealth_import(client_id: int, payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     user = _manager(authorization)
-    out = _do(W.import_rows, user["id"], client_id, payload.get("text"), payload.get("date"))
-    _note(user, "Pasted rows into the ledger", _cname(user, client_id), client_id)
+    out = _do(W.import_rows, user["id"], client_id, payload.get("text"), payload.get("date"),
+              idem_key=payload.get("idempotency_key"))
+    if not out.get("duplicate"):
+        _note(user, "Pasted rows into the ledger", _cname(user, client_id), client_id)
     return out
 
 
@@ -804,6 +842,10 @@ def wealth_accept_transfer(transfer_id: int, payload: dict = Body(default={}),
     user = _user(authorization)
     payload = payload or {}
     keep = payload.get("keep")
+    # Merging brings the offered desk's clients onto this one: the plan's
+    # client limit counts them (only when billing is enforced).
+    if WB.billing_enforced() and payload.get("merge") and _do(W.has_desk, user["id"]):
+        _do(WB.check_client_quota, user["id"], _do(WS.incoming_active_clients, transfer_id, user["email"]))
     return _do(WS.accept_transfer, transfer_id, user, bool(payload.get("merge")),
                bool(keep) if keep is not None else None)
 
@@ -831,6 +873,14 @@ def wealth_restore(payload: dict = Body(...), authorization: Optional[str] = Hea
     user = _user(authorization)
     if _other_desk(user)[0] is not None:
         raise HTTPException(403, "A backup is restored into your own desk. Switch to it first.")
+    if WB.billing_enforced():
+        # Every client in the file that is not closed arrives as an active
+        # client, so a restore meets the plan limit like any other way in.
+        doc = (payload or {}).get("backup")
+        rows = doc.get("clients") if isinstance(doc, dict) else None
+        _do(WB.check_client_quota, user["id"], sum(
+            1 for c in (rows if isinstance(rows, list) else [])
+            if isinstance(c, dict) and str(c.get("status") or "active").strip().lower() != "closed"))
     out = _do(WS.import_desk, user["id"], (payload or {}).get("backup"))
     WS.log(user["id"], user["email"], "Restored a backup",
            f"{out['clients']} clients, {out['entries']} ledger entries")
@@ -849,6 +899,12 @@ def wealth_activity(limit: int = 60, authorization: Optional[str] = Header(None)
 def wealth_save_branding(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
     """Save firm white-label branding, GSTIN, address, SAC code and UPI VPA (owner only)."""
     user = _manager(authorization, owner_only=True)
+    # White-label is a Firm and Enterprise feature. Held to that only when
+    # billing is enforced; otherwise every desk may switch it on, as before.
+    if WB.billing_enforced() and isinstance(payload, dict) and payload.get("white_label") \
+            and not _do(WB.plan_status, user["id"])["white_label"]:
+        raise HTTPException(400, "White-label branding is part of the Firm and Enterprise plans. "
+                                 "Untick it to save the rest, or upgrade your plan in Settings.")
     desk = _do(W.save_branding, user["id"], payload)
     _note(user, "Updated firm branding & GST profile")
     return {"desk": desk, "branding": desk["branding"]}
@@ -918,7 +974,8 @@ def wealth_billing_verify(payload: dict = Body(...), authorization: Optional[str
     p = payload if isinstance(payload, dict) else {}
     st = _do(WB.verify_payment, user["id"], p.get("order_id"), p.get("payment_id"),
              p.get("signature"), p.get("plan"), p.get("cycle") or "monthly")
-    _note(user, "Upgraded Wealth Desk plan", f"{st['plan_name']} ({st['billing_cycle']})")
+    if not st.get("already_processed"):
+        _note(user, "Upgraded Wealth Desk plan", f"{st['plan_name']} ({st['billing_cycle']})")
     return {"billing": st}
 
 
@@ -1009,8 +1066,8 @@ def wealth_rebalance(model_id: int, payload: dict = Body(default={}), authorizat
     need_syms = sorted({t["symbol"] for t in model["targets"]})
     quotes, _, _ = _quotes(need_syms)
     p = payload if isinstance(payload, dict) else {}
-    min_trade = float(p.get("min_trade_inr") or 2500.0)
-    return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))
+    return _do(WB.rebalance_book, book, model, quotes, _client_ids(p.get("client_ids")),
+               _min_trade(p.get("min_trade_inr")))
 
 
 @router.get("/wealth/demo/models")
@@ -1022,13 +1079,13 @@ def wealth_demo_models():
 def wealth_demo_rebalance(payload: dict = Body(default={})):
     p = payload if isinstance(payload, dict) else {}
     models = WB.sample_models()
-    mid = int(p.get("model_id") or 1)
+    mid = _whole(p.get("model_id") or 1, "model_id")
+    ids, min_trade = _client_ids(p.get("client_ids")), _min_trade(p.get("min_trade_inr"))
     model = next((m for m in models if m["id"] == mid), models[0])
     all_syms = sorted(set(W.sample_symbols()) | {t["symbol"] for t in model["targets"]})
     quotes, pending, mo = _quotes(all_syms)
     book = W.compute_book(W.sample_data(quotes), quotes, pending=pending, market_open=mo, demo=True)
-    min_trade = float(p.get("min_trade_inr") or 2500.0)
-    return _do(WB.rebalance_book, book, model, quotes, p.get("client_ids"), max(100.0, min_trade))
+    return _do(WB.rebalance_book, book, model, quotes, ids, min_trade)
 
 
 # ── Advisor Decision Engine, Stress Test Lab & Portfolio MRI ────────────────
@@ -1057,7 +1114,7 @@ def wealth_advisor_stress(payload: dict = Body(default={}), authorization: Optio
     """Run Crash / Rally / Custom Sector Stress Test across the manager's book."""
     user = _manager(authorization)
     p = payload if isinstance(payload, dict) else {}
-    cid = int(p["client_id"]) if p.get("client_id") else None
+    cid = _whole(p["client_id"], "client_id") if p.get("client_id") else None
     return _do(WA.stress_test, _book(user["id"]), str(p.get("preset") or "crash_20"),
                p.get("custom_shocks"), cid)
 
@@ -1079,13 +1136,15 @@ def wealth_advisor_memo(payload: dict = Body(...), authorization: Optional[str] 
     """Draft a SEBI-safe 4-bullet Client Research Memo for any held stock or mutual fund."""
     user = _manager(authorization)
     p = payload if isinstance(payload, dict) else {}
-    sym = W.clean_symbol(p.get("symbol"))
+    if not p.get("symbol") or not isinstance(p.get("symbol"), str):
+        raise HTTPException(400, "Choose a stock or fund to write the memo for.")
+    sym = _do(W.clean_symbol, p["symbol"][:40])
     book = _book(user["id"])
     radar = _radar(book)
     dossier = next((d for d in radar["dossiers"] if d["symbol"] == sym), None)
     if not dossier:
         raise HTTPException(404, f"No active client holds {sym}.")
-    return WA.ai_research_memo(dossier, desk=book.get("desk"))
+    return WA.ai_research_memo(dossier, desk=book.get("desk"), desk_id=user["id"])
 
 
 @router.get("/wealth/demo/radar")
@@ -1096,7 +1155,7 @@ def wealth_demo_radar():
 @router.post("/wealth/demo/stress")
 def wealth_demo_stress(payload: dict = Body(default={})):
     p = payload if isinstance(payload, dict) else {}
-    cid = int(p["client_id"]) if p.get("client_id") else None
+    cid = _whole(p["client_id"], "client_id") if p.get("client_id") else None
     return _do(WA.stress_test, _demo_book(), str(p.get("preset") or "crash_20"),
                p.get("custom_shocks"), cid)
 

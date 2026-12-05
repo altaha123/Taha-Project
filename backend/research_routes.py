@@ -20,8 +20,8 @@ Routes
 
 ONLY THE OWNER WRITES
 Every /admin/research route needs ADMIN_KEY, in the X-Admin-Key header or as
-?key=, and is CLOSED when ADMIN_KEY is unset (unlike the older control
-switches in main.py, which stay open for a local run). The key is checked
+?key=, and is CLOSED when ADMIN_KEY is unset (as the control switches in
+main.py now are too). The key is checked
 before the body is read, so a request without it learns nothing about what
 the body should have been.
 """

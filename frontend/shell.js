@@ -377,6 +377,19 @@
     setTimeout(function () { navigate(sectionId, tabId, (tries || 0) + 1); }, 200);
   }
 
+  /* The row under a search used to read: Screen every company for "X", and
+     opened the screener with an empty editor. Only a line the screener can
+     run (it has a comparison in it) is promised to it now, and it is handed
+     over the way a shared screen is: in the address, #research/query/<query>,
+     which query.js reads and runs. Anything else just opens the screener. */
+  function isQuery(q) { return /[<>=]|\bcontains\b/i.test(String(q || '')); }
+  function openQuery(q) {
+    var h = '#research/query/' + encodeURIComponent(String(q || '').trim());
+    if (!document.getElementById('tab-screener')) { location.href = './' + h; return; }
+    if (location.hash === h) navigate('research', 'query');
+    else location.hash = h;
+  }
+
   function openStock(sym, from) {
     sym = String(sym || '').trim().toUpperCase();
     if (!sym) return;
@@ -1494,6 +1507,22 @@
     return out;
   }
 
+  /* The list failing once (a sleeping server, a dropped connection, or the
+     empty list the server sends when its own source is down) used to leave
+     the box without companies for the whole visit. It is asked for again the
+     next time the box is opened or typed in, after a pause that doubles up to
+     a minute so a server that is down is not hammered. */
+  var uniBusy = false, uniFails = 0, uniRetryAt = 0, onUniverse = null;
+  function universeFailed() {
+    uniBusy = false;
+    uniFails++;
+    uniRetryAt = Date.now() + Math.min(60000, 3000 * Math.pow(2, uniFails - 1));
+  }
+  function retryUniverse() {
+    if (uniBusy || !uniFails || (UNIVERSE && UNIVERSE.length) || Date.now() < uniRetryAt) return;
+    loadUniverse();
+  }
+
   function loadUniverse() {
     // Cached for a day. ~2,300 rows is far too much to refetch per keystroke,
     // and /universe already sets Cache-Control to say so.
@@ -1503,13 +1532,18 @@
         var o = JSON.parse(raw);
         if (o && o.day === new Date().toISOString().slice(0, 10) && o.rows && o.rows.length) {
           UNIVERSE = normalise(o.rows);
+          uniFails = 0;
           return;
         }
       }
     } catch (e) {}
     try { localStorage.removeItem('altaha-universe'); } catch (e) {}
+    uniBusy = true;
     get(UNI_PATH, 12000).then(function (d) {
       UNIVERSE = normalise((d && d.rows) || []);
+      if (UNIVERSE.length) { uniBusy = false; uniFails = 0; } else universeFailed();
+      // Whoever is typing sees the companies as soon as they arrive.
+      try { if (onUniverse) onUniverse(); } catch (e) {}
       // Used for this visit either way, but saved for the day only when the
       // server is at least as new as this page (see the note above UNI_KEY).
       if (!(d && d.v >= 4)) return;
@@ -1518,7 +1552,7 @@
           day: new Date().toISOString().slice(0, 10), rows: UNIVERSE
         }));
       } catch (e) {}
-    }).catch(function () { UNIVERSE = []; });
+    }).catch(function () { UNIVERSE = []; universeFailed(); });
   }
 
   /* Ranked, not merely filtered. An exact ticker has to outrank a company that
@@ -1638,7 +1672,8 @@
       }
       if (r.kind === 'screen') {
         return '<b class="' + cls + ' tool" role="option" data-i="' + i + '">' + svg('lens') +
-          '<span class="tl"><span class="tn">Screen every company for “' + esc(r.q) + '”</span>' +
+          '<span class="tl"><span class="tn">' + (isQuery(r.q) ? 'Run “' + esc(r.q) + '” in the screener'
+            : 'Open the screener') + '</span>' +
           '<span class="th">Ideas · Screener</span></span></b>';
       }
       return '<b class="' + cls + ' tool" role="option" data-i="' + i + '">' + svg(r.t.icon) +
@@ -1672,7 +1707,7 @@
         openStock(r.s, 'search');
       } else if (r.kind === 'screen') {
         if (window.AltahaTrack) window.AltahaTrack('search_screen', {});
-        navigate('research', 'query');
+        if (isQuery(r.q)) openQuery(r.q); else navigate('research', 'query');
       } else if (r.t.href) {
         remember({ kind: 'tool', id: r.id });
         location.href = r.t.href;
@@ -1691,8 +1726,11 @@
       paint();
     }
 
+    onUniverse = function () { if (document.activeElement === input && sel < 0) refresh(); };
+
     var missTimer = null, missReported = '';
     input.addEventListener('input', function () {
+      retryUniverse();
       refresh();
       if (missTimer) clearTimeout(missTimer);
       missTimer = setTimeout(function () {
@@ -1705,6 +1743,7 @@
     });
     input.addEventListener('focus', function () {
       document.body.classList.add('sh-searching');
+      retryUniverse();
       refresh();
     });
     input.addEventListener('keydown', function (e) {
@@ -1719,6 +1758,19 @@
         var first = rows.filter(function (r) { return r.kind === 'stock'; })[0] ||
                     rows.filter(function (r) { return r.kind === 'tool'; })[0];
         if (first) return pick(first);
+        // With no company list to match against (still loading, or the
+        // server did not answer), a typed symbol still opens. The stock
+        // page checks it and says so if there is no such company.
+        if (q && (!UNIVERSE || !UNIVERSE.length) && /^[A-Za-z0-9&.\-]{1,20}$/.test(q)) {
+          var typed = q;
+          ac.classList.remove('open');
+          input.blur();
+          input.value = '';
+          q = '';
+          return openStock(typed, 'search');
+        }
+        // A line the screener can run, with no company or tool by that name.
+        if (q && isQuery(q)) return pick({ kind: 'screen', q: q });
         if (q && live) return;
         if (q) openStock(q, 'search');
       } else if (e.key === 'Escape') { ac.classList.remove('open'); input.blur(); }
@@ -1865,7 +1917,11 @@
      /market is the authority, because it knows a holiday and a special
      session and a clock does not. The clock answers only when /market has
      not: before its first reply, when it fails, and when its last reply is
-     too old to stand for now (a tab left open across the close). */
+     too old to stand for now (a tab left open across the close).
+
+     The clock can say the market is trading, but not that these prices are
+     moving: only /market can. So with no fresh reply the tag never reads
+     Live; in session hours it reads Delayed, quiet, like Closed. */
 
   var TAPE = { status: null, at: 0 };
   var TAPE_FRESH_MS = 150000;      // two missed refreshes of the tape
@@ -1882,7 +1938,9 @@
 
   function tapeStatus() {
     var fresh = TAPE.status && Date.now() - TAPE.at < TAPE_FRESH_MS;
-    return fresh ? TAPE.status : sessionByClock();
+    if (fresh) return TAPE.status;
+    var s = sessionByClock();
+    return s === 'open' ? 'delayed' : s;
   }
 
   function paintTape() {
@@ -1890,13 +1948,14 @@
     var text = document.getElementById('sh-livetag-t');
     if (!tag || !text) return;
     var s = tapeStatus(), open = s === 'open';
-    var label = open ? 'Live' : s === 'pre' ? 'Pre-open' : 'Closed';
+    var label = open ? 'Live' : s === 'pre' ? 'Pre-open' : s === 'delayed' ? 'Delayed' : 'Closed';
     if (text.textContent !== label) text.textContent = label;
     tag.classList.toggle('is-off', !open);
-    tag.setAttribute('data-state', open ? 'open' : s === 'pre' ? 'pre' : 'closed');
+    tag.setAttribute('data-state', open ? 'open' : s === 'pre' || s === 'delayed' ? s : 'closed');
     var ticker = document.getElementById('sh-ticker');
     if (ticker) ticker.setAttribute('aria-label', open ? 'Live market prices'
       : s === 'pre' ? 'Market prices from the last close. The market has not opened yet'
+      : s === 'delayed' ? 'Market prices are not updating right now'
       : 'Market prices from the last close. The market is closed');
   }
 

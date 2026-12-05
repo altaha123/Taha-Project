@@ -12,6 +12,7 @@ that for some hours.
 """
 
 import datetime as dt
+import threading
 import time
 import pandas as pd
 import yfinance as yf
@@ -69,11 +70,20 @@ def _cget(k):
     return None
 
 
+_evict_lock = threading.Lock()
+
+
 def _cput(k, v, ttl=_TTL):
     if len(_CACHE) >= MAX_CACHE:
-        # drop the oldest third rather than growing without bound
-        for old in sorted(_CACHE, key=lambda x: _CACHE[x][0])[: MAX_CACHE // 3]:
-            _CACHE.pop(old, None)
+        # drop the oldest third rather than growing without bound.
+        # One thread at a time, and from a snapshot: the sort used to look
+        # each key up again in the live cache, so a second thread evicting
+        # at the same moment raised KeyError out of a price lookup.
+        with _evict_lock:
+            if len(_CACHE) >= MAX_CACHE:
+                aged = sorted(list(_CACHE.items()), key=lambda kv: kv[1][0])
+                for old, _hit in aged[: MAX_CACHE // 3]:
+                    _CACHE.pop(old, None)
     _CACHE[k] = (time.time(), v, ttl)
 
 

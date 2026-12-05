@@ -171,6 +171,61 @@ def test_a_bad_unsubscribe_link_says_so_without_erroring(main_mod, fresh):
     assert b"not valid" in page.body
 
 
+def _subscriber(main_mod, fresh):
+    token = sign_in(main_mod, fresh)
+    main_mod.save_my_portfolio({"holdings": [{"symbol": "INFY", "qty": 1}]},
+                               authorization=auth(token))
+    return A.user_for_session(token)["unsub_token"]
+
+
+def test_opening_the_unsubscribe_link_changes_nothing(main_mod, fresh):
+    """Mail scanners and link previews open every link in an email. When the
+    GET itself unsubscribed, they switched off people who never asked."""
+    unsub = _subscriber(main_mod, fresh)
+    for _ in range(3):
+        page = main_mod.unsubscribe(token=unsub)
+        assert page.status_code == 200
+    assert A.digest_recipients(), "a GET unsubscribed somebody"
+    # What it shows instead: one button that POSTs the same token back.
+    body = page.body.decode()
+    assert "Stop these emails" in body and "method='post'" in body
+    assert "action='?token=" + unsub + "&amp;page=1'" in body
+    assert "will not receive" not in body
+
+
+def test_the_button_on_the_page_unsubscribes_and_says_so(main_mod, fresh):
+    unsub = _subscriber(main_mod, fresh)
+    done = main_mod.unsubscribe_post(token=unsub, page="1")
+    assert done.status_code == 200
+    assert b"You will not receive any more daily emails" in done.body
+    assert A.digest_recipients() == []
+    bad = main_mod.unsubscribe_post(token="guessed", page="1")
+    assert bad.status_code == 200 and b"not valid" in bad.body
+
+
+def test_the_unsubscribe_page_escapes_what_it_is_given(main_mod, fresh, monkeypatch):
+    """The token comes from the URL and lands in the page."""
+    monkeypatch.setattr(main_mod, "_unsub_token_known", lambda t: True)
+    monkeypatch.setenv("SITE_URL", "https://x.test/'><script>alert(1)</script>")
+    page = main_mod.unsubscribe(token="a'><script>alert(2)</script>&x=\"y").body.decode()
+    assert "<script" not in page and "alert(2)" not in page
+    assert "action='?token=a%27%3E%3Cscript%3E" in page
+    assert "href='https://x.test/&#x27;&gt;&lt;script&gt;" in page
+
+
+def test_the_site_forwards_the_unsubscribe_link_to_the_api():
+    """Emails link to the SITE's /unsubscribe; the route lives on the API.
+    With no rewrite, every unsubscribe link in every email was a 404."""
+    import json
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "frontend", "vercel.json")) as f:
+        cfg = json.load(f)
+    hit = [r for r in cfg["rewrites"] if r["source"] == "/unsubscribe"]
+    assert len(hit) == 1
+    assert hit[0]["destination"].startswith("https://") \
+        and hit[0]["destination"].endswith("/unsubscribe")
+
+
 # ── The daily job ────────────────────────────────────────────────────────────
 
 IST = __import__("datetime").timezone(__import__("datetime").timedelta(hours=5, minutes=30))
@@ -195,6 +250,9 @@ def frame(closes, last_day):
 # Friday 20 November 2026, a trading day; the evening it should go out.
 SESSION = "2026-11-20"
 
+# The job is closed without an admin key, so every run below carries one.
+KEY = "test-admin-key"
+
 
 @pytest.fixture
 def one_subscriber(main_mod, fresh, monkeypatch):
@@ -211,8 +269,8 @@ def one_subscriber(main_mod, fresh, monkeypatch):
 
 
 def test_the_job_sends_one_email_per_subscriber(main_mod, fresh, one_subscriber, monkeypatch):
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
-    out = main_mod.run_daily_digest()
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
+    out = main_mod.run_daily_digest(x_admin_key=KEY)
     assert out["sent"] == 1 and out["failed"] == 0
     assert out["session"] == SESSION and out["due"] is True
     assert fresh[0]["to"] == "holder@example.com"
@@ -222,10 +280,12 @@ def test_the_job_sends_one_email_per_subscriber(main_mod, fresh, one_subscriber,
 
 def test_running_the_job_twice_does_not_mail_twice(main_mod, fresh, one_subscriber, monkeypatch):
     """Webhooks retry, schedulers double-fire, and a crashed job gets re-run."""
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
-    main_mod.run_daily_digest()
-    again = main_mod.run_daily_digest()
-    assert again["sent"] == 0 and again["skipped"] == 1
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
+    main_mod.run_daily_digest(x_admin_key=KEY)
+    again = main_mod.run_daily_digest(x_admin_key=KEY)
+    # Somebody already mailed for the session is left out of the list itself,
+    # so the second run finds nobody to send to (not one person to skip).
+    assert again["sent"] == 0 and again["failed"] == 0 and again["recipients"] == 0
     assert len(fresh) == 1
 
 
@@ -233,12 +293,12 @@ def test_a_holiday_run_does_not_repeat_the_last_session(main_mod, fresh,
                                                        one_subscriber, monkeypatch):
     """The market is shut, the job still fires, and the feed still ends on
     Friday's close. Nobody may be mailed Friday's numbers twice."""
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
-    first = main_mod.run_daily_digest()
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
+    first = main_mod.run_daily_digest(x_admin_key=KEY)
     assert first["sent"] == 1
 
     clock(main_mod, monkeypatch, "2026-11-23 17:45")   # same data, the next weekday
-    holiday = main_mod.run_daily_digest()
+    holiday = main_mod.run_daily_digest(x_admin_key=KEY)
     assert holiday["session"] is None and SESSION in holiday["reason"]
     assert holiday["sent"] == 0
     assert len(fresh) == 1
@@ -250,12 +310,12 @@ def test_a_run_after_midnight_mails_nobody(main_mod, fresh, one_subscriber, monk
     ended on the session BEFORE the one that had closed. That older session
     had not been mailed under its own date, so it was: Thursday's digest, on
     Saturday morning. A late run now says why it is not sending, and stops."""
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
     thursday = frame([100.0] * 60 + [100.0, 110.0], "2026-11-19")
     monkeypatch.setattr(main_mod, "resolve", lambda s: (s, None, thursday))
     clock(main_mod, monkeypatch, "2026-11-21 01:34")
 
-    out = main_mod.run_daily_digest()
+    out = main_mod.run_daily_digest(x_admin_key=KEY)
     assert out["session"] is None and out["due"] is False
     assert out["feed_date"] == "2026-11-19" and "2026-11-19" in out["reason"]
     assert out["sent"] == 0 and fresh == []
@@ -263,27 +323,27 @@ def test_a_run_after_midnight_mails_nobody(main_mod, fresh, one_subscriber, monk
     # The same hour with a feed that does still hold Friday: Friday is over.
     friday = frame([100.0] * 60 + [100.0, 110.0], SESSION)
     monkeypatch.setattr(main_mod, "resolve", lambda s: (s, None, friday))
-    assert main_mod.run_daily_digest()["sent"] == 0 and fresh == []
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["sent"] == 0 and fresh == []
 
 
 def test_a_run_before_the_evening_mails_nobody(main_mod, fresh, one_subscriber, monkeypatch):
     """A scheduler that fires early would otherwise mail a morning's prices
     as the day's, and mark everybody as done for the evening."""
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
     clock(main_mod, monkeypatch, SESSION + " 13:45")
-    assert main_mod.run_daily_digest()["sent"] == 0 and fresh == []
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["sent"] == 0 and fresh == []
     # Settled, but not yet the hour the email is promised for.
     clock(main_mod, monkeypatch, SESSION + " 17:00")
-    early = main_mod.run_daily_digest()
+    early = main_mod.run_daily_digest(x_admin_key=KEY)
     assert early["sent"] == 0 and "17:45" in early["reason"] and fresh == []
     clock(main_mod, monkeypatch, SESSION + " 17:45")
-    assert main_mod.run_daily_digest()["sent"] == 1
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["sent"] == 1
 
 
 def test_no_index_feed_does_not_cost_the_days_email(main_mod, fresh, one_subscriber, monkeypatch):
     """The index is one refused call away from missing. The weekday evening
     still goes out, without an index figure in it."""
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
     df = frame([100.0] * 60 + [100.0, 110.0], SESSION)
 
     def resolve(sym):
@@ -292,15 +352,15 @@ def test_no_index_feed_does_not_cost_the_days_email(main_mod, fresh, one_subscri
         return sym, None, df
     monkeypatch.setattr(main_mod, "resolve", resolve)
 
-    out = main_mod.run_daily_digest()
+    out = main_mod.run_daily_digest(x_admin_key=KEY)
     assert out["sent"] == 1 and out["session"] == SESSION and out["feed_date"] is None
     assert "NIFTY" not in fresh[0]["html"]
 
 
 def test_the_index_is_printed_only_beside_the_same_days_prices(main_mod, fresh,
                                                               one_subscriber, monkeypatch):
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
-    main_mod.run_daily_digest()
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
+    main_mod.run_daily_digest(x_admin_key=KEY)
     assert "NIFTY" in fresh[0]["html"], "same session: the comparison belongs in the email"
 
     # A holding whose history stops a session short (its quote did not
@@ -315,21 +375,21 @@ def test_the_index_is_printed_only_beside_the_same_days_prices(main_mod, fresh,
     stale = frame([100.0] * 60 + [100.0, 110.0], "2026-11-19")
     monkeypatch.setattr(main_mod, "resolve",
                         lambda s: (s, None, index if s.startswith("^") else stale))
-    out = main_mod.run_daily_digest()
+    out = main_mod.run_daily_digest(x_admin_key=KEY)
     assert out["sent"] == 1
     assert "NIFTY" not in fresh[0]["html"]
 
 
 def test_two_runs_at_once_send_once(main_mod, fresh, one_subscriber, monkeypatch):
     """The server's clock and the scheduled fallback can arrive together."""
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
     assert main_mod._digest_busy.acquire(blocking=False)
     try:
-        out = main_mod.run_daily_digest()
+        out = main_mod.run_daily_digest(x_admin_key=KEY)
         assert out.get("busy") is True and out["sent"] == 0 and fresh == []
     finally:
         main_mod._digest_busy.release()
-    assert main_mod.run_daily_digest()["sent"] == 1
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["sent"] == 1
 
 
 # ── The server's own clock ───────────────────────────────────────────────────
@@ -349,13 +409,14 @@ def test_the_clock_sends_at_the_hour_and_only_once(main_mod, fresh, one_subscrib
     assert status["done_today"] is True and status["at_ist"] == "17:45"
     assert status["last_due"]["sent"] == 1 and status["last_due"]["session"] == SESSION
     # The scheduled fallback, hours later, finds nothing left to do.
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
     clock(main_mod, monkeypatch, SESSION + " 20:10")
-    late = main_mod.run_daily_digest()
-    assert late["sent"] == 0 and late["skipped"] == 1 and len(fresh) == 1
+    late = main_mod.run_daily_digest(x_admin_key=KEY)
+    assert late["sent"] == 0 and late["failed"] == 0 and late["recipients"] == 0
+    assert len(fresh) == 1
     # A call that is turned away does not write over the record of the send.
     clock(main_mod, monkeypatch, "2026-11-21 01:34")
-    assert main_mod.run_daily_digest()["session"] is None
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["session"] is None
     status = main_mod._digest_clock_status()
     assert status["last_ask"]["due"] is False and status["last_due"]["session"] == SESSION
 
@@ -368,7 +429,8 @@ def test_a_restart_after_the_hour_still_sends(main_mod, fresh, one_subscriber, m
     # And a restart after the send (a fresh clock) mails nobody again.
     main_mod._digest_clock.update(day=None, tries=0, next_try=None, done=False)
     out = main_mod._digest_clock_tick()
-    assert out["sent"] == 0 and out["skipped"] == 1 and len(fresh) == 1
+    assert out["sent"] == 0 and out["failed"] == 0 and out["recipients"] == 0
+    assert len(fresh) == 1
 
 
 def test_the_clock_gives_up_on_a_day_with_no_session(main_mod, fresh, one_subscriber, monkeypatch):
@@ -428,11 +490,11 @@ def test_the_send_time_can_be_moved(main_mod, monkeypatch):
 
 
 def test_a_dry_run_sends_nothing(main_mod, fresh, one_subscriber, monkeypatch):
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
-    out = main_mod.run_daily_digest(dry_run=True)
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
+    out = main_mod.run_daily_digest(x_admin_key=KEY, dry_run=True)
     assert out["sent"] == 1 and fresh == []
     # And having counted nobody as mailed, a real run still goes out.
-    assert main_mod.run_daily_digest()["sent"] == 1
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["sent"] == 1
 
 
 def test_the_job_is_guarded_by_the_admin_key(main_mod, fresh, one_subscriber, monkeypatch):
@@ -444,21 +506,33 @@ def test_the_job_is_guarded_by_the_admin_key(main_mod, fresh, one_subscriber, mo
     assert main_mod.run_daily_digest(x_admin_key="s3cret")["sent"] == 1
 
 
-def test_somebody_who_opted_out_is_not_mailed(main_mod, fresh, one_subscriber, monkeypatch):
+def test_the_job_is_closed_when_no_admin_key_is_set(main_mod, fresh, one_subscriber, monkeypatch):
+    """A deploy that lost ADMIN_KEY used to leave the job open to anybody."""
+    from fastapi import HTTPException
     monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    for given in ({}, {"x_admin_key": ""}, {"x_admin_key": "anything"}, {"key": "x"}):
+        with pytest.raises(HTTPException) as e:
+            main_mod.run_daily_digest(**given)
+        assert e.value.status_code == 403
+        assert "ADMIN_KEY is not set" in e.value.detail
+    assert fresh == []
+
+
+def test_somebody_who_opted_out_is_not_mailed(main_mod, fresh, one_subscriber, monkeypatch):
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
     A.unsubscribe_by_token(A.user_for_session(one_subscriber)["unsub_token"])
-    assert main_mod.run_daily_digest()["recipients"] == 0
+    assert main_mod.run_daily_digest(x_admin_key=KEY)["recipients"] == 0
     assert fresh == []
 
 
 def test_a_broken_symbol_fails_one_email_not_the_run(main_mod, fresh, one_subscriber, monkeypatch):
-    monkeypatch.setattr(main_mod, "ADMIN_KEY", "")
+    monkeypatch.setattr(main_mod, "ADMIN_KEY", KEY)
 
     def boom(_):
         raise RuntimeError("provider down")
     monkeypatch.setattr(main_mod, "resolve", boom)
 
-    out = main_mod.run_daily_digest()
+    out = main_mod.run_daily_digest(x_admin_key=KEY)
     assert out["sent"] == 0
     assert fresh == []
     # Nothing was recorded as delivered, so tomorrow's run tries again.

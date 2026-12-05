@@ -28,7 +28,10 @@ function probe(){
   window.__boot={frames:[],covered:0,ended:null};
   function frame(){
     var b=document.body;
-    if(b){
+    /* The parser can stop for a frame right after <body> opens, before the
+       cover (its first child) is read in. An empty body shows nothing, so
+       there is nothing to judge yet. */
+    if(b&&b.firstElementChild){
       var cover=document.getElementById('sh-bootcover');
       var up=!!cover&&getComputedStyle(cover).display!=='none'&&getComputedStyle(cover).visibility!=='hidden';
       if(up){

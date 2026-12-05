@@ -56,9 +56,13 @@ Environment (unchanged):
                               facts: the older facts-only card
 """
 
+import collections
+import datetime as dt
 import hashlib
 import html
 import os
+import re
+import threading
 import time
 
 import requests
@@ -132,11 +136,12 @@ def public_full() -> bool:
     return bool(TG_PUBLIC) and TG_PUBLIC_STYLE != "facts"
 
 
-def send_group(text: str) -> bool:
-    """One message to the group, as it is. False when no group is set."""
+def send_group(text: str, background: bool = False) -> bool:
+    """One message to the group, as it is. False when no group is set.
+    background=True hands it to the sender thread (see _send)."""
     if not TG_PUBLIC or not text:
         return False
-    ok, _detail = _post(TG_PUBLIC, text)
+    ok, _detail = _send(TG_PUBLIC, text, background=background)
     return ok
 
 
@@ -778,14 +783,67 @@ def send_wow(r) -> bool:
 # Transport
 # ---------------------------------------------------------------------------
 
+_mark_lock = threading.Lock()
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+
+
+def _ist_now():
+    return dt.datetime.now(IST)
+
+
 def _mark(ok, detail):
-    day = time.strftime("%Y-%m-%d")
-    if _LAST["day"] != day:
-        _LAST.update({"day": day, "sent_today": 0, "failed_today": 0})
-    _LAST["ok"] = ok
-    _LAST["at"] = time.strftime("%H:%M:%S")
-    _LAST["detail"] = detail
-    _LAST["sent_today" if ok else "failed_today"] += 1
+    # Under a lock: the sender thread and a caller's own thread both count.
+    with _mark_lock:
+        # "Today" is the Indian day. On the server's UTC date the counts
+        # turned over at 05:30 IST, not at midnight.
+        day = _ist_now().strftime("%Y-%m-%d")
+        if _LAST["day"] != day:
+            _LAST.update({"day": day, "sent_today": 0, "failed_today": 0})
+        _LAST["ok"] = ok
+        _LAST["at"] = time.strftime("%H:%M:%S")
+        _LAST["detail"] = detail
+        _LAST["sent_today" if ok else "failed_today"] += 1
+
+
+TG_LIMIT = 4000
+_TAG = re.compile(r"<(/?)([A-Za-z][A-Za-z0-9-]*)[^<>]*>")
+
+
+def _clip(text, limit=None):
+    """
+    The message as Telegram will take it: whole when it fits, otherwise cut
+    at a place that still parses.
+
+    This used to be text[:4000], wherever that fell. A cut through the middle
+    of "<b>" or "&amp;", or one that left a tag open, is refused by Telegram
+    as malformed, and the retry then sent the card as raw markup. The cut now
+    backs off to before a half tag or half entity and closes what is open.
+    """
+    limit = limit or TG_LIMIT
+    if len(text) <= limit:
+        return text
+    room, cut, tail = limit, "", ""
+    for _ in range(4):
+        cut = text[:room]
+        lt = cut.rfind("<")
+        if lt > cut.rfind(">") and len(cut) - lt < 512:         # half a tag
+            cut = cut[:lt]
+        amp = cut.rfind("&")
+        if amp != -1 and len(cut) - amp <= 10 and ";" not in cut[amp:]:
+            cut = cut[:amp]                                     # half an entity
+        opened = []
+        for m in _TAG.finditer(cut):
+            name = m.group(2).lower()
+            if not m.group(1):
+                opened.append(name)
+            elif name in opened:
+                while opened.pop() != name:
+                    pass
+        tail = "".join(f"</{t}>" for t in reversed(opened))
+        if len(cut) + len(tail) <= limit:
+            break
+        room = limit - len(tail)                                # room for the closing tags
+    return cut + tail
 
 
 def _post(chat_id: str, text: str, html_mode: bool = True):
@@ -800,7 +858,7 @@ def _post(chat_id: str, text: str, html_mode: bool = True):
         return False, "chat id not set on the server"
 
     url = f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage"
-    base = {"chat_id": chat_id, "text": text[:4000], "disable_web_page_preview": True}
+    base = {"chat_id": chat_id, "text": _clip(text), "disable_web_page_preview": True}
 
     for attempt in range(1, MAX_ATTEMPTS + 1):
         payload = dict(base, parse_mode="HTML") if html_mode else base
@@ -845,23 +903,112 @@ def _post(chat_id: str, text: str, html_mode: bool = True):
     return False, "exhausted attempts"
 
 
+# ---------------------------------------------------------------------------
+# Sending off the caller's thread
+#
+# One send can wait on Telegram for up to half a minute a try, three tries.
+# The intraday scanner used to make that wait inside its pass, so one slow
+# message held up the 20-second quote loop and every call behind it. A caller
+# that passes background=True hands the message to ONE sender thread instead
+# and gets its own thread back at once. One thread and one queue, so messages
+# still reach Telegram in the order they were handed over. Without the flag
+# a send is made before the call returns, as it always was.
+# ---------------------------------------------------------------------------
+
+OUTBOX_MAX = 200                    # waiting messages; beyond it the oldest goes
+_outbox = collections.deque()
+_outbox_cv = threading.Condition()
+_sender = {"thread": None, "busy": False}
+
+
+def _send_loop():
+    while True:
+        with _outbox_cv:
+            while not _outbox:
+                _sender["busy"] = False
+                _outbox_cv.notify_all()             # whoever is waiting in flush()
+                _outbox_cv.wait()
+            fn, args = _outbox.popleft()
+            _sender["busy"] = True
+        try:
+            fn(*args)
+        except Exception as e:                      # one bad message must not end the thread
+            print(f"[alerts] background send failed: {type(e).__name__}: {str(e)[:160]}",
+                  flush=True)
+
+
+def _queue(fn, *args) -> bool:
+    """Hand one send to the sender thread. False when it could not be (no
+    thread to be had): the caller then sends it itself."""
+    dropped = []
+    with _outbox_cv:
+        while len(_outbox) >= max(1, OUTBOX_MAX):
+            dropped.append(_outbox.popleft())
+            print("[alerts] send queue full: the oldest waiting message was dropped",
+                  flush=True)
+        _outbox.append((fn, args))
+        t = _sender["thread"]
+        if t is None or not t.is_alive():
+            try:
+                t = threading.Thread(target=_send_loop, daemon=True, name="altaha-telegram")
+                t.start()
+                _sender["thread"] = t
+            except Exception:
+                _outbox.pop()
+                return False
+        _outbox_cv.notify_all()
+    for old_fn, old_args in dropped:
+        if old_fn is _send and old_args[2]:         # a counted message: it did not arrive
+            _mark(False, "dropped: the send queue was full")
+    return True
+
+
+def flush(timeout: float = 10.0) -> bool:
+    """Wait until the sender thread has nothing left to send. True when it
+    has emptied the queue, False when `timeout` seconds were not enough."""
+    end = time.monotonic() + timeout
+    with _outbox_cv:
+        while _outbox or _sender["busy"]:
+            left = end - time.monotonic()
+            if left <= 0:
+                return False
+            _outbox_cv.wait(left)
+    return True
+
+
+def _send(chat_id, text, mark=False, background=False):
+    """
+    One Telegram message, now or through the sender thread. `mark` records
+    the outcome in the delivery counts. Returns (ok, detail); a queued
+    message answers (True, "queued") and its real outcome is recorded when
+    the sender thread has it. With no token or chat there is nothing to wait
+    for, so the refusal is returned at once either way.
+    """
+    if background and TG_TOKEN and chat_id and _queue(_send, chat_id, text, mark):
+        return True, "queued"
+    ok, detail = _post(chat_id, text)
+    if mark:
+        _mark(ok, detail)
+    return ok, detail
+
+
 def send_telegram(text: str):
     ok, detail = _post(TG_CHAT, text)
     _mark(ok, detail)
     return ok, detail
 
 
-def send_plain(text: str) -> bool:
+def send_plain(text: str, background: bool = False) -> bool:
     """Heartbeats and summaries. Accepts pre-formatted HTML from the
-    format_day_* helpers, or bare text, which is escaped."""
+    format_day_* helpers, or bare text, which is escaped. background=True
+    hands it to the sender thread (see _send) and returns True for queued."""
     body = text if "<" in text and ">" in text else _e(text)
-    ok, detail = _post(TG_CHAT, body)
-    _mark(ok, detail)
+    ok, _detail = _send(TG_CHAT, body, mark=True, background=background)
     return ok
 
 
 def send_batch(rows: list, index_pct=None, total_today=None, clock=None,
-               public_rows=None) -> bool:
+               public_rows=None, background: bool = False) -> bool:
     """
     One digest to the private feed; facts-only lines to the public channel.
 
@@ -870,6 +1017,10 @@ def send_batch(rows: list, index_pct=None, total_today=None, clock=None,
     when both lanes called it, or when the private chat got only a short
     "Select confirms" line. It may hold rows the digest does not. Returns
     whether a private digest went out.
+
+    background=True words every message here and now, then hands them to
+    the sender thread in this same order (see _send); it then returns
+    whether a private digest was queued.
     """
     rows = list(rows or [])
     public = rows if public_rows is None else list(public_rows)
@@ -888,21 +1039,22 @@ def send_batch(rows: list, index_pct=None, total_today=None, clock=None,
             return True
         _LAST["last_hash"] = h
 
-        ok, detail = _post(TG_CHAT, text)
-        _mark(ok, detail)
+        ok, _detail = _send(TG_CHAT, text, mark=True, background=background)
 
     if TG_PUBLIC and public:
         if public_full():
             # The group reads exactly what the owner's chat reads: the same
             # digest, built by the same function, one message per pass.
-            _post(TG_PUBLIC, format_digest(public, index_pct=index_pct,
-                                           total_today=total_today, clock=clock))
+            _send(TG_PUBLIC, format_digest(public, index_pct=index_pct,
+                                           total_today=total_today, clock=clock),
+                  background=background)
         else:
             for a in public[:5]:
-                _post(TG_PUBLIC, format_public(a))
+                _send(TG_PUBLIC, format_public(a), background=background)
     if WA_TOKEN:
         for a in rows[:3]:
-            send_whatsapp(a)
+            if not (background and _queue(send_whatsapp, a)):
+                send_whatsapp(a)
     return ok
 
 
@@ -925,6 +1077,7 @@ def health() -> dict:
         "last_detail": _LAST["detail"],
         "sent_today": _LAST["sent_today"],
         "failed_today": _LAST["failed_today"],
+        "queued": len(_outbox),         # handed over, not yet with Telegram
     }
 
 

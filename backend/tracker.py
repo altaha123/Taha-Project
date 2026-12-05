@@ -141,6 +141,7 @@ def _is_pick(setup_key):
     return str(setup_key or "").startswith("pick_")
 
 _lock = threading.Lock()
+_load_lock = threading.Lock()
 _cache = {"rows": None}
 _bench_cache = {"day": None, "df": None}
 
@@ -152,14 +153,20 @@ _bench_cache = {"day": None, "df": None}
 def _load():
     if _cache["rows"] is not None:
         return _cache["rows"]
-    rows = []
-    if os.path.exists(TRACK_FILE):
-        try:
-            with open(TRACK_FILE) as f:
-                rows = json.load(f)
-        except Exception:
-            rows = []
-    _cache["rows"] = rows
+    # One reader at a time on a cold start. Two requests that both found the
+    # cache empty each built their own list, and the one stored second threw
+    # away whatever the other had already appended to its own.
+    with _load_lock:
+        if _cache["rows"] is not None:
+            return _cache["rows"]
+        rows = []
+        if os.path.exists(TRACK_FILE):
+            try:
+                with open(TRACK_FILE) as f:
+                    rows = json.load(f)
+            except Exception:
+                rows = []
+        _cache["rows"] = rows
     return rows
 
 
@@ -176,6 +183,11 @@ def _save():
     then moved into place with os.replace(), which is atomic on every OS we
     run on. At no point does a partially-written file exist under the real
     name: either the old ledger is intact, or the new one is complete.
+
+    Returns True when the ledger is on disk. It still never raises, but a
+    write that fails (a full disk, a missing directory) is now printed and
+    reported: it used to pass in silence, and the rows it lost were only
+    missed after the next restart.
     """
     rows = _cache["rows"] or []
     tmp = f"{TRACK_FILE}.{os.getpid()}.tmp"
@@ -185,16 +197,26 @@ def _save():
             f.flush()
             os.fsync(f.fileno())      # force to disk before the swap
         os.replace(tmp, TRACK_FILE)   # atomic
-    except Exception:
+        return True
+    except Exception as e:
+        print(f"[tracker] save failed: {type(e).__name__}: {str(e)[:200]}", flush=True)
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
         except Exception:
             pass
+        return False
+
+
+def _ist_date():
+    # The Indian calendar day. The server runs on UTC, where "today" is still
+    # yesterday until 05:30 IST: an idea added before then was dated a day
+    # early, a day on which the market had not yet traded its entry.
+    return dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date()
 
 
 def _today():
-    return dt.date.today().isoformat()
+    return _ist_date().isoformat()
 
 
 def _now_iso():
@@ -203,7 +225,7 @@ def _now_iso():
 
 def _days_since(iso):
     try:
-        return (dt.date.today() - dt.date.fromisoformat(iso)).days
+        return (_ist_date() - dt.date.fromisoformat(iso)).days
     except Exception:
         return 0
 
@@ -215,7 +237,8 @@ def _days_since(iso):
 def add(row: dict, source: str = "manual", force: bool = False,
         defer_save: bool = False) -> dict:
     """
-    Record one idea. Returns {"added": bool, "reason": str}.
+    Record one idea. Returns {"added": bool, "reason": str}, and
+    "saved": bool whenever this call wrote the ledger itself.
 
     The price is snapshotted at add time and never rewritten. An entry price
     that drifts is the single easiest way to accidentally flatter a record.
@@ -227,6 +250,14 @@ def add(row: dict, source: str = "manual", force: bool = False,
     re-reads the latest close and anchors there, keeping the scan's number
     alongside it as scan_price. If the feed is down the scan price is used and
     the row says so, rather than refusing the add.
+
+    BUGFIX: the duplicate check and the append ran outside the lock, with the
+    price fetch (a network call) between them. A remove or purge landing in
+    that gap swapped the ledger for a new list, so the row was appended to
+    the old one and lost while the caller was told "tracked"; two quick
+    clicks both passed the check and made two rows with one id. The price is
+    still fetched outside the lock, and the check is run again, with the
+    append, under it.
     """
     if source == "auto" and not AUTOTRACK and not force:
         return {"added": False, "reason": "automatic recording is off (AUTOTRACK=0)"}
@@ -242,27 +273,36 @@ def add(row: dict, source: str = "manual", force: bool = False,
         return {"added": False, "reason": "no price to anchor the record"}
 
     key = row.get("setup_key") or "unclassified"
-    rows = _load()
-    for r in rows:
-        if (r["symbol"] == sym and r.get("setup_key") == key
-                and _days_since(r["added_on"]) < DEDUPE_DAYS
-                and r.get("status") == "LIVE"):
-            # Pressing "Add to tracker" on something the scanner had already
-            # recorded automatically used to hit this branch and do nothing
-            # visible — the button said "already tracked" and the row never
-            # appeared in your list, because your list only shows manual rows.
-            # A deliberate click now promotes the existing row to yours and
-            # keeps its original entry price, so the record stays honest.
-            if source == "manual" and (r.get("source") or "auto") != "manual":
-                with _lock:
+
+    def _existing():
+        # The answer when this setup is already tracked, else None. Called
+        # with _lock held, on the ledger as it is at that moment.
+        for r in _load():
+            if (r["symbol"] == sym and r.get("setup_key") == key
+                    and _days_since(r["added_on"]) < DEDUPE_DAYS
+                    and r.get("status") == "LIVE"):
+                # Pressing "Add to tracker" on something the scanner had already
+                # recorded automatically used to hit this branch and do nothing
+                # visible — the button said "already tracked" and the row never
+                # appeared in your list, because your list only shows manual rows.
+                # A deliberate click now promotes the existing row to yours and
+                # keeps its original entry price, so the record stays honest.
+                if source == "manual" and (r.get("source") or "auto") != "manual":
                     r["source"] = "manual"
                     r["promoted_on"] = _today()
+                    out = {"added": True, "reason": "added to your tracker",
+                           "id": r["id"], "promoted": True}
                     if not defer_save:
-                        _save()
-                return {"added": True, "reason": "added to your tracker",
-                        "id": r["id"], "promoted": True}
-            return {"added": False, "reason": f"already tracking this setup on {sym}",
-                    "id": r["id"], "already": True}
+                        out["saved"] = _save()
+                    return out
+                return {"added": False, "reason": f"already tracking this setup on {sym}",
+                        "id": r["id"], "already": True}
+        return None
+
+    with _lock:
+        dup = _existing()
+    if dup:
+        return dup
 
     # Anchor a hand-picked idea on today's price, not on the cached scan's.
     scan_price, price_source = price, "scan price"
@@ -317,11 +357,18 @@ def add(row: dict, source: str = "manual", force: bool = False,
         "target_hit": None, "stop_hit": None, "outcome": "OPEN",
     }
     with _lock:
-        rows.append(rec)
-        if not defer_save:
-            _save()
-    return {"added": True, "reason": "tracked", "id": rec["id"],
-            "added_price": rec["added_price"], "price_source": price_source}
+        # Again, now that the price is in: another click, a remove or a purge
+        # may have changed the ledger while the feed was being read.
+        dup = _existing()
+        if dup:
+            return dup
+        _load().append(rec)
+        saved = None if defer_save else _save()
+    out = {"added": True, "reason": "tracked", "id": rec["id"],
+           "added_price": rec["added_price"], "price_source": price_source}
+    if saved is not None:
+        out["saved"] = saved       # False: held in memory, not on disk
+    return out
 
 
 def add_many(rows: list, source: str = "auto", force: bool = False) -> dict:
@@ -342,20 +389,23 @@ def add_many(rows: list, source: str = "auto", force: bool = False) -> dict:
         else:
             skipped += 1
             reasons[res["reason"]] = reasons.get(res["reason"], 0) + 1
+    saved = True
     if added or skipped:
         with _lock:
-            _save()
+            saved = _save()
     return {"added": added, "skipped": skipped, "skipped_because": reasons,
-            "total_tracked": len(_load())}
+            "total_tracked": len(_load()), "saved": saved}
 
 
 def remove(idea_id: str) -> dict:
-    rows = _load()
     with _lock:
+        rows = _load()
         before = len(rows)
-        _cache["rows"] = [r for r in rows if r["id"] != idea_id]
+        # In place, never a new list: anything already holding the ledger
+        # (an add, a marking pass) must go on seeing the one that is saved.
+        rows[:] = [r for r in rows if r["id"] != idea_id]
         _save()
-    return {"removed": before - len(_cache["rows"])}
+        return {"removed": before - len(rows)}
 
 
 # ---------------------------------------------------------------------------
@@ -456,15 +506,17 @@ def _dated_index(df):
         return None
 
 
-def _window(df, since_iso):
-    """Rows on or after the idea date. Returns None when the date is missing."""
+def _window(df, since_iso, after=False):
+    """Rows on or after the idea date; with after=True, only rows strictly
+    after it. Returns None when the date is missing."""
     if df is None or df.empty:
         return None
     idx = _dated_index(df)
     if idx is None:
         return None
     try:
-        sub = df[idx >= pd.Timestamp(since_iso).normalize()]
+        day = pd.Timestamp(since_iso).normalize()
+        sub = df[idx > day] if after else df[idx >= day]
         return sub if len(sub) else None
     except Exception:
         return None
@@ -632,7 +684,12 @@ def update_one(rec):
     rec["last_price"] = round(last, 2)
     rec["return_pct"] = round((last - entry) / entry * 100, 2)
 
-    win = _window(df, rec["added_on"])
+    # BUGFIX: this window used to start ON the add day. The entry is that
+    # day's close, so the day's earlier high and low are before the entry,
+    # not after it: an idea added after a 94-109 day with a 108 target and a
+    # 95 stop was stamped TARGET or STOP the moment it was recorded. Best,
+    # worst, target and stop now read only the sessions after the add day.
+    win = _window(df, rec["added_on"], after=True)
     if win is None or win.empty:
         if _dated_index(df) is None:
             # No usable dates: the return above is still correct, the
@@ -641,7 +698,7 @@ def update_one(rec):
             rec["max_gain_pct"] = None
             rec["max_drawdown_pct"] = None
         else:
-            # Added today, before the session's bar exists.
+            # No session after the add day yet: nothing to measure a path on.
             rec["max_gain_pct"] = max(rec["return_pct"], 0.0)
             rec["max_drawdown_pct"] = min(rec["return_pct"], 0.0)
     else:
@@ -782,12 +839,12 @@ def purge(source: str = "auto") -> dict:
     automatic rows but leaves the sixty already sitting there, and deleting
     them one at a time is not a reasonable ask.
     """
-    rows = _load()
     with _lock:
+        rows = _load()
         before = len(rows)
-        _cache["rows"] = [r for r in rows if (r.get("source") or "auto") != source]
+        rows[:] = [r for r in rows if (r.get("source") or "auto") != source]   # in place, as remove()
         _save()
-    return {"removed": before - len(_cache["rows"]), "remaining": len(_cache["rows"])}
+        return {"removed": before - len(rows), "remaining": len(rows)}
 
 
 # ---------------------------------------------------------------------------

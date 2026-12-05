@@ -76,6 +76,7 @@ so the nightly backup already covers it.
 from __future__ import annotations
 
 import contextlib
+import csv
 import datetime as dt
 import json
 import math
@@ -317,6 +318,9 @@ def _conn():
             ("wm_clients", "portal_hidden", "INTEGER NOT NULL DEFAULT 0"),
             ("wm_clients", "portal_accepted", "INTEGER NOT NULL DEFAULT 0"),
             ("wm_desks", "branding", "TEXT"),
+            # The name a browser gave one request to add entries, so the same
+            # request arriving twice is written once (see add_events).
+            ("wm_events", "idem_key", "TEXT"),
         ):
             try:
                 with conn:
@@ -607,6 +611,14 @@ def delete_desk(user_id: int) -> dict:
     with conn:
         for table in ("wm_events", "wm_settlements", "wm_recs", "wm_prices", "wm_clients", "wm_desks"):
             counts[table] = conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,)).rowcount
+        # The desk's invoices and model portfolios go with it. wealth_billing
+        # makes these tables on first use, so an older database may lack them.
+        for table in ("wm_invoices", "wm_models"):
+            try:
+                counts[table] = conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,)).rowcount
+            except Exception as e:
+                if "no such table" not in str(e).lower():
+                    raise
         wealth_share.forget_desk(conn, user_id)
     return counts
 
@@ -1140,6 +1152,45 @@ def price_at(quote: dict, on: str):
     return best
 
 
+def _ledger_splits(events) -> dict:
+    """{SYMBOL: [(date, factor), ...]}: the bonuses and splits the ledger records."""
+    out = {}
+    for e in events:
+        if e.get("kind") == "split" and e.get("symbol") and _num(e.get("qty")):
+            out.setdefault(e["symbol"], []).append((e["on_date"], float(e["qty"])))
+    return out
+
+
+def _as_traded(quote: dict, splits, on: str) -> float:
+    """What a close from the quote's history is multiplied by to give the
+    price that traded on `on`.
+
+    The history is adjusted for bonuses and splits: after a 1:1 bonus every
+    earlier close is halved. The ledger walked to an earlier day holds the
+    shares as they were then, so that day's value needs the price as it was
+    then: the adjusted close times every factor the ledger records after it.
+    A factor is used only where the closes show no step of its own size on
+    its day (so they are adjusted); where that cannot be told, or the closes
+    do step, the close is left as it is."""
+    f = 1.0
+    if not splits or not quote:
+        return f
+    series = [(d, float(c)) for d, c in zip(quote.get("spark_dates") or [], quote.get("spark") or [])
+              if _num(c) and float(c) > 0]
+    for day, factor in splits:
+        if day <= on or factor <= 0:
+            continue
+        before = [c for d, c in series if d < day]
+        after = [c for d, c in series if d >= day]
+        if not before or not after:
+            continue
+        step = after[0] / before[-1]
+        if abs(math.log(step * factor)) < abs(math.log(step)):
+            continue                          # the closes are the prices that traded
+        f *= factor
+    return f
+
+
 def _manual_prices(conn, user_id: int) -> dict:
     return {r["symbol"]: {"price": r["price"], "as_of": r["as_of"]}
             for r in conn.execute("SELECT * FROM wm_prices WHERE user_id=?", (user_id,))}
@@ -1173,19 +1224,27 @@ def _rec_row(conn, user_id, rec_id):
     return r
 
 
-def add_events(user_id: int, client_id, raws: list) -> dict:
+_IDEM_RE = re.compile(r"^[A-Za-z0-9._:\-]{8,64}$")
+
+
+def add_events(user_id: int, client_id, raws: list, idem_key=None) -> dict:
     """Add one or many events to a client's ledger. All or nothing: the whole
     ledger is replayed with them first, so a sale of shares that were never
-    bought is refused with the reason, and nothing is half-written."""
+    bought is refused with the reason, and nothing is half-written.
+
+    `idem_key` is the caller's name for this one request (8-64 letters,
+    digits, . _ : -). A request that arrives again under a name this client's
+    ledger already holds writes nothing and answers with the first one's
+    entries: a retry after a dropped connection must not double a trade."""
     if not isinstance(raws, list) or not raws:
         raise ValueError("Send at least one entry.")
     if len(raws) > MAX_IMPORT:
         raise ValueError(f"At most {MAX_IMPORT} entries at a time.")
+    key = str(idem_key).strip() if idem_key not in (None, "") else None
+    if key is not None and not _IDEM_RE.match(key):
+        raise ValueError("This request has no usable reference. Reload the page and try again.")
     conn = _conn()
     row = _client_row(conn, user_id, client_id)
-    have = _events_for(conn, user_id, row["id"])
-    if len(have) + len(raws) > MAX_EVENTS:
-        raise ValueError(f"A client's ledger holds up to {MAX_EVENTS} entries.")
     new = []
     for i, raw in enumerate(raws):
         try:
@@ -1199,17 +1258,28 @@ def add_events(user_id: int, client_id, raws: list) -> dict:
             if ev["rec_price"] is None:
                 ev["rec_price"] = rec["price"]
         new.append(ev)
-    trial = have + [dict(ev, id=10 ** 12 + i) for i, ev in enumerate(new)]
-    validate_ledger(trial)
     now = _now_iso()
     ids = []
-    with conn:
+    # One write lock from reading the ledger to writing it. The ledger used to
+    # be read and checked before the lock was taken, so two requests at once
+    # could each pass against the same ledger and both be written.
+    with _tx_immediate(conn):
+        if key:
+            seen = [r["id"] for r in conn.execute(
+                "SELECT id FROM wm_events WHERE user_id=? AND client_id=? AND idem_key=? ORDER BY id",
+                (user_id, row["id"], key))]
+            if seen:
+                return {"ids": seen, "added": 0, "warning": None, "duplicate": True}
+        have = _events_for(conn, user_id, row["id"])
+        if len(have) + len(new) > MAX_EVENTS:
+            raise ValueError(f"A client's ledger holds up to {MAX_EVENTS} entries.")
+        validate_ledger(have + [dict(ev, id=10 ** 12 + i) for i, ev in enumerate(new)])
         for ev in new:
             cur = conn.execute(
                 "INSERT INTO wm_events(user_id, client_id, kind, symbol, qty, price, amount, charges, "
-                "rec_id, rec_price, on_date, note, created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "rec_id, rec_price, on_date, note, created_at, idem_key) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (user_id, row["id"], ev["kind"], ev["symbol"], ev["qty"], ev["price"], ev["amount"],
-                 ev["charges"], ev["rec_id"], ev["rec_price"], ev["on_date"], ev["note"], now))
+                 ev["charges"], ev["rec_id"], ev["rec_price"], ev["on_date"], ev["note"], now, key))
             ids.append(cur.lastrowid)
     settled = conn.execute("SELECT MAX(period_end) AS m FROM wm_settlements WHERE client_id=? AND user_id=?",
                            (row["id"], user_id)).fetchone()["m"]
@@ -1675,6 +1745,8 @@ _HEAD = {"symbol": "symbol", "stock": "symbol", "scrip": "symbol", "ticker": "sy
          "rec": "rec_price", "rec price": "rec_price", "recommended": "rec_price",
          "recommended price": "rec_price", "reco": "rec_price", "reco price": "rec_price",
          "side": "kind", "type": "kind", "action": "kind", "charges": "charges", "brokerage": "charges"}
+_SELL_WORDS = ("sell", "sold", "s", "sale")
+_BUY_WORDS = ("buy", "bought", "b", "purchase")
 
 
 def parse_import(text: str, default_date: str = None) -> list:
@@ -1689,26 +1761,52 @@ def parse_import(text: str, default_date: str = None) -> list:
     sep = "\t" if "\t" in lines[0] else (";" if lines[0].count(";") > lines[0].count(",") else ",")
 
     def cells(l):
-        return [c.strip().strip('"').strip() for c in l.split(sep)]
+        # Read as a spreadsheet writes it: a quoted cell keeps its commas, so
+        # "3,500.50" is one price and not a price of 3 with 500.50 left over.
+        row = next(csv.reader([l], delimiter=sep, skipinitialspace=True), [])
+        return [c.strip().strip('"').strip() for c in row]
 
     first = [c.lower() for c in cells(lines[0])]
     cols = None
-    if any(c in _HEAD for c in first) and not any(re.match(r"^[\d.,₹]+$", c) for c in first[1:3] if c):
+    headed = any(c in _HEAD for c in first) and not any(re.match(r"^[\d.,₹]+$", c) for c in first[1:3] if c)
+    if headed:
         cols = [_HEAD.get(c) for c in first]
         lines = lines[1:]
     else:
         cols = ["symbol", "qty", "price", "date", "rec_price"]
     if "symbol" not in cols or "qty" not in cols or "price" not in cols:
         raise ValueError("The header needs symbol, quantity and price columns.")
+    rows = [cells(l) for l in lines]
+    if headed:
+        # "Type" in a broker's holdings file is usually the kind of instrument
+        # (Equity, EQ, Stock, CNC), not the side of a trade. When not one row
+        # under it says buy or sell, the column is left out and every row is
+        # a buy, as with no such column. Side and Action are never doubted.
+        for i, head in enumerate(first):
+            if head == "type" and not any(
+                    v[i].lower() in _SELL_WORDS + _BUY_WORDS for v in rows if i < len(v)):
+                cols[i] = None
     out = []
-    for n, l in enumerate(lines, start=1):
-        vals = cells(l)
+    for n, vals in enumerate(rows, start=1):
+        # More values than the header has columns means a number was cut at
+        # its comma (3,500.50 without quotes). Refuse the row; never guess.
+        if headed and any(v != "" for v in vals[len(cols):]):
+            raise ValueError(f"Row {n}: more values than columns. Put quotes around a number "
+                             f"that has a comma in it, or remove the comma.")
         rec = {}
         for c, v in zip(cols, vals):
             if c and v != "":
                 rec[c] = v
-        kind = str(rec.get("kind") or "buy").lower()
-        kind = "sell" if kind.startswith("s") else "buy"
+        # Only the plain words for a sale make a sale. A Type column holding
+        # "Stock" used to be read as one because it starts with an s.
+        word = str(rec.get("kind") or "buy").strip().lower()
+        if word in _SELL_WORDS:
+            kind = "sell"
+        elif word in _BUY_WORDS:
+            kind = "buy"
+        else:
+            raise ValueError(f"Row {n}: {rec.get('kind')!r} is not buy or sell. "
+                             f"Remove that column to bring every row in as a buy.")
         raw = {"kind": kind, "symbol": rec.get("symbol"), "qty": rec.get("qty"),
                "price": rec.get("price"), "rec_price": rec.get("rec_price"),
                "charges": rec.get("charges"),
@@ -1732,9 +1830,9 @@ def _loose_date(raw):
     return s
 
 
-def import_rows(user_id: int, client_id, text: str, default_date=None) -> dict:
+def import_rows(user_id: int, client_id, text: str, default_date=None, idem_key=None) -> dict:
     evs = parse_import(text, default_date=_date(default_date, "Date", default=today().isoformat()))
-    return add_events(user_id, client_id, evs)
+    return add_events(user_id, client_id, evs, idem_key=idem_key)
 
 
 # ---------------------------------------------------------------------------
@@ -1971,7 +2069,7 @@ def settle(user_id: int, client_id, quotes: dict, as_of=None, amount=None, note=
         raise ValueError(f"The last settlement ran to {settles[-1]['period_end']}. "
                          "Settle a later date, or undo that one first.")
     manual = _manual_prices(conn, user_id)
-    priced = _price_map(events, quotes, manual, on)
+    priced = _price_map(events, quotes, manual, on, traded=True)
     if priced.get("missing_history"):
         raise ValueError(f"Prices for {on} are not available for "
                          f"{', '.join(priced['missing_history'][:4])}. Settle as of a date in the last "
@@ -2260,12 +2358,15 @@ def client_fee(client: dict, events: list, settles: list, prices: dict, on: str,
 # The book
 # ---------------------------------------------------------------------------
 
-def _price_map(events, quotes: dict, manual: dict, on: str) -> dict:
+def _price_map(events, quotes: dict, manual: dict, on: str, traded: bool = False) -> dict:
     """{SYMBOL: price} for valuing a ledger on a date. Today: the live quote,
     or the hand-set price. A past date: that day's close from the quote's
-    history; a hand-set price stands for every date."""
+    history; a hand-set price stands for every date. With `traded`, a past
+    close is the price that traded that day (see _as_traded), for a caller
+    that values the shares held on that day and not today's."""
     syms = {e["symbol"] for e in events if e.get("symbol")}
     is_today = on >= today().isoformat()
+    splits = _ledger_splits(events) if traded and not is_today else {}
     out, missing, source = {}, [], {}
     for s in syms:
         if s in manual:
@@ -2274,6 +2375,8 @@ def _price_map(events, quotes: dict, manual: dict, on: str) -> dict:
             continue
         q = (quotes or {}).get(s) or {}
         p = _num(q.get("ltp")) if is_today else price_at(q, on)
+        if p and s in splits:
+            p *= _as_traded(q, splits[s], on)
         if p:
             out[s] = p
             source[s] = (q.get("source") or "quote") if is_today else "close"
@@ -2325,6 +2428,7 @@ def _history(events, quotes, manual, dates) -> list:
     """Value on each of the last sessions: what was held that day at that
     day's close, plus cash. Hand-priced names count at their set price."""
     out = []
+    splits = _ledger_splits(events)
     for d in dates:
         st = replay(events, until=d)
         mv = 0.0
@@ -2334,6 +2438,9 @@ def _history(events, quotes, manual, dates) -> list:
                 p = manual[sym]["price"]
             else:
                 p = price_at((quotes or {}).get(sym), d)
+                if p and sym in splits:
+                    # That day's shares at the price that traded that day.
+                    p *= _as_traded((quotes or {}).get(sym), splits[sym], d)
             if p is None:
                 p = sum(l[0] * l[1] for l in lots) / q if q else 0
             mv += q * p
@@ -2421,7 +2528,10 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
         val = q * p if p is not None else cost
         avg = cost / q
         prev = _num(qt.get("prev_close")) if pm["source"].get(sym) != "manual" else None
-        dch = q * (p - prev) if (p is not None and prev) else 0.0
+        # A lot bought today never saw yesterday's close: the move from there
+        # to the buy price happened before it was owned, so its day starts at
+        # what was paid, as the portfolio page (dayOpenPrice) counts it.
+        dch = sum(l[0] * (p - (l[1] if l[2] >= on else prev)) for l in lots) if (p is not None and prev) else 0.0
         day += dch
         rec_ids = [l[4] for l in lots if l[4]]
         rec = recs_by_id.get(rec_ids[-1]) if rec_ids else None
@@ -2441,7 +2551,7 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
             "pnl_pct": _r(100 * (val / cost - 1)) if (p is not None and cost) else None,
             "day_change": _r(dch), "since_rec_pct": _r(100 * (p / rec_avg - 1)) if (p and rec_avg) else None,
             "rec_id": rec["id"] if rec else None, "target": rec["target"] if rec else None,
-            "stop": rec["stop"] if rec else None, "first_date": lots[0][2], "lots": len(lots),
+            "stop": rec["stop"] if rec else None, "first_date": lots[0][2],
             "priced": p is not None, "price_source": pm["source"].get(sym, "cost"),
             "spark": (qt.get("spark") or [])[-30:] if sym not in manual else [],
             "realised": _r(st.realised.get(sym, 0.0)),
@@ -2760,9 +2870,15 @@ def shared_with(email: str) -> list:
     # Match exact address and Gmail canonical equivalents (dots / +tags),
     # skipping any unsolicited desk the client chose to hide, capped at 50.
     gkey = accounts.gmail_key(addr) if hasattr(accounts, "gmail_key") else None
+    # The address is matched in the query. It used to be matched after the
+    # first 500 portal clients were taken, so everyone past them saw nothing.
+    # A Gmail reader is compared with every Gmail client, spelling by spelling.
+    who = "LOWER(TRIM(email))=?"
+    if gkey:
+        who = f"({who} OR LOWER(TRIM(email)) LIKE '%@gmail.com' OR LOWER(TRIM(email)) LIKE '%@googlemail.com')"
     rows = conn.execute(
         "SELECT * FROM wm_clients WHERE portal=1 AND status<>'closed' "
-        "AND COALESCE(portal_hidden, 0)=0 AND email IS NOT NULL LIMIT 500"
+        f"AND COALESCE(portal_hidden, 0)=0 AND email IS NOT NULL AND {who} ORDER BY id", (addr,)
     ).fetchall()
     matched = []
     for r in rows:

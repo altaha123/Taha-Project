@@ -1,0 +1,12 @@
+{
+  "name": "Altaha Screener",
+  "short_name": "Altaha",
+  "description": "Free stock screener for NSE and US markets. A 0-100 score for any stock, with every calculation shown.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [
+    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

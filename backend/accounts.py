@@ -297,9 +297,7 @@ def start_login(email: str) -> dict:
 
     conn = _connect()
     hour_ago = _iso(_now() - dt.timedelta(hours=1))
-    recent = conn.execute(
-        "SELECT COUNT(*) AS n FROM login_tokens WHERE email=? AND created_at>=?",
-        (addr, hour_ago)).fetchone()["n"]
+    recent = len(_inbox_tokens(conn, addr, "created_at>=?", (hour_ago,)))
     if recent >= MAX_LINKS_PER_EMAIL_PER_HOUR:
         return {"error": "Too many login links for that address in the last hour. "
                          "Check your inbox, including spam."}
@@ -374,6 +372,24 @@ def gmail_key(email: str) -> str:
     return local.split("+", 1)[0].replace(".", "") + "@gmail.com"
 
 
+def _inbox_tokens(conn, email: str, where: str, args: tuple) -> list:
+    """Sign-in rows for this INBOX matching `where`, under every spelling.
+
+    The limits on emails sent and codes guessed are counted here. Counted on
+    the address as typed, each Gmail spelling (a dot, a +tag) had a quota of
+    its own while all of them reached one person and one account, so the
+    guesses at a six-digit code were unlimited.
+    """
+    key = gmail_key(email)
+    if not key:
+        return conn.execute(f"SELECT * FROM login_tokens WHERE email=? AND {where}",
+                            (email, *args)).fetchall()
+    rows = conn.execute(
+        "SELECT * FROM login_tokens WHERE (email LIKE '%@gmail.com' OR "
+        f"email LIKE '%@googlemail.com') AND {where}", args).fetchall()
+    return [r for r in rows if gmail_key(r["email"]) == key]
+
+
 def _same_inbox(conn, email: str):
     """The account this Gmail inbox already has, under whichever spelling, or
     None. Where earlier sign-ins left more than one, the one holding the
@@ -443,32 +459,42 @@ def complete_login_code(email: str, code: str) -> dict:
 
     conn = _connect()
     now = _now()
-    row = conn.execute(
-        "SELECT * FROM login_tokens WHERE email=? AND used_at IS NULL "
-        "AND expires_at>? AND code_hash IS NOT NULL "
-        "ORDER BY created_at DESC LIMIT 1",
-        (addr, _iso(now))).fetchone()
-    if row is None:
+    # Every live code for this inbox, not the newest alone: with two sign-in
+    # emails in the inbox the reader may open the first, and its code is
+    # unexpired and unused. Refusing it also burned a try on the newer one.
+    live = _inbox_tokens(conn, addr, "used_at IS NULL AND expires_at>? AND code_hash IS NOT NULL",
+                         (_iso(now),))
+    if not live:
         return {"error": "That code has expired or was already used. Ask for a new one."}
-    if row["attempts"] >= MAX_CODE_ATTEMPTS:
+
+    def spend(rows):
         with conn:
-            conn.execute("UPDATE login_tokens SET used_at=? WHERE token_hash=?",
-                         (_iso(now), row["token_hash"]))
-        return {"error": "Too many wrong codes. Ask for a new one."}
+            conn.executemany("UPDATE login_tokens SET used_at=? WHERE token_hash=? AND used_at IS NULL",
+                             [(_iso(now), r["token_hash"]) for r in rows])
 
     # Count the attempt before judging it. A process that dies between the two
-    # must not hand the next caller a free guess.
+    # must not hand the next caller a free guess. One guess is counted against
+    # every live code, so asking for more codes, or respelling the address,
+    # never buys more guesses; and a code already at the limit is not judged,
+    # even by a request that read it a moment before the limit was reached.
+    judged = []
     with conn:
-        conn.execute("UPDATE login_tokens SET attempts=attempts+1 WHERE token_hash=?",
-                     (row["token_hash"],))
-    used = row["attempts"] + 1
+        for r in live:
+            took = conn.execute(
+                "UPDATE login_tokens SET attempts=attempts+1 WHERE token_hash=? "
+                "AND attempts<? AND used_at IS NULL", (r["token_hash"], MAX_CODE_ATTEMPTS))
+            if took.rowcount == 1:
+                judged.append(r)
+    if not judged:
+        spend(live)
+        return {"error": "Too many wrong codes. Ask for a new one."}
 
-    if not secrets.compare_digest(str(row["code_hash"] or ""), _hash(digits)):
-        left = MAX_CODE_ATTEMPTS - used
+    want = _hash(digits)
+    row = next((r for r in judged if secrets.compare_digest(str(r["code_hash"] or ""), want)), None)
+    if row is None:
+        spend([r for r in live if r["attempts"] + 1 >= MAX_CODE_ATTEMPTS])
+        left = MAX_CODE_ATTEMPTS - (min(r["attempts"] for r in judged) + 1)
         if left <= 0:
-            with conn:
-                conn.execute("UPDATE login_tokens SET used_at=? WHERE token_hash=?",
-                             (_iso(now), row["token_hash"]))
             return {"error": "Too many wrong codes. Ask for a new one."}
         return {"error": "That code is not right. %d %s left."
                          % (left, "try" if left == 1 else "tries")}
@@ -480,7 +506,8 @@ def complete_login_code(email: str, code: str) -> dict:
             (_iso(now), row["token_hash"], _iso(now)))
         if claimed.rowcount != 1:
             return {"error": "That code has already been used. Ask for a new one."}
-        session, user = _issue_session(conn, addr, now)
+        # The address the code was mailed to: that is the one proved owned.
+        session, user = _issue_session(conn, row["email"], now)
 
     return {"session": session, "user": _user_dict(user)}
 
@@ -556,7 +583,7 @@ def save_holdings(user_id: int, rows: list) -> dict:
     merge would make a deleted row reappear — the single most alarming thing a
     portfolio screen can do.
     """
-    good, rejected = {}, []
+    good, rejected, priced = {}, [], {}
     for r in rows or []:
         if not isinstance(r, dict):
             continue
@@ -578,11 +605,23 @@ def save_holdings(user_id: int, rows: list) -> dict:
                 avg = None
         except (TypeError, ValueError):
             avg = None
-        # Later rows win, so pasting a CSV with the same scrip twice keeps one
-        # line rather than failing the whole import.
         day = str(r.get("buy_date") or "")[:10]
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
             day = None
+        if avg is not None:
+            cost = priced.setdefault(sym, [0.0, 0.0])
+            cost[0] += qty * avg
+            cost[1] += qty
+        # The same scrip on two rows is one holding bought in two lots, so it
+        # stays one line: the shares add up, the average is weighted by
+        # quantity over the rows that gave one, and the earliest day stands.
+        # (The later row used to replace the earlier: 10 + 5 saved as 5.)
+        if sym in good:
+            held, _, since = good[sym]
+            qty += held
+            cost = priced.get(sym)
+            avg = round(cost[0] / cost[1], 4) if cost else None
+            day = min(since, day) if since and day else (since or day)
         good[sym] = (qty, avg, day)
         if len(good) > MAX_HOLDINGS:
             rejected.append({"symbol": sym, "why": f"over the {MAX_HOLDINGS}-holding limit"})
@@ -1074,12 +1113,18 @@ def stats() -> dict:
 
 def purge_expired() -> dict:
     """Housekeeping. Dead sessions and spent login tokens are not evidence of
-    anything and keeping them is a liability rather than an asset."""
+    anything and keeping them is a liability rather than an asset.
+
+    Safe to run as often as wanted. A spent or expired sign-in from the last
+    hour is kept, because start_login counts the hour's rows to limit how
+    often one inbox is mailed: deleting them here would reopen that quota
+    every time this ran."""
     conn = _connect()
     now = _iso(_now())
+    hour_ago = _iso(_now() - dt.timedelta(hours=1))
     with conn:
         s = conn.execute("DELETE FROM sessions WHERE expires_at<=?", (now,)).rowcount
         t = conn.execute(
-            "DELETE FROM login_tokens WHERE expires_at<=? OR used_at IS NOT NULL",
-            (now,)).rowcount
+            "DELETE FROM login_tokens WHERE (expires_at<=? OR used_at IS NOT NULL) "
+            "AND created_at<?", (now, hour_ago)).rowcount
     return {"sessions_removed": s, "login_tokens_removed": t}

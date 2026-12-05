@@ -43,6 +43,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 import announcements as ann
+from wow_orders import FX_INR      # the one table of assumed exchange rates
 
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -302,15 +303,80 @@ for _r in CATEGORY_RULES:
 
 _NUM = r"(?:\d{1,3}(?:,\d{2,3})*|\d+)(?:\.\d+)?"
 
+# "Rs 45 Crore 50 Lakh" is 45.5 crore: the lakhs after a crore figure belong to
+# it. Not when they count shares or units, and not when a crore follows them.
+_AND_LAKH = (r"(?:\s*(?:,|and|&)?\s*(?P<lakh>\d{1,2}(?:\.\d+)?)\s*(?:lakhs?|lacs?)\b"
+             r"(?!\s*(?:crores?\b|crs?\b|(?:equity\s+)?shares?\b|units?\b|nos\b|pieces\b"
+             r"|tonnes?\b|mt\b|sq\b)))?")
+_RS = r"(?:rs\.?|inr|₹)\s*"
+
 MONEY_PATTERNS = [
-    (re.compile(r"(?:rs\.?|inr|₹)\s*(" + _NUM + r")\s*(crore|cr\b|crores)", re.I), 1.0),
-    (re.compile(r"(?:rs\.?|inr|₹)\s*(" + _NUM + r")\s*(lakhs?|lacs?)", re.I), 0.01),
-    (re.compile(r"(?:rs\.?|inr|₹)\s*(" + _NUM + r")\s*(million|mn\b)", re.I), 0.1),
-    (re.compile(r"(?:rs\.?|inr|₹)\s*(" + _NUM + r")\s*(billion|bn\b)", re.I), 100.0),
-    (re.compile(r"(" + _NUM + r")\s*(crore|crores|cr)\b", re.I), 1.0),
-    (re.compile(r"(?:usd|us\$|\$)\s*(" + _NUM + r")\s*(million|mn\b)", re.I), 8.7),   # ~83/USD
-    (re.compile(r"(?:usd|us\$|\$)\s*(" + _NUM + r")\s*(billion|bn\b)", re.I), 8700.0),
+    (re.compile(_RS + "(" + _NUM + r")\s*(crores?|crs?\b)" + _AND_LAKH, re.I), 1.0),
+    # A lakh that a crore follows is a lakh crore, read further down: taken as
+    # a lakh it made "Rs 2.5 lakh crore" 0.03 crore.
+    (re.compile(_RS + "(" + _NUM + r")\s*(lakhs?|lacs?)\b(?!\s*(?:crores?|crs?\b))", re.I), 0.01),
+    (re.compile(_RS + "(" + _NUM + r")\s*(million|mn\b)", re.I), 0.1),
+    (re.compile(_RS + "(" + _NUM + r")\s*(billion|bn\b)", re.I), 100.0),
+    (re.compile(r"(" + _NUM + r")\s*(crores?|crs?)\b" + _AND_LAKH, re.I), 1.0),
+    (re.compile(r"(" + _NUM + r")\s*thousand\s*(crores?|crs?)\b", re.I), 1000.0),
 ]
+
+# The size of a scheme, a market or a budget far more often than of one deal.
+# Read here at its real size; wow_orders does not take it for an order's value.
+LAKH_CRORE_PATTERNS = [
+    (re.compile(r"(" + _NUM + r")\s*(?:lakhs?|lacs?)\s*(crores?|crs?)\b", re.I), 100000.0),
+]
+
+# Amounts in the four foreign currencies an Indian filing states an order in.
+# The rates are assumed ones and live in ONE table, wow_orders.FX_INR, so the
+# same order is the same number of crore wherever it is shown. A "$" with a
+# letter before it (S$, A$, HK$) is some other dollar and is left unread.
+_CUR = {
+    "USD": (r"(?:\busd\s*\$?|\bus\s*\$|\bus\s*dollars?|(?<![a-z])\$)",
+            r"(?:usd\b|us\s*dollars?\b|us\s*\$)"),
+    "EUR": (r"(?:\beur\b|\beuros?\b|€)", r"(?:eur\b|euros?\b)"),
+    "GBP": (r"(?:\bgbp\b|£|\bpounds?\s+sterling)", r"(?:gbp\b|pounds?\s+sterling\b)"),
+    "AED": (r"(?:\baed\b|\bdirhams?\b)", r"(?:aed\b|dirhams?\b)"),
+}
+_MN, _BN = r"(?:millions?|mn\b|mln\b)", r"(?:billions?|bn\b)"
+# Written out in full, "USD 2,500,000": grouped by commas or six digits long,
+# and with no unit after it. Under a lakh of the currency is a fee or a rate.
+_FULL = (r"((?:\d{1,3}(?:,\d{2,3})+|\d{6,})(?:\.\d+)?)(?![,.]?\d)"
+         r"(?!\s*(?:" + _MN + "|" + _BN + r"|thousand|crores?|crs?\b|lakhs?|lacs?))")
+
+# (pattern, crore of the currency per unit stated, currency)
+FOREIGN_PATTERNS = []
+for _c, (_pre, _post) in _CUR.items():
+    FOREIGN_PATTERNS += [
+        (re.compile(_pre + r"\s*(" + _NUM + r")\s*" + _MN, re.I), 0.1, _c),
+        (re.compile(_pre + r"\s*(" + _NUM + r")\s*" + _BN, re.I), 100.0, _c),
+        (re.compile(r"(?<![\d,.])(" + _NUM + r")\s*" + _MN + r"\s*" + _post, re.I), 0.1, _c),
+        (re.compile(r"(?<![\d,.])(" + _NUM + r")\s*" + _BN + r"\s*" + _post, re.I), 100.0, _c),
+        (re.compile(_pre + r"\s*" + _FULL, re.I), 1e-7, _c),
+    ]
+
+
+def match_cr(m, mult: float) -> float:
+    """What one MONEY_PATTERNS match is worth in crore, with any lakhs after it."""
+    val = float(m.group(1).replace(",", "")) * mult
+    if mult == 1.0 and m.groupdict().get("lakh"):
+        val += float(m.group("lakh")) / 100.0
+    return val
+
+
+def foreign_figures(text: str):
+    """Every foreign-currency amount: (start, end, crore of rupees, currency)."""
+    out = []
+    for rx, mult, cur in FOREIGN_PATTERNS:
+        for m in rx.finditer(text or ""):
+            try:
+                units = float(m.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            if mult == 1e-7 and units < 100000:
+                continue
+            out.append((m.start(), m.end(), units * mult * FX_INR[cur], cur))
+    return out
 
 PCT_RE = re.compile(r"(" + _NUM + r")\s*(?:%|per\s*cent)", re.I)
 DATE_RE = re.compile(
@@ -355,16 +421,18 @@ def extract_money_cr(text: str) -> Optional[float]:
     """Largest rupee figure in the text, normalised to crore. Largest, because the
     headline number in a filing is almost always the biggest one in it."""
     best = None
-    for rx, mult in MONEY_PATTERNS:
+    found = [crore for _a, _b, crore, _cur in foreign_figures(text)]
+    for rx, mult in MONEY_PATTERNS + LAKH_CRORE_PATTERNS:
         for m in rx.finditer(text or ""):
             try:
-                val = float(m.group(1).replace(",", "")) * mult
+                found.append(match_cr(m, mult))
             except ValueError:
                 continue
-            if val <= 0 or val > 5_000_000:
-                continue
-            if best is None or val > best:
-                best = val
+    for val in found:
+        if val <= 0 or val > 5_000_000:
+            continue
+        if best is None or val > best:
+            best = val
     return best
 
 

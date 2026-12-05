@@ -10,9 +10,8 @@ editor and run.
 
 ADMIN ONLY, AND OFF UNTIL SWITCHED ON
 Every question costs money, so the routes that serve this (query_ai_routes.py)
-are closed unless ADMIN_KEY is set on the server and the request carries it —
-the opposite of the control endpoints, which stay open when ADMIN_KEY is unset
-so a local run works. It is also off unless ANTHROPIC_API_KEY is set; when it
+are closed unless ADMIN_KEY is set on the server and the request carries it,
+like every other control endpoint. It is also off unless ANTHROPIC_API_KEY is set; when it
 is off the status says exactly which half is missing.
 
 HOW IT STAYS HONEST

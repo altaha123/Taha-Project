@@ -566,6 +566,15 @@ def _db():
                         written_at TEXT NOT NULL,
                         body       TEXT
                     )""")
+                # When the model was called, and which briefs just failed.
+                # Kept here because memory forgets them on every restart, and
+                # a restart is exactly when a ceiling on spending is needed.
+                conn.execute("CREATE TABLE IF NOT EXISTS model_calls (at REAL NOT NULL)")
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS brief_failed (
+                        pdf TEXT PRIMARY KEY,
+                        at  REAL NOT NULL
+                    )""")
                 conn.commit()
                 _db_ready["done"] = True
         yield conn
@@ -959,8 +968,24 @@ def _explain(e) -> str:
     return "The summary could not be written."
 
 
+# The tags the prompt wraps the transcript in. A filing that contains them
+# could close the block the model is told to treat as data, so they are taken
+# out of the text here as well as by the reader: text cached before the reader
+# learned to do it is still on disk.
+_OWN_TAGS = re.compile(r"<\s*/?\s*transcript\b[^<>]{0,40}>", re.I)
+
+
+def _was_cut(pdf: str) -> bool:
+    """True when the reader stopped at its page or character limit."""
+    try:
+        import filings_text
+        return bool(pdf) and bool(filings_text.truncated(pdf))
+    except Exception:
+        return False
+
+
 def write_brief(text: str, company: str = "", quarter: str = "",
-                headline: str = "", client=None):
+                headline: str = "", client=None, cut: bool = False):
     """
     One transcript, briefed by the model.
 
@@ -970,7 +995,9 @@ def write_brief(text: str, company: str = "", quarter: str = "",
     """
     import anthropic
     client = client or anthropic.Anthropic(timeout=240.0, max_retries=1)
-    partial = len(text) > SUMMARY_MAX_CHARS
+    text = _OWN_TAGS.sub(" ", text)
+    # `cut`: the reader itself stopped short of the end of the document.
+    partial = bool(cut) or len(text) > SUMMARY_MAX_CHARS
     body = text[:SUMMARY_MAX_CHARS]
     prompt = ("Company: %s\nQuarter, as read from the document: %s\n"
               "Exchange headline: %s\n%s\n<transcript>\n%s\n</transcript>"
@@ -1020,8 +1047,64 @@ _failed = {}
 _calls = deque()
 
 
+_recalled = {"db": None}
+_recall_lock = threading.Lock()
+
+
+def _recall():
+    """Read the calls of the last day and the recent failures back from the
+    ledger, once per database. Whatever goes wrong, memory still counts."""
+    if _recalled["db"] == DB_PATH:
+        return
+    # One thread reads; another arriving meanwhile waits for it to finish,
+    # so nobody counts against a list that is still being filled.
+    with _recall_lock:
+        if _recalled["db"] == DB_PATH:
+            return
+        try:
+            floor = time.time() - 86400
+            with _db() as conn:
+                conn.execute("DELETE FROM model_calls WHERE at < ?", (floor,))
+                conn.execute("DELETE FROM brief_failed WHERE at < ?", (floor,))
+                conn.commit()
+                calls = [r["at"] for r in conn.execute("SELECT at FROM model_calls").fetchall()]
+                failed = {r["pdf"]: r["at"] for r in
+                          conn.execute("SELECT pdf, at FROM brief_failed").fetchall()}
+            merged = sorted(set(calls) | set(_calls))
+            _calls.clear()
+            _calls.extend(merged)
+            for pdf, at in failed.items():
+                _failed[pdf] = max(at, _failed.get(pdf, 0))
+        except Exception:
+            pass
+        _recalled["db"] = DB_PATH
+
+
+def _keep(sql: str, args):
+    try:
+        with _db() as conn:
+            conn.execute(sql, args)
+            conn.commit()
+    except Exception:
+        pass
+
+
+def _count_call(now: float):
+    """One call to the model, counted in memory and written down."""
+    _recall()
+    _calls.append(now)
+    _keep("INSERT INTO model_calls (at) VALUES (?)", (now,))
+
+
+def _fail(pdf: str, now: float):
+    """A brief that could not be written: not asked for again for RETRY_AFTER."""
+    _failed[pdf] = now
+    _keep("INSERT OR REPLACE INTO brief_failed (pdf, at) VALUES (?,?)", (pdf, now))
+
+
 def _cap(now: float):
     """None, or which ceiling has been reached."""
+    _recall()
     while _calls and now - _calls[0] > 86400:
         _calls.popleft()
     if len(_calls) >= DAILY:
@@ -1103,6 +1186,7 @@ def write_new(writer=None, extract=None) -> int:
         import filings_text
         extract = filings_text.extract
     writer = writer or write_brief
+    _recall()
     todo = [r for r in waiting() if time.time() - _failed.get(r["pdf"], 0) >= RETRY_AFTER]
     todo.sort(key=_brief_order, reverse=True)
     _run["capped"] = None
@@ -1118,22 +1202,25 @@ def write_new(writer=None, extract=None) -> int:
         except Exception:
             text = None
         if not text:
-            _failed[row["pdf"]] = now
+            _fail(row["pdf"], now)
             continue
-        _calls.append(now)
+        _count_call(now)
+        # Said only when it is so, which keeps a writer that has never heard
+        # of it (a test's, an older one) working.
+        more = {"cut": True} if _was_cut(row["pdf"]) else {}
         try:
             res = writer(text, company=row["company"] or row["symbol"],
                          quarter=(row["digest"] or {}).get("quarter") or "",
-                         headline=row["headline"])
+                         headline=row["headline"], **more)
         except _Halt as e:
-            _failed[row["pdf"]] = now
+            _fail(row["pdf"], now)
             _run["error"] = str(e) or "Summaries are paused."
             break
         except Exception as e:
             print("[concalls] brief failed: %s: %s" % (type(e).__name__, e), flush=True)
             res = None
         if res is None:
-            _failed[row["pdf"]] = now
+            _fail(row["pdf"], now)
             continue
         _put_brief(row["pdf"], res)
         done += res.get("status") == "ready"
@@ -1202,6 +1289,7 @@ def reset_for_tests():
                     deep=False, notes=[])
         _failed.clear()
         _calls.clear()
+        _recalled["db"] = None
         _db_ready["done"] = False
 
 
@@ -1227,6 +1315,7 @@ def _brief_state(row: dict, have: dict, on: bool, now: float) -> dict:
         return {"status": "off"}
     if now - (row.get("epoch") or 0) > BRIEF_DAYS * 86400:
         return {"status": "none"}
+    _recall()
     if now - _failed.get(row["pdf"], 0) < RETRY_AFTER:
         return {"status": "later"}
     return {"status": "pending"}
@@ -1413,9 +1502,10 @@ def summarise(text: str, company: str = "", quarter: str = "", pdf: str = "",
             return {"available": False, "reason": "capped",
                     "message": ("The %s limit on written summaries has been "
                                 "reached on this instance. Try again later." % hit)}
-        _calls.append(now)
+        _count_call(now)
         try:
-            held = write_brief(text, company=company, quarter=quarter, headline=headline)
+            held = write_brief(text, company=company, quarter=quarter, headline=headline,
+                               cut=_was_cut(pdf))
         except _Halt as e:
             return {"available": False, "reason": "error", "message": str(e)}
         except Exception as e:

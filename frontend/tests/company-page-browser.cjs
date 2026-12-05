@@ -263,12 +263,36 @@ const fits = page => page.evaluate(() => document.documentElement.scrollWidth <=
       await t.context.close();
 
       // With no figures behind it, the static page still says what went wrong.
+      let asleep = true;
       const down = await open(browser, port, '/stock.html?ticker=ACME', null,
-                              { analyze: route => route.fulfill({ status: 503, body: 'asleep' }) });
+                              { analyze: route => asleep ? route.fulfill({ status: 503, body: 'asleep' })
+                                                         : route.fulfill({ json: analyze }) });
       await down.page.locator('.stk-state').waitFor();
       assert.match(await down.page.locator('.stk-state').innerText(), /could not be reached/);
       assert.equal(await down.page.locator('.stk-state').getAttribute('data-nosnippet'), '');
+      // It says "Try again", so there is something to press, and the head has
+      // stopped saying it is loading.
+      assert.equal(await down.page.locator('#crumb').innerText(), 'ACME', 'the breadcrumb still says Loading');
+      assert.equal(await down.page.locator('#nm .skel').count(), 0, 'the name is still a shimmering placeholder');
+      await down.page.locator('#state-retry').click();
+      await down.page.locator('.stk-state').waitFor();
+      assert.equal(down.asked.filter(u => u.startsWith('/analyze')).length, 2, 'Retry did not ask again');
+      asleep = false;
+      await down.page.locator('#state-retry').click();
+      await down.page.locator('#kgrid .ktile').first().waitFor({ state: 'attached' });
+      assert.equal(await down.page.locator('.stk-state').count(), 0, 'the failure message outlived the page it was about');
+      assert.equal(await down.page.locator('#nm').innerText(), 'Acme Chemicals Ltd');
+      assert.deepEqual(down.errors, [], down.errors.join('\n'));
       await down.context.close();
+
+      // A company that does not exist is not one that asking again will find.
+      const none = await open(browser, port, '/stock.html?ticker=NOSUCH', null,
+                              { analyze: route => route.fulfill({ status: 404, json: { detail: 'not found' } }) });
+      await none.page.locator('.stk-state').waitFor();
+      assert.match(await none.page.locator('.stk-state').innerText(), /Couldn't find NOSUCH/);
+      assert.equal(await none.page.locator('#state-retry').count(), 0);
+      assert.equal(await none.page.locator('#crumb').innerText(), 'NOSUCH');
+      await none.context.close();
 
       // Before the data arrives the disclaimer has no words, and must take no room.
       const slow = await browser.newContext({ javaScriptEnabled: false });

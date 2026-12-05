@@ -153,11 +153,29 @@
       '</div>';
     if (!SSR) slowTimer = setTimeout(function () { var n = $('sk-note'); if (n) n.hidden = false; }, 4500);
   }
-  function failed(msg) {
+  /* The message used to end "Try again" with nothing to press, under a head
+     that still said "Loading" over a shimmering name. A failure that asking
+     again can cure gets a Retry, and the head names what was asked for. */
+  function failed(msg, retry) {
     clearTimeout(slowTimer);
+    if (!SSR && !DATA) {
+      $('crumb').textContent = TICKER || 'Stock';
+      $('nm').textContent = TICKER || 'Stock';
+    }
     $('state').innerHTML =
       '<div class="stk-state" data-nosnippet><div class="big">' + esc(msg) + '</div>' +
+      (retry ? '<div style="margin-bottom:var(--sp-3)"><button type="button" class="btn-secondary" id="state-retry">Retry</button></div>' : '') +
       '<div><a href="./" style="color:var(--text-primary)">Back to the screener</a></div></div>';
+    if (retry) $('state-retry').addEventListener('click', retry);
+  }
+  /* A section that could not be read says so with a button beside it, as
+     Ownership does. "Try again in a moment" had nothing to press, and the
+     section was already marked as loaded, so reopening it did nothing. */
+  function retryBox(box, msg, again) {
+    if (!box) return;
+    box.innerHTML = '<div class="own-empty"><span>' + esc(msg) +
+      '</span><button type="button" class="own-retry">Try again</button></div>';
+    box.querySelector('.own-retry').addEventListener('click', again);
   }
   /* A company too new to score. /analyze answers 404 for it, as for a typo,
      but its body says what the company is, when it listed and how many
@@ -3245,10 +3263,10 @@
       .then(paintFunda)
       .catch(function () {
         FN.income = null;
-        if (box) {
-          box.innerHTML = '<div class="own-empty">The filings could not be read ' +
-            'just now. Try again in a moment.</div>';
-        }
+        // Not loaded: reopening the section, or the button, asks again.
+        fundaLoaded = false;
+        retryBox(box, 'The filings could not be read just now.',
+          function () { fundaLoaded = true; loadFunda(); });
         paintFnViews();
       });
   }
@@ -3298,9 +3316,14 @@
   function paintPeerTable() {
     var d = PEERS, box = $('peers-body');
     if (!box) return;
-    if (!d || !d.available) {
+    if (!d) {
+      retryBox(box, 'The peer table could not be read just now.',
+        function () { peersLoaded = true; loadPeers(); });
+      return;
+    }
+    if (!d.available) {
       box.innerHTML = '<div class="own-empty">' +
-        esc((d && d.message) || 'The peer table could not be read just now.') + '</div>';
+        esc(d.message || 'The peer table could not be read just now.') + '</div>';
       return;
     }
     // The scan scores its own cohort; a company ranked on request is not in
@@ -3398,7 +3421,7 @@
     }
     getJSON('/stock/peers?ticker=' + encodeURIComponent(TICKER))
       .then(function (d) { PEERS = d; paintPeerTable(); })
-      .catch(function () { PEERS = null; paintPeerTable(); });
+      .catch(function () { PEERS = null; peersLoaded = false; paintPeerTable(); });
     loadMedians();
   }
 
@@ -3544,7 +3567,9 @@
     if (!box) return;
     var rows = (d && d.rows) || [];
     if (!d || d.available === false) {
-      box.innerHTML = '<div class="own-empty">The deals feed could not be read just now.</div>';
+      // Not loaded: reopening the section, or the button, asks again.
+      dealsLoaded = false;
+      retryBox(box, 'The deals feed could not be read just now.', loadDeals);
       return;
     }
     if (!rows.length) {
@@ -4070,7 +4095,9 @@
           }
           failed(reason === 'not_found'
             ? "Couldn't find " + TICKER + '. Check the spelling.'
-            : 'The engine could not be reached. After a quiet spell it takes about thirty seconds to wake. Try again.');
+            : 'The engine could not be reached. After a quiet spell it takes about thirty seconds to wake. Try again.',
+            reason === 'not_found' ? null
+              : function () { if (DATA) location.reload(); else load(0); });
         });
     }
   }

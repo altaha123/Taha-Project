@@ -87,6 +87,10 @@ FALLBACK_POLL_SECONDS = 3.0
 # Heartbeat so an idle stream doesn't look dead to the browser.
 HEARTBEAT_SECONDS = 15.0
 
+# A socket session shorter than this did not really work: the next connect
+# waits (1 s, doubling to 30 s) instead of following at once.
+MIN_SESSION_SECONDS = 30.0
+
 
 class _Feed:
     """
@@ -190,9 +194,17 @@ class _Feed:
                         pass
                     continue
 
+                began = time.monotonic()
                 ok = await self._run_websocket()
-                if ok:
+                if ok and time.monotonic() - began >= MIN_SESSION_SECONDS:
                     backoff = 1.0
+                elif ok:
+                    # Connected, then dropped at once. That used to count
+                    # as a success: the backoff was reset and the loop came
+                    # straight back, reconnecting as fast as it could shake
+                    # hands. A short session now waits, longer each time.
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 2, 30.0)
                 else:
                     # WebSocket unavailable — serve from REST so the chart
                     # still ticks, then retry the socket after a pause.

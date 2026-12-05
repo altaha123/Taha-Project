@@ -992,11 +992,22 @@
 
   /* ---- load ------------------------------------------------------------ */
 
+  /* A symbol or timeframe switched while a read was still out used to be
+     dropped: the poll below had already noted it as seen, so the panel stayed
+     on the previous stock. The newest request is kept and run when the one in
+     flight returns, and an answer for anything else is not painted. */
+  var wanted = null;
+
   async function load(sym, range) {
     var el = host();
     if (!el || !sym) return;
-    if (state.busy) return;
+    if (state.busy) {
+      wanted = (sym === state.sym && (range || state.range) === state.range)
+        ? null : { sym: sym, range: range };
+      return;
+    }
     state.busy = true;
+    wanted = null;
     state.sym = sym;
     state.range = range || state.range;
 
@@ -1007,6 +1018,9 @@
                 "&range=" + encodeURIComponent(state.range);
       var r = await fetch(url);
       var d = await r.json();
+      if (wanted) return;                 // the finally below runs the newer one
+      var shown = currentSymbol();
+      if (shown && shown !== sym) return; // the chart has moved on; the poll follows it
       if (!r.ok) {
         el.innerHTML = '<div class="patload">' + esc(d.detail || "Couldn't read patterns.") + "</div>";
         return;
@@ -1033,9 +1047,10 @@
         forwardHTML(d.forward) +
         '<p class="patdisc">' + esc(d.disclaimer) + "</p>";
     } catch (e) {
-      el.innerHTML = '<div class="patload">Engine unreachable. It may be waking up.</div>';
+      if (!wanted) el.innerHTML = '<div class="patload">Engine unreachable. It may be waking up.</div>';
     } finally {
       state.busy = false;
+      if (wanted) { var next = wanted; wanted = null; load(next.sym, next.range); }
     }
   }
 
@@ -1054,7 +1069,14 @@
      and the panel was never populated. It only ever worked when the URL
      happened to carry ?charts=SYMBOL, which is exactly how it was tested. */
   function currentSymbol() {
-    var i = document.getElementById("cw-in") || document.getElementById("fcinput");
+    /* The workspace says which symbol its chart is showing. Its box is only
+       what is being typed, and reading that asked for patterns on "IN" and
+       "INF" on the way to INFY. */
+    var ws = window.AltahaCharts, box = document.getElementById("cw-in");
+    var loaded = box && ws && typeof ws.sym === "function" ? ws.sym() : null;
+    if (loaded) return String(loaded).trim().toUpperCase();
+    var i = box || document.getElementById("fcinput");
+    if (box && ws && typeof ws.sym === "function") i = null;
     if (i && i.value && i.value.trim()) return i.value.trim().toUpperCase();
     try {
       var q = new URLSearchParams(location.search);

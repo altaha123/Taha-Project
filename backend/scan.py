@@ -1572,6 +1572,11 @@ def _build_payload(rows, source, universe_all, prefiltered, n_candidates,
     return {
         "scanned_at": dt.datetime.now().strftime("%d %b %Y, %H:%M")
                       + (" (partial, scan in progress)" if partial else ""),
+        # scanned_at is the server's clock with no zone on it, and the call
+        # log keys its records on that exact string, so it stays as it is.
+        # This is the same moment as a reader can use it: ISO, Indian time.
+        "scanned_at_ist": dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30)))
+                          .isoformat(timespec="minutes"),
         "partial": partial,
         "universe_source": source,
         "universe_size": universe_all,

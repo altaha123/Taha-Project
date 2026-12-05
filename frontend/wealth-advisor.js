@@ -135,7 +135,9 @@
     function metricPills(d) {
       var pills = [];
       if (d.asset_class === 'mf') {
-        pills.push('<span class="wda-mpill ' + (d.plan_type === 'Regular' ? 'warn' : 'ok') + '">' + esc(d.plan_type || 'Direct') + ' Plan</span>');
+        /* "Unknown": AMFI gave no name for the fund, so it is neither praised as Direct nor flagged as Regular. */
+        pills.push(d.plan_type === 'Unknown' ? '<span class="wda-mpill">Plan not known</span>'
+          : '<span class="wda-mpill ' + (d.plan_type === 'Regular' ? 'warn' : 'ok') + '">' + esc(d.plan_type || 'Direct') + ' Plan</span>');
         if (d.annual_commission_drag > 200) pills.push('<span class="wda-mpill bad">Drag ' + esc(short(d.annual_commission_drag)) + '/yr</span>');
         if (d.sector) pills.push('<span class="wda-mpill">' + esc(d.sector) + '</span>');
       } else {
@@ -471,6 +473,7 @@
 
         var holdersRows = (d.holders || []).map(function (h) {
           var clk = h.ltcg_soon ? '<span class="wda-vpill t-info">LTCG in ' + h.ltcg_soon.days_left + 'd (save ' + esc(short(h.ltcg_soon.tax_saved)) + ')</span>'
+            : h.equity_taxed === false ? '<span class="wd-muted">Tax depends on fund type</span>'   /* debt, liquid, gold: not the share rates */
             : (h.all_long ? '<span class="wd-muted">Long-term (12.5%)</span>' : '<span class="wd-muted">Short-term (20%)</span>');
           return '<tr><td><button type="button" class="wd-link" data-go="client/' + h.client_id + '"><b class="pv">' + esc(h.name) + '</b></button></td>' +
             '<td>' + esc(qty(h.qty)) + '</td><td>' + esc(px(h.avg)) + '</td><td class="pv">' + esc(inr(h.value, 0)) + '</td>' +

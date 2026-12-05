@@ -903,10 +903,16 @@
       paintIndices(T.market);
       if (shared.sectors) paintSectors(shared.sectors);
     } else {
-      get('/market', 9000).then(function (d) { T.market = d; paintIndices(d); });
       get('/sector/overview?window=1D&stocks=1', 12000).then(paintSectors);
     }
-    get('/market', 9000).then(function (d) { if (d) { T.market = d; paintIndices(d); } });
+    /* One read of /market per opening. It used to be asked for twice when the
+       header's copy was not in, and the first of the two put a failed answer
+       over good figures. A failed read now leaves what is on screen alone,
+       and says the levels are unavailable only when there are none to show. */
+    get('/market', 9000).then(function (d) {
+      if (d) { T.market = d; paintIndices(d); }
+      else if (!T.market) paintIndices(null);
+    });
     get('/market/week', 15000).then(function (d) { T.week = d; paintFlows(); if (T.market) paintIndices(T.market); });
     get('/chart?ticker=%5ENSEI&range=3M', 20000).then(paintChart);
     get('/social/news/feed?limit=8&sort=latest', 11000).then(paintHeads);

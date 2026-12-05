@@ -321,6 +321,24 @@
     document.head.appendChild(s);
   }
 
+  /* An owner's control call can carry the admin key as ?key= in its address,
+     and a crash report lists the requests that came before it. The value is
+     taken out of every address before a report leaves the browser. */
+  function scrubUrl(u) {
+    return typeof u === 'string' ? u.replace(/([?&]key=)[^&#]*/gi, '$1[removed]') : u;
+  }
+  function scrubCrumb(crumb) {
+    try {
+      var d = crumb && crumb.data;
+      if (d) {
+        if (d.url) d.url = scrubUrl(d.url);
+        if (d.from) d.from = scrubUrl(d.from);
+        if (d.to) d.to = scrubUrl(d.to);
+      }
+    } catch (e) {}
+    return crumb;
+  }
+
   /* ── Sentry ──────────────────────────────────────────────────────────────
      Loaded only when a DSN is configured, so an unconfigured deploy pays
      nothing: no request, no bytes, no console noise. */
@@ -339,12 +357,13 @@
           tracesSampleRate: 0,
           sendDefaultPii: false,
           environment: location.hostname === 'altahascreener.in' ? 'production' : 'preview',
+          beforeBreadcrumb: scrubCrumb,
           // A stock page carries a ticker in the URL and nothing else. That
           // is safe to keep and it is most of what makes a report actionable.
           beforeSend: function (event) {
             try {
               if (event.request && event.request.url) {
-                event.request.url = String(event.request.url).split('#')[0];
+                event.request.url = scrubUrl(String(event.request.url).split('#')[0]);
               }
             } catch (e) {}
             return event;
@@ -369,6 +388,7 @@
   // The pure parts are exported so CI can check the event list without a
   // browser. Everything above only touches window inside a function.
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { EVENTS: EVENTS, cleanProps: cleanProps, cleanValue: cleanValue };
+    module.exports = { EVENTS: EVENTS, cleanProps: cleanProps, cleanValue: cleanValue,
+                       scrubUrl: scrubUrl, scrubCrumb: scrubCrumb };
   }
 })();

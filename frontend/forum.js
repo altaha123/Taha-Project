@@ -67,13 +67,30 @@
     }).join('');
   }
 
+  /* A read that has not answered in READ_MS is given up, so a stalled
+     connection ends in the error and its Try again instead of a page that
+     says Loading for ever. Long enough for a server waking from sleep
+     (about thirty seconds). A post is never cut off: it may already have
+     been saved, and a second press would post it twice. */
+  var READ_MS = 45000;
+
   function api(path, opts) {
     opts = opts || {};
+    var timer = null;
+    if (!opts.method || opts.method === 'GET') {
+      try {
+        var ctl = new AbortController();
+        opts = Object.assign({}, opts, { signal: ctl.signal });
+        timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, READ_MS);
+      } catch (e) {}
+    }
+    function done() { if (timer) clearTimeout(timer); }
     var go = (window.AltahaAuth && window.AltahaAuth.fetch)
       ? window.AltahaAuth.fetch(path, opts)
       : fetch(API + path, Object.assign({}, opts, { headers: Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {}) }));
     return go.then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (d) {
+        done();
         if (!r.ok) {
           var detail = d && d.detail;
           var err = new Error(typeof detail === 'string' ? detail : (detail && detail.message) ||
@@ -86,6 +103,7 @@
         return d;
       });
     }, function () {
+      done();
       throw new Error('The forum could not be reached. Check your connection and try again.');
     });
   }
@@ -107,7 +125,11 @@
   /* ── Routing ────────────────────────────────────────────────────────── */
 
   function route() {
-    var h = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+    // A stray "%" in a shared address made decodeURIComponent throw, and the
+    // page stayed on "Loading the forum". An address that cannot be read is
+    // the front page.
+    var h;
+    try { h = decodeURIComponent((location.hash || '').replace(/^#/, '')); } catch (e) { h = ''; }
     var m;
     if ((m = /^t\/(\d+)$/.exec(h))) return { name: 'thread', id: +m[1] };
     if ((m = /^stock\/([^/]+)$/i.exec(h))) return { name: 'list', symbol: cleanSym(m[1]) };
@@ -116,6 +138,13 @@
       return { name: 'new', symbol: m[1] ? cleanSym(m[1]) : '', category: m[2] || (m[1] ? 'stocks' : '') };
     }
     return { name: 'list' };
+  }
+
+  /* Is `r` still the page the address asks for? An answer that lands after
+     the reader has moved on is dropped, rather than drawn over the new page. */
+  function current(r) {
+    var now = route();
+    return now.name === r.name && now.id === r.id && now.symbol === r.symbol && now.category === r.category;
   }
 
   function render() {
@@ -226,7 +255,12 @@
     if (!state.overview) {
       // The categories arrive with the first page of the list; draw once, with both.
       view.innerHTML = '<p class="fm-loading">Loading the forum. If the site has been idle this takes about thirty seconds.</p>';
-      api(listQuery(r)).then(function (d) { keepOverview(d); renderSide(r); renderList(r, d); }, function (err) {
+      api(listQuery(r)).then(function (d) {
+        keepOverview(d);
+        if (!current(r)) return;
+        renderSide(r); renderList(r, d);
+      }, function (err) {
+        if (!current(r)) return;
         view.innerHTML = '<div class="fm-empty"><p>' + esc(err.message) + '</p><button type="button" class="fm-btn" id="fm-retry">Try again</button></div>';
         document.getElementById('fm-retry').addEventListener('click', function () { renderList(r); });
       });
@@ -264,9 +298,14 @@
     fillList(r, false, preloaded);
   }
 
+  var listSeq = 0;
   function fillList(r, append, preloaded) {
     var box = document.getElementById('fm-list');
+    // Only the latest ask fills the list: two quick sorts, or a sort and a
+    // search, used to land in whichever order the server answered.
+    var my = ++listSeq;
     (preloaded ? Promise.resolve(preloaded) : api(listQuery(r))).then(function (d) {
+      if (my !== listSeq || !current(r)) return;
       var list = box.querySelector('.fm-list');
       var rows = (d.threads || []).map(rowHTML).join('');
       if (append && list) {
@@ -289,6 +328,7 @@
         document.getElementById('fm-more').addEventListener('click', function () { state.page += 1; fillList(r, true); });
       }
     }, function (err) {
+      if (my !== listSeq || !current(r)) return;
       box.innerHTML = '<div class="fm-empty"><p>' + esc(err.message) + '</p><button type="button" class="fm-btn" id="fm-retry">Try again</button></div>';
       document.getElementById('fm-retry').addEventListener('click', function () { fillList(r, append); });
     });
@@ -319,7 +359,9 @@
 
   function renderThread(id) {
     view.innerHTML = '<p class="fm-loading">Loading the discussion…</p>';
+    var r = { name: 'thread', id: id };
     Promise.all([api('/forum/threads/' + id), loadMe()]).then(function (res) {
+      if (!current(r)) return;
       var d = res[0], t = d.thread;
       document.title = t.title + ' | Altaha Forum';
       var back = t.symbol ? '<a class="fm-back" href="#stock/' + encodeURIComponent(t.symbol) + '">← More on ' + esc(t.symbol) + '</a>'
@@ -360,7 +402,12 @@
         }, function (err) { btn.disabled = false; showErr(msg, err); });
       });
     }, function (err) {
-      view.innerHTML = '<div class="fm-empty"><p>' + esc(err.message) + '</p><a class="fm-btn" href="forum.html">All discussions</a></div>';
+      if (!current(r)) return;
+      view.innerHTML = '<div class="fm-empty"><p>' + esc(err.message) + '</p>' +
+        (err.status === 404 ? '' : '<button type="button" class="fm-btn" id="fm-retry">Try again</button> ') +
+        '<a class="fm-btn" href="forum.html">All discussions</a></div>';
+      var again = document.getElementById('fm-retry');
+      if (again) again.addEventListener('click', function () { renderThread(id); });
     });
   }
 
@@ -406,6 +453,7 @@
     Promise.all([loadMe(), state.overview ? Promise.resolve(null) : api('/forum?page=1').then(function (d) {
       keepOverview(d); renderSide(r);
     }, function () {})]).then(function () {
+      if (!current(r)) return;
       var back = '<a class="fm-back" href="' + (r.symbol ? '#stock/' + encodeURIComponent(r.symbol) : 'forum.html') + '">← Back</a>';
       var gate = gateHTML(hash);
       if (gate) {

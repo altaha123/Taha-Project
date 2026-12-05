@@ -365,7 +365,9 @@ def test_the_week_in_the_forum_counts_visible_posts_in_the_window():
     assert w["posts"] == 5 and w["members"] == 2 and w["new_threads"] == 2
     assert w["threads"][0]["id"] == busy and w["threads"][0]["posts"] == 4
     assert w["stocks"] == [{"symbol": "TCS", "company": None, "posts": 4, "threads": 1}]
-    assert {t["id"] for t in w["threads"]} == {busy, quiet}
+    # A thread only its author wrote in is counted in the totals above, and
+    # is not listed among the week's discussions.
+    assert {t["id"] for t in w["threads"]} == {busy} and quiet not in {t["id"] for t in w["threads"]}
     old = F.activity(now - dt.timedelta(days=30), now - dt.timedelta(days=20))
     assert old["posts"] == 0 and old["threads"] == []
 

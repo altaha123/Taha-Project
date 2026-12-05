@@ -458,13 +458,19 @@ def _fetch_day(day, page):
         return [], f"{d} p{page}: {type(e).__name__} {_scrub(e)[:60]}"
 
 
+MAX_POLL_DAYS = 120
+
+
 def poll(days: int = None) -> dict:
     """
     Pull recent announcements, one day at a time. Safe to call on a timer;
     results are merged and de-duplicated, so overlapping windows cost nothing.
     """
     _build_maps()
-    days = days or LOOKBACK_DAYS
+    # Never an unbounded walk, whoever asks. The ceiling is the longest window
+    # a caller here has a reason for (the order backfill reads 120 days); the
+    # public route keeps its own, much smaller one.
+    days = max(1, min(int(days or LOOKBACK_DAYS), MAX_POLL_DAYS))
     today = dt.datetime.now(IST).date()
     got, notes, fetched_days = [], [], 0
 
@@ -935,6 +941,7 @@ def probe(days: int = 2) -> dict:
     an empty result set; the raw bytes can. This is a diagnostic endpoint, not
     part of the polling path.
     """
+    days = max(1, min(int(days or 2), 7))      # a diagnostic: a week at most
     to_d = dt.datetime.now(IST).date()
     from_d = to_d - dt.timedelta(days=days)
     f, t = from_d.strftime("%Y%m%d"), to_d.strftime("%Y%m%d")
