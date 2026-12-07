@@ -970,10 +970,10 @@ and the page says so.
 
 ---
 
-### Backups, and five years of NSE bhavcopy
+### Backups, five years of NSE bhavcopy, and each day's 1-minute bars
 
-Both live in one private Cloudflare R2 bucket, configured by the four `R2_*`
-variables on Render. Both are run by the API (which holds the keys) and asked
+All three live in one private Cloudflare R2 bucket, configured by the four `R2_*`
+variables on Render. All are run by the API (which holds the keys) and asked
 for by a GitHub workflow (which needs only `ALTAHA_ADMIN_KEY`).
 
 **The data disk, daily** (`backend/backup.py`, `.github/workflows/backup.yml`).
@@ -1000,6 +1000,34 @@ one table, whichever of NSE's two formats it came in. The format changed on
 them. `GET /admin/bhavcopy` reports how many sessions the archive holds, their
 span, their size and what is left to fetch. Nothing is written to the data
 disk.
+
+**Each session's 1-minute bars, for the stocks the alerts watch**
+(`backend/bar_archive.py`, `.github/workflows/bars.yml`). The alerts lab
+replays the alert engine over 1-minute bars, and its source keeps thirty days
+of them. This keeps every day from now on, so the lab's record grows instead
+of sliding. Each weekday at 5:40 pm the workflow asks the API for the day's
+bars from Dhan: the alert universe (400 stocks), any stock that left it in the
+last two weeks, NIFTYBEES and the Nifty 50. One file a session,
+`bars1m/YYYY/YYYYMMDD.csv.gz`, with the columns
+`symbol,time,open,high,low,close,volume`; `time` is the minute the bar starts,
+IST. About 2 MB a session, half a gigabyte a year. Nothing is written to the
+data disk.
+
+- A run looks back a week, so a missed evening is made up by the next.
+  Started by hand with `days` (up to 120) it fetches older sessions, as far
+  back as Dhan still has them.
+- A session is stored only when at least 80% of the stocks came back. A stock
+  Dhan refused twice is named in `bars1m/manifest.json` under that day.
+- A refusal is never recorded as a holiday. A day is written off only when
+  Dhan answered and had no bars, and only once the day is two days old.
+- Today is asked for from 3:45 pm and kept only once its bars reach 3:00 pm.
+- `bar_archive.read(day)` returns a stored session as one table, and
+  `bar_archive.grid(body)` as the per-stock arrays the lab replays.
+  `GET /admin/bars` reports the sessions held, their span and size, the last
+  five days in detail and what is still to fetch.
+
+The lab does not read this archive yet. Its own source still covers the last
+thirty days; the archive is what it will need for anything older.
 
 ### The session that just closed, and trading holidays
 

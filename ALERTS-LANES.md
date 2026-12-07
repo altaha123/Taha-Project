@@ -132,6 +132,12 @@ in both periods. The numbers are in `research/alerts-lab.json`.
 
 To go back: `BO_STOP_ATR=0`, `BO_START_MIN=5`, `BO_CONFIRM_PASSES=1`.
 
+**More days to test on.** The replay had 17 sessions of 1-minute bars because
+its source keeps only thirty days. From December 2026 each day's 1-minute bars
+for the alert universe are saved every evening (`backend/bar_archive.py`,
+README: "each day's 1-minute bars"), about 2 MB a session. In six months that
+is 120 sessions to test a rule on instead of 17.
+
 ## Judging the two lanes
 
 `/intraday/stats` now has:

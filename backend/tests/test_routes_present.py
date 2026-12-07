@@ -46,6 +46,8 @@ GET     /admin/advisors/reports
 POST    /admin/advisors/review
 GET     /admin/backup
 POST    /admin/backup
+GET     /admin/bars
+POST    /admin/bars/archive
 GET     /admin/bhavcopy
 POST    /admin/bhavcopy/archive
 GET     /admin/broker
