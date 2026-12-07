@@ -18,18 +18,25 @@ and follows each event forward.
     lead       that return less the average of every stock in the study over
                the same sessions. A rising market lifts every pattern; the lead
                is what is left
+    edge       that return less the average of the stocks in the same fifth of
+               the market by relative strength on the day of the event. Stocks
+               that have been rising go on rising a little, breakout or no
+               breakout; a breakout only earns its name if it beats those
     race       for a shape with a target and a stop, which was touched first
 
 An event of the same kind in the same stock inside 20 sessions (8 weeks) of a
 counted one is not counted again, so one long move is not five successes.
 
-HOW A RULE IS CHOSEN
+HOW A KIND IS JUDGED
 The history is cut once, at 1 January 2022, the cut research/ideas_study.py
-uses. Conditions (volume on the breakout bar, how far the close ran past the
-trigger, trend, relative strength) are compared on the first half only, each
-against a threshold written here before the run. What was chosen there is
-then read on the second half and both are printed. A kind of event "holds"
-when it led in both halves; nothing is chosen on the second half.
+uses. A kind of event is "proven" when its edge over peers was in the
+direction the shape promises in both halves and its t on monthly averages is
+2 or more; "contrary" when it did the opposite in both; "unproven" otherwise.
+The conditions traders attach to a breakout (volume on the bar, how far the
+close ran past the trigger, trend, relative strength, the detector's own
+score) are each written below with a threshold before the run, and reported
+for both halves. One "helps" only if the events that met it had an edge above
+zero and above the rest in both.
 
 WHAT THIS CANNOT SAY
 The stocks are today's Nifty Total Market list, so a company that was
@@ -193,9 +200,14 @@ def replay_symbol(job):
 
 
 def market_panels(bars):
-    """Per timeframe: {horizon: Series by date}, the average stock's return from
-    the next open to the close `horizon` bars on. And the daily RS rank panel."""
-    out = {}
+    """
+    Per timeframe {horizon: frame of forward returns, date by stock}: each
+    stock's return from the next bar's open to the close `horizon` bars on.
+    And the daily relative strength rank, 1 to 100, of every stock on every
+    session: the rank of its blended 3, 6 and 12-month return ranks, which is
+    what technicals.rank publishes.
+    """
+    fwd = {}
     for tf in ("1D", "1W"):
         cols = {hz: {} for hz in HORIZONS[tf]}
         for s, df in bars.items():
@@ -205,13 +217,61 @@ def market_panels(bars):
             entry = x["Open"].shift(-1)
             for hz in HORIZONS[tf]:
                 cols[hz][s] = (x["Close"].shift(-hz) / entry - 1.0) * 100.0
-        out[tf] = {hz: pd.DataFrame(v).mean(axis=1) for hz, v in cols.items()}
+        fwd[tf] = {hz: pd.DataFrame(v) for hz, v in cols.items()}
     close = pd.DataFrame({s: df["Close"] for s, df in bars.items()}).sort_index().ffill(limit=5)
     ranks = [(close / close.shift(k) - 1.0).rank(axis=1, pct=True) for k in (63, 126, 250)]
     blend = sum(r.fillna(0) for r in ranks) / sum(r.notna().astype(float) for r in ranks).where(
         sum(r.notna().astype(int) for r in ranks) >= 2)
     rs = (blend.rank(axis=1, pct=True) * 100.0)
-    return out, rs
+    return fwd, rs
+
+
+def _fifth(rs):
+    """Which fifth of the market a rank is in: 1 the weakest, 5 the strongest."""
+    return np.ceil(rs / 20.0).clip(1, 5)
+
+
+def join(ev, bars):
+    """
+    Each event beside the two things it is measured against, over its own
+    bars: the average stock (m), and the average stock in the same fifth of
+    the market by relative strength on the day of the event (p, its peers).
+    Returns the events and, per timeframe, how each fifth did on its own.
+    """
+    fwd, rs = market_panels(bars)
+    ev = ev.drop(columns=[c for c in ev.columns if c[:1] in "mp" and c[1:].isdigit()] + ["rs"],
+                 errors="ignore").copy()
+    fifths = {}
+    for tf in ("1D", "1W"):
+        m = ev["tf"] == tf
+        any_f = fwd[tf][MAIN[tf]]
+        # A weekly bar is dated its Friday, which may be a holiday: the rank
+        # of the last session on or before it.
+        r = (rs if tf == "1D" else rs.resample("W-FRI").last()).reindex(
+            index=any_f.index, columns=any_f.columns)
+        ev.loc[m, "rs"] = r.stack().reindex(pd.MultiIndex.from_arrays(
+            [ev.loc[m, "date"], ev.loc[m, "sym"]])).to_numpy()
+        bucket, mine = _fifth(r), _fifth(ev.loc[m, "rs"])
+        for hz, f in fwd[tf].items():
+            f = f.reindex(index=r.index, columns=r.columns)
+            ev.loc[m, "m%d" % hz] = f.mean(axis=1).reindex(ev.loc[m, "date"]).to_numpy()
+            peers = pd.DataFrame({k: f.where(bucket == k).mean(axis=1) for k in range(1, 6)})
+            ev.loc[m, "p%d" % hz] = peers.stack().reindex(pd.MultiIndex.from_arrays(
+                [ev.loc[m, "date"], mine])).to_numpy()
+            if hz == MAIN[tf]:
+                lead = peers.sub(f.mean(axis=1), axis=0)
+                lead = lead[lead.index >= FIRST_EVENT].dropna(how="all")
+                rows = []
+                for k in range(1, 6):
+                    x = lead[k].dropna()
+                    mo = x.groupby([x.index.year, x.index.month]).mean()
+                    rows.append({"fifth": k, "lead": round(float(x.mean()), 2),
+                                 "h1": round(float(x[x.index < SPLIT].mean()), 2),
+                                 "h2": round(float(x[x.index >= SPLIT].mean()), 2),
+                                 "t": round(float(mo.mean() / (mo.std(ddof=1) / math.sqrt(len(mo)))), 1),
+                                 "months_ahead_pct": round(float((mo > 0).mean() * 100), 0)})
+                fifths[tf] = {"horizon_bars": hz, "fifths": rows}
+    return ev, fifths
 
 
 def run(workers=4):
@@ -227,23 +287,8 @@ def run(workers=4):
             if (i + 1) % 50 == 0:
                 print("  %d/%d stocks, %d events, %.0fs" % (i + 1, len(jobs), len(rows),
                                                             time.time() - t0), flush=True)
-    ev = pd.DataFrame(rows)
-    mkt, rs = market_panels(bars)
-    for tf in ("1D", "1W"):
-        m = ev["tf"] == tf
-        for hz in HORIZONS[tf]:
-            ev.loc[m, "m%d" % hz] = mkt[tf][hz].reindex(ev.loc[m, "date"]).to_numpy()
-    # Relative strength on the event's own bar (a weekly bar is dated its
-    # Friday, which may be a holiday: the last session on or before it).
-    rs_long = rs.stack().rename("rs")
-    daily = ev["tf"] == "1D"
-    ev.loc[daily, "rs"] = rs_long.reindex(pd.MultiIndex.from_arrays(
-        [ev.loc[daily, "date"], ev.loc[daily, "sym"]])).to_numpy()
-    rs_w = rs.resample("W-FRI").last().stack().rename("rs")
-    ev.loc[~daily, "rs"] = rs_w.reindex(pd.MultiIndex.from_arrays(
-        [ev.loc[~daily, "date"], ev.loc[~daily, "sym"]])).to_numpy()
-    ev.to_pickle(os.path.join(DATA, "events.pkl"))
-    print("%d events in %.0fs" % (len(ev), time.time() - t0))
+    pd.DataFrame(rows).to_pickle(os.path.join(DATA, "events.pkl"))
+    print("%d events in %.0fs" % (len(rows), time.time() - t0))
 
 
 # --------------------------------------------------------------------------
@@ -265,19 +310,22 @@ def _t_monthly(lead, dates):
 def describe(df, tf, hz=None):
     """One line of figures for a set of events at one horizon."""
     hz = hz or MAIN[tf]
-    d = df.dropna(subset=["r%d" % hz, "m%d" % hz])
+    d = df.dropna(subset=["r%d" % hz, "m%d" % hz, "p%d" % hz])
     if not len(d):
         return {"n": 0}
-    r, lead = d["r%d" % hz], d["r%d" % hz] - d["m%d" % hz]
+    r = d["r%d" % hz]
+    lead, edge = r - d["m%d" % hz], r - d["p%d" % hz]
     out = {"n": int(len(d)), "ret": round(float(r.mean()), 2),
            "ret_net": round(float(r.mean()) - COST_PCT, 2),
            "median": round(float(r.median()), 2),
            "rose_pct": round(float((r > 0).mean() * 100), 1),
            "lead": round(float(lead.mean()), 2),
            "beat_pct": round(float((lead > 0).mean() * 100), 1),
-           "t": None}
-    t = _t_monthly(lead, d["date"])
-    out["t"] = None if t is None else round(t, 1)
+           "edge": round(float(edge.mean()), 2),
+           "beat_peers_pct": round(float((edge > 0).mean() * 100), 1)}
+    for name, x in (("t", lead), ("t_edge", edge)):
+        t = _t_monthly(x, d["date"])
+        out[name] = None if t is None else round(t, 1)
     race = d["race"].dropna()
     decided = race[race != "open"]
     if len(decided) >= 30:
@@ -310,102 +358,110 @@ def passes(df, side, name, thr):
 
 
 def signed(x, side):
-    """A lead in the direction of the event: positive is the event being right."""
+    """A figure in the direction of the event: positive is the event being right."""
     return None if x is None else (x if side == "up" else -x)
 
 
-def choose_gates(df, tf, side):
-    """On the first half only: the conditions whose rows led the rest. The
-    pattern conditions are judged on patterns, the others on everything."""
+def compare_conditions(df, tf, side):
+    """
+    Each condition written at the top of this file, on every event of one
+    direction: the edge over peers of the events that met it and of those
+    that did not, in each half. A condition "helps" when the events that met
+    it had an edge above zero, and above the rest, in BOTH halves.
+    """
     hz = MAIN[tf]
-    h1 = df[(df["date"] < SPLIT)].dropna(subset=["r%d" % hz, "m%d" % hz])
-    chosen, table = {}, []
+    d = df.dropna(subset=["r%d" % hz, "p%d" % hz])
+    table = []
     for name, thr in GATES.items():
-        pool = h1[h1[name.rsplit("_", 1)[0] if name != "above_200" else "above_200"].notna()]
+        col = "above_200" if name == "above_200" else name.rsplit("_", 1)[0]
+        pool = d[d[col].notna()]
         if len(pool) < 400:
             continue
         m = passes(pool, side, name, thr)
-        on, off = pool[m], pool[~m]
-        if len(on) < 150 or len(off) < 150:
-            continue
-        lead_on = signed(float((on["r%d" % hz] - on["m%d" % hz]).mean()), side)
-        lead_off = signed(float((off["r%d" % hz] - off["m%d" % hz]).mean()), side)
-        keep = lead_on > lead_off + 0.25 and lead_on > 0
-        table.append({"gate": name, "threshold": thr, "n_on": int(len(on)), "n_off": int(len(off)),
-                      "lead_on": round(lead_on, 2), "lead_off": round(lead_off, 2), "kept": bool(keep)})
-        if keep:
-            chosen[name] = thr
-    return chosen, table
+        row = {"condition": name, "threshold": thr}
+        ok = True
+        for half, sel in (("h1", pool["date"] < SPLIT), ("h2", pool["date"] >= SPLIT)):
+            on, off = pool[m & sel], pool[~m & sel]
+            if len(on) < 100 or len(off) < 100:
+                ok = False
+                continue
+            e_on = signed(float((on["r%d" % hz] - on["p%d" % hz]).mean()), side)
+            e_off = signed(float((off["r%d" % hz] - off["p%d" % hz]).mean()), side)
+            row[half] = {"with": round(e_on, 2), "n_with": int(len(on)),
+                         "without": round(e_off, 2), "n_without": int(len(off))}
+            ok = ok and e_on > 0 and e_on > e_off + 0.25
+        row["helps"] = bool(ok)
+        table.append(row)
+    return table
 
 
-def apply_rules(df, side, rules):
-    m = pd.Series(True, index=df.index)
-    for name, thr in rules.items():
-        m &= passes(df, side, name, thr).fillna(False)
-    return df[m]
+def verdict(a, h1, h2, side):
+    """
+    proven    beat its peers, in the event's direction, in both halves, t >= 2
+    contrary  did the opposite of what the shape promises, in both halves
+    unproven  everything else, which includes "too few to say"
+    """
+    enough = a["n"] >= MIN_N and h1["n"] >= MIN_N_HALF and h2["n"] >= MIN_N_HALF
+    if not enough or a.get("t_edge") is None:
+        return "unproven", bool(enough)
+    e1, e2, t = signed(h1["edge"], side), signed(h2["edge"], side), signed(a["t_edge"], side)
+    if e1 > 0 and e2 > 0 and t >= 2.0:
+        return "proven", True
+    if e1 < 0 and e2 < 0 and t <= -2.0:
+        return "contrary", True
+    return "unproven", True
 
 
 def report():
-    ev = pd.read_pickle(os.path.join(DATA, "events.pkl"))
+    ev, fifths = join(pd.read_pickle(os.path.join(DATA, "events.pkl")), load_bars())
     out = {"built": dt.date.today().isoformat(),
-           "method": {"entry": "next bar's open", "lead": "return less the average stock's, same bars",
+           "method": {"entry": "next bar's open",
+                      "lead": "return less the average stock's, same bars",
+                      "edge": "return less the average of stocks in the same fifth of the market "
+                              "by relative strength that day, same bars",
                       "split": SPLIT, "cooldown_bars": COOLDOWN, "main_horizon_bars": MAIN,
                       "cost_pct_round_trip": COST_PCT, "t": "on monthly averages",
                       "universe": "Nifty Total Market constituents as listed today",
                       "stocks": int(ev["sym"].nunique()),
                       "from": str(ev["date"].min().date()), "to": str(ev["date"].max().date())},
-           "gates_declared": GATES, "events": {}, "gates": {}}
+           "relative_strength": fifths, "conditions_declared": GATES, "events": {}, "conditions": {}}
     for tf in ("1D", "1W"):
         d = ev[ev["tf"] == tf]
         hz = MAIN[tf]
-        out["events"][tf], out["gates"][tf] = {}, {}
-        print("\n" + "=" * 100 + "\n%s bars · judged at %d bars · %d events\n" % (tf, hz, len(d)) + "=" * 100)
-        rules = {}
+        out["events"][tf], out["conditions"][tf] = {}, {}
+        print("\n" + "=" * 118 + "\n%s bars · judged at %d bars · %d events\n" % (tf, hz, len(d)) + "=" * 118)
+        print("\nRelative strength on its own: each fifth of the market against the average stock")
+        for f in fifths[tf]["fifths"]:
+            print("  fifth %d   lead %6.2f   before %s %6.2f   after %6.2f   t %5.1f   ahead in %3.0f%% of months" % (
+                f["fifth"], f["lead"], SPLIT[:4], f["h1"], f["h2"], f["t"], f["months_ahead_pct"]))
         for side in ("up", "down"):
-            rules[side], table = choose_gates(d[d["side"] == side], tf, side)
-            out["gates"][tf][side] = {"chosen": rules[side], "compared": table}
-            print("\nConditions compared on %s events before %s (lead in the event's direction):" % (side, SPLIT))
+            table = compare_conditions(d[d["side"] == side], tf, side)
+            out["conditions"][tf][side] = table
+            print("\nConditions on %s events: edge over peers, in the event's direction" % side)
             for g in table:
-                print("  %-16s %-5s  with %6.2f (n %5d)   without %6.2f (n %5d)   %s" % (
-                    g["gate"], g["threshold"], g["lead_on"], g["n_on"], g["lead_off"], g["n_off"],
-                    "KEPT" if g["kept"] else ""))
-        print("\n%-34s %6s %7s %7s %6s %6s | %14s | %14s | %s" % (
-            "event", "n", "ret", "lead", "t", "rose%", "h1 lead (n)", "h2 lead (n)", "target first"))
+                a, b = g.get("h1"), g.get("h2")
+                print("  %-16s %-5s  %s | %s   %s" % (
+                    g["condition"], g["threshold"],
+                    "h1 with %6.2f (n %5d) without %6.2f" % (a["with"], a["n_with"], a["without"]) if a else "h1 -",
+                    "h2 with %6.2f (n %5d) without %6.2f" % (b["with"], b["n_with"], b["without"]) if b else "h2 -",
+                    "HELPS" if g["helps"] else ""))
+        print("\n%-32s %6s %6s %6s %6s | %6s %6s %6s | %13s | %13s | %6s  %s" % (
+            "event", "n", "ret", "rose%", "lead", "edge", "t", "beat%", "h1 edge (n)", "h2 edge (n)", "tgt1st", "verdict"))
         for (key, side), g in sorted(d.groupby(["key", "side"]), key=lambda kv: -len(kv[1])):
             hv = halves(g, tf)
             a, h1, h2 = hv["all"], hv["h1"], hv["h2"]
             if a["n"] < 30:
                 continue
-            enough = a["n"] >= MIN_N and h1["n"] >= MIN_N_HALF and h2["n"] >= MIN_N_HALF
-            holds = bool(enough and signed(h1["lead"], side) > 0 and signed(h2["lead"], side) > 0
-                         and a["t"] is not None and signed(a["t"], side) >= 2.0)
-            row = {"name": g["name"].iloc[0], "side": side, "horizon_bars": hz, **a,
-                   "h1": h1, "h2": h2, "holds": holds, "enough": bool(enough),
-                   "by_horizon": {str(x): describe(g, tf, x) for x in HORIZONS[tf]}}
-            strong = apply_rules(g, side, rules[side]) if rules[side] else g.iloc[0:0]
-            if rules[side] and len(strong) >= 60:
-                sv = halves(strong, tf)
-                ok = (sv["h1"]["n"] >= 25 and sv["h2"]["n"] >= 25
-                      and signed(sv["h1"]["lead"], side) > 0 and signed(sv["h2"]["lead"], side) > 0
-                      and signed(sv["all"]["lead"], side) > signed(a["lead"], side))
-                if ok:
-                    # The filtered set is judged on its own: a kind that only
-                    # works with the conditions must not lend its name to the
-                    # events that do not meet them.
-                    row["strong"] = {"rules": rules[side], **sv["all"], "h1": sv["h1"], "h2": sv["h2"],
-                                     "holds": bool(sv["all"]["t"] is not None
-                                                   and signed(sv["all"]["t"], side) >= 2.0)}
-            out["events"][tf]["%s:%s" % (key, side)] = row
-            print("%-34s %6d %7.2f %7.2f %6s %6.1f | %7.2f (%4d) | %7.2f (%4d) | %s%s" % (
-                ("%s %s" % (key, side))[:34], a["n"], a["ret"], a["lead"], a["t"], a["rose_pct"],
-                h1.get("lead", float("nan")), h1["n"], h2.get("lead", float("nan")), h2["n"],
-                a.get("target_first_pct", "-"), "   HOLDS" if row["holds"] else ""))
-            if "strong" in row:
-                s = row["strong"]
-                print("%-34s %6d %7.2f %7.2f %6s %6.1f | %7.2f (%4d) | %7.2f (%4d) | %s%s" % (
-                    "    with the kept conditions", s["n"], s["ret"], s["lead"], s["t"], s["rose_pct"],
-                    s["h1"]["lead"], s["h1"]["n"], s["h2"]["lead"], s["h2"]["n"],
-                    s.get("target_first_pct", "-"), "   HOLDS" if s["holds"] else ""))
+            v, enough = verdict(a, h1, h2, side)
+            out["events"][tf]["%s:%s" % (key, side)] = {
+                "name": g["name"].iloc[0], "side": side, "horizon_bars": hz, **a,
+                "h1": h1, "h2": h2, "verdict": v, "enough": enough,
+                "by_horizon": {str(x): describe(g, tf, x) for x in HORIZONS[tf]}}
+            print("%-32s %6d %6.2f %6.1f %6.2f | %6.2f %6s %6.1f | %6.2f (%4d) | %6.2f (%4d) | %6s  %s" % (
+                ("%s %s" % (key, side))[:32], a["n"], a["ret"], a["rose_pct"], a["lead"], a["edge"],
+                a["t_edge"], a["beat_peers_pct"], h1.get("edge", float("nan")), h1["n"],
+                h2.get("edge", float("nan")), h2["n"], a.get("target_first_pct", "-"),
+                v.upper() if v != "unproven" else ""))
     with open(os.path.join(BACKEND, "pattern_stats.json"), "w", encoding="utf-8") as fh:
         json.dump(out, fh, indent=1, sort_keys=True)
         fh.write("\n")

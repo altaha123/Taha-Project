@@ -445,9 +445,23 @@
         { tag: 'Near its high', q: ['Price vs DMA 200 > 0', 'Price vs DMA 50 > 0', 'DMA 50 > DMA 200', 'Down from 52W high < 10'], num: 'And within 10% of its 52-week high', note: 'All of that, and less than ₹10 on every ₹100 below its highest price of the past year.' }] },
     { id: 'leader', side: 'chart', icon: '🏅', tint: 'var(--chart-1)', title: 'Rising faster than most', say: 'Has beaten other shares over the past year', def: 0,
       levels: [
-        { tag: 'Top 30%', q: ['Relative strength rank > 70'], num: 'Relative strength rank above 70', note: 'Rose more than 70 of every 100 shares scanned, over the last three, six and twelve months.' },
-        { tag: 'Top 20%', q: ['Relative strength rank > 80'], num: 'Relative strength rank above 80', note: 'Rose more than 80 of every 100 shares scanned, over the last three, six and twelve months.' },
-        { tag: 'Top 10%', q: ['Relative strength rank > 90'], num: 'Relative strength rank above 90', note: 'Rose more than 90 of every 100 shares scanned, over the last three, six and twelve months.' }] }
+        { tag: 'Top 30%', q: ['Relative strength rank > 70'], num: 'Relative strength rank above 70', note: 'Rose more than 70 of every 100 shares scanned, over the last three, six and twelve months. In ten years of prices this is the chart measure that held up.' },
+        { tag: 'Top 20%', q: ['Relative strength rank > 80'], num: 'Relative strength rank above 80', note: 'Rose more than 80 of every 100 shares scanned, over the last three, six and twelve months. In ten years of prices this is the chart measure that held up.' },
+        { tag: 'Top 10%', q: ['Relative strength rank > 90'], num: 'Relative strength rank above 90', note: 'Rose more than 90 of every 100 shares scanned, over the last three, six and twelve months. In ten years of prices this is the chart measure that held up.' }] },
+    /* The two below describe a chart. The replay (research/PATTERNS-STUDY.md)
+       found no upward breakout that beat shares of the same strength, and
+       each note says so: backend/tests/test_technicals.py fails if a new
+       replay finds otherwise, so this wording cannot quietly go stale. */
+    { id: 'breakout', side: 'chart', icon: '🚪', tint: 'var(--chart-6)', title: 'Just broke out', say: 'Closed above a level that had held it back', def: 0, kind: 'choice',
+      levels: [
+        { tag: 'New high',      q: ['Breakout contains "52-week high"'], num: 'New 52-week high in the last 5 sessions', note: 'Closed at its highest price in a year, for the first time in a month. These shares did well, but no better than other shares that were just as strong.' },
+        { tag: 'Out of a range', q: ['Breakout contains "tight range"'], num: 'Broke up out of a tight 8-week range', note: 'Closed above everything in a narrow eight-week range. In ten years of these the share did no better than similar shares.' },
+        { tag: 'Chart pattern', q: ['Breakout contains "broke up"'], num: 'A chart pattern completed upward', note: 'A flag, double bottom, triangle, cup or range closed through its trigger in the last 5 sessions and is still above it. A description of the chart: none of these beat similar shares.' }] },
+    { id: 'setup', side: 'chart', icon: '🔺', tint: 'var(--chart-2)', title: 'Close to breaking out', say: 'A pattern is forming and the price is near its trigger', def: 0,
+      levels: [
+        { tag: 'Within 5%', q: ['Chart pattern contains "from trigger"', 'Distance to trigger < 5'], num: 'Under 5% below a pattern’s trigger', note: 'A pattern is forming and the price is less than ₹5 on every ₹100 from the level that would complete it. A chart to watch, not a forecast.' },
+        { tag: 'Within 3%', q: ['Chart pattern contains "from trigger"', 'Distance to trigger < 3'], num: 'Under 3% below a pattern’s trigger', note: 'A pattern is forming and the price is less than ₹3 on every ₹100 from the level that would complete it. A chart to watch, not a forecast.' },
+        { tag: 'Within 1%', q: ['Chart pattern contains "from trigger"', 'Distance to trigger < 1'], num: 'Under 1% below a pattern’s trigger', note: 'A pattern is forming and the price is less than ₹1 on every ₹100 from the level that would complete it. A chart to watch, not a forecast.' }] }
   ];
 
   var RECIPES = [
@@ -456,7 +470,9 @@
     { id: 'bargain', icon: '🛍️', name: 'Good and not pricey', say: 'Earns well, and the price is low',       set: [['cheap', 1], ['profit', 0], ['debt', 0]] },
     { id: 'income',  icon: '🏦', name: 'Pays you to hold',    say: 'Dividends from a healthy business',      set: [['dividend', 1], ['profit', 0], ['debt', 1]] },
     { id: 'nodebt',  icon: '🧘', name: 'Debt-free winners',   say: 'Owes almost nothing, earns a lot',       set: [['debt', 2], ['profit', 1]] },
-    { id: 'owner',   icon: '👑', name: 'Run by its owners',   say: 'Founders hold most of it, none pawned',  set: [['owners', 1], ['clean', 0], ['profit', 0]] }
+    { id: 'owner',   icon: '👑', name: 'Run by its owners',   say: 'Founders hold most of it, none pawned',  set: [['owners', 1], ['clean', 0], ['profit', 0]] },
+    { id: 'strong',  icon: '💪', name: 'Strong and rising',   say: 'Beating most shares, price firmly up',   set: [['leader', 1], ['trend', 1]] },
+    { id: 'both',    icon: '🎯', name: 'Good business, strong share', say: 'Earns well, owes little, beating most', set: [['profit', 0], ['debt', 1], ['leader', 0]] }
   ];
 
   var pick = [];        // what the reader chose: [{ id, level }], in the order chosen
@@ -1025,36 +1041,73 @@
     var r = c.record;
     if (r && r.kinds && r.kinds.length) {
       var yr = function (x) { return String(x || '').slice(0, 4); };
-      var row = function (k, strong) {
-        var v = strong ? k.strong : k;
-        var span = k.bars + (k.tf === '1W' ? ' weeks' : ' sessions');
-        var verdict = v.holds ? '<span class="qs-held">Held up</span>' : '<span class="qs-nothold">Did not hold up</span>';
-        return '<tr' + (strong ? ' class="qs-rec-strong"' : '') + '><th scope="row">' +
-          (strong ? '<span class="qs-rec-with">with ' + esc(k.strong.rules.join(', ')) + '</span>'
-                  : esc(k.name) + (k.side === 'down' ? ' <em>(break down)</em>' : '')) + '</th>' +
-          '<td>' + n(v.n) + '</td><td>' + signedPct(v.ret) + '<small> in ' + esc(span) + '</small></td>' +
-          '<td>' + signedPct(v.lead) + '</td><td>' + (v.beat_pct == null ? '—' : Math.round(v.beat_pct) + ' in 100') + '</td>' +
-          '<td>' + verdict + '</td></tr>';
+      var span = function (bars, tf) { return bars + (tf === '1W' ? ' weeks' : ' sessions'); };
+      /* The verdict in the reader's terms. A break down that "followed
+         through" is a share that fell behind, which is not good news, so it
+         is not painted as any. */
+      var verdict = function (k) {
+        var up = k.side !== 'down';
+        if (k.verdict === 'proven') {
+          return up ? '<span class="qs-held">Beat similar shares</span>'
+                    : '<span class="qs-contrary">Fell behind similar shares</span>';
+        }
+        if (k.verdict === 'contrary') {
+          return up ? '<span class="qs-contrary">Did worse than similar shares</span>'
+                    : '<span class="qs-held">Did better than similar shares</span>';
+        }
+        return '<span class="qs-nothold">No different</span>';
       };
+      var tally = { proven: 0, contrary: 0, unproven: 0 }, upProven = 0;
+      r.kinds.forEach(function (k) {
+        tally[k.verdict] = (tally[k.verdict] || 0) + 1;
+        if (k.verdict === 'proven' && k.side === 'up') upProven++;
+      });
+      var strength = (r.strength || []).map(function (p) {
+        var f = p.fifths || [];
+        if (f.length !== 5) return '';
+        return '<h5>Relative strength on its own, ' + 'held ' + esc(span(p.bars, p.tf)) + '</h5>' +
+          '<div class="ln-tablewrap"><table class="ln-table qs-rec qs-rec-rs"><thead><tr>' +
+          '<th scope="col">Shares ranked</th><th scope="col">Against the average share</th>' +
+          '<th scope="col">Before ' + esc(yr(r.split)) + '</th><th scope="col">Since</th>' +
+          '<th scope="col">Months ahead</th></tr></thead><tbody>' +
+          f.slice().reverse().map(function (x) {
+            var name = x.fifth === 5 ? 'Strongest fifth (rank above 80)' : x.fifth === 1 ? 'Weakest fifth (rank 20 or under)'
+              : 'Rank ' + ((x.fifth - 1) * 20) + ' to ' + (x.fifth * 20);
+            return '<tr><th scope="row">' + name + '</th><td>' + signedPct(x.lead) + '</td><td>' + signedPct(x.h1) +
+              '</td><td>' + signedPct(x.h2) + '</td><td>' + (x.months_ahead_pct == null ? '—' : Math.round(x.months_ahead_pct) + ' in 100') + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+      }).join('');
       var part = function (tf, title) {
         var ks = r.kinds.filter(function (k) { return k.tf === tf; });
         if (!ks.length) return '';
         return '<h5>' + title + '</h5><div class="ln-tablewrap"><table class="ln-table qs-rec"><thead><tr>' +
           '<th scope="col">Kind of breakout</th><th scope="col">Times seen</th><th scope="col">The share then did</th>' +
-          '<th scope="col">Against the average share</th><th scope="col">Beat the average</th><th scope="col">Both halves of the record</th>' +
-          '</tr></thead><tbody>' + ks.map(function (k) {
-            return row(k, false) + (k.strong ? row(k, true) : '');
+          '<th scope="col">Against the average share</th><th scope="col">Against shares just as strong</th>' +
+          '<th scope="col">Verdict</th></tr></thead><tbody>' + ks.map(function (k) {
+            return '<tr><th scope="row">' + esc(k.name) + (k.side === 'down' ? ' <em>(break down)</em>' : '') + '</th>' +
+              '<td>' + n(k.n) + '</td><td>' + signedPct(k.ret) + '<small> in ' + esc(span(k.bars, k.tf)) + '</small></td>' +
+              '<td>' + signedPct(k.lead) + '</td><td>' + signedPct(k.edge) + '</td>' +
+              '<td class="qs-verdict">' + verdict(k) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       };
-      html += '<details class="qs-record" id="qs-record"><summary>What breakouts like these went on to do, ' +
+      html += '<details class="qs-record" id="qs-record"><summary>What the record says, ' +
         esc(yr(r.from)) + ' to ' + esc(yr(r.to)) + '</summary>' +
-        '<p class="ln-small">Every breakout of each kind in ' + n(r.stocks) + ' shares was replayed with the same rules ' +
-        'this page uses, bought at the next session’s open. “Against the average share” is the share’s move less the ' +
-        'average move of all the shares over the same days, before costs' +
-        (r.cost_pct ? ' (a round trip costs about ' + esc(String(r.cost_pct)) + '%)' : '') + '. “Held up” means the ' +
-        'kind beat the average both before and after ' + esc(yr(r.split)) + ' and by more than chance explains. ' +
-        'The shares are those listed today, which flatters every row a little. The past is not a promise.</p>' +
-        part('1D', 'On daily bars') + part('1W', 'On weekly bars') + '</details>';
+        '<p class="qs-record-lede"><b>Strength held up. Breakouts on their own did not.</b> ' +
+        'Shares that had risen more than most went on to beat the average share, before and after ' + esc(yr(r.split)) + '. ' +
+        'Of ' + r.kinds.length + ' kinds of breakout tested, ' +
+        (upProven ? upProven + ' upward ' + (upProven === 1 ? 'kind' : 'kinds') + ' beat' : 'no upward kind beat') +
+        ' other shares that were just as strong' +
+        (tally.contrary ? ', and ' + tally.contrary + ' did worse' : '') + '. ' +
+        'A breakout here is a way to find a chart worth looking at, not a reason to expect a rise.</p>' +
+        strength + part('1D', 'Breakouts on daily bars') + part('1W', 'Breakouts on weekly bars') +
+        '<p class="ln-small">How this was measured: every breakout in ' + n(r.stocks) + ' shares was replayed with the ' +
+        'rules this page uses and bought at the next session’s open. “Against the average share” is the share’s move ' +
+        'less the average move of all the shares over the same days. “Against shares just as strong” compares it with ' +
+        'the shares in the same fifth of the market by relative strength that day. A verdict other than “No different” means the gap ' +
+        'pointed the same way before and after ' + esc(yr(r.split)) + ' and is more than chance explains. Costs are not taken off'  +
+        (r.cost_pct ? ' (a round trip is about ' + esc(String(r.cost_pct)) + '%)' : '') +
+        '. The shares are those listed today, which flatters every figure a little. The past is not a promise.</p>' +
+        '</details>';
     }
     return html + (c.notice ? '<p class="ln-small qs-chart-notice">' + esc(c.notice) + '</p>' : '') + '</div>';
   }

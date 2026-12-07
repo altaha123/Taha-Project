@@ -289,6 +289,15 @@ def test_a_chart_query_and_an_accounts_query_are_one_query():
     assert rows[0]["breakout_age"] == 2
 
 
+def test_a_stock_that_was_read_and_has_no_breakout_is_a_no_not_a_gap():
+    flat = T.read(ohlcv([100.0] * 300))
+    rows = Q.add_technicals([_company("FLAT"), _company("UNSCANNED")], {"FLAT": flat})
+    out = Q.run_rows(rows, 'Breakout contains "broke up"')
+    assert out["count"] == 0 and out["unknown"] == 1          # only the one the scan never read
+    out = Q.run_rows(rows, 'NOT Breakout contains "broke up"')
+    assert [r["symbol"] for r in out["results"]] == ["FLAT"]
+
+
 def test_a_company_the_scan_never_read_is_unknown_not_a_failure():
     rows = Q.add_technicals([_company("A"), _company("B")], {"A": T.read(ohlcv(ramp(100, 200, 300)))})
     out = Q.run_rows(rows, "Price vs DMA 200 > 0")
@@ -324,12 +333,12 @@ def test_no_two_fields_answer_to_the_same_name():
 
 def test_the_words_a_row_is_searched_in():
     evs = [{"key": "cup_and_handle", "detector": "cup_and_handle", "name": "Cup and handle",
-            "side": "up", "age": 0, "tf": "1D", "grade": "strong"},
+            "side": "up", "age": 0, "tf": "1D", "grade": "unproven"},
            {"key": "high_52w", "detector": "high_52w", "name": "52-week high", "side": "up",
             "age": 3, "tf": "1D"},
            {"key": "double_bottom", "detector": "double_bottom", "name": "Double bottom",
             "side": "up", "age": 1, "tf": "1W"}]
-    assert T.breakout_text(evs, "1D") == ("Cup and handle, broke up today (strong) · "
+    assert T.breakout_text(evs, "1D") == ("Cup and handle, broke up today · "
                                           "52-week high, 3 sessions ago")
     assert T.breakout_text(evs, "1W") == "Double bottom, broke up 1 week ago"
     assert T.breakout_text([], "1D") is None
@@ -339,58 +348,50 @@ def test_the_words_a_row_is_searched_in():
                                         "Rectangle range, 3.2% from trigger")
 
 
-# --- the grade ---------------------------------------------------------------
-
-def test_a_grade_is_only_as_good_as_the_replay_behind_it(monkeypatch):
-    stats = {"events": {"1D": {
-        "cup_and_handle:up": {"holds": True, "strong": {"holds": True,
-                                                        "rules": {"vol_x_min": 1.5, "above_200": True}}},
-        "bull_flag:up": {"holds": False},
-        "rectangle:up": {"holds": False, "strong": {"holds": True, "rules": {"vol_x_min": 1.5}}},
-        "double_bottom:up": {"holds": True, "strong": {"holds": False, "rules": {"vol_x_min": 1.5}}},
-        "high_52w:up": {"holds": True}}}}
-    monkeypatch.setattr(T, "_stats", lambda: stats)
-    ev = {"key": "cup_and_handle", "side": "up", "tf": "1D", "vol_x": 2.0, "above_200": True}
-    assert T.grade(ev) == "strong"
-    assert T.grade(dict(ev, vol_x=1.1)) == "plain"
-    assert T.grade(dict(ev, vol_x=None)) == "plain"                    # unknown is a no
-    assert T.grade({"key": "bull_flag", "side": "up", "tf": "1D", "vol_x": 9}) == "unproven"
-    assert T.grade({"key": "high_52w", "side": "up", "tf": "1D"}) == "plain"
-    # A kind that only worked with the conditions lends nothing to an event without them.
-    assert T.grade({"key": "rectangle", "side": "up", "tf": "1D", "vol_x": 2.0}) == "strong"
-    assert T.grade({"key": "rectangle", "side": "up", "tf": "1D", "vol_x": 1.0}) == "unproven"
-    # And conditions that did not hold up on their own are not a grade.
-    assert T.grade({"key": "double_bottom", "side": "up", "tf": "1D", "vol_x": 2.0}) == "plain"
-    assert T.grade({"key": "never_measured", "side": "up", "tf": "1D"}) == "unproven"
-    assert T.grade({"key": "cup_and_handle", "side": "up", "tf": "1W"}) == "unproven"
-
-
-def test_a_fall_is_judged_the_other_way_up():
-    rules = {"close_pos_min": 0.6, "above_200": True, "rs_min": 70, "vol_x_min": 1.5}
-    down = {"side": "down", "close_pos": 0.2, "above_200": False, "rs": 12, "vol_x": 2.0}
-    assert T.gate(down, rules)
-    assert not T.gate(dict(down, close_pos=0.8), rules)
-    assert not T.gate(dict(down, above_200=True), rules)
-    assert not T.gate(dict(down, rs=55), rules)
-    assert not T.gate(dict(down, vol_x=1.0), rules)          # volume reads the same either way
-    assert not T.gate({"side": "up", "vol_x": 2.0}, {"a_rule_from_the_future": 1})
-
-
-# --- what a chart query is told about its own evidence -----------------------
+# --- the grade, and what a chart query is told about its own evidence --------
 
 STATS = {"built": "2026-12-07",
          "method": {"from": "2016-01-04", "to": "2026-12-04", "stocks": 685, "split": "2022-01-01",
                     "cost_pct_round_trip": 0.49},
+         "relative_strength": {"1D": {"horizon_bars": 20, "fifths": [
+             {"fifth": k, "lead": v, "h1": v, "h2": v, "t": 3.0, "months_ahead_pct": 50.0}
+             for k, v in ((1, -0.5), (2, -0.4), (3, -0.2), (4, 0.2), (5, 0.9))]}},
          "events": {"1D": {
              "high_52w:up": {"name": "52-week high", "side": "up", "horizon_bars": 20, "n": 9000,
-                             "ret": 2.1, "lead": 0.6, "beat_pct": 49.0, "rose_pct": 55.0,
-                             "holds": True, "enough": True,
-                             "strong": {"n": 2000, "ret": 3.0, "lead": 1.4, "beat_pct": 52.0,
-                                        "rose_pct": 58.0, "holds": True,
-                                        "rules": {"vol_x_min": 1.5, "above_200": True}}},
-             "double_top:down": {"name": "Double top", "side": "down", "horizon_bars": 20, "n": 400,
-                                 "ret": 1.0, "lead": 0.2, "beat_pct": 47.0, "rose_pct": 52.0,
-                                 "holds": False, "enough": True}}}}
+                             "ret": 2.5, "lead": 0.4, "edge": -0.05, "rose_pct": 55.0,
+                             "verdict": "unproven", "enough": True},
+             "rectangle_range:down": {"name": "Rectangle range", "side": "down", "horizon_bars": 20,
+                                      "n": 870, "ret": -0.2, "lead": -1.05, "edge": -0.66,
+                                      "rose_pct": 47.0, "verdict": "proven", "enough": True},
+             "cup_and_handle:up": {"name": "Cup and handle", "side": "up", "horizon_bars": 20,
+                                   "n": 1030, "ret": 1.4, "lead": -0.78, "edge": -0.78,
+                                   "rose_pct": 49.9, "verdict": "contrary", "enough": True}}}}
+
+
+def test_a_grade_is_the_replays_verdict_and_nothing_kinder(monkeypatch):
+    monkeypatch.setattr(T, "_stats", lambda: STATS)
+    assert T.grade({"key": "rectangle_range", "side": "down", "tf": "1D"}) == "proven"
+    assert T.grade({"key": "cup_and_handle", "side": "up", "tf": "1D"}) == "contrary"
+    assert T.grade({"key": "high_52w", "side": "up", "tf": "1D"}) == "unproven"
+    # The other direction, the other timeframe and a kind never measured are not proven by association.
+    assert T.grade({"key": "rectangle_range", "side": "up", "tf": "1D"}) == "unproven"
+    assert T.grade({"key": "rectangle_range", "side": "down", "tf": "1W"}) == "unproven"
+    assert T.grade({"key": "never_measured", "side": "up", "tf": "1D"}) == "unproven"
+    monkeypatch.setattr(T, "_stats", lambda: {})
+    assert T.grade({"key": "rectangle_range", "side": "down", "tf": "1D"}) == "unproven"
+
+
+def test_the_verdict_is_written_where_a_query_can_search_for_it():
+    evs = [{"key": "rectangle_range", "detector": "rectangle", "name": "Rectangle range", "side": "down",
+            "age": 0, "tf": "1D", "grade": "proven"},
+           {"key": "cup_and_handle", "detector": "cup_and_handle", "name": "Cup and handle", "side": "up",
+            "age": 1, "tf": "1D", "grade": "contrary"},
+           {"key": "high_52w", "detector": "high_52w", "name": "52-week high", "side": "up",
+            "age": 2, "tf": "1D", "grade": "unproven"}]
+    assert T.breakout_text(evs, "1D") == (
+        "Rectangle range, broke down today (record: followed through) · "
+        "Cup and handle, broke up 1 session ago (record: lagged) · "
+        "52-week high, 2 sessions ago")
 
 
 def test_the_record_is_the_replay_with_nothing_left_out(monkeypatch):
@@ -398,18 +399,37 @@ def test_the_record_is_the_replay_with_nothing_left_out(monkeypatch):
     rec = T.record()
     assert (rec["from"], rec["to"], rec["stocks"], rec["split"], rec["cost_pct"]) == (
         "2016-01-04", "2026-12-04", 685, "2022-01-01", 0.49)
-    kinds = {(k["key"], k["side"]): k for k in rec["kinds"]}
-    assert [k["key"] for k in rec["kinds"]] == ["high_52w", "double_top"]      # most seen first
-    assert kinds[("high_52w", "up")]["strong"]["rules"] == [
-        "volume at least 1.5 times its usual", "above its 200-day average"]
-    # The kind that did not hold is in the list, and says so.
-    assert kinds[("double_top", "down")]["holds"] is False
+    assert [k["key"] for k in rec["kinds"]] == ["high_52w", "cup_and_handle", "rectangle_range"]   # most seen first
+    by = {k["key"]: k for k in rec["kinds"]}
+    # The kinds that failed are in the list, and say so.
+    assert by["high_52w"]["verdict"] == "unproven" and by["high_52w"]["edge"] == -0.05
+    assert by["cup_and_handle"]["verdict"] == "contrary"
+    assert [f["lead"] for f in rec["strength"][0]["fifths"]] == [-0.5, -0.4, -0.2, 0.2, 0.9]
     json.dumps(rec, allow_nan=False)
 
 
 def test_no_replay_committed_is_an_empty_record(monkeypatch):
     monkeypatch.setattr(T, "_stats", lambda: {})
-    assert T.record()["kinds"] == []
+    assert T.record()["kinds"] == [] and T.record()["strength"] == []
+
+
+def test_the_committed_replay_is_one_this_code_can_read():
+    """pattern_stats.json is written by research/patterns_lab.py and read here."""
+    rec = T.record()
+    assert len(rec["kinds"]) >= 20 and len(rec["strength"]) == 2
+    for k in rec["kinds"]:
+        assert k["verdict"] in ("proven", "contrary", "unproven")
+        assert k["tf"] in ("1D", "1W") and k["side"] in ("up", "down") and k["n"] >= 30
+        for fig in ("ret", "lead", "edge", "rose_pct"):
+            assert isinstance(k[fig], (int, float)), (k["key"], fig)
+    for part in rec["strength"]:
+        assert [f["fifth"] for f in part["fifths"]] == [1, 2, 3, 4, 5]
+    # The finding the page's wording rests on. If a new replay changes it, the
+    # cards in frontend/query.js that say so have to change with it.
+    for part in rec["strength"]:
+        top = part["fifths"][-1]
+        assert top["h1"] > 0 and top["h2"] > 0
+    assert not [k for k in rec["kinds"] if k["side"] == "up" and k["verdict"] == "proven"]
 
 
 def test_a_chart_query_is_told_which_scan_answered_it(store, monkeypatch):
@@ -417,6 +437,5 @@ def test_a_chart_query_is_told_which_scan_answered_it(store, monkeypatch):
     store.bank(_rows(25))
     note = Q.chart_note(["roe", "rsi"])
     assert note["scanned"] == 25 and note["as_of"] and "not a recommendation" in note["notice"]
-    assert "record" not in note                                # a figure, not a pattern
-    assert Q.chart_note(["breakout"])["record"]["kinds"]
+    assert note["record"]["kinds"] and note["record"]["strength"]
     assert Q.chart_note(["roe", "pe"]) is None                 # an accounts query says nothing of it

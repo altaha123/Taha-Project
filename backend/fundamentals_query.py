@@ -1136,8 +1136,8 @@ CHART_NOTICE = ("Price figures and chart events are read from the last market sc
 def chart_note(used):
     """
     For a query that names a price or chart field: when the scan behind those
-    figures ran and how many shares it read, and, when the query is about
-    breakouts or patterns, what ten years of them went on to do.
+    figures ran and how many shares it read, and what ten years of prices say
+    about relative strength and about each kind of breakout.
     """
     if technicals is None or not any(f in TECH_FIELDS for f in used):
         return None
@@ -1146,11 +1146,10 @@ def chart_note(used):
     except Exception:
         got = {}
     out = {"as_of": got.get("as_of"), "scanned": got.get("count") or 0, "notice": CHART_NOTICE}
-    if any(FIELD_BY_ID[f]["group"] == "Chart" for f in used):
-        try:
-            out["record"] = technicals.record()
-        except Exception:
-            pass
+    try:
+        out["record"] = technicals.record()
+    except Exception:
+        pass
     return out
 
 

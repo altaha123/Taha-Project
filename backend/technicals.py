@@ -52,12 +52,23 @@ band, and if one really opens a fifth lower its fall is smoothed away as if
 it were a bonus. That is a few sessions a decade against dozens of splits a
 year.
 
-WHAT IS PUBLISHED, AND WHY NOT EVERYTHING
-QUALITY below is the result of the replay: which events led the average stock
-afterwards in BOTH halves of the history, and under what conditions. An event
-that did not is still detected and still searchable, and is labelled as
-having no measured lead. Nothing here is a recommendation; a row says what
-the chart did and how often that was followed by a rise.
+WHAT THE REPLAY FOUND, AND WHAT IS DONE ABOUT IT
+research/patterns_lab.py replayed these events over ten years of prices. The
+result (research/PATTERNS-STUDY.md, backend/pattern_stats.json) is not what a
+book of chart patterns promises:
+
+  * Relative strength works on its own. The strongest fifth of the market by
+    rs_rank beat the average stock in both halves of the record.
+  * No upward breakout beat other stocks of the same relative strength. A
+    stock making a 52-week high does well because it is a strong stock, not
+    because it made the high.
+  * Two bullish shapes did worse than their peers, and one breakdown was
+    followed by a real lag.
+
+So every event is still detected, dated and searchable, because a reader may
+want to see the chart for themselves, and each one is published beside its
+measured record rather than a confidence score. grade() is that record.
+Nothing here is a recommendation.
 
 NO EXTERNAL DEPENDENCIES beyond numpy and pandas, which the scan already uses.
 """
@@ -484,12 +495,7 @@ def recent_breakouts(df, tf, look, plain=True):
 
 
 # ---------------------------------------------------------------------------
-# Which events are worth a reader's attention
-#
-# Filled from research/patterns_lab.py. `grade(ev)` returns "strong" for an
-# event that meets the conditions under which its kind led the average stock
-# in both halves of the replay, "plain" for one whose kind led without them,
-# and "unproven" for a kind with no measured lead.
+# The record of each kind of event, from research/patterns_lab.py
 # ---------------------------------------------------------------------------
 
 def stats():
@@ -514,93 +520,34 @@ def _stats():
     return _stats_cache["v"]
 
 
-def gate(ev, rules):
-    """
-    Does this event meet every condition in `rules`? Unknown is a no. For a
-    break downward the close, the trend and the relative strength are read
-    the other way up (a weak close, under the 200-day, a laggard), exactly as
-    the replay that chose the rules read them.
-    """
-    up = ev.get("side") != "down"
-    for k, want in (rules or {}).items():
-        if k == "vol_x_min":
-            ok = ev.get("vol_x") is not None and ev["vol_x"] >= want
-        elif k == "ext_atr_max":
-            ok = ev.get("ext_atr") is not None and ev["ext_atr"] <= want
-        elif k == "confidence_min":
-            ok = ev.get("confidence") is not None and ev["confidence"] >= want
-        elif k == "from_high_max":
-            ok = ev.get("from_high") is not None and ev["from_high"] <= want
-        elif k == "close_pos_min":
-            v = ev.get("close_pos")
-            ok = v is not None and (v >= want if up else v <= 1 - want)
-        elif k == "above_200":
-            v = ev.get("above_200")
-            ok = v is not None and v is (bool(want) if up else not want)
-        elif k == "rs_min":
-            v = ev.get("rs")
-            ok = v is not None and (v >= want if up else v <= 100 - want)
-        else:
-            ok = False          # a rule this build does not know is not met
-        if not ok:
-            return False
-    return True
-
-
 def grade(ev):
     """
-    'strong', 'plain' or 'unproven' for a breakout, from the replay.
+    What ten years of this kind of breakout did, from the replay
+    (research/patterns_lab.py, backend/pattern_stats.json):
 
-      strong    this kind, with the conditions the replay kept, led the average
-                stock in both halves of ten years, and this event meets them
-      plain     this kind led in both halves without any conditions
-      unproven  everything else, including a kind that only worked with the
-                conditions when this event does not meet them
+      proven    it beat other stocks of the same relative strength, in the
+                direction the shape promises, before and after 2022
+      contrary  it did the opposite, in both
+      unproven  everything else: no different from similar stocks, too few to
+                say, or never measured
+
+    A stock that has been rising goes on rising a little whether or not it
+    has just broken out, so "beat the average stock" is not the test. The
+    comparison is with stocks as strong as this one on the same day.
     """
     s = ((_stats().get("events") or {}).get(ev.get("tf") or "1D") or {}).get(
         "%s:%s" % (ev.get("key"), ev.get("side")))
-    if not s:
-        return "unproven"
-    st = s.get("strong") or {}
-    if st.get("holds") and gate(ev, st.get("rules")):
-        return "strong"
-    return "plain" if s.get("holds") else "unproven"
-
-
-RULE_WORDS = {
-    "vol_x_min": "volume at least %s times its usual",
-    "ext_atr_max": "closed no more than %s ATR past the level",
-    "close_pos_min": "closed in the top %s of the day's range",
-    "above_200": "above its 200-day average",
-    "rs_min": "relative strength rank above %s",
-    "confidence_min": "pattern score of %s",
-    "from_high_max": "within %s%% of its 52-week high",
-}
-
-
-def rules_text(rules, side="up"):
-    """The kept conditions, in words, for an upward or a downward break."""
-    out = []
-    for k, v in (rules or {}).items():
-        if k == "above_200":
-            out.append("above its 200-day average" if side != "down" else "below its 200-day average")
-        elif k == "close_pos_min":
-            pct = "%d%%" % round((1 - v) * 100)
-            out.append("closed in the %s %s of the day's range" % ("top" if side != "down" else "bottom", pct))
-        elif k == "rs_min":
-            out.append("relative strength rank %s" % (("above %g" % v) if side != "down"
-                                                      else ("below %g" % (100 - v))))
-        elif k in RULE_WORDS:
-            out.append(RULE_WORDS[k] % ("%g" % v))
-    return out
+    v = (s or {}).get("verdict")
+    return v if v in ("proven", "contrary") else "unproven"
 
 
 def record():
     """
-    What the replay measured for each kind of breakout, small enough to send
-    with a page of results: how many times it happened, how the stock did
-    over the next weeks against the average stock, and whether that held in
-    both halves of the history. Empty when no replay has been committed.
+    The replay, small enough to send with a page of results: how each fifth
+    of the market by relative strength did on its own, and for each kind of
+    breakout how often it happened, what the stock then did, and how that
+    compares with the average stock and with stocks of the same strength.
+    Nothing is left out for having failed. Empty when no replay is committed.
     """
     st = _stats()
     kinds = []
@@ -608,22 +555,24 @@ def record():
         for k, s in sorted(((st.get("events") or {}).get(tf) or {}).items(),
                            key=lambda kv: -(kv[1].get("n") or 0)):
             key, side = k.rsplit(":", 1)
-            row = {"key": key, "side": side, "tf": tf, "name": s.get("name"),
-                   "bars": s.get("horizon_bars"), "n": s.get("n"), "ret": s.get("ret"),
-                   "lead": s.get("lead"), "beat_pct": s.get("beat_pct"),
-                   "rose_pct": s.get("rose_pct"), "holds": bool(s.get("holds")),
-                   "enough": bool(s.get("enough"))}
-            st_ = s.get("strong")
-            if st_:
-                row["strong"] = {"n": st_.get("n"), "ret": st_.get("ret"), "lead": st_.get("lead"),
-                                 "beat_pct": st_.get("beat_pct"), "rose_pct": st_.get("rose_pct"),
-                                 "holds": bool(st_.get("holds")),
-                                 "rules": rules_text(st_.get("rules"), side)}
-            kinds.append(row)
+            kinds.append({"key": key, "side": side, "tf": tf, "name": s.get("name"),
+                          "bars": s.get("horizon_bars"), "n": s.get("n"), "ret": s.get("ret"),
+                          "rose_pct": s.get("rose_pct"), "lead": s.get("lead"),
+                          "edge": s.get("edge"), "enough": bool(s.get("enough")),
+                          "verdict": s.get("verdict") or "unproven"})
+    strength = []
+    for tf in ("1D", "1W"):
+        r = (st.get("relative_strength") or {}).get(tf)
+        if r:
+            strength.append({"tf": tf, "bars": r.get("horizon_bars"),
+                             "fifths": [{"fifth": f.get("fifth"), "lead": f.get("lead"),
+                                         "h1": f.get("h1"), "h2": f.get("h2"),
+                                         "months_ahead_pct": f.get("months_ahead_pct")}
+                                        for f in r.get("fifths") or []]})
     m = st.get("method") or {}
     return {"built": st.get("built"), "from": m.get("from"), "to": m.get("to"),
             "stocks": m.get("stocks"), "split": m.get("split"),
-            "cost_pct": m.get("cost_pct_round_trip"), "kinds": kinds}
+            "cost_pct": m.get("cost_pct_round_trip"), "kinds": kinds, "strength": strength}
 
 
 # ---------------------------------------------------------------------------
@@ -670,8 +619,8 @@ def rank(rows):
     """
     Relative strength, across the stocks read: each of the 3, 6 and 12 month
     returns is ranked 1 to 99, the three ranks are averaged and the average
-    ranked again. Written into each row's figures as rs_rank, and onto each
-    breakout as rs so its grade can use it.
+    ranked again. Written into each row's figures as rs_rank and onto each
+    breakout as rs, beside the replay's verdict on that kind of breakout.
     """
     parts = [_pct_rank({s: (r["f"] or {}).get(k) for s, r in rows.items()})
              for k in ("ret_3m", "ret_6m", "ret_1y")]
@@ -769,8 +718,11 @@ def breakout_text(evs, tf=None):
             s = "%s, %s" % (e["name"], _ago(e["age"], e["tf"]))
         else:
             s = "%s, broke %s %s" % (e["name"], e["side"], _ago(e["age"], e["tf"]))
-        if e.get("grade") == "strong":
-            s += " (strong)"
+        # The replay's verdict on this kind, in words a query can search for.
+        if e.get("grade") == "proven":
+            s += " (record: followed through)"
+        elif e.get("grade") == "contrary":
+            s += " (record: lagged)"
         parts.append(s)
     return " · ".join(parts) or None
 
@@ -792,11 +744,14 @@ def screener_row(r):
     bo, fm = r.get("breakouts") or [], r.get("forming") or []
     daily_fm = [p for p in fm if p.get("tf") == "1D"]
     near = [p["gap_pct"] for p in daily_fm if p.get("gap_pct") is not None and p.get("lean") != "bearish"]
+    # A stock that was read and has nothing to report is "" and not None: the
+    # screener then knows it has no breakout, where None would count it among
+    # the companies whose figure is missing.
     f.update(
-        breakout=breakout_text(bo, "1D"),
-        breakout_weekly=breakout_text(bo, "1W"),
-        pattern=forming_text(fm, "1D"),
-        pattern_weekly=forming_text(fm, "1W"),
+        breakout=breakout_text(bo, "1D") or "",
+        breakout_weekly=breakout_text(bo, "1W") or "",
+        pattern=forming_text(fm, "1D") or "",
+        pattern_weekly=forming_text(fm, "1W") or "",
         pattern_gap=min(near) if near else None,
         breakout_age=min((e["age"] for e in bo if e.get("tf") == "1D"), default=None),
         tech_date=r.get("asof"),

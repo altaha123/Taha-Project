@@ -488,7 +488,7 @@ html[data-motion="off"] .qz-more, html[data-motion="off"] .qz-float{ animation:n
 .qs-rec th[scope="row"]{ text-align:left; font-weight:600; white-space:normal; min-width:180px }
 .qs-rec th em{ font-style:normal; font-weight:400; color:var(--text-muted) }
 .qs-rec td small{ color:var(--text-muted) }
-.qs-rec-strong th[scope="row"]{ font-weight:400; padding-left:20px }
-.qs-rec-with{ color:var(--text-secondary) }
+.qs-record-lede{ margin:10px 0 0 !important; color:var(--text-primary) }
 .qs-held{ color:var(--gain); font-weight:600 }
+.qs-contrary{ color:var(--loss); font-weight:600 }
 .qs-nothold{ color:var(--text-muted) }

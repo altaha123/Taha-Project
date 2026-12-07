@@ -1,0 +1,5973 @@
+{
+ "fields": {
+  "available": true,
+  "fields": [
+   {
+    "id": "price",
+    "label": "Current price",
+    "unit": "inr",
+    "group": "Valuation",
+    "description": "Latest closing price.",
+    "aliases": [
+     "price",
+     "cmp",
+     "ltp",
+     "share price"
+    ]
+   },
+   {
+    "id": "market_cap",
+    "label": "Market cap",
+    "unit": "cr",
+    "group": "Valuation",
+    "description": "Price × issued shares, in ₹ crore.",
+    "aliases": [
+     "market capitalization",
+     "market capitalisation",
+     "mcap",
+     "m cap",
+     "mkt cap"
+    ]
+   },
+   {
+    "id": "pe",
+    "label": "PE",
+    "unit": "x",
+    "group": "Valuation",
+    "description": "Price ÷ earnings per share over the last four quarters. Unknown when earnings are not positive.",
+    "aliases": [
+     "price to earning",
+     "price to earnings",
+     "p/e",
+     "pe ratio",
+     "stock pe"
+    ]
+   },
+   {
+    "id": "pb",
+    "label": "Price to book",
+    "unit": "x",
+    "group": "Valuation",
+    "description": "Market cap ÷ shareholders' equity on the latest balance sheet.",
+    "aliases": [
+     "pb",
+     "p/b",
+     "price to book value",
+     "pbv"
+    ]
+   },
+   {
+    "id": "earnings_yield",
+    "label": "Earnings yield",
+    "unit": "pct",
+    "group": "Valuation",
+    "description": "Trailing earnings per share ÷ price. The inverse of PE.",
+    "aliases": [
+     "ey"
+    ]
+   },
+   {
+    "id": "ev_ebitda",
+    "label": "EV to EBITDA",
+    "unit": "x",
+    "group": "Valuation",
+    "description": "(Market cap + debt − cash) ÷ latest full-year EBITDA.",
+    "aliases": [
+     "ev/ebitda",
+     "enterprise value to ebitda",
+     "ev ebitda"
+    ]
+   },
+   {
+    "id": "enterprise_value",
+    "label": "Enterprise value",
+    "unit": "cr",
+    "group": "Valuation",
+    "description": "Market cap + borrowings − cash and current investments.",
+    "aliases": [
+     "ev"
+    ]
+   },
+   {
+    "id": "roe",
+    "label": "ROE",
+    "unit": "pct",
+    "group": "Returns",
+    "description": "Return on equity, latest full year: profit after tax ÷ shareholders' equity.",
+    "aliases": [
+     "return on equity"
+    ]
+   },
+   {
+    "id": "roce",
+    "label": "ROCE",
+    "unit": "pct",
+    "group": "Returns",
+    "description": "Return on capital employed, latest full year: EBIT ÷ (total assets − current liabilities).",
+    "aliases": [
+     "return on capital employed"
+    ]
+   },
+   {
+    "id": "roe_3y",
+    "label": "ROE 3Y avg",
+    "unit": "pct",
+    "group": "Returns",
+    "description": "Average ROE over the last three full years.",
+    "aliases": [
+     "average return on equity 3years",
+     "avg roe 3y",
+     "roe 3 year",
+     "roe 3years"
+    ]
+   },
+   {
+    "id": "roce_3y",
+    "label": "ROCE 3Y avg",
+    "unit": "pct",
+    "group": "Returns",
+    "description": "Average ROCE over the last three full years.",
+    "aliases": [
+     "average return on capital employed 3years",
+     "avg roce 3y",
+     "roce 3 year",
+     "roce 3years"
+    ]
+   },
+   {
+    "id": "roa",
+    "label": "ROA",
+    "unit": "pct",
+    "group": "Returns",
+    "description": "Return on assets, latest full year: profit after tax ÷ total assets.",
+    "aliases": [
+     "return on assets"
+    ]
+   },
+   {
+    "id": "sales",
+    "label": "Sales",
+    "unit": "cr",
+    "group": "Profit & loss",
+    "description": "Revenue from operations, latest full year.",
+    "aliases": [
+     "revenue",
+     "sales annual",
+     "turnover"
+    ]
+   },
+   {
+    "id": "ebitda",
+    "label": "EBITDA",
+    "unit": "cr",
+    "group": "Profit & loss",
+    "description": "Operating profit before depreciation, latest full year.",
+    "aliases": [
+     "operating profit"
+    ]
+   },
+   {
+    "id": "net_profit",
+    "label": "Net profit",
+    "unit": "cr",
+    "group": "Profit & loss",
+    "description": "Profit after tax, latest full year.",
+    "aliases": [
+     "pat",
+     "profit after tax",
+     "profit"
+    ]
+   },
+   {
+    "id": "eps",
+    "label": "EPS",
+    "unit": "inr",
+    "group": "Profit & loss",
+    "description": "Basic earnings per share, latest full year.",
+    "aliases": [
+     "earnings per share"
+    ]
+   },
+   {
+    "id": "opm",
+    "label": "OPM",
+    "unit": "pct",
+    "group": "Profit & loss",
+    "description": "EBITDA ÷ sales, latest full year.",
+    "aliases": [
+     "operating profit margin",
+     "ebitda margin",
+     "operating margin"
+    ]
+   },
+   {
+    "id": "npm",
+    "label": "Net margin",
+    "unit": "pct",
+    "group": "Profit & loss",
+    "description": "Profit after tax ÷ sales, latest full year.",
+    "aliases": [
+     "npm",
+     "net profit margin",
+     "pat margin"
+    ]
+   },
+   {
+    "id": "interest_coverage",
+    "label": "Interest coverage",
+    "unit": "x",
+    "group": "Profit & loss",
+    "description": "EBIT ÷ finance cost, latest full year.",
+    "aliases": [
+     "interest cover",
+     "icr"
+    ]
+   },
+   {
+    "id": "sales_ttm",
+    "label": "Sales TTM",
+    "unit": "cr",
+    "group": "Trailing 12 months",
+    "description": "Revenue over the last four quarters.",
+    "aliases": [
+     "revenue ttm",
+     "sales 12m"
+    ]
+   },
+   {
+    "id": "net_profit_ttm",
+    "label": "Net profit TTM",
+    "unit": "cr",
+    "group": "Trailing 12 months",
+    "description": "Profit after tax over the last four quarters.",
+    "aliases": [
+     "pat ttm",
+     "profit ttm"
+    ]
+   },
+   {
+    "id": "eps_ttm",
+    "label": "EPS TTM",
+    "unit": "inr",
+    "group": "Trailing 12 months",
+    "description": "Earnings per share over the last four quarters.",
+    "aliases": [
+     "ttm eps"
+    ]
+   },
+   {
+    "id": "sales_growth",
+    "label": "Sales growth",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "Revenue, latest full year against the one before.",
+    "aliases": [
+     "revenue growth",
+     "sales growth 1y",
+     "sales growth 1 year"
+    ]
+   },
+   {
+    "id": "sales_growth_3y",
+    "label": "Sales growth 3Y",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "Revenue CAGR over three full years.",
+    "aliases": [
+     "sales growth 3years",
+     "revenue growth 3y",
+     "sales cagr 3y",
+     "revenue cagr 3y"
+    ]
+   },
+   {
+    "id": "sales_growth_5y",
+    "label": "Sales growth 5Y",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "Revenue CAGR over five full years.",
+    "aliases": [
+     "sales growth 5years",
+     "revenue growth 5y",
+     "sales cagr 5y",
+     "revenue cagr 5y"
+    ]
+   },
+   {
+    "id": "profit_growth",
+    "label": "Profit growth",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "Profit after tax, latest full year against the one before. Unknown when the earlier year was a loss.",
+    "aliases": [
+     "pat growth",
+     "profit growth 1y",
+     "net profit growth"
+    ]
+   },
+   {
+    "id": "profit_growth_3y",
+    "label": "Profit growth 3Y",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "Profit after tax CAGR over three full years.",
+    "aliases": [
+     "profit growth 3years",
+     "pat growth 3y",
+     "profit cagr 3y"
+    ]
+   },
+   {
+    "id": "profit_growth_5y",
+    "label": "Profit growth 5Y",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "Profit after tax CAGR over five full years.",
+    "aliases": [
+     "profit growth 5years",
+     "pat growth 5y",
+     "profit cagr 5y"
+    ]
+   },
+   {
+    "id": "eps_growth_3y",
+    "label": "EPS growth 3Y",
+    "unit": "pct",
+    "group": "Growth",
+    "description": "EPS CAGR over three full years.",
+    "aliases": [
+     "eps growth 3years",
+     "eps cagr 3y"
+    ]
+   },
+   {
+    "id": "sales_qtr",
+    "label": "Sales latest quarter",
+    "unit": "cr",
+    "group": "Latest quarter",
+    "description": "Revenue in the latest quarter.",
+    "aliases": [
+     "sales quarter",
+     "revenue quarter",
+     "qtr sales"
+    ]
+   },
+   {
+    "id": "net_profit_qtr",
+    "label": "Net profit latest quarter",
+    "unit": "cr",
+    "group": "Latest quarter",
+    "description": "Profit after tax in the latest quarter.",
+    "aliases": [
+     "profit quarter",
+     "pat quarter",
+     "qtr profit"
+    ]
+   },
+   {
+    "id": "opm_qtr",
+    "label": "OPM latest quarter",
+    "unit": "pct",
+    "group": "Latest quarter",
+    "description": "Operating margin in the latest quarter.",
+    "aliases": [
+     "opm quarter",
+     "qtr opm"
+    ]
+   },
+   {
+    "id": "sales_growth_qtr",
+    "label": "Sales growth YoY quarter",
+    "unit": "pct",
+    "group": "Latest quarter",
+    "description": "Latest quarter's revenue against the same quarter a year earlier.",
+    "aliases": [
+     "yoy quarterly sales growth",
+     "quarterly sales growth",
+     "qtr sales growth",
+     "sales yoy"
+    ]
+   },
+   {
+    "id": "profit_growth_qtr",
+    "label": "Profit growth YoY quarter",
+    "unit": "pct",
+    "group": "Latest quarter",
+    "description": "Latest quarter's profit against the same quarter a year earlier.",
+    "aliases": [
+     "yoy quarterly profit growth",
+     "quarterly profit growth",
+     "qtr profit growth",
+     "profit yoy"
+    ]
+   },
+   {
+    "id": "debt",
+    "label": "Debt",
+    "unit": "cr",
+    "group": "Balance sheet",
+    "description": "Total borrowings on the latest balance sheet.",
+    "aliases": [
+     "borrowings",
+     "total debt"
+    ]
+   },
+   {
+    "id": "cash",
+    "label": "Cash",
+    "unit": "cr",
+    "group": "Balance sheet",
+    "description": "Cash, bank balances and current investments on the latest balance sheet.",
+    "aliases": [
+     "cash and equivalents"
+    ]
+   },
+   {
+    "id": "net_debt",
+    "label": "Net debt",
+    "unit": "cr",
+    "group": "Balance sheet",
+    "description": "Debt − cash. Negative means more cash than debt.",
+    "aliases": []
+   },
+   {
+    "id": "debt_to_equity",
+    "label": "Debt to equity",
+    "unit": "x",
+    "group": "Balance sheet",
+    "description": "Borrowings ÷ shareholders' equity, latest balance sheet.",
+    "aliases": [
+     "de",
+     "d/e",
+     "debt equity",
+     "debt/equity"
+    ]
+   },
+   {
+    "id": "current_ratio",
+    "label": "Current ratio",
+    "unit": "x",
+    "group": "Balance sheet",
+    "description": "Current assets ÷ current liabilities, latest balance sheet.",
+    "aliases": [
+     "cr ratio"
+    ]
+   },
+   {
+    "id": "net_worth",
+    "label": "Net worth",
+    "unit": "cr",
+    "group": "Balance sheet",
+    "description": "Shareholders' equity on the latest balance sheet.",
+    "aliases": [
+     "book value",
+     "equity",
+     "shareholders equity"
+    ]
+   },
+   {
+    "id": "total_assets",
+    "label": "Total assets",
+    "unit": "cr",
+    "group": "Balance sheet",
+    "description": "Total assets on the latest balance sheet.",
+    "aliases": [
+     "assets"
+    ]
+   },
+   {
+    "id": "cfo",
+    "label": "Operating cash flow",
+    "unit": "cr",
+    "group": "Cash flow",
+    "description": "Cash from operations, latest full year.",
+    "aliases": [
+     "cash from operations",
+     "ocf"
+    ]
+   },
+   {
+    "id": "fcf",
+    "label": "Free cash flow",
+    "unit": "cr",
+    "group": "Cash flow",
+    "description": "Operating cash flow − capex, latest full year.",
+    "aliases": [
+     "free cash flow 1y"
+    ]
+   },
+   {
+    "id": "fcf_3y",
+    "label": "Free cash flow 3Y",
+    "unit": "cr",
+    "group": "Cash flow",
+    "description": "Free cash flow summed over the last three full years.",
+    "aliases": [
+     "free cash flow 3years",
+     "fcf 3 years"
+    ]
+   },
+   {
+    "id": "cfo_to_pat",
+    "label": "Cash conversion",
+    "unit": "x",
+    "group": "Cash flow",
+    "description": "Operating cash flow ÷ profit after tax, latest full year.",
+    "aliases": [
+     "cfo to pat",
+     "ocf to pat",
+     "cfo/pat"
+    ]
+   },
+   {
+    "id": "dividend_payout",
+    "label": "Dividend payout",
+    "unit": "pct",
+    "group": "Cash flow",
+    "description": "Dividends paid ÷ profit after tax, latest full year.",
+    "aliases": [
+     "dividend payout ratio",
+     "payout"
+    ]
+   },
+   {
+    "id": "dividend_yield",
+    "label": "Dividend yield",
+    "unit": "pct",
+    "group": "Cash flow",
+    "description": "Dividends paid in the latest full year ÷ market cap.",
+    "aliases": [
+     "yield"
+    ]
+   },
+   {
+    "id": "promoter_holding",
+    "label": "Promoter holding",
+    "unit": "pct",
+    "group": "Ownership",
+    "description": "Promoter and promoter group stake, latest shareholding filing.",
+    "aliases": [
+     "promoter",
+     "promoters",
+     "promoter stake"
+    ]
+   },
+   {
+    "id": "promoter_change",
+    "label": "Promoter holding change 1Y",
+    "unit": "pct",
+    "group": "Ownership",
+    "description": "Change in promoter stake over a year, percentage points.",
+    "aliases": [
+     "change in promoter holding",
+     "promoter change"
+    ]
+   },
+   {
+    "id": "pledged",
+    "label": "Pledged percentage",
+    "unit": "pct",
+    "group": "Ownership",
+    "description": "Promoter shares pledged, as a percentage of all shares.",
+    "aliases": [
+     "pledge",
+     "pledged",
+     "pledge pct",
+     "promoter pledge"
+    ]
+   },
+   {
+    "id": "fii_holding",
+    "label": "FII holding",
+    "unit": "pct",
+    "group": "Ownership",
+    "description": "Foreign institutional stake, latest shareholding filing.",
+    "aliases": [
+     "fii",
+     "fpi",
+     "fpi holding"
+    ]
+   },
+   {
+    "id": "dii_holding",
+    "label": "DII holding",
+    "unit": "pct",
+    "group": "Ownership",
+    "description": "Domestic institutional stake, latest shareholding filing.",
+    "aliases": [
+     "dii"
+    ]
+   },
+   {
+    "id": "ret_1w",
+    "label": "Return 1W",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 5 sessions.",
+    "aliases": [
+     "return 1 week",
+     "week return",
+     "weekly return"
+    ]
+   },
+   {
+    "id": "ret_1m",
+    "label": "Return 1M",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 21 sessions.",
+    "aliases": [
+     "return 1 month",
+     "month return",
+     "monthly return"
+    ]
+   },
+   {
+    "id": "ret_3m",
+    "label": "Return 3M",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 63 sessions.",
+    "aliases": [
+     "return 3 months",
+     "quarter return"
+    ]
+   },
+   {
+    "id": "ret_6m",
+    "label": "Return 6M",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 126 sessions.",
+    "aliases": [
+     "return 6 months",
+     "half year return"
+    ]
+   },
+   {
+    "id": "ret_1y",
+    "label": "Return 1Y",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 250 sessions.",
+    "aliases": [
+     "return 1 year",
+     "year return",
+     "yearly return",
+     "return 12m",
+     "return 52w"
+    ]
+   },
+   {
+    "id": "dma_50",
+    "label": "DMA 50",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Average close of the last 50 sessions.",
+    "aliases": [
+     "sma 50",
+     "ma 50",
+     "moving average 50",
+     "dma50",
+     "fifty day average"
+    ]
+   },
+   {
+    "id": "dma_200",
+    "label": "DMA 200",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Average close of the last 200 sessions.",
+    "aliases": [
+     "sma 200",
+     "ma 200",
+     "moving average 200",
+     "dma200",
+     "two hundred day average"
+    ]
+   },
+   {
+    "id": "price_vs_dma_50",
+    "label": "Price vs DMA 50",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is above (+) or below (-) its 50-session average.",
+    "aliases": [
+     "price above dma 50",
+     "distance from dma 50",
+     "above 50 dma"
+    ]
+   },
+   {
+    "id": "price_vs_dma_200",
+    "label": "Price vs DMA 200",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is above (+) or below (-) its 200-session average.",
+    "aliases": [
+     "price above dma 200",
+     "distance from dma 200",
+     "above 200 dma"
+    ]
+   },
+   {
+    "id": "high_52w",
+    "label": "High 52W",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Highest price of the last 250 sessions.",
+    "aliases": [
+     "52w high",
+     "year high",
+     "yearly high"
+    ]
+   },
+   {
+    "id": "low_52w",
+    "label": "Low 52W",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Lowest price of the last 250 sessions.",
+    "aliases": [
+     "52w low",
+     "year low",
+     "yearly low"
+    ]
+   },
+   {
+    "id": "from_52w_high",
+    "label": "Down from 52W high",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is below the last year's highest price. 0 is at the high.",
+    "aliases": [
+     "from 52w high",
+     "below 52w high",
+     "distance from high",
+     "off high"
+    ]
+   },
+   {
+    "id": "from_52w_low",
+    "label": "Up from 52W low",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is above the last year's lowest price.",
+    "aliases": [
+     "from 52w low",
+     "above 52w low",
+     "distance from low",
+     "off low"
+    ]
+   },
+   {
+    "id": "rsi",
+    "label": "RSI",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "14-session RSI. Above 70 is stretched, below 30 is washed out.",
+    "aliases": [
+     "rsi 14",
+     "relative strength index"
+    ]
+   },
+   {
+    "id": "adx",
+    "label": "ADX",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "14-session ADX: how strong the trend is, whichever way it points. Above 25 is a trend.",
+    "aliases": [
+     "adx 14",
+     "trend strength"
+    ]
+   },
+   {
+    "id": "atr_pct",
+    "label": "ATR percent",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Average daily range over 14 sessions, as a percentage of the price.",
+    "aliases": [
+     "atr",
+     "atr %",
+     "volatility",
+     "daily range"
+    ]
+   },
+   {
+    "id": "volume_ratio",
+    "label": "Relative volume",
+    "unit": "x",
+    "group": "Price and momentum",
+    "description": "The latest session's volume / its average over the 50 sessions before.",
+    "aliases": [
+     "volume ratio",
+     "rvol",
+     "volume surge",
+     "volume multiple"
+    ]
+   },
+   {
+    "id": "avg_turnover",
+    "label": "Average turnover",
+    "unit": "cr",
+    "group": "Price and momentum",
+    "description": "Average value traded a day over 20 sessions, in Rs crore.",
+    "aliases": [
+     "daily turnover",
+     "liquidity",
+     "traded value",
+     "value traded"
+    ]
+   },
+   {
+    "id": "range_20d",
+    "label": "Range 20D",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "High to low of the last 20 sessions, as a percentage of the price. A small figure is a tight chart.",
+    "aliases": [
+     "tightness",
+     "consolidation range",
+     "range 20 day"
+    ]
+   },
+   {
+    "id": "rs_rank",
+    "label": "Relative strength rank",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten.",
+    "aliases": [
+     "rs rank",
+     "rs rating",
+     "relative strength",
+     "rs"
+    ]
+   },
+   {
+    "id": "breakout",
+    "label": "Breakout",
+    "unit": "text",
+    "group": "Chart",
+    "description": "Daily chart events of the last 5 sessions that are still holding: a pattern closed through its trigger, a 52-week high, a tight range broken, the 200-day average reclaimed. \"(strong)\" marks one that met the conditions under which its kind led the market in ten years of history.",
+    "aliases": [
+     "breakouts",
+     "daily breakout",
+     "chart breakout"
+    ]
+   },
+   {
+    "id": "breakout_weekly",
+    "label": "Weekly breakout",
+    "unit": "text",
+    "group": "Chart",
+    "description": "The same on weekly bars: a weekly pattern closed through its trigger in the last 2 completed weeks.",
+    "aliases": [
+     "weekly breakouts"
+    ]
+   },
+   {
+    "id": "pattern",
+    "label": "Chart pattern",
+    "unit": "text",
+    "group": "Chart",
+    "description": "Patterns on the daily chart that have not broken either way, each with how far the close is from its trigger.",
+    "aliases": [
+     "pattern",
+     "daily pattern",
+     "forming pattern",
+     "chart patterns"
+    ]
+   },
+   {
+    "id": "pattern_weekly",
+    "label": "Weekly chart pattern",
+    "unit": "text",
+    "group": "Chart",
+    "description": "Patterns on the weekly chart that have not broken either way.",
+    "aliases": [
+     "weekly pattern",
+     "weekly patterns"
+    ]
+   },
+   {
+    "id": "pattern_gap",
+    "label": "Distance to trigger",
+    "unit": "pct",
+    "group": "Chart",
+    "description": "How far the close is from the nearest trigger of a daily pattern that is not bearish.",
+    "aliases": [
+     "trigger distance",
+     "distance to pattern trigger",
+     "gap to trigger"
+    ]
+   },
+   {
+    "id": "breakout_age",
+    "label": "Sessions since breakout",
+    "unit": "num",
+    "group": "Chart",
+    "description": "Sessions since the newest daily breakout. 0 is the latest session.",
+    "aliases": [
+     "breakout age",
+     "days since breakout"
+    ]
+   },
+   {
+    "id": "name",
+    "label": "Name",
+    "unit": "text",
+    "group": "Company",
+    "description": "Company name.",
+    "aliases": [
+     "company",
+     "company name"
+    ]
+   },
+   {
+    "id": "industry",
+    "label": "Industry",
+    "unit": "text",
+    "group": "Company",
+    "description": "NSE industry classification.",
+    "aliases": []
+   },
+   {
+    "id": "sector",
+    "label": "Sector",
+    "unit": "text",
+    "group": "Company",
+    "description": "NSE sector classification.",
+    "aliases": []
+   }
+  ],
+  "examples": [
+   {
+    "name": "Profitable and lightly borrowed",
+    "query": "ROCE > 20\nDebt to equity < 0.5\nMarket cap > 1000"
+   },
+   {
+    "name": "Growing sales and profits",
+    "query": "Sales growth 3Y > 15\nProfit growth 3Y > 15\nROE > 15"
+   },
+   {
+    "name": "Low PE with a return on capital",
+    "query": "PE < 15\nPE > 0\nROCE > 15\nMarket cap > 500"
+   },
+   {
+    "name": "Latest quarter: sales and profit up 25%",
+    "query": "Sales growth YoY quarter > 25\nProfit growth YoY quarter > 25"
+   },
+   {
+    "name": "Cash generative",
+    "query": "Free cash flow 3Y > 0\nCash conversion > 1\nNet debt < 0"
+   },
+   {
+    "name": "High promoter stake, nothing pledged",
+    "query": "Promoter holding > 60\nPledged percentage = 0\nROE > 12"
+   },
+   {
+    "name": "Paying dividends out of earnings",
+    "query": "Dividend yield > 2\nDividend payout < 70\nProfit growth 3Y > 5"
+   }
+  ],
+  "default_columns": [
+   "price",
+   "market_cap",
+   "pe",
+   "roce",
+   "roe",
+   "sales_growth_3y"
+  ],
+  "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations."
+ },
+ "queries": {
+  "Breakout contains \"52-week high\"||": {
+   "status": 200,
+   "body": {
+    "query": "Breakout contains \"52-week high\"",
+    "fields_used": [
+     "breakout"
+    ],
+    "columns": [
+     {
+      "id": "breakout",
+      "label": "Breakout",
+      "unit": "text",
+      "group": "Chart",
+      "description": "Daily chart events of the last 5 sessions that are still holding: a pattern closed through its trigger, a 52-week high, a tight range broken, the 200-day average reclaimed. \"(strong)\" marks one that met the conditions under which its kind led the market in ten years of history."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "market_cap",
+    "order": "desc",
+    "count": 1,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "GAMMA",
+      "name": "Gamma & Sons Ltd",
+      "industry": "Textiles",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "breakout": "52-week high, 2 sessions ago",
+      "price": 95.2,
+      "market_cap": 640.0,
+      "ret_1m": 10.42,
+      "from_52w_high": 1.96,
+      "rs_rank": 62,
+      "volume_ratio": 1.0
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Breakout contains \"broke up\"||": {
+   "status": 200,
+   "body": {
+    "query": "Breakout contains \"broke up\"",
+    "fields_used": [
+     "breakout"
+    ],
+    "columns": [
+     {
+      "id": "breakout",
+      "label": "Breakout",
+      "unit": "text",
+      "group": "Chart",
+      "description": "Daily chart events of the last 5 sessions that are still holding: a pattern closed through its trigger, a 52-week high, a tight range broken, the 200-day average reclaimed. \"(strong)\" marks one that met the conditions under which its kind led the market in ten years of history."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "market_cap",
+    "order": "desc",
+    "count": 1,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "ACME",
+      "name": "Acme Chemicals Ltd",
+      "industry": "Chemicals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "breakout": "Cup and handle, broke up 2 sessions ago (record: lagged)",
+      "price": 812.5,
+      "market_cap": 12500.0,
+      "ret_1m": 5.39,
+      "from_52w_high": null,
+      "rs_rank": 89,
+      "volume_ratio": 0.83
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Price vs DMA 200 > 0||": {
+   "status": 200,
+   "body": {
+    "query": "Price vs DMA 200 > 0",
+    "fields_used": [
+     "price_vs_dma_200"
+    ],
+    "columns": [
+     {
+      "id": "price_vs_dma_200",
+      "label": "Price vs DMA 200",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is above (+) or below (-) its 200-session average."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "price_vs_dma_200",
+    "order": "desc",
+    "count": 2,
+    "unknown": 2,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "BETA",
+      "name": "Beta Pharma Ltd",
+      "industry": "Pharmaceuticals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "price_vs_dma_200": 19.96,
+      "price": 1420.0,
+      "market_cap": 38000.0,
+      "ret_1m": 3.64,
+      "from_52w_high": 1.96,
+      "rs_rank": 98,
+      "volume_ratio": 1.0
+     },
+     {
+      "symbol": "GAMMA",
+      "name": "Gamma & Sons Ltd",
+      "industry": "Textiles",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "price_vs_dma_200": 9.9,
+      "price": 95.2,
+      "market_cap": 640.0,
+      "ret_1m": 10.42,
+      "from_52w_high": 1.96,
+      "rs_rank": 62,
+      "volume_ratio": 1.0
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Price vs DMA 200 > 0\nBreakout contains \"52-week high\"||": {
+   "status": 200,
+   "body": {
+    "query": "Price vs DMA 200 > 0\nBreakout contains \"52-week high\"",
+    "fields_used": [
+     "price_vs_dma_200",
+     "breakout"
+    ],
+    "columns": [
+     {
+      "id": "price_vs_dma_200",
+      "label": "Price vs DMA 200",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is above (+) or below (-) its 200-session average."
+     },
+     {
+      "id": "breakout",
+      "label": "Breakout",
+      "unit": "text",
+      "group": "Chart",
+      "description": "Daily chart events of the last 5 sessions that are still holding: a pattern closed through its trigger, a 52-week high, a tight range broken, the 200-day average reclaimed. \"(strong)\" marks one that met the conditions under which its kind led the market in ten years of history."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "price_vs_dma_200",
+    "order": "desc",
+    "count": 1,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "GAMMA",
+      "name": "Gamma & Sons Ltd",
+      "industry": "Textiles",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "price_vs_dma_200": 9.9,
+      "breakout": "52-week high, 2 sessions ago",
+      "price": 95.2,
+      "market_cap": 640.0,
+      "ret_1m": 10.42,
+      "from_52w_high": 1.96,
+      "rs_rank": 62,
+      "volume_ratio": 1.0
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Relative strength rank > 80\nPrice vs DMA 200 > 0\nPrice vs DMA 50 > 0\nDMA 50 > DMA 200||": {
+   "status": 200,
+   "body": {
+    "query": "Relative strength rank > 80\nPrice vs DMA 200 > 0\nPrice vs DMA 50 > 0\nDMA 50 > DMA 200",
+    "fields_used": [
+     "rs_rank",
+     "price_vs_dma_200",
+     "price_vs_dma_50",
+     "dma_50",
+     "dma_200"
+    ],
+    "columns": [
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "price_vs_dma_200",
+      "label": "Price vs DMA 200",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is above (+) or below (-) its 200-session average."
+     },
+     {
+      "id": "price_vs_dma_50",
+      "label": "Price vs DMA 50",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is above (+) or below (-) its 50-session average."
+     },
+     {
+      "id": "dma_50",
+      "label": "DMA 50",
+      "unit": "inr",
+      "group": "Price and momentum",
+      "description": "Average close of the last 50 sessions."
+     },
+     {
+      "id": "dma_200",
+      "label": "DMA 200",
+      "unit": "inr",
+      "group": "Price and momentum",
+      "description": "Average close of the last 200 sessions."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "rs_rank",
+    "order": "desc",
+    "count": 1,
+    "unknown": 2,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "BETA",
+      "name": "Beta Pharma Ltd",
+      "industry": "Pharmaceuticals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "rs_rank": 98,
+      "price_vs_dma_200": 19.96,
+      "price_vs_dma_50": 4.27,
+      "dma_50": 191.81,
+      "dma_200": 166.72,
+      "price": 1420.0,
+      "market_cap": 38000.0,
+      "ret_1m": 3.64,
+      "from_52w_high": 1.96,
+      "volume_ratio": 1.0
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Relative strength rank > 80||": {
+   "status": 200,
+   "body": {
+    "query": "Relative strength rank > 80",
+    "fields_used": [
+     "rs_rank"
+    ],
+    "columns": [
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "rs_rank",
+    "order": "desc",
+    "count": 2,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "BETA",
+      "name": "Beta Pharma Ltd",
+      "industry": "Pharmaceuticals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "rs_rank": 98,
+      "price": 1420.0,
+      "market_cap": 38000.0,
+      "ret_1m": 3.64,
+      "from_52w_high": 1.96,
+      "volume_ratio": 1.0
+     },
+     {
+      "symbol": "ACME",
+      "name": "Acme Chemicals Ltd",
+      "industry": "Chemicals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "rs_rank": 89,
+      "price": 812.5,
+      "market_cap": 12500.0,
+      "ret_1m": 5.39,
+      "from_52w_high": null,
+      "volume_ratio": 0.83
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Chart pattern contains \"from trigger\"\nDistance to trigger < 5||": {
+   "status": 200,
+   "body": {
+    "query": "Chart pattern contains \"from trigger\"\nDistance to trigger < 5",
+    "fields_used": [
+     "pattern",
+     "pattern_gap"
+    ],
+    "columns": [
+     {
+      "id": "pattern",
+      "label": "Chart pattern",
+      "unit": "text",
+      "group": "Chart",
+      "description": "Patterns on the daily chart that have not broken either way, each with how far the close is from its trigger."
+     },
+     {
+      "id": "pattern_gap",
+      "label": "Distance to trigger",
+      "unit": "pct",
+      "group": "Chart",
+      "description": "How far the close is from the nearest trigger of a daily pattern that is not bearish."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "pattern_gap",
+    "order": "desc",
+    "count": 0,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "Chart pattern contains \"from trigger\"||": {
+   "status": 200,
+   "body": {
+    "query": "Chart pattern contains \"from trigger\"",
+    "fields_used": [
+     "pattern"
+    ],
+    "columns": [
+     {
+      "id": "pattern",
+      "label": "Chart pattern",
+      "unit": "text",
+      "group": "Chart",
+      "description": "Patterns on the daily chart that have not broken either way, each with how far the close is from its trigger."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "ret_1m",
+      "label": "Return 1M",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "Price change over the last 21 sessions."
+     },
+     {
+      "id": "from_52w_high",
+      "label": "Down from 52W high",
+      "unit": "pct",
+      "group": "Price and momentum",
+      "description": "How far the close is below the last year's highest price. 0 is at the high."
+     },
+     {
+      "id": "rs_rank",
+      "label": "Relative strength rank",
+      "unit": "num",
+      "group": "Price and momentum",
+      "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten."
+     },
+     {
+      "id": "volume_ratio",
+      "label": "Relative volume",
+      "unit": "x",
+      "group": "Price and momentum",
+      "description": "The latest session's volume / its average over the 50 sessions before."
+     }
+    ],
+    "sort": "market_cap",
+    "order": "desc",
+    "count": 0,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations.",
+    "chart": {
+     "as_of": "2026-12-04",
+     "scanned": 33,
+     "notice": "Price figures and chart events are read from the last market scan, which covers actively traded NSE shares. A pattern or a breakout is a description of a chart, not a forecast and not a recommendation.",
+     "record": {
+      "built": "2026-12-07",
+      "from": "2016-01-01",
+      "to": "2026-12-04",
+      "stocks": 685,
+      "split": "2022-01-01",
+      "cost_pct": 0.49,
+      "kinds": [
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1D",
+        "name": "Bull flag",
+        "bars": 20,
+        "n": 9743,
+        "ret": 1.82,
+        "rose_pct": 51.2,
+        "lead": -0.2,
+        "edge": -0.53,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "range_breakout",
+        "side": "up",
+        "tf": "1D",
+        "name": "Tight range breakout",
+        "bars": 20,
+        "n": 9211,
+        "ret": 1.44,
+        "rose_pct": 52.5,
+        "lead": -0.43,
+        "edge": -0.46,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1D",
+        "name": "Bear flag",
+        "bars": 20,
+        "n": 9076,
+        "ret": 1.39,
+        "rose_pct": 52.9,
+        "lead": -0.02,
+        "edge": 0.18,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1D",
+        "name": "Double bottom",
+        "bars": 20,
+        "n": 8200,
+        "ret": 2.12,
+        "rose_pct": 53.2,
+        "lead": 0.08,
+        "edge": 0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "high_52w",
+        "side": "up",
+        "tf": "1D",
+        "name": "52-week high",
+        "bars": 20,
+        "n": 8180,
+        "ret": 2.54,
+        "rose_pct": 54.8,
+        "lead": 0.4,
+        "edge": -0.05,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1D",
+        "name": "Double top",
+        "bars": 20,
+        "n": 6281,
+        "ret": 1.04,
+        "rose_pct": 52.2,
+        "lead": -0.34,
+        "edge": -0.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "dma200_reclaim",
+        "side": "up",
+        "tf": "1D",
+        "name": "200-day average reclaimed",
+        "bars": 20,
+        "n": 5314,
+        "ret": 1.14,
+        "rose_pct": 49.3,
+        "lead": -0.88,
+        "edge": -0.52,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "low_52w",
+        "side": "down",
+        "tf": "1D",
+        "name": "52-week low",
+        "bars": 20,
+        "n": 4208,
+        "ret": 0.26,
+        "rose_pct": 51.9,
+        "lead": -0.68,
+        "edge": -0.16,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1D",
+        "name": "Head and shoulders",
+        "bars": 20,
+        "n": 2353,
+        "ret": 1.28,
+        "rose_pct": 51.4,
+        "lead": 0.05,
+        "edge": 0.35,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1D",
+        "name": "Inverse head and shoulders",
+        "bars": 20,
+        "n": 2158,
+        "ret": 1.44,
+        "rose_pct": 50.7,
+        "lead": -0.14,
+        "edge": -0.06,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 1140,
+        "ret": 1.96,
+        "rose_pct": 55.2,
+        "lead": 0.0,
+        "edge": -0.04,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Cup and handle",
+        "bars": 20,
+        "n": 1032,
+        "ret": 1.4,
+        "rose_pct": 49.9,
+        "lead": -0.78,
+        "edge": -0.78,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rectangle range",
+        "bars": 20,
+        "n": 872,
+        "ret": -0.18,
+        "rose_pct": 47.0,
+        "lead": -1.05,
+        "edge": -0.66,
+        "enough": true,
+        "verdict": "proven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1D",
+        "name": "Ascending triangle",
+        "bars": 20,
+        "n": 755,
+        "ret": 1.61,
+        "rose_pct": 52.8,
+        "lead": -0.82,
+        "edge": -0.85,
+        "enough": true,
+        "verdict": "contrary"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1D",
+        "name": "Rising wedge",
+        "bars": 20,
+        "n": 506,
+        "ret": 1.46,
+        "rose_pct": 51.6,
+        "lead": -0.31,
+        "edge": -0.58,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1D",
+        "name": "Descending triangle",
+        "bars": 20,
+        "n": 405,
+        "ret": 0.83,
+        "rose_pct": 50.1,
+        "lead": -0.63,
+        "edge": -0.12,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1D",
+        "name": "Falling wedge",
+        "bars": 20,
+        "n": 381,
+        "ret": 0.67,
+        "rose_pct": 51.4,
+        "lead": -0.58,
+        "edge": -0.32,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bull_flag",
+        "side": "up",
+        "tf": "1W",
+        "name": "Bull flag",
+        "bars": 12,
+        "n": 2880,
+        "ret": 8.2,
+        "rose_pct": 58.9,
+        "lead": 1.28,
+        "edge": -0.71,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_bottom",
+        "side": "up",
+        "tf": "1W",
+        "name": "Double bottom",
+        "bars": 12,
+        "n": 1839,
+        "ret": 6.24,
+        "rose_pct": 55.5,
+        "lead": 1.02,
+        "edge": 0.43,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "bear_flag",
+        "side": "down",
+        "tf": "1W",
+        "name": "Bear flag",
+        "bars": 12,
+        "n": 1650,
+        "ret": 5.65,
+        "rose_pct": 56.6,
+        "lead": 0.26,
+        "edge": 0.8,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "double_top",
+        "side": "down",
+        "tf": "1W",
+        "name": "Double top",
+        "bars": 12,
+        "n": 1295,
+        "ret": 4.04,
+        "rose_pct": 54.4,
+        "lead": -1.86,
+        "edge": -0.31,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "inverse_head_and_shoulders",
+        "side": "up",
+        "tf": "1W",
+        "name": "Inverse head and shoulders",
+        "bars": 12,
+        "n": 476,
+        "ret": 8.54,
+        "rose_pct": 60.3,
+        "lead": 2.27,
+        "edge": 1.65,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "head_and_shoulders",
+        "side": "down",
+        "tf": "1W",
+        "name": "Head and shoulders",
+        "bars": 12,
+        "n": 420,
+        "ret": 3.71,
+        "rose_pct": 57.4,
+        "lead": -0.84,
+        "edge": 0.48,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "up",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 234,
+        "ret": 4.89,
+        "rose_pct": 56.0,
+        "lead": 1.1,
+        "edge": 0.45,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "cup_and_handle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Cup and handle",
+        "bars": 12,
+        "n": 202,
+        "ret": 8.18,
+        "rose_pct": 61.9,
+        "lead": 1.66,
+        "edge": 1.07,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rectangle_range",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rectangle range",
+        "bars": 12,
+        "n": 160,
+        "ret": 3.83,
+        "rose_pct": 56.9,
+        "lead": -2.8,
+        "edge": -0.86,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "ascending_triangle",
+        "side": "up",
+        "tf": "1W",
+        "name": "Ascending triangle",
+        "bars": 12,
+        "n": 156,
+        "ret": 6.28,
+        "rose_pct": 63.5,
+        "lead": 0.51,
+        "edge": -0.02,
+        "enough": true,
+        "verdict": "unproven"
+       },
+       {
+        "key": "falling_wedge",
+        "side": "up",
+        "tf": "1W",
+        "name": "Falling wedge",
+        "bars": 12,
+        "n": 107,
+        "ret": 2.44,
+        "rose_pct": 57.0,
+        "lead": -0.29,
+        "edge": 0.49,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "rising_wedge",
+        "side": "down",
+        "tf": "1W",
+        "name": "Rising wedge",
+        "bars": 12,
+        "n": 78,
+        "ret": 4.68,
+        "rose_pct": 56.4,
+        "lead": -1.57,
+        "edge": -0.61,
+        "enough": false,
+        "verdict": "unproven"
+       },
+       {
+        "key": "descending_triangle",
+        "side": "down",
+        "tf": "1W",
+        "name": "Descending triangle",
+        "bars": 12,
+        "n": 70,
+        "ret": -2.64,
+        "rose_pct": 47.1,
+        "lead": -5.53,
+        "edge": -3.42,
+        "enough": false,
+        "verdict": "unproven"
+       }
+      ],
+      "strength": [
+       {
+        "tf": "1D",
+        "bars": 20,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -0.51,
+          "h1": -0.38,
+          "h2": -0.66,
+          "months_ahead_pct": 30.0
+         },
+         {
+          "fifth": 2,
+          "lead": -0.47,
+          "h1": -0.41,
+          "h2": -0.55,
+          "months_ahead_pct": 34.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.19,
+          "h1": -0.23,
+          "h2": -0.15,
+          "months_ahead_pct": 37.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.17,
+          "h1": 0.05,
+          "h2": 0.33,
+          "months_ahead_pct": 59.0
+         },
+         {
+          "fifth": 5,
+          "lead": 0.92,
+          "h1": 0.84,
+          "h2": 1.01,
+          "months_ahead_pct": 73.0
+         }
+        ]
+       },
+       {
+        "tf": "1W",
+        "bars": 12,
+        "fifths": [
+         {
+          "fifth": 1,
+          "lead": -1.72,
+          "h1": -1.51,
+          "h2": -1.98,
+          "months_ahead_pct": 22.0
+         },
+         {
+          "fifth": 2,
+          "lead": -1.28,
+          "h1": -1.31,
+          "h2": -1.25,
+          "months_ahead_pct": 25.0
+         },
+         {
+          "fifth": 3,
+          "lead": -0.51,
+          "h1": -0.74,
+          "h2": -0.2,
+          "months_ahead_pct": 35.0
+         },
+         {
+          "fifth": 4,
+          "lead": 0.54,
+          "h1": 0.31,
+          "h2": 0.84,
+          "months_ahead_pct": 64.0
+         },
+         {
+          "fifth": 5,
+          "lead": 2.76,
+          "h1": 2.91,
+          "h2": 2.56,
+          "months_ahead_pct": 81.0
+         }
+        ]
+       }
+      ]
+     }
+    }
+   }
+  },
+  "ROE > 12||": {
+   "status": 200,
+   "body": {
+    "query": "ROE > 12",
+    "fields_used": [
+     "roe"
+    ],
+    "columns": [
+     {
+      "id": "roe",
+      "label": "ROE",
+      "unit": "pct",
+      "group": "Returns",
+      "description": "Return on equity, latest full year: profit after tax ÷ shareholders' equity."
+     },
+     {
+      "id": "price",
+      "label": "Current price",
+      "unit": "inr",
+      "group": "Valuation",
+      "description": "Latest closing price."
+     },
+     {
+      "id": "market_cap",
+      "label": "Market cap",
+      "unit": "cr",
+      "group": "Valuation",
+      "description": "Price × issued shares, in ₹ crore."
+     },
+     {
+      "id": "pe",
+      "label": "PE",
+      "unit": "x",
+      "group": "Valuation",
+      "description": "Price ÷ earnings per share over the last four quarters. Unknown when earnings are not positive."
+     },
+     {
+      "id": "roce",
+      "label": "ROCE",
+      "unit": "pct",
+      "group": "Returns",
+      "description": "Return on capital employed, latest full year: EBIT ÷ (total assets − current liabilities)."
+     },
+     {
+      "id": "sales_growth_3y",
+      "label": "Sales growth 3Y",
+      "unit": "pct",
+      "group": "Growth",
+      "description": "Revenue CAGR over three full years."
+     }
+    ],
+    "sort": "roe",
+    "order": "desc",
+    "count": 2,
+    "unknown": 1,
+    "screened": 4,
+    "offset": 0,
+    "limit": 50,
+    "results": [
+     {
+      "symbol": "ACME",
+      "name": "Acme Chemicals Ltd",
+      "industry": "Chemicals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "roe": 21.2,
+      "price": 812.5,
+      "market_cap": 12500.0,
+      "pe": 24.1,
+      "roce": 28.4,
+      "sales_growth_3y": 18.5
+     },
+     {
+      "symbol": "BETA",
+      "name": "Beta Pharma Ltd",
+      "industry": "Pharmaceuticals",
+      "fy": "FY26",
+      "quarter": null,
+      "price_date": null,
+      "tech_date": "2026-12-04",
+      "roe": 17.5,
+      "price": 1420.0,
+      "market_cap": 38000.0,
+      "pe": 31.0,
+      "roce": 22.0,
+      "sales_growth_3y": 12.2
+     }
+    ],
+    "available": true,
+    "computed_utc": "2026-12-04T13:00:00+00:00",
+    "notice": "Results are companies whose filed figures meet the condition you typed. They are filters, not recommendations."
+   }
+  }
+ }
+}

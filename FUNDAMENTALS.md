@@ -391,17 +391,24 @@ Weekly breakout contains "cup"
 * **Splits and bonuses are taken out first** (`technicals.adjust`), so a 1:1
   bonus is not read as a 52-week low. A week still trading is not a weekly
   candle.
-* **Each breakout carries a grade from evidence**, not from the detector's own
-  confidence: `research/patterns_lab.py` replays the same code over ten years
-  of prices and writes `backend/pattern_stats.json`. A kind that led the
-  average stock in both halves of the record is *plain*; one that did so with
-  the kept conditions (volume, trend and so on) is *strong*; the rest are
-  *unproven* and say so. The results page shows that table under any query
-  about breakouts or patterns. Re-run the replay after changing a detector:
+* **Each breakout is shown beside its record**, not a confidence score.
+  `research/patterns_lab.py` replays the same code over ten years of prices
+  and writes `backend/pattern_stats.json`. What it found
+  (`research/PATTERNS-STUDY.md`): relative strength rank held up in both
+  halves of the record; no upward breakout beat other stocks of the same
+  relative strength; two bullish shapes did worse than their peers. So a row
+  is marked `(record: lagged)` or `(record: followed through)` where the
+  replay proved something and left unmarked otherwise, the results page shows
+  the whole table under any price or chart query, and the cards say the same
+  in their own words. Re-run the replay after changing a detector and commit
+  the new results file:
 
   ```
   python research/patterns_lab.py --fetch --run --report
   ```
+* A stock the scan read that has no breakout is a known "no" (`""`), so
+  `Breakout contains "..."` leaves it out without counting it as missing.
+  Only a stock the scan never read is unknown.
 * A field name cannot begin with a digit (the tokenizer would read a number),
   hence "High 52W", "DMA 200", "Range 20D".
 
