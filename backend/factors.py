@@ -443,6 +443,37 @@ def fundamental_factors(quarters, price=None, as_of=None, consolidated=None):
     de = finite(latest.get("debt_equity"))
     if de is not None and de >= 0 and latest.get("ratio_units_validated") is True:
         out["low_leverage"] = -de
+    else:
+        # Rebuild Debt/Equity from explicit same-unit XBRL Balance Sheet lines
+        # (filed half-yearly in Mar & Sep, so look back up to 215 days within
+        # PIT-known quarters). Avoids ambiguous ratio-tag units completely.
+        try:
+            latest_end = dt.date.fromisoformat(_period_to(latest))
+        except Exception:
+            latest_end = None
+        for q in known:
+            try:
+                q_end = dt.date.fromisoformat(_period_to(q))
+            except Exception:
+                q_end = None
+            if latest_end and q_end and (latest_end - q_end).days > 215:
+                break
+            debt, eq = finite(q.get("bs_total_debt")), finite(q.get("bs_total_equity"))
+            if debt is None or eq is None:
+                bs = q.get("balance_sheet") or {}
+                if isinstance(bs, dict) and bs:
+                    b_nc, b_c = finite(bs.get("borrowings_non_current")), finite(bs.get("borrowings_current"))
+                    debt = (b_nc or 0.0) + (b_c or 0.0) if (b_nc is not None or b_c is not None) else finite(bs.get("borrowings"))
+                    eq = finite(bs.get("total_equity"))
+                    if eq is None:
+                        eq = finite(bs.get("equity_to_owners"))
+                    if eq is None:
+                        ec, oe = finite(bs.get("equity_capital")), finite(bs.get("other_equity"))
+                        if ec is not None and oe is not None:
+                            eq = ec + oe
+            if debt is not None and debt >= 0 and eq is not None and eq > 1e-8:
+                out["low_leverage"] = -(debt / eq)
+                break
     def coverage(q):
         # Ratio tags have inconsistent scaling/sentinel zeros across real filings.
         # Rebuild operating EBIT from explicit statement lines in the same unit.

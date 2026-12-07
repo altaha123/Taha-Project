@@ -819,9 +819,9 @@ def scoring_quarters(symbol, limit=16):
     if not basis:
         return []
     recs = [r for r in recs if r.get("basis") == basis][: max(1, int(limit))]
-    sheets = sorted(((_date(b["period_end"]), b.get("total_assets_cr"))
+    sheets = sorted(((_date(b["period_end"]), b)
                      for b in rows("balance", symbol=sym)
-                     if b.get("basis") == basis and b.get("total_assets_cr")),
+                     if b.get("basis") == basis),
                     key=lambda x: x[0] or date.min, reverse=True)
     out = []
     for r in recs:
@@ -837,9 +837,16 @@ def scoring_quarters(symbol, limit=16):
         q["eps_basic"] = r.get("eps_basic")
         q["ebitda_margin_pct"] = r.get("opm_pct")
         q["net_margin_pct"] = r.get("net_margin_pct")
-        ta = next((a for d, a in sheets if d and end and 0 <= (end - d).days <= 215), None)
+        bs = next((b for d, b in sheets if d and end and 0 <= (end - d).days <= 215), None)
+        ta = bs.get("total_assets_cr") if bs else None
         if ta and r.get("pat_cr") is not None:
             q["roa_annualised_pct"] = round(r["pat_cr"] * 4 / ta * 100, 2)
+        if bs:
+            debt = bs.get("total_borrowings_cr")
+            eq = bs.get("total_equity_cr")
+            if debt is not None and debt >= 0 and eq is not None and eq > 1e-8:
+                q["bs_total_debt"] = debt * CRORE
+                q["bs_total_equity"] = eq * CRORE
         for k in INCOME_YOY:
             if r.get("%s_yoy_pct" % k) is not None:
                 q["%s_yoy_pct" % k] = r["%s_yoy_pct" % k]
