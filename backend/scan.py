@@ -64,6 +64,13 @@ try:
 except Exception:
     price_action = None
 
+# The screener's price figures and chart events come off the same bars
+# (technicals.py). Optional for the same reason.
+try:
+    import technicals
+except Exception:
+    technicals = None
+
 # The point-in-time ledger. Optional import: if pit_store.py isn't present
 # the scan still runs exactly as before, it just records nothing.
 try:
@@ -578,6 +585,46 @@ def prefilter_by_quote(symbols, state, progress):
     return keep, dropped
 
 
+# Weekly chart patterns need two years of daily bars (patterns.py wants 80
+# weekly candles), and the scan asked Dhan for 400 days. The longer series is
+# asked for once and read by technicals.py alone: everything that read the
+# 400-day frame before still reads exactly that frame (_recent), so no pick
+# list or alert level moves because of it.
+TECH_HISTORY_DAYS = int(os.environ.get("SCAN_TECH_DAYS", "760") or 760)
+DHAN_SCAN_DAYS = 400
+_long_history = {"refused": 0}
+
+
+def _dhan_bars(symbol):
+    """(the scan's 400-day frame, the longer one for technicals or None)."""
+    want_long = (technicals is not None and TECH_HISTORY_DAYS > DHAN_SCAN_DAYS
+                 and _long_history["refused"] < 5)
+    if want_long:
+        long_df = dhan.daily_ohlcv(symbol, days=TECH_HISTORY_DAYS)
+        if long_df is not None:
+            _long_history["refused"] = 0
+            return _recent(long_df, DHAN_SCAN_DAYS), long_df
+    df = dhan.daily_ohlcv(symbol)
+    # Five stocks in a row that Dhan serves 400 days for and not 760 is Dhan
+    # refusing the range, not five young listings: stop asking twice.
+    if want_long and df is not None:
+        _long_history["refused"] += 1
+    return df, None
+
+
+def _recent(df, days):
+    """The rows of the last `days` calendar days, as a 400-day request returns."""
+    try:
+        cut = pd.Timestamp(dt.date.today() - dt.timedelta(days=days))
+        idx = pd.DatetimeIndex(df.index)
+        if idx.tz is not None:
+            idx = idx.tz_localize(None)
+        out = df[idx >= cut]
+        return out if len(out) else df
+    except Exception:
+        return df
+
+
 def phase1(symbols, progress, state, chunk_size=None):
     """
     Returns (candidates, skipped_illiquid, skipped_nodata, stopped).
@@ -636,8 +683,9 @@ def phase1(symbols, progress, state, chunk_size=None):
             state["done"] += 1
             t = listings.yahoo_ticker(s)
             try:
+                long_df = None
                 if use_dhan:
-                    df = dhan.daily_ohlcv(s)
+                    df, long_df = _dhan_bars(s)
                     if df is not None:
                         df = df.dropna(subset=["Close"])
                 else:
@@ -675,13 +723,21 @@ def phase1(symbols, progress, state, chunk_size=None):
                           if price_action else None)
                 except Exception:
                     pa = None
+                # The screener's price figures and chart events: a row of
+                # numbers and two short lists per stock.
+                try:
+                    chart = (technicals.read(long_df if long_df is not None else df,
+                                             drop_partial=bo_partial)
+                             if technicals else None)
+                except Exception:
+                    chart = None
                 candidates.append({"symbol": s, "score": tech["score"], "turnover": turnover,
-                                   "leader_sig": sig, "bo": bo, "pa": pa})
+                                   "leader_sig": sig, "bo": bo, "pa": pa, "chart": chart})
                 del tech
             except Exception:
                 skipped_nodata += 1
             finally:
-                df = None
+                df = long_df = None
         del data
         # Trim, not just collect: the chunk's price frames are the largest
         # thing this loop allocates and gc alone leaves them resident.
@@ -1796,11 +1852,21 @@ def run_scan(progress=None, names=None, checkpoint=None):
                                 meta={sym: {"sector": b.get("sector")} for sym, b in blocks.items()})
         except Exception:
             pass
+    # The screener's chart side: every stock the pass read, SME included (a
+    # query can leave them out; a missing row cannot be put back). A pass that
+    # stopped early adds to the last one instead of replacing it.
+    if technicals is not None and names is None:
+        try:
+            technicals.bank({str(c["symbol"]).upper(): c.get("chart") for c in cands},
+                            merge=bool(stopped))
+        except Exception:
+            pass
     for c in cands:
         c["leader"] = blocks.get(str(c["symbol"]).upper())
         c.pop("leader_sig", None)
         c.pop("bo", None)
         c.pop("pa", None)
+        c.pop("chart", None)
     del blocks
     _note_attempt(phase="phase 2: fundamentals and archetypes",
                   candidates=len(cands))

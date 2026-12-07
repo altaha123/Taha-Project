@@ -434,7 +434,20 @@
       levels: [
         { tag: 'Better',      q: ['Sales growth YoY quarter > 10', 'Profit growth YoY quarter > 10'], num: 'Latest quarter up 10% on last year', note: 'Sales and profit were both more than 10% higher than in the same three months last year.' },
         { tag: 'Much better', q: ['Sales growth YoY quarter > 20', 'Profit growth YoY quarter > 20'], num: 'Latest quarter up 20% on last year', note: 'Sales and profit were both more than 20% higher than in the same three months last year.' },
-        { tag: 'Booming',     q: ['Sales growth YoY quarter > 40', 'Profit growth YoY quarter > 40'], num: 'Latest quarter up 40% on last year', note: 'Sales and profit were both more than 40% higher than in the same three months last year.' }] }
+        { tag: 'Booming',     q: ['Sales growth YoY quarter > 40', 'Profit growth YoY quarter > 40'], num: 'Latest quarter up 40% on last year', note: 'Sales and profit were both more than 40% higher than in the same three months last year.' }] },
+    /* The share price, not the business (side: 'chart'). These read the
+       last universe scan, so a company it did not reach is left out as
+       "figure missing", the same as a company with no ROE. */
+    { id: 'trend', side: 'chart', icon: '📈', tint: 'var(--chart-3)', title: 'Price is climbing', say: 'Trades above its own long-run average', def: 0,
+      levels: [
+        { tag: 'Up',            q: ['Price vs DMA 200 > 0'], num: 'Above the 200-day average', note: 'The share costs more today than it did on average over the last 200 trading days.' },
+        { tag: 'Firmly up',     q: ['Price vs DMA 200 > 0', 'Price vs DMA 50 > 0', 'DMA 50 > DMA 200'], num: 'Above the 50-day, which is above the 200-day', note: 'Above its average price of the last 50 days and of the last 200, with the shorter average on top.' },
+        { tag: 'Near its high', q: ['Price vs DMA 200 > 0', 'Price vs DMA 50 > 0', 'DMA 50 > DMA 200', 'Down from 52W high < 10'], num: 'And within 10% of its 52-week high', note: 'All of that, and less than ₹10 on every ₹100 below its highest price of the past year.' }] },
+    { id: 'leader', side: 'chart', icon: '🏅', tint: 'var(--chart-1)', title: 'Rising faster than most', say: 'Has beaten other shares over the past year', def: 0,
+      levels: [
+        { tag: 'Top 30%', q: ['Relative strength rank > 70'], num: 'Relative strength rank above 70', note: 'Rose more than 70 of every 100 shares scanned, over the last three, six and twelve months.' },
+        { tag: 'Top 20%', q: ['Relative strength rank > 80'], num: 'Relative strength rank above 80', note: 'Rose more than 80 of every 100 shares scanned, over the last three, six and twelve months.' },
+        { tag: 'Top 10%', q: ['Relative strength rank > 90'], num: 'Relative strength rank above 90', note: 'Rose more than 90 of every 100 shares scanned, over the last three, six and twelve months.' }] }
   ];
 
   var RECIPES = [
@@ -514,9 +527,17 @@
         '" aria-pressed="' + on + '"><span class="qz-emoji" aria-hidden="true">' + r.icon + '</span>' +
         '<span class="qz-recipe-t"><b>' + esc(r.name) + '</b><span>' + esc(r.say) + '</span></span></button>';
     }).join('');
+    var chartHead = false;
     box.innerHTML = WISHES.map(function (w) {
       var p = picked(w.id), on = !!p, lv = on ? p.level : w.def, L = w.levels[lv];
-      return '<div class="qz-wish' + (on ? ' on' : '') + '" data-wishbox="' + esc(w.id) + '" style="--tint:' + w.tint + '">' +
+      /* The chart cards sit under their own line, said once: they are about
+         the share price, and a reader choosing a business should know that. */
+      var sub = '';
+      if (w.side === 'chart' && !chartHead) {
+        chartHead = true;
+        sub = '<p class="qz-sub">The share price and its chart<small>read from the last market scan</small></p>';
+      }
+      return sub + '<div class="qz-wish' + (on ? ' on' : '') + '" data-wishbox="' + esc(w.id) + '" style="--tint:' + w.tint + '">' +
         '<button type="button" class="qz-wish-main" data-wish="' + esc(w.id) + '" aria-pressed="' + on + '">' +
           '<span class="qz-emoji" aria-hidden="true">' + w.icon + '</span>' +
           '<span class="qz-wish-t"><b>' + esc(w.title) + '</b><span>' + esc(w.say) + '</span></span>' +

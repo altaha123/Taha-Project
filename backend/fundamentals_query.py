@@ -67,6 +67,11 @@ except Exception:                                   # pragma: no cover
 
 import lens_metrics as LM
 
+try:
+    import technicals
+except Exception:                                   # pragma: no cover
+    technicals = None
+
 CACHE_SECONDS = 3600
 MAX_QUERY_CHARS = 2000
 MAX_LIMIT = 500
@@ -233,6 +238,90 @@ FIELDS = [
     ("dii_holding", "DII holding", "pct", "Ownership",
      "Domestic institutional stake, latest shareholding filing.", ["dii"]),
 
+    # Price and momentum. From the scan's daily bars after each close
+    # (technicals.py), not from the filings, so they carry their own date.
+    # A label cannot BEGIN with a digit (the tokenizer reads one as a number),
+    # which is why it is "High 52W" and "DMA 200" and not the other way round.
+    ("ret_1w", "Return 1W", "pct", "Price and momentum",
+     "Price change over the last 5 sessions.", ["return 1 week", "week return", "weekly return"]),
+    ("ret_1m", "Return 1M", "pct", "Price and momentum",
+     "Price change over the last 21 sessions.", ["return 1 month", "month return", "monthly return"]),
+    ("ret_3m", "Return 3M", "pct", "Price and momentum",
+     "Price change over the last 63 sessions.", ["return 3 months", "quarter return"]),
+    ("ret_6m", "Return 6M", "pct", "Price and momentum",
+     "Price change over the last 126 sessions.", ["return 6 months", "half year return"]),
+    ("ret_1y", "Return 1Y", "pct", "Price and momentum",
+     "Price change over the last 250 sessions.",
+     ["return 1 year", "year return", "yearly return", "return 12m", "return 52w"]),
+    ("dma_50", "DMA 50", "inr", "Price and momentum",
+     "Average close of the last 50 sessions.",
+     ["sma 50", "ma 50", "moving average 50", "dma50", "fifty day average"]),
+    ("dma_200", "DMA 200", "inr", "Price and momentum",
+     "Average close of the last 200 sessions.",
+     ["sma 200", "ma 200", "moving average 200", "dma200", "two hundred day average"]),
+    ("price_vs_dma_50", "Price vs DMA 50", "pct", "Price and momentum",
+     "How far the close is above (+) or below (-) its 50-session average.",
+     ["price above dma 50", "distance from dma 50", "above 50 dma"]),
+    ("price_vs_dma_200", "Price vs DMA 200", "pct", "Price and momentum",
+     "How far the close is above (+) or below (-) its 200-session average.",
+     ["price above dma 200", "distance from dma 200", "above 200 dma"]),
+    ("high_52w", "High 52W", "inr", "Price and momentum",
+     "Highest price of the last 250 sessions.", ["52w high", "year high", "yearly high"]),
+    ("low_52w", "Low 52W", "inr", "Price and momentum",
+     "Lowest price of the last 250 sessions.", ["52w low", "year low", "yearly low"]),
+    ("from_52w_high", "Down from 52W high", "pct", "Price and momentum",
+     "How far the close is below the last year's highest price. 0 is at the high.",
+     ["from 52w high", "below 52w high", "distance from high", "off high"]),
+    ("from_52w_low", "Up from 52W low", "pct", "Price and momentum",
+     "How far the close is above the last year's lowest price.",
+     ["from 52w low", "above 52w low", "distance from low", "off low"]),
+    ("rsi", "RSI", "num", "Price and momentum",
+     "14-session RSI. Above 70 is stretched, below 30 is washed out.",
+     ["rsi 14", "relative strength index"]),
+    ("adx", "ADX", "num", "Price and momentum",
+     "14-session ADX: how strong the trend is, whichever way it points. "
+     "Above 25 is a trend.", ["adx 14", "trend strength"]),
+    ("atr_pct", "ATR percent", "pct", "Price and momentum",
+     "Average daily range over 14 sessions, as a percentage of the price.",
+     ["atr", "atr %", "volatility", "daily range"]),
+    ("volume_ratio", "Relative volume", "x", "Price and momentum",
+     "The latest session's volume / its average over the 50 sessions before.",
+     ["volume ratio", "rvol", "volume surge", "volume multiple"]),
+    ("avg_turnover", "Average turnover", "cr", "Price and momentum",
+     "Average value traded a day over 20 sessions, in Rs crore.",
+     ["daily turnover", "liquidity", "traded value", "value traded"]),
+    ("range_20d", "Range 20D", "pct", "Price and momentum",
+     "High to low of the last 20 sessions, as a percentage of the price. "
+     "A small figure is a tight chart.", ["tightness", "consolidation range", "range 20 day"]),
+    ("rs_rank", "Relative strength rank", "num", "Price and momentum",
+     "1 to 99: where the stock's 3, 6 and 12 month returns rank among every "
+     "stock scanned. 90 is stronger than nine in ten.",
+     ["rs rank", "rs rating", "relative strength", "rs"]),
+
+    # The chart (technicals.py). Text, searched with CONTAINS.
+    ("breakout", "Breakout", "text", "Chart",
+     "Daily chart events of the last 5 sessions that are still holding: a "
+     "pattern closed through its trigger, a 52-week high, a tight range "
+     "broken, the 200-day average reclaimed. \"(strong)\" marks one that met "
+     "the conditions under which its kind led the market in ten years of "
+     "history.", ["breakouts", "daily breakout", "chart breakout"]),
+    ("breakout_weekly", "Weekly breakout", "text", "Chart",
+     "The same on weekly bars: a weekly pattern closed through its trigger "
+     "in the last 2 completed weeks.", ["weekly breakouts"]),
+    ("pattern", "Chart pattern", "text", "Chart",
+     "Patterns on the daily chart that have not broken either way, each "
+     "with how far the close is from its trigger.",
+     ["pattern", "daily pattern", "forming pattern", "chart patterns"]),
+    ("pattern_weekly", "Weekly chart pattern", "text", "Chart",
+     "Patterns on the weekly chart that have not broken either way.",
+     ["weekly pattern", "weekly patterns"]),
+    ("pattern_gap", "Distance to trigger", "pct", "Chart",
+     "How far the close is from the nearest trigger of a daily pattern that "
+     "is not bearish.", ["trigger distance", "distance to pattern trigger", "gap to trigger"]),
+    ("breakout_age", "Sessions since breakout", "num", "Chart",
+     "Sessions since the newest daily breakout. 0 is the latest session.",
+     ["breakout age", "days since breakout"]),
+
     # Text
     ("name", "Name", "text", "Company",
      "Company name.", ["company", "company name"]),
@@ -246,6 +335,12 @@ FIELD_BY_ID = {f[0]: {"id": f[0], "label": f[1], "unit": f[2], "group": f[3],
                       "description": f[4]} for f in FIELDS}
 
 DEFAULT_COLUMNS = ["price", "market_cap", "pe", "roce", "roe", "sales_growth_3y"]
+
+# The fields technicals.py supplies. A query that uses only these is a chart
+# question, and its table opens on chart columns, not on PE and ROCE.
+TECH_GROUPS = ("Price and momentum", "Chart")
+TECH_FIELDS = [f[0] for f in FIELDS if f[3] in TECH_GROUPS]
+TECH_COLUMNS = ["price", "market_cap", "ret_1m", "from_52w_high", "rs_rank", "volume_ratio"]
 
 
 def _norm(s):
@@ -523,6 +618,27 @@ def build(conn, today=None, prices=None, profiles=None, holdings=None):
             rows.append(company_row(c, ctx, today))
         except (ArithmeticError, TypeError, ValueError):
             continue
+    add_technicals(rows)
+    return rows
+
+
+def add_technicals(rows, tech=None):
+    """
+    Each row's price figures and chart events, from the last scan
+    (technicals.py). A company the scan did not read (too thinly traded, or
+    not on NSE) keeps every one of them unknown, which leaves it out of a
+    chart query and counted among the unknowns, the same as a missing ROE.
+    """
+    if tech is None:
+        try:
+            tech = (technicals.load() or {}).get("rows") or {} if technicals else {}
+        except Exception:
+            tech = {}
+    for row in rows:
+        got = technicals.screener_row(tech.get(row["symbol"])) if technicals and tech else {}
+        for fid in TECH_FIELDS:
+            row[fid] = got.get(fid)
+        row["tech_date"] = got.get("tech_date")
     return rows
 
 
@@ -534,7 +650,8 @@ def snapshot():
     """Every company's row, rebuilt hourly or when the tables change."""
     conn = store._connect()
     key = conn.execute("SELECT MAX(updated_utc), COUNT(*) FROM income_statement").fetchone()
-    key = tuple(key) + (dt.date.today().isoformat(),)
+    key = tuple(key) + (dt.date.today().isoformat(),
+                        technicals.version() if technicals else None)
     with _lock:
         fresh = time.time() - _cache["at"] < CACHE_SECONDS
         if _cache["rows"] is not None and fresh and _cache["key"] == key:
@@ -978,13 +1095,14 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None)
         if fid and fid not in cols and fid != "name":
             cols.append(fid)
     if not columns:
-        for fid in used + DEFAULT_COLUMNS:
+        chart_only = bool(used) and all(f in TECH_FIELDS for f in used)
+        for fid in used + (TECH_COLUMNS if chart_only else DEFAULT_COLUMNS):
             if fid not in cols and fid not in ("name",):
                 cols.append(fid)
     limit = max(1, min(int(limit or 50), MAX_LIMIT))
     offset = max(0, int(offset or 0))
     page = matched[offset:offset + limit]
-    keep = ["symbol", "name", "industry", "fy", "quarter", "price_date"] + cols
+    keep = ["symbol", "name", "industry", "fy", "quarter", "price_date", "tech_date"] + cols
     return {
         "query": q,
         "fields_used": used,

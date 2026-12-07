@@ -67,14 +67,17 @@ def _pivots(df, k=PIVOT_K):
     """
     high = df["High"].values.astype(float)
     low = df["Low"].values.astype(float)
+    if len(high) < 2 * k + 1:
+        return []
+    # One pass over sliding windows, not a Python loop per bar: the market-wide
+    # screener (technicals.py) runs this for every stock, several times each.
+    view = np.lib.stride_tricks.sliding_window_view
+    is_h = high[k:len(high) - k] >= view(high, 2 * k + 1).max(axis=1)
+    is_l = ~is_h & (low[k:len(low) - k] <= view(low, 2 * k + 1).min(axis=1))
     out = []
-    for i in range(k, len(df) - k):
-        win_h = high[i - k:i + k + 1]
-        win_l = low[i - k:i + k + 1]
-        if high[i] >= win_h.max():
-            out.append((i, float(high[i]), "H"))
-        elif low[i] <= win_l.min():
-            out.append((i, float(low[i]), "L"))
+    for j in np.flatnonzero(is_h | is_l):
+        i = int(j) + k
+        out.append((i, float(high[i]), "H") if is_h[j] else (i, float(low[i]), "L"))
     return out
 
 

@@ -356,6 +356,9 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
 /* Step 2 · the things to ask for. A closed card is as tall as two lines of
    its description need, so a row is one height whether a line wraps or not. */
 .qz-wishes{ display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:var(--sp-3); align-items:start }
+.qz-sub{ grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:var(--sp-3) 0 0;
+  font:600 var(--fs-body)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
+.qz-sub small{ font:400 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-muted) }
 .qz-wish{ border:1px solid var(--border); border-radius:var(--r-card); background:var(--surface);
   transition:border-color .2s ease, background-color .25s ease }
 .qz-wish:hover{ border-color:var(--border-strong) }
