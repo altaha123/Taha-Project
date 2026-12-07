@@ -3,6 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="preconnect" href="https://taha-project.onrender.com" crossorigin />
+<link rel="dns-prefetch" href="https://images.dhan.co" />
 <script src="theme.js"></script>
 <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/fraunces-latin.woff2" crossorigin>
@@ -126,8 +128,8 @@
       var after=group[1];
       [].forEach.call(group[0].content.children,function(tag){
         var src=tag.getAttribute('src'), href=tag.getAttribute('href'), n;
-        if(src){n=document.createElement('script');n.async=false;n.src=src;}
-        else if(href){n=document.createElement('link');n.rel='stylesheet';n.href=href;}
+        if(src){n=document.createElement('script');n.async=false;n.fetchPriority='low';n.src=src;}
+        else if(href){n=document.createElement('link');n.rel='stylesheet';n.fetchPriority='low';n.href=href;}
         else return;
         left++; n.onload=n.onerror=finish;
         if(src)document.body.appendChild(n);
@@ -146,12 +148,16 @@
     if(B.ready){fn();return;}
     waiting.push(fn);
     root.classList.add('sh-wait');
+    if(!started)B.start();
     if(waiting.length===1)setTimeout(function(){if(!B.ready){left=0;finish();}},15000);
   };
 
-  /* After every script Market needs has run, and before the load event, so
-     "loaded" still means all of it. */
-  document.addEventListener('DOMContentLoaded',function(){B.start();});
+  /* After every script Market needs has run, yield one paint frame so the
+     first screen draws before the background tab assets start downloading. */
+  document.addEventListener('DOMContentLoaded',function(){
+    var raf=window.requestAnimationFrame||function(f){setTimeout(f,0);};
+    raf(function(){setTimeout(function(){B.start();},0);});
+  });
 
   /* The site's own copy first (vendor/, the same 4.1.3 standalone build): a
      script from another site runs with this page's sign-in, and nothing

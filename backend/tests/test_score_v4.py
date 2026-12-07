@@ -298,3 +298,18 @@ def test_ambiguous_ratio_tags_are_not_guessed_or_zero_filled():
     assert out['interest_coverage']==pytest.approx(9.)
     qs[0]['finance_cost']=0
     assert F.fundamental_factors(qs,100,ASOF)['interest_coverage'] is None
+
+
+def test_low_leverage_rebuilt_from_xbrl_balance_sheet_lines():
+    qs=quarters()
+    # Balance sheet arrives half-yearly (e.g. one quarter earlier, within 215d)
+    qs[1]['balance_sheet']={'borrowings_non_current':120.0,'borrowings_current':30.0,'total_equity':300.0}
+    out=F.fundamental_factors(qs,100,ASOF)
+    assert out['low_leverage']==pytest.approx(-0.5)
+    # Explicit top-level stored lines on latest take precedence
+    qs[0].update(bs_total_debt=60.0,bs_total_equity=240.0)
+    assert F.fundamental_factors(qs,100,ASOF)['low_leverage']==pytest.approx(-0.25)
+    # Negative equity withholds leverage rather than inventing a positive score
+    qs[0].update(bs_total_debt=60.0,bs_total_equity=-50.0)
+    qs[1].pop('balance_sheet',None)
+    assert F.fundamental_factors(qs,100,ASOF)['low_leverage'] is None

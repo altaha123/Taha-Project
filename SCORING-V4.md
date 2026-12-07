@@ -78,7 +78,7 @@ large positive score. Parameters are disclosed priors, not estimated truths.
 | Acceleration | earnings | Surprise: let `d_t = EPS_t-EPS_t-4`; `(d_t-median(d_t-1…d_t-8))/(1.4826*MAD(d_t-1…d_t-8))`. Current innovation is excluded from the scale; 13 consecutive quarterly EPS values required; scale <=max(1e-8, max historical absolute change ×1e-6) withholds |
 | Value | valuation | Positive sum of four **consecutive** quarterly EPS / price ×100 |
 | Value | valuation | Cyclicals only: median of three non-overlapping annual EPS sums / price ×100; needs 12 consecutive quarters and positive median; replaces trailing yield |
-| Financial Strength | leverage | Negative reported debt/equity, only with explicitly validated ratio units; current feed withholds |
+| Financial Strength | leverage | Negative Debt/Equity rebuilt from explicit same-unit XBRL Balance Sheet lines (`total_borrowings / total_equity`, Mar/Sep half-yearly within 215 days); raw unvalidated ratio tags still withheld |
 | Financial Strength | coverage | Operating coverage `(PBT before exceptional + finance cost - other income)/finance cost` and its same-quarter YoY change; all lines required, positive finance cost; averaged together |
 | Momentum | trend | Existing 12–1 momentum and signed R² of log prices, averaged together |
 | Momentum | high | Last close as a percentage of the highest high of the past 252 sessions; needs 200 closes |

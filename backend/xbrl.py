@@ -679,6 +679,16 @@ def normalise(parsed):
     bs = _pick(parsed.get("facts_instant") or {}, BALANCE_FIELDS)
     if bs:
         out["balance_sheet"] = bs
+        b_nc, b_c = bs.get("borrowings_non_current"), bs.get("borrowings_current")
+        debt = (b_nc or 0.0) + (b_c or 0.0) if (b_nc is not None or b_c is not None) else bs.get("borrowings")
+        eq = bs.get("total_equity")
+        if eq is None:
+            eq = bs.get("equity_to_owners")
+        if eq is None and (bs.get("equity_capital") is not None and bs.get("other_equity") is not None):
+            eq = bs["equity_capital"] + bs["other_equity"]
+        if debt is not None and debt >= 0 and eq is not None and eq > 1e-8:
+            out["bs_total_debt"] = round(debt, 2)
+            out["bs_total_equity"] = round(eq, 2)
     y = parsed.get("ytd")
     if y and parsed.get("facts_ytd"):
         a, b = _dparse(y.get("from")), _dparse(y.get("to"))
