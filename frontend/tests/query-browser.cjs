@@ -117,8 +117,8 @@ async function wire(context) {
       const count = n => page.waitForFunction(k => (document.getElementById('qz-n') || {}).textContent === k, String(n));
 
       // A · the page a newcomer meets: cards to tap, nothing to type
-      assert.equal(await page.locator('.qz-recipe').count(), 6);
-      assert.equal(await page.locator('.qz-wish').count(), 10);
+      assert.equal(await page.locator('.qz-recipe').count(), 8);
+      assert.equal(await page.locator('.qz-wish').count(), 14);
       assert.match(await page.locator('#qz-board').innerText(), /Tap a card above/);
       assert.equal(await page.locator('.qs-table, #qz-n').count(), 0, 'a list is shown before anything is chosen');
       assert.equal(await page.locator('#qs-q').isVisible(), false, 'the editor is open on a first visit');

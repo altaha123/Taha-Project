@@ -71,6 +71,74 @@ def main():
     out["ai"] = ai_fixture(c)
     OUT.write_text(json.dumps(out, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     print("wrote", OUT)
+    chart = chart_fixture(c, out["fields"])
+    CHART_OUT.write_text(json.dumps(chart, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    print("wrote", CHART_OUT)
+
+
+CHART_OUT = OUT.with_name("query-chart.json")
+SCAN_DAY = "2026-12-04"          # a Friday, so the week is complete
+
+
+def chart_fixture(c, fields):
+    """
+    The price side of the screener (technicals.py), for
+    frontend/tests/query-chart-browser.cjs. Four charts built to a known
+    shape are read by the real technicals.read, banked among thirty others so
+    the relative strength rank is a real rank, merged onto the companies by
+    the real add_technicals and asked for through the real endpoint. The
+    record under the results is the committed backend/pattern_stats.json.
+
+      ACME   a cup and handle that closed through its trigger two sessions ago
+      BETA   a steady climb: above its averages, nothing breaking
+      GAMMA  a new 52-week high two sessions ago
+      DELTA  not read by the scan at all
+    """
+    import tempfile
+    import numpy as np
+    import pandas as pd
+    from conftest import ohlcv, ramp, arc
+    import fundamentals_query as Q
+    import technicals as T
+
+    end = pd.Timestamp(SCAN_DAY)
+
+    def seeded(closes, seed=7):
+        rng = np.random.default_rng(seed)
+        closes = np.asarray(closes, dtype=float)
+        return ohlcv(closes * (1 + rng.normal(0, 0.004, len(closes))), end=end,
+                     volume=rng.integers(800_000, 1_200_000, len(closes)).astype(float))
+
+    cup = ramp(80, 100, 60) + arc(100, 74, 70) + ramp(100, 92, 12) + ramp(92, 96, 4)
+    read = lambda df: T.read(df, today="2026-12-07")
+    tech = {"ACME": read(seeded(cup + [97, 98, 104, 105, 106])),
+            "BETA": read(ohlcv(ramp(100, 200, 300), end=end)),
+            "GAMMA": read(ohlcv(ramp(100, 140, 200) + ramp(140, 120, 60) + ramp(120, 139, 37)
+                                + [141, 142, 143], end=end))}
+    for i in range(30):
+        tech["FILL%02d" % i] = read(ohlcv(ramp(100, 70 + 4 * i, 300), end=end))
+    T.STORE = str(Path(tempfile.mkdtemp()) / "technicals.json")
+    T._mem.update(mtime=None, data=None)
+    T.bank(tech)
+    rows = Q.add_technicals([dict(r) for r in ROWS])
+    Q.snapshot = lambda: (rows, "2026-12-04T13:00:00+00:00")
+
+    out = {"fields": fields, "queries": {}}
+    asks = [
+        'Breakout contains "52-week high"',
+        'Breakout contains "broke up"',
+        "Price vs DMA 200 > 0",
+        'Price vs DMA 200 > 0\nBreakout contains "52-week high"',
+        "Relative strength rank > 80\nPrice vs DMA 200 > 0\nPrice vs DMA 50 > 0\nDMA 50 > DMA 200",
+        "Relative strength rank > 80",
+        'Chart pattern contains "from trigger"\nDistance to trigger < 5',
+        'Chart pattern contains "from trigger"',
+        "ROE > 12",
+    ]
+    for q in asks:
+        r = c.get("/fundamentals/query", params={"q": q, "limit": "50", "offset": "0"})
+        out["queries"]["%s||" % q] = {"status": r.status_code, "body": r.json()}
+    return out
 
 
 AI_KEY = "fixture-admin-key"

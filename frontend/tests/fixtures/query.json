@@ -599,6 +599,323 @@
     ]
    },
    {
+    "id": "ret_1w",
+    "label": "Return 1W",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 5 sessions.",
+    "aliases": [
+     "return 1 week",
+     "week return",
+     "weekly return"
+    ]
+   },
+   {
+    "id": "ret_1m",
+    "label": "Return 1M",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 21 sessions.",
+    "aliases": [
+     "return 1 month",
+     "month return",
+     "monthly return"
+    ]
+   },
+   {
+    "id": "ret_3m",
+    "label": "Return 3M",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 63 sessions.",
+    "aliases": [
+     "return 3 months",
+     "quarter return"
+    ]
+   },
+   {
+    "id": "ret_6m",
+    "label": "Return 6M",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 126 sessions.",
+    "aliases": [
+     "return 6 months",
+     "half year return"
+    ]
+   },
+   {
+    "id": "ret_1y",
+    "label": "Return 1Y",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Price change over the last 250 sessions.",
+    "aliases": [
+     "return 1 year",
+     "year return",
+     "yearly return",
+     "return 12m",
+     "return 52w"
+    ]
+   },
+   {
+    "id": "dma_50",
+    "label": "DMA 50",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Average close of the last 50 sessions.",
+    "aliases": [
+     "sma 50",
+     "ma 50",
+     "moving average 50",
+     "dma50",
+     "fifty day average"
+    ]
+   },
+   {
+    "id": "dma_200",
+    "label": "DMA 200",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Average close of the last 200 sessions.",
+    "aliases": [
+     "sma 200",
+     "ma 200",
+     "moving average 200",
+     "dma200",
+     "two hundred day average"
+    ]
+   },
+   {
+    "id": "price_vs_dma_50",
+    "label": "Price vs DMA 50",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is above (+) or below (-) its 50-session average.",
+    "aliases": [
+     "price above dma 50",
+     "distance from dma 50",
+     "above 50 dma"
+    ]
+   },
+   {
+    "id": "price_vs_dma_200",
+    "label": "Price vs DMA 200",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is above (+) or below (-) its 200-session average.",
+    "aliases": [
+     "price above dma 200",
+     "distance from dma 200",
+     "above 200 dma"
+    ]
+   },
+   {
+    "id": "high_52w",
+    "label": "High 52W",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Highest price of the last 250 sessions.",
+    "aliases": [
+     "52w high",
+     "year high",
+     "yearly high"
+    ]
+   },
+   {
+    "id": "low_52w",
+    "label": "Low 52W",
+    "unit": "inr",
+    "group": "Price and momentum",
+    "description": "Lowest price of the last 250 sessions.",
+    "aliases": [
+     "52w low",
+     "year low",
+     "yearly low"
+    ]
+   },
+   {
+    "id": "from_52w_high",
+    "label": "Down from 52W high",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is below the last year's highest price. 0 is at the high.",
+    "aliases": [
+     "from 52w high",
+     "below 52w high",
+     "distance from high",
+     "off high"
+    ]
+   },
+   {
+    "id": "from_52w_low",
+    "label": "Up from 52W low",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "How far the close is above the last year's lowest price.",
+    "aliases": [
+     "from 52w low",
+     "above 52w low",
+     "distance from low",
+     "off low"
+    ]
+   },
+   {
+    "id": "rsi",
+    "label": "RSI",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "14-session RSI. Above 70 is stretched, below 30 is washed out.",
+    "aliases": [
+     "rsi 14",
+     "relative strength index"
+    ]
+   },
+   {
+    "id": "adx",
+    "label": "ADX",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "14-session ADX: how strong the trend is, whichever way it points. Above 25 is a trend.",
+    "aliases": [
+     "adx 14",
+     "trend strength"
+    ]
+   },
+   {
+    "id": "atr_pct",
+    "label": "ATR percent",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "Average daily range over 14 sessions, as a percentage of the price.",
+    "aliases": [
+     "atr",
+     "atr %",
+     "volatility",
+     "daily range"
+    ]
+   },
+   {
+    "id": "volume_ratio",
+    "label": "Relative volume",
+    "unit": "x",
+    "group": "Price and momentum",
+    "description": "The latest session's volume / its average over the 50 sessions before.",
+    "aliases": [
+     "volume ratio",
+     "rvol",
+     "volume surge",
+     "volume multiple"
+    ]
+   },
+   {
+    "id": "avg_turnover",
+    "label": "Average turnover",
+    "unit": "cr",
+    "group": "Price and momentum",
+    "description": "Average value traded a day over 20 sessions, in Rs crore.",
+    "aliases": [
+     "daily turnover",
+     "liquidity",
+     "traded value",
+     "value traded"
+    ]
+   },
+   {
+    "id": "range_20d",
+    "label": "Range 20D",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "High to low of the last 20 sessions, as a percentage of the price. A small figure is a tight chart.",
+    "aliases": [
+     "tightness",
+     "consolidation range",
+     "range 20 day"
+    ]
+   },
+   {
+    "id": "rs_rank",
+    "label": "Relative strength rank",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "1 to 99: where the stock's 3, 6 and 12 month returns rank among every stock scanned. 90 is stronger than nine in ten.",
+    "aliases": [
+     "rs rank",
+     "rs rating",
+     "relative strength",
+     "rs"
+    ]
+   },
+   {
+    "id": "breakout",
+    "label": "Breakout",
+    "unit": "text",
+    "group": "Chart",
+    "description": "Daily chart events of the last 5 sessions that are still holding: a pattern closed through its trigger, a 52-week high, a tight range broken, the 200-day average reclaimed. \"(strong)\" marks one that met the conditions under which its kind led the market in ten years of history.",
+    "aliases": [
+     "breakouts",
+     "daily breakout",
+     "chart breakout"
+    ]
+   },
+   {
+    "id": "breakout_weekly",
+    "label": "Weekly breakout",
+    "unit": "text",
+    "group": "Chart",
+    "description": "The same on weekly bars: a weekly pattern closed through its trigger in the last 2 completed weeks.",
+    "aliases": [
+     "weekly breakouts"
+    ]
+   },
+   {
+    "id": "pattern",
+    "label": "Chart pattern",
+    "unit": "text",
+    "group": "Chart",
+    "description": "Patterns on the daily chart that have not broken either way, each with how far the close is from its trigger.",
+    "aliases": [
+     "pattern",
+     "daily pattern",
+     "forming pattern",
+     "chart patterns"
+    ]
+   },
+   {
+    "id": "pattern_weekly",
+    "label": "Weekly chart pattern",
+    "unit": "text",
+    "group": "Chart",
+    "description": "Patterns on the weekly chart that have not broken either way.",
+    "aliases": [
+     "weekly pattern",
+     "weekly patterns"
+    ]
+   },
+   {
+    "id": "pattern_gap",
+    "label": "Distance to trigger",
+    "unit": "pct",
+    "group": "Chart",
+    "description": "How far the close is from the nearest trigger of a daily pattern that is not bearish.",
+    "aliases": [
+     "trigger distance",
+     "distance to pattern trigger",
+     "gap to trigger"
+    ]
+   },
+   {
+    "id": "breakout_age",
+    "label": "Sessions since breakout",
+    "unit": "num",
+    "group": "Chart",
+    "description": "Sessions since the newest daily breakout. 0 is the latest session.",
+    "aliases": [
+     "breakout age",
+     "days since breakout"
+    ]
+   },
+   {
     "id": "name",
     "label": "Name",
     "unit": "text",
@@ -741,6 +1058,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 28.4,
       "debt_to_equity": 0.12,
       "market_cap": 12500.0,
@@ -755,6 +1074,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 22.0,
       "debt_to_equity": 0.3,
       "market_cap": 38000.0,
@@ -834,6 +1155,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 28.4,
       "price": 812.5,
       "market_cap": 12500.0,
@@ -847,6 +1170,8 @@
       "industry": "Construction",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 26.0,
       "price": null,
       "market_cap": null,
@@ -860,6 +1185,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 22.0,
       "price": 1420.0,
       "market_cap": 38000.0,
@@ -938,6 +1265,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 28.4,
       "price": 812.5,
       "market_cap": 12500.0,
@@ -951,6 +1280,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 22.0,
       "price": 1420.0,
       "market_cap": 38000.0,
@@ -964,6 +1295,8 @@
       "industry": "Construction",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 26.0,
       "price": null,
       "market_cap": null,
@@ -1042,6 +1375,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 22.0,
       "price": 1420.0,
       "market_cap": 38000.0,
@@ -1055,6 +1390,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 28.4,
       "price": 812.5,
       "market_cap": 12500.0,
@@ -1068,6 +1405,8 @@
       "industry": "Construction",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roce": 26.0,
       "price": null,
       "market_cap": null,
@@ -1224,6 +1563,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roe": 21.2,
       "price": 812.5,
       "market_cap": 12500.0,
@@ -1237,6 +1578,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roe": 17.5,
       "price": 1420.0,
       "market_cap": 38000.0,
@@ -1315,6 +1658,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roe": 21.2,
       "price": 812.5,
       "market_cap": 12500.0,
@@ -1401,6 +1746,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roe": 21.2,
       "debt_to_equity": 0.12,
       "price": 812.5,
@@ -1488,6 +1835,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roe": 21.2,
       "debt_to_equity": 0.12,
       "price": 812.5,
@@ -1502,6 +1851,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "roe": 17.5,
       "debt_to_equity": 0.3,
       "price": 1420.0,
@@ -1588,6 +1939,8 @@
       "industry": "Pharmaceuticals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "debt_to_equity": 0.3,
       "price": 1420.0,
       "market_cap": 38000.0,
@@ -1602,6 +1955,8 @@
       "industry": "Chemicals",
       "fy": "FY26",
       "quarter": null,
+      "price_date": null,
+      "tech_date": null,
       "debt_to_equity": 0.12,
       "price": 812.5,
       "market_cap": 12500.0,

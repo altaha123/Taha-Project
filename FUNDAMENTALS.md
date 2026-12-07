@@ -326,9 +326,10 @@ Debt to equity < 0.5
 Industry contains "pharma" AND Market cap / Sales < 3
 ```
 
-* **55 fields** across valuation, returns, the full-year P&L, trailing twelve
-  months, growth (1/3/5-year CAGRs), the latest quarter, the balance sheet,
-  cash flow and ownership. Each is computed from the stored statements with
+* **81 fields.** 55 from the accounts: valuation, returns, the full-year P&L,
+  trailing twelve months, growth (1/3/5-year CAGRs), the latest quarter, the
+  balance sheet, cash flow and ownership. 26 from the share price, described
+  under *The price side* below. Each is computed from the stored statements with
   the same `lens_metrics.Company` arithmetic the lenses use, so an ROE here is
   the ROE a lens tested. Names are forgiving: case, spacing and punctuation do
   not matter, and every field has aliases ("Return on equity", "roe").
@@ -353,6 +354,63 @@ columns, CSV download, and the query kept in the address so a result can be
 shared. `frontend/tests/query-browser.cjs` drives all of that in Chromium
 against responses from the real endpoints
 (`backend/tests/make_query_fixture.py`).
+
+### The price side — technical fields, patterns and breakouts
+
+`backend/technicals.py` · `backend/pattern_stats.json` · `research/patterns_lab.py`
+· `research/PATTERNS-STUDY.md`
+
+```
+ROE > 15 AND Price vs DMA 200 > 0 AND Relative strength rank > 80
+Breakout contains "52-week high" AND Relative volume > 1.5
+Chart pattern contains "triangle" AND Distance to trigger < 3
+Weekly breakout contains "cup"
+```
+
+* **Where the figures come from.** The universe scan already holds every
+  liquid NSE stock's daily bars. As it passes each one it calls
+  `technicals.read`, and at the end `technicals.bank` writes one small
+  reading per stock to `technicals.json` on the data disk. The query snapshot
+  merges those onto the company rows. A company the scan did not read has no
+  price figures and is *unknown* to a chart condition, exactly like a company
+  with no ROE; it is not screened out as a failure.
+* **Price and momentum (20 fields):** returns over 1 week to 1 year, the 50
+  and 200-day averages and the price's distance from each, the 52-week high
+  and low and the distance from each, RSI, ADX, ATR as a percentage, relative
+  volume, average daily turnover, the 20-day range, and a relative strength
+  rank from 1 to 99 across everything scanned.
+* **Chart (6 fields):** `Breakout` and `Weekly breakout` (what broke out in
+  the last 5 sessions or 2 weeks and is still holding), `Chart pattern` and
+  `Weekly chart pattern` (shapes still forming, with the distance to the
+  trigger), `Distance to trigger` and `Sessions since breakout`. The text
+  fields are searched with `CONTAINS`.
+* **A breakout is an event with a date**: the bar that closes through a level
+  that was already drawn on the bars before it. A stock that broke out three
+  months ago is not a breakout today. One that closed back through the level
+  is dropped.
+* **Splits and bonuses are taken out first** (`technicals.adjust`), so a 1:1
+  bonus is not read as a 52-week low. A week still trading is not a weekly
+  candle.
+* **Each breakout is shown beside its record**, not a confidence score.
+  `research/patterns_lab.py` replays the same code over ten years of prices
+  and writes `backend/pattern_stats.json`. What it found
+  (`research/PATTERNS-STUDY.md`): relative strength rank held up in both
+  halves of the record; no upward breakout beat other stocks of the same
+  relative strength; two bullish shapes did worse than their peers. So a row
+  is marked `(record: lagged)` or `(record: followed through)` where the
+  replay proved something and left unmarked otherwise, the results page shows
+  the whole table under any price or chart query, and the cards say the same
+  in their own words. Re-run the replay after changing a detector and commit
+  the new results file:
+
+  ```
+  python research/patterns_lab.py --fetch --run --report
+  ```
+* A stock the scan read that has no breakout is a known "no" (`""`), so
+  `Breakout contains "..."` leaves it out without counting it as missing.
+  Only a stock the scan never read is unknown.
+* A field name cannot begin with a digit (the tokenizer would read a number),
+  hence "High 52W", "DMA 200", "Range 20D".
 
 ### Ask AI — Claude writes the query (admin key only)
 

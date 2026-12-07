@@ -74,3 +74,12 @@ listings_master.json
 listings_master.json.tmp
 listings_nse_sme.json
 listings_nse_sme.json.tmp
+
+# The screener's price side (technicals.py): one small reading per scanned
+# stock, rewritten by every universe scan. Data, never source.
+technicals.json
+technicals.json.tmp
+
+# The patterns replay downloads ten years of daily bars here
+# (research/patterns_lab.py). Its result, backend/pattern_stats.json, IS source.
+research/.patterns-data/
