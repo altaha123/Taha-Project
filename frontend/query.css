@@ -472,3 +472,23 @@ button.qz-bar-x:hover{ background:var(--wash-strong); color:var(--text-primary) 
 html[data-motion="off"] .qz-emoji, html[data-motion="off"] .qz-recipe, html[data-motion="off"] .qz-wish, html[data-motion="off"] .qz-wish-main,
 html[data-motion="off"] .qz-tick, html[data-motion="off"] .qz-level, html[data-motion="off"] .qz-bar-fill, html[data-motion="off"] .qz-board{ transition:none }
 html[data-motion="off"] .qz-more, html[data-motion="off"] .qz-float{ animation:none }
+
+/* A query about the share price: which scan answered it, and the record of
+   each kind of breakout. The record is evidence, so a kind that did not
+   hold up is as easy to read as one that did. */
+.qs-chart{ margin:0 0 var(--sp-3); padding:12px 16px; border:1px solid var(--border); border-radius:var(--r-card);
+  background:var(--surface); font:400 var(--fs-small)/var(--lh-body) var(--font-sans); color:var(--text-secondary) }
+.qs-chart p{ margin:0 }
+.qs-chart b{ color:var(--text-primary) }
+.qs-chart-notice{ margin-top:8px !important }
+.qs-record{ margin-top:10px }
+.qs-record summary{ cursor:pointer; font:600 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-primary) }
+.qs-record h5{ margin:14px 0 6px; font:600 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-primary) }
+.qs-record > p{ margin:8px 0 0 }
+.qs-rec th[scope="row"]{ text-align:left; font-weight:600; white-space:normal; min-width:180px }
+.qs-rec th em{ font-style:normal; font-weight:400; color:var(--text-muted) }
+.qs-rec td small{ color:var(--text-muted) }
+.qs-rec-strong th[scope="row"]{ font-weight:400; padding-left:20px }
+.qs-rec-with{ color:var(--text-secondary) }
+.qs-held{ color:var(--gain); font-weight:600 }
+.qs-nothold{ color:var(--text-muted) }

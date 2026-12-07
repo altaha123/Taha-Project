@@ -374,3 +374,49 @@ def test_a_fall_is_judged_the_other_way_up():
     assert not T.gate(dict(down, rs=55), rules)
     assert not T.gate(dict(down, vol_x=1.0), rules)          # volume reads the same either way
     assert not T.gate({"side": "up", "vol_x": 2.0}, {"a_rule_from_the_future": 1})
+
+
+# --- what a chart query is told about its own evidence -----------------------
+
+STATS = {"built": "2026-12-07",
+         "method": {"from": "2016-01-04", "to": "2026-12-04", "stocks": 685, "split": "2022-01-01",
+                    "cost_pct_round_trip": 0.49},
+         "events": {"1D": {
+             "high_52w:up": {"name": "52-week high", "side": "up", "horizon_bars": 20, "n": 9000,
+                             "ret": 2.1, "lead": 0.6, "beat_pct": 49.0, "rose_pct": 55.0,
+                             "holds": True, "enough": True,
+                             "strong": {"n": 2000, "ret": 3.0, "lead": 1.4, "beat_pct": 52.0,
+                                        "rose_pct": 58.0, "holds": True,
+                                        "rules": {"vol_x_min": 1.5, "above_200": True}}},
+             "double_top:down": {"name": "Double top", "side": "down", "horizon_bars": 20, "n": 400,
+                                 "ret": 1.0, "lead": 0.2, "beat_pct": 47.0, "rose_pct": 52.0,
+                                 "holds": False, "enough": True}}}}
+
+
+def test_the_record_is_the_replay_with_nothing_left_out(monkeypatch):
+    monkeypatch.setattr(T, "_stats", lambda: STATS)
+    rec = T.record()
+    assert (rec["from"], rec["to"], rec["stocks"], rec["split"], rec["cost_pct"]) == (
+        "2016-01-04", "2026-12-04", 685, "2022-01-01", 0.49)
+    kinds = {(k["key"], k["side"]): k for k in rec["kinds"]}
+    assert [k["key"] for k in rec["kinds"]] == ["high_52w", "double_top"]      # most seen first
+    assert kinds[("high_52w", "up")]["strong"]["rules"] == [
+        "volume at least 1.5 times its usual", "above its 200-day average"]
+    # The kind that did not hold is in the list, and says so.
+    assert kinds[("double_top", "down")]["holds"] is False
+    json.dumps(rec, allow_nan=False)
+
+
+def test_no_replay_committed_is_an_empty_record(monkeypatch):
+    monkeypatch.setattr(T, "_stats", lambda: {})
+    assert T.record()["kinds"] == []
+
+
+def test_a_chart_query_is_told_which_scan_answered_it(store, monkeypatch):
+    monkeypatch.setattr(T, "_stats", lambda: STATS)
+    store.bank(_rows(25))
+    note = Q.chart_note(["roe", "rsi"])
+    assert note["scanned"] == 25 and note["as_of"] and "not a recommendation" in note["notice"]
+    assert "record" not in note                                # a figure, not a pattern
+    assert Q.chart_note(["breakout"])["record"]["kinds"]
+    assert Q.chart_note(["roe", "pe"]) is None                 # an accounts query says nothing of it

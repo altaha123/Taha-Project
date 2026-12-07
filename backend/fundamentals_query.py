@@ -1122,6 +1122,35 @@ def run(q, sort=None, order="desc", limit=50, offset=0, columns=None):
     rows, built = snapshot()
     out = run_rows(rows, q, sort, order, limit, offset, columns)
     out.update(available=True, computed_utc=built, notice=NOTICE)
+    chart = chart_note(out.get("fields_used") or [])
+    if chart:
+        out["chart"] = chart
+    return out
+
+
+CHART_NOTICE = ("Price figures and chart events are read from the last market scan, which covers "
+                "actively traded NSE shares. A pattern or a breakout is a description of a chart, "
+                "not a forecast and not a recommendation.")
+
+
+def chart_note(used):
+    """
+    For a query that names a price or chart field: when the scan behind those
+    figures ran and how many shares it read, and, when the query is about
+    breakouts or patterns, what ten years of them went on to do.
+    """
+    if technicals is None or not any(f in TECH_FIELDS for f in used):
+        return None
+    try:
+        got = technicals.load()
+    except Exception:
+        got = {}
+    out = {"as_of": got.get("as_of"), "scanned": got.get("count") or 0, "notice": CHART_NOTICE}
+    if any(FIELD_BY_ID[f]["group"] == "Chart" for f in used):
+        try:
+            out["record"] = technicals.record()
+        except Exception:
+            pass
     return out
 
 

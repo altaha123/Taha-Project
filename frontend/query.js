@@ -1000,6 +1000,65 @@
     });
   }
 
+  /* A query that names a price or chart field is answered from the last
+     market scan, not from filings: say which scan, and, where the query is
+     about breakouts or patterns, what ten years of them went on to do. The
+     record is the server's (backend/pattern_stats.json); a kind that did not
+     hold up is shown as plainly as one that did. */
+  function signedPct(v) {
+    if (v == null || !isFinite(Number(v))) return '—';
+    var x = Number(v), t = Math.abs(x).toFixed(1);
+    return (x > 0 && /[1-9]/.test(t) ? '+' : x < 0 && /[1-9]/.test(t) ? '−' : '') + t + '%';
+  }
+  function chartNote(d) {
+    var c = d.chart;
+    if (!c) return '';
+    var n = function (x) { return Number(x || 0).toLocaleString('en-IN'); };
+    if (!c.scanned) {
+      return '<div class="qs-chart qs-chart-empty" id="qs-chart"><p><b>No chart readings yet.</b> Price and chart figures are ' +
+        'filled in by the market scan, and none has been stored so far. They appear after the next scan.</p></div>';
+    }
+    var when = c.as_of ? new Date(c.as_of + 'T00:00:00').toLocaleDateString('en-IN', { dateStyle: 'medium' }) : '';
+    var html = '<div class="qs-chart" id="qs-chart"><p>Price and chart figures are from the market scan' +
+      (when ? ' of <b>' + esc(when) + '</b>' : '') + ', which read <b>' + n(c.scanned) + '</b> actively traded shares. ' +
+      'A company it did not read is counted under “figure missing”.</p>';
+    var r = c.record;
+    if (r && r.kinds && r.kinds.length) {
+      var yr = function (x) { return String(x || '').slice(0, 4); };
+      var row = function (k, strong) {
+        var v = strong ? k.strong : k;
+        var span = k.bars + (k.tf === '1W' ? ' weeks' : ' sessions');
+        var verdict = v.holds ? '<span class="qs-held">Held up</span>' : '<span class="qs-nothold">Did not hold up</span>';
+        return '<tr' + (strong ? ' class="qs-rec-strong"' : '') + '><th scope="row">' +
+          (strong ? '<span class="qs-rec-with">with ' + esc(k.strong.rules.join(', ')) + '</span>'
+                  : esc(k.name) + (k.side === 'down' ? ' <em>(break down)</em>' : '')) + '</th>' +
+          '<td>' + n(v.n) + '</td><td>' + signedPct(v.ret) + '<small> in ' + esc(span) + '</small></td>' +
+          '<td>' + signedPct(v.lead) + '</td><td>' + (v.beat_pct == null ? '—' : Math.round(v.beat_pct) + ' in 100') + '</td>' +
+          '<td>' + verdict + '</td></tr>';
+      };
+      var part = function (tf, title) {
+        var ks = r.kinds.filter(function (k) { return k.tf === tf; });
+        if (!ks.length) return '';
+        return '<h5>' + title + '</h5><div class="ln-tablewrap"><table class="ln-table qs-rec"><thead><tr>' +
+          '<th scope="col">Kind of breakout</th><th scope="col">Times seen</th><th scope="col">The share then did</th>' +
+          '<th scope="col">Against the average share</th><th scope="col">Beat the average</th><th scope="col">Both halves of the record</th>' +
+          '</tr></thead><tbody>' + ks.map(function (k) {
+            return row(k, false) + (k.strong ? row(k, true) : '');
+          }).join('') + '</tbody></table></div>';
+      };
+      html += '<details class="qs-record" id="qs-record"><summary>What breakouts like these went on to do, ' +
+        esc(yr(r.from)) + ' to ' + esc(yr(r.to)) + '</summary>' +
+        '<p class="ln-small">Every breakout of each kind in ' + n(r.stocks) + ' shares was replayed with the same rules ' +
+        'this page uses, bought at the next session’s open. “Against the average share” is the share’s move less the ' +
+        'average move of all the shares over the same days, before costs' +
+        (r.cost_pct ? ' (a round trip costs about ' + esc(String(r.cost_pct)) + '%)' : '') + '. “Held up” means the ' +
+        'kind beat the average both before and after ' + esc(yr(r.split)) + ' and by more than chance explains. ' +
+        'The shares are those listed today, which flatters every row a little. The past is not a promise.</p>' +
+        part('1D', 'On daily bars') + part('1W', 'On weekly bars') + '</details>';
+    }
+    return html + (c.notice ? '<p class="ln-small qs-chart-notice">' + esc(c.notice) + '</p>' : '') + '</div>';
+  }
+
   function paintResults() {
     var d = state.data, out = $('qs-out');
     var n = function (x) { return Number(x || 0).toLocaleString('en-IN'); };
@@ -1016,7 +1075,7 @@
     $('qs-copy').hidden = false;
     if (!d.count) {
       out.innerHTML = head + '<p class="ln-small">No company meets all of that. ' +
-        'Turn one choice off, or ease one, and the list comes back.</p>';
+        'Turn one choice off, or ease one, and the list comes back.</p>' + chartNote(d);
       return;
     }
     var cols = d.columns;
@@ -1046,7 +1105,7 @@
         return '<dt>' + esc(c.label) + '</dt><dd>' + esc(c.description || '') + '</dd>';
       }).join('') + '</dl></details>';
     out.innerHTML = head + '<p class="qs-tip">Tap a company to see everything about it. Tap a column to sort by it.</p>' +
-      '<div class="ln-tablewrap"><table class="ln-table qs-table">' +
+      chartNote(d) + '<div class="ln-tablewrap"><table class="ln-table qs-table">' +
       '<thead><tr><th scope="col" class="qs-n">#</th>' + th + '</tr></thead><tbody>' + rows +
       '</tbody></table></div>' + more + legend +
       '<p class="ln-small">Figures are the latest filed, in ₹ crore where money; — means not ' +

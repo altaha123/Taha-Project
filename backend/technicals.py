@@ -567,6 +567,65 @@ def grade(ev):
     return "plain" if s.get("holds") else "unproven"
 
 
+RULE_WORDS = {
+    "vol_x_min": "volume at least %s times its usual",
+    "ext_atr_max": "closed no more than %s ATR past the level",
+    "close_pos_min": "closed in the top %s of the day's range",
+    "above_200": "above its 200-day average",
+    "rs_min": "relative strength rank above %s",
+    "confidence_min": "pattern score of %s",
+    "from_high_max": "within %s%% of its 52-week high",
+}
+
+
+def rules_text(rules, side="up"):
+    """The kept conditions, in words, for an upward or a downward break."""
+    out = []
+    for k, v in (rules or {}).items():
+        if k == "above_200":
+            out.append("above its 200-day average" if side != "down" else "below its 200-day average")
+        elif k == "close_pos_min":
+            pct = "%d%%" % round((1 - v) * 100)
+            out.append("closed in the %s %s of the day's range" % ("top" if side != "down" else "bottom", pct))
+        elif k == "rs_min":
+            out.append("relative strength rank %s" % (("above %g" % v) if side != "down"
+                                                      else ("below %g" % (100 - v))))
+        elif k in RULE_WORDS:
+            out.append(RULE_WORDS[k] % ("%g" % v))
+    return out
+
+
+def record():
+    """
+    What the replay measured for each kind of breakout, small enough to send
+    with a page of results: how many times it happened, how the stock did
+    over the next weeks against the average stock, and whether that held in
+    both halves of the history. Empty when no replay has been committed.
+    """
+    st = _stats()
+    kinds = []
+    for tf in ("1D", "1W"):
+        for k, s in sorted(((st.get("events") or {}).get(tf) or {}).items(),
+                           key=lambda kv: -(kv[1].get("n") or 0)):
+            key, side = k.rsplit(":", 1)
+            row = {"key": key, "side": side, "tf": tf, "name": s.get("name"),
+                   "bars": s.get("horizon_bars"), "n": s.get("n"), "ret": s.get("ret"),
+                   "lead": s.get("lead"), "beat_pct": s.get("beat_pct"),
+                   "rose_pct": s.get("rose_pct"), "holds": bool(s.get("holds")),
+                   "enough": bool(s.get("enough"))}
+            st_ = s.get("strong")
+            if st_:
+                row["strong"] = {"n": st_.get("n"), "ret": st_.get("ret"), "lead": st_.get("lead"),
+                                 "beat_pct": st_.get("beat_pct"), "rose_pct": st_.get("rose_pct"),
+                                 "holds": bool(st_.get("holds")),
+                                 "rules": rules_text(st_.get("rules"), side)}
+            kinds.append(row)
+    m = st.get("method") or {}
+    return {"built": st.get("built"), "from": m.get("from"), "to": m.get("to"),
+            "stocks": m.get("stocks"), "split": m.get("split"),
+            "cost_pct": m.get("cost_pct_round_trip"), "kinds": kinds}
+
+
 # ---------------------------------------------------------------------------
 # One stock, then the market
 # ---------------------------------------------------------------------------
