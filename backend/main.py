@@ -139,6 +139,12 @@ try:
 except Exception:
     bhav_archive = None
 try:
+    # Each session's 1-minute bars for the alert universe, kept in the same
+    # R2 bucket for the alerts lab. Inert until the R2_* variables are set.
+    import bar_archive
+except Exception:
+    bar_archive = None
+try:
     # Lenses: named investing philosophies applied as rules to the
     # fundamentals tables. The engine and store are stdlib-only; the crawl
     # that fills industry and ownership needs NSE, like the others.
@@ -3663,6 +3669,50 @@ def admin_bhavcopy_status(key: str = "",
                             % ", ".join(cfg["missing"]))
     try:
         return to_native(bhav_archive.status())
+    except Exception as e:
+        raise HTTPException(503, f"The archive could not be read: {str(e)[:200]}")
+
+
+def _bars_ready():
+    """The bar archive's module and settings, or the 503 that says what is missing."""
+    if bar_archive is None or backup_job is None:
+        raise HTTPException(503, "The bar archive module is not available.")
+    cfg = backup_job.config()
+    if cfg["missing"]:
+        raise HTTPException(503, "The archive is off: set %s on Render."
+                            % ", ".join(cfg["missing"]))
+
+
+@app.post("/admin/bars/archive")
+def admin_bars_archive(key: str = "", days: int = 0, retry: bool = False,
+                       x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """
+    Fetch the 1-minute bars of the newest sessions the archive does not hold,
+    for every stock the alerts watch, and keep them in R2 under bars1m/.
+    Driven by the bars workflow, which calls this until `remaining` is 0.
+    `days` is how far back to look (0: the setting, a week). `retry` asks
+    again for days set aside earlier today.
+    """
+    _require_admin(x_admin_key or key)
+    _bars_ready()
+    if dhan is None or not dhan.configured():
+        raise HTTPException(503, "The bar archive reads its bars from Dhan, which is not set up.")
+    try:
+        return to_native(bar_archive.run(days=max(0, min(int(days), bar_archive.MAX_LOOKBACK)) or None,
+                                         retry=bool(retry)))
+    except Exception as e:
+        raise HTTPException(503, f"The archive run failed: {str(e)[:200]}")
+
+
+@app.get("/admin/bars")
+def admin_bars_status(key: str = "", days: int = 0,
+                      x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """How many sessions of 1-minute bars the archive holds, from when to
+    when, their size, the newest days in detail and what is still to fetch."""
+    _require_admin(x_admin_key or key)
+    _bars_ready()
+    try:
+        return to_native(bar_archive.status(days=max(0, min(int(days), bar_archive.MAX_LOOKBACK)) or None))
     except Exception as e:
         raise HTTPException(503, f"The archive could not be read: {str(e)[:200]}")
 

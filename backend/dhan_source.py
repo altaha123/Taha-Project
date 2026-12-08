@@ -524,6 +524,89 @@ def intraday_ohlcv(symbol: str, interval: str = "5", days: int = 5):
         return None
 
 
+# Dhan's error codes that mean "asked properly, and there is nothing": a bad
+# input and no data present. Any other refusal (a rate limit, an expired
+# token, a server fault) is not an answer about the data.
+_NO_DATA_CODES = ("DH-905", "DH-907")
+# Whether a `toDate` after today is accepted. Believed so until Dhan refuses
+# one and then answers the same request dated today.
+_range_to = {"future_ok": True}
+
+
+def intraday_range(symbol: str, first, last, interval: str = "1", ref=None):
+    """
+    Every intraday candle from `first` to `last` (dates, both wanted), as
+    (state, payload). For a caller that must tell "Dhan has none" from "Dhan
+    would not say": the bar archive (bar_archive.py) may write a day off on
+    the first and never on the second. intraday_ohlcv() answers None to both.
+
+    state     payload
+    "ok"      Dhan's own reply: lists of equal length under timestamp (epoch
+              seconds), open, high, low, close and volume
+    "empty"   why: Dhan answered, and has no candle in the range
+    "refused" why: not configured, a timeout, a rate limit, an expired token,
+              a server error. Nothing is known about the range
+    "unknown" why: the instrument master has no such symbol
+
+    `ref` is (securityId, exchangeSegment, instrument) for something that is
+    not an equity: an index, for one.
+
+    `toDate` is sent as the day after `last`. Dhan describes it as not
+    inclusive (see daily_ohlcv), and where it is read as inclusive the extra
+    day costs nothing, because the caller sorts candles by their own date.
+    When that day is tomorrow and Dhan refuses the request, it is asked again
+    dated today, and if that works tomorrow is not tried again.
+    """
+    if not configured():
+        return "refused", "Dhan is not configured"
+    if ref:
+        sid, segment, instrument = ref
+    else:
+        sid, segment, instrument = security_id(symbol), _segment(symbol), "EQUITY"
+    if not sid:
+        return "unknown", "no such symbol in Dhan's instrument list"
+
+    today = _india_today()
+    after = last + dt.timedelta(days=1)
+    ends = [after] if (after <= today or _range_to["future_ok"]) else []
+    if after > today:
+        ends.append(today)
+    why = "no answer"
+    for n, end in enumerate(ends):
+        body = {"securityId": str(sid), "exchangeSegment": segment, "instrument": instrument,
+                "interval": str(interval),
+                "fromDate": str(min(first, end - dt.timedelta(days=1))), "toDate": str(end)}
+        try:
+            _throttle_hist()
+            r = requests.post(f"{BASE}/charts/intraday", json=body, headers=_headers(), timeout=25)
+            if r.status_code in (401, 403) and can_auto_refresh() and refresh_token(force=True):
+                _throttle_hist()
+                r = requests.post(f"{BASE}/charts/intraday", json=body,
+                                  headers=_headers(), timeout=25)
+            code, text = r.status_code, (r.text or "")[:300]
+        except Exception as e:
+            return "refused", ("%s: %s" % (type(e).__name__, e))[:160]
+        if code == 200:
+            try:
+                d = r.json() or {}
+            except Exception:
+                return "refused", "a reply that is not JSON"
+            if n == 1:
+                _range_to["future_ok"] = False
+            if not isinstance(d, dict) or not d.get("close") or not d.get("timestamp"):
+                return "empty", "no candles in the range"
+            return "ok", d
+        why = "HTTP %s %s" % (code, text[:120])
+        if code in (401, 403, 429) or code >= 500:
+            return "refused", why
+        if end > today and n + 1 < len(ends):
+            continue                    # perhaps only the date: ask dated today
+        if any(c in text for c in _NO_DATA_CODES):
+            return "empty", why
+        return "refused", why
+    return "refused", why
+
+
 # ---------------------------------------------------------------------------
 # Bulk quotes — up to 1000 instruments per request (rate limit 1/second)
 # ---------------------------------------------------------------------------

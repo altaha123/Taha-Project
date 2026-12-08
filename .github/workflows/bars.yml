@@ -1,0 +1,139 @@
+name: Keep each session's 1-minute bars
+
+# The day's 1-minute bars for every stock the alerts watch, kept in the private
+# R2 bucket beside the backups under bars1m/ (backend/bar_archive.py). The
+# alerts lab (research/alerts_lab.py) replays the alert engine over these, and
+# its source keeps only thirty days of them: a day not saved is gone.
+#
+# The fetching is done ON THE API, which already holds the Dhan token and the
+# R2 keys; this job asks for one slice at a time until nothing is left, then
+# says what the archive holds.
+#
+# 12:10 UTC is 17:40 IST, two hours after the close. An evening takes about
+# four hundred Dhan requests, three or four minutes. Each run also looks back
+# a week, so an evening that was missed is made up by the next.
+#
+# Started by hand, `days` looks further back (up to 120) to fetch older
+# sessions, as far as Dhan still has them. `retry` asks again for days set
+# aside earlier the same day.
+#
+# Needs ALTAHA_ADMIN_KEY here, and on Render the R2_* variables (the same four
+# the backup uses) and the Dhan ones.
+
+on:
+  schedule:
+    - cron: "10 12 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back to look for sessions not yet kept (0: a week)"
+        type: string
+        default: "0"
+      retry:
+        description: "Ask again for days set aside earlier today"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bars
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      API: https://taha-project.onrender.com
+      ADMIN_KEY: ${{ secrets.ALTAHA_ADMIN_KEY }}
+      DAYS: ${{ inputs.days || '0' }}
+      RETRY: ${{ inputs.retry || false }}
+    steps:
+      - name: Fetch what is missing, a slice at a time
+        run: |
+          set -u
+          if [ -z "${ADMIN_KEY}" ]; then
+            echo "::error::ALTAHA_ADMIN_KEY is not set. Add it under Settings → Secrets and variables → Actions, with the same value as ADMIN_KEY on Render."
+            exit 1
+          fi
+          case "${DAYS}" in ''|*[!0-9]*) echo "::error::days must be a number"; exit 1 ;; esac
+          cat > slice.py <<'PY'
+          import json, sys
+          d = json.load(open(sys.argv[1]))
+          if d.get("error"):
+              print("slice %s: %s" % (sys.argv[2], d["error"]))
+          else:
+              print("slice %s: stored %s (%.1f MB), asked %s of %s stocks, %s left in this pass, "
+                    "%s refused, %s sessions remaining, %s waiting, stopped on %s, %ss"
+                    % (sys.argv[2], ", ".join(d.get("stored") or []) or "nothing",
+                       (d.get("stored_bytes") or 0) / 1e6, d.get("fetched"), d.get("symbols"),
+                       d.get("left_in_pass"), d.get("refused"), d.get("remaining"),
+                       d.get("waiting"), d.get("stopped"), d.get("seconds")))
+          for day in d.get("no_bars") or []:
+              print("%s: Dhan has no bars for it (a holiday, or older than Dhan keeps)" % day)
+          for n in d.get("notes") or []:
+              print("  note: %s" % n)
+          for e in d.get("errors") or []:
+              print("::error::%s%s" % (e.get("day") and e["day"] + ": " or "", e.get("error")))
+          with open("progress", "w") as fh:
+              fh.write("%d %d %d\n" % (d.get("progress") or 0, d.get("remaining") or 0,
+                                       1 if d.get("errors") or d.get("error") else 0))
+          PY
+          curl -sS --max-time 120 --retry 3 --retry-delay 10 \
+               --retry-all-errors -o /dev/null "${API}/health" || true
+          retry="${RETRY}"
+          failed=0
+          for i in $(seq 1 60); do
+            code=$(curl -sS --max-time 600 -o slice.json -w "%{http_code}" \
+                   -X POST "${API}/admin/bars/archive?days=${DAYS}&retry=${retry}" \
+                   -H "X-Admin-Key: ${ADMIN_KEY}" || echo "000")
+            retry=false
+            if [ "${code}" != "200" ]; then
+              head -c 400 slice.json; echo
+              echo "::error::The archive slice did not run (HTTP ${code}). If it says R2 variables are missing or Dhan is not set up, set them on Render → Environment."
+              exit 1
+            fi
+            python3 slice.py slice.json "${i}" || { head -c 400 slice.json; echo; exit 1; }
+            read -r progress remaining errors < progress
+            [ "${errors}" != "0" ] && failed=1
+            [ "${remaining}" = "0" ] && break
+            # A slice that fetched nothing and stored nothing was refused
+            # throughout. Stop; tomorrow's run looks back and makes it up.
+            [ "${progress}" = "0" ] && break
+          done
+          exit "${failed}"
+
+      - name: What the archive holds
+        if: always()
+        run: |
+          set -u
+          code=$(curl -sS --max-time 120 -o status.json -w "%{http_code}" \
+                 "${API}/admin/bars?days=${DAYS}" -H "X-Admin-Key: ${ADMIN_KEY}" || echo "000")
+          if [ "${code}" != "200" ]; then
+            head -c 400 status.json; echo
+            echo "::warning::Could not read the archive's status (HTTP ${code})."
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json
+          d = json.load(open("status.json"))
+          print("%s sessions, %s to %s, %.1f MB"
+                % (d.get("days"), d.get("first"), d.get("last"), (d.get("bytes") or 0) / 1e6))
+          for r in d.get("recent") or []:
+              gone = r.get("missing") or []
+              print("%s  %4s stocks  %7s bars  %5.2f MB%s"
+                    % (r.get("day"), r.get("symbols", "?"), r.get("bars", "?"),
+                       (r.get("bytes") or 0) / 1e6,
+                       "  not given by Dhan: " + ", ".join(gone[:12]) if gone else ""))
+          if d.get("waiting"):
+              print("::warning::Not out yet, asked for again tomorrow: %s" % ", ".join(d["waiting"]))
+          if d.get("failed_today"):
+              print("::warning::Tried and not stored today: %s" % ", ".join(d["failed_today"]))
+          left = d.get("remaining") or 0
+          if left:
+              print("::warning::%s sessions are still to fetch. The next run carries on." % left)
+          elif d.get("complete"):
+              print("complete: every session in the last %s days is held" % d.get("lookback_days"))
+          PY
