@@ -60,6 +60,7 @@
     results:  '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
     filings:  '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 14h5M9 17h3"/>',
     options:  '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    ipo:      '<path d="M4 20h16"/><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/>',
     query:    '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
     lenses:   '<circle cx="7" cy="14" r="4"/><circle cx="17" cy="14" r="4"/><path d="M11 14h2M3 14l2-7M21 14l-2-7"/>',
     converge: '<circle cx="8" cy="10" r="5"/><circle cx="16" cy="10" r="5"/><circle cx="12" cy="16" r="5"/>',
@@ -223,7 +224,9 @@
     { id: 'drt-filings', goto: 'discover/filings', icon: 'filings', name: 'Filings & news', unit: 'filings in the feed', live: true,
       line: 'Company announcements, live.' },
     { id: 'drt-options', goto: 'discover/options', icon: 'options', name: 'Options', unit: '',
-      line: 'Option chains and open interest.' }
+      line: 'Option chains and open interest.' },
+    { id: 'drt-ipo', goto: 'discover/ipo', icon: 'ipo', name: 'IPOs', unit: 'taking bids', live: true,
+      line: 'Open and upcoming issues, with live bidding.' }
   ];
 
   function todayShell() {
@@ -885,6 +888,17 @@
         rows.slice(0, 4).map(function (r) { return { text: r.symbol }; }).filter(function (c) { return c.text; }));
     });
     fillTool('drt-options', null);
+    // The count is the issues taking bids now; the chips are the most
+    // subscribed of them. One cheap call: the server answers from memory.
+    get('/ipo', 20000).then(function (d) {
+      if (!d || d.available === false) return fillTool('drt-ipo', null, (d && d.message) || 'The exchange’s issue lists could not be read just now.');
+      var c = d.counts || {};
+      var open = (d.issues || []).filter(function (i) { return i.stage === 'open'; })
+        .sort(function (a, b) { return (b.times || 0) - (a.times || 0); });
+      fillTool('drt-ipo', c.open || 0,
+        (c.upcoming || 0) + ' opening soon, ' + (c.closed || 0) + ' waiting to list.',
+        open.slice(0, 4).map(function (i) { return { text: i.symbol + (i.times ? ' ' + (i.times >= 10 ? Math.round(i.times) : Number(i.times).toFixed(1)) + '×' : '') }; }));
+    });
   }
 
   function openToday(force) {

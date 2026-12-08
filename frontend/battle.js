@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Altaha Screener — stock-battle.js
+   Altaha Screener — battle.js
    Stock Battle Arena: 1v1 head-to-head showdown inside Market (#discover/battle).
 
    Fetches both fighters in parallel from /analyze?ticker=<SYM>.NS, computes a

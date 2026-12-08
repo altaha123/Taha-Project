@@ -109,6 +109,7 @@
       icon: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
       tabs: [
         { id: 'today',    label: 'Overview',          hint: 'The market at a glance, live' },
+        { id: 'ipo',      label: 'IPOs',              hint: 'Open and upcoming issues: bidding, grey market and what the prospectus warns about' },
         { id: 'deals',    label: 'Big trades',        hint: 'Bulk and block deals, and who made them' },
         { id: 'wow',      label: 'Order wins',        hint: 'New orders measured against company size' },
         { id: 'flows',    label: 'Money flow',        hint: 'Where FPI, FII and DII money is moving, sector by sector' },

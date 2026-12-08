@@ -83,6 +83,8 @@
     layers:   '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>',
     bulb:     '<path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.5.4.8 1 .9 1.6h5.4c.1-.6.4-1.2.9-1.6A6 6 0 0 0 12 3Z"/>',
     pulse:    '<path d="M3 12h3.5l2.2-6 3.4 12 2.6-7.5 1.4 1.5H21"/>',
+    /* A share coming to market: off the line and up. */
+    ipo:      '<path d="M4 20h16"/><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/>',
     target:   '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><circle cx="12" cy="12" r="1"/>',
     bars:     '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     shield:   '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
@@ -302,6 +304,7 @@
       ],
       items: [
         { tab: 'today', label: 'Overview', icon: 'pulse', hint: 'The market at a glance, live', kw: 'home market nifty sensex index sectors heatmap fii dii' },
+        { tab: 'ipo', g: 'live', label: 'IPOs', icon: 'ipo', hint: 'Open and upcoming issues: bidding, grey market and what the prospectus warns about', kw: 'ipo ipos initial public offer issue gmp grey market premium subscription allotment listing rhp prospectus sme mainboard apply' },
         { tab: 'deals', g: 'flow', label: 'Big trades', icon: 'exchange', hint: 'Bulk and block deals, and who made them', kw: 'bulk block deals' },
         { tab: 'wow', g: 'news', label: 'Order wins', icon: 'flag', hint: 'New orders measured against company size', kw: 'wow orders contract' },
         { tab: 'flows', g: 'flow', label: 'Money flow', icon: 'flows', hint: 'Where FPI, FII and DII money is moving, sector by sector', kw: 'money flow fpi fii dii institutional nsdl sector rotation rrg relative strength accumulation' },

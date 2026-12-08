@@ -170,6 +170,11 @@ POST    /intraday/stop
 GET     /investor
 GET     /investors
 GET     /investors/coverage
+GET     /ipo
+POST    /ipo/gmp
+POST    /ipo/gmp/delete
+POST    /ipo/refresh
+GET     /ipo/{symbol}
 POST    /jobs/concalls
 POST    /jobs/daily-digest
 POST    /jobs/policy-brief

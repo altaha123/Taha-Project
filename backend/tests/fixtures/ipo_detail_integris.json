@@ -1,0 +1,508 @@
+{
+ "companyName": "INTEGRIS",
+ "bidDetails": [
+  {
+   "category": "Qualified Institutional Buyers(QIBs)",
+   "noOfSharesOffered": "7001924",
+   "noOfTime": "1.0739168262894598",
+   "noOfsharesBid": "7519484",
+   "srNo": "1"
+  },
+  {
+   "category": "Foreign Institutional Investors(FIIs)",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "1029107",
+   "srNo": "1(a)"
+  },
+  {
+   "category": "Domestic Financial Institutions(Banks/ Financial Institutions(FIs)/ Insurance Companies)",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "73253",
+   "srNo": "1(b)"
+  },
+  {
+   "category": "Mutual funds",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "5664909",
+   "srNo": "1(c)"
+  },
+  {
+   "category": "Others",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "752215",
+   "srNo": "1(d)"
+  },
+  {
+   "category": "Non Institutional Investors",
+   "noOfSharesOffered": "3625589",
+   "noOfTime": "2.1905701390863666",
+   "noOfsharesBid": "7942107",
+   "srNo": "2"
+  },
+  {
+   "category": "Non Institutional Investors(Bid amount of more than Ten Lakh Rupees)",
+   "noOfSharesOffered": "2417060",
+   "noOfTime": "2.2107825209138374",
+   "noOfsharesBid": "5343594",
+   "srNo": "2.1"
+  },
+  {
+   "category": "Corporates",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "174468",
+   "srNo": "2.1(a)"
+  },
+  {
+   "category": "Individuals(Other than RIIs)",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "5071383",
+   "srNo": "2.1(b)"
+  },
+  {
+   "category": "Others",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "97743",
+   "srNo": "2.1(c)"
+  },
+  {
+   "category": "Non Institutional Investors(Bid amount of more than Two Lakh Rupees upto Ten Lakh Rupees)",
+   "noOfSharesOffered": "1208529",
+   "noOfTime": "2.150145341981864",
+   "noOfsharesBid": "2598513",
+   "srNo": "2.2"
+  },
+  {
+   "category": "Corporates",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "21111",
+   "srNo": "2.2(a)"
+  },
+  {
+   "category": "Individuals(Other than RIIs)",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "2503157",
+   "srNo": "2.2(b)"
+  },
+  {
+   "category": "Others",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "74245",
+   "srNo": "2.2(c)"
+  },
+  {
+   "category": "Retail Individual Investors(RIIs)",
+   "noOfSharesOffered": "2417059",
+   "noOfTime": "1.1603746536596748",
+   "noOfsharesBid": "2804694",
+   "srNo": "3"
+  },
+  {
+   "category": "Cut Off",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "2489455",
+   "srNo": "3(a)"
+  },
+  {
+   "category": "Price bids",
+   "noOfSharesOffered": "",
+   "noOfTime": "",
+   "noOfsharesBid": "315239",
+   "srNo": "3(b)"
+  },
+  {
+   "category": "Total",
+   "noOfSharesOffered": "1.3044572E7",
+   "noOfTime": "1.400297763698188",
+   "noOfsharesBid": "1.8266285E7",
+   "srNo": null
+  }
+ ],
+ "issueInfo": {
+  "dataList": [
+   {
+    "title": "Integris Medtech Limited",
+    "value": ""
+   },
+   {
+    "title": null,
+    "value": "\"*As per SEBI circular no SEBI/HO/CFD/DIL2/CIR/P/2019/76 dated 28 June 28 2019 all are requested to comply with the provisions of the aforementioned circular which states as below: Intermediaries shall retain physical application forms submitted by retail individual investors with UPI as a payment mechanism, for a period of six months and thereafter forward the same to the issuer/ Registrar to Issue. However in case of Electronic forms printouts of such applications need not be retained or sent to the issuer. Intermediaries shall at all times maintain the electronic records relating to such forms for a minimum period of three years.\""
+   },
+   {
+    "title": "Symbol",
+    "value": "INTEGRIS"
+   },
+   {
+    "title": "Issue Period",
+    "value": "04-Dec-2026 to 08-Dec-2026"
+   },
+   {
+    "title": "Cut-off time for UPI Mandate Confirmation",
+    "value": "\"08-Dec-2026 (upto 5:00 PM) The new cut-off time for UPI mandate acceptance is 05:00 PM on last day of IPO bidding. Further bids with confirmed status of mandate amount blocked (RC100) shall be considered as valid applications and hence, investors are advised to submit their UPI applications in IPO well in advance to avoid any last minute technical/systemic constraints that may hamper their ability to participate in IPOs by successfully accepting the mandate.\""
+   },
+   {
+    "title": "Issue Size",
+    "value": "\"Initial Public offer comprising of Fresh issue aggregating up to Rs. 6,000 million and Offer for Sale of up to 1,08,37,266 Equity Shares (including Anchor Allocation portion of 1,05,85,015 Equity Shares)\""
+   },
+   {
+    "title": "Issue Type",
+    "value": "Book Building"
+   },
+   {
+    "title": "Price Range",
+    "value": "Rs. 450 to Rs. 473 per Equity Share"
+   },
+   {
+    "title": "Discount",
+    "value": "NA"
+   },
+   {
+    "title": "Face Value",
+    "value": "Re. 1 per Equity Share"
+   },
+   {
+    "title": "Tick Size",
+    "value": "Re. 1"
+   },
+   {
+    "title": "Bid Lot",
+    "value": "31 Equity Shares and in multiples thereof"
+   },
+   {
+    "title": "Minimum Order Quantity",
+    "value": "31 Equity Shares"
+   },
+   {
+    "title": "Maximum Subscription Amount for Retail Investor",
+    "value": "\"Rs. 2,00,000\""
+   },
+   {
+    "title": "Maximum Bid Quantity for QIB Investors",
+    "value": "\"1,30,44,552 Equity Shares in multiple of 31 Equity Shares\""
+   },
+   {
+    "title": "Maximum Bid Quantity for NIB Investors",
+    "value": "\"60,42,644 Equity Shares in multiple of 31 Equity Shares\""
+   },
+   {
+    "title": "IPO Market Timings",
+    "value": "10.00 a.m. to 5.00 p.m."
+   },
+   {
+    "title": "Book Running Lead Managers",
+    "value": "\"ICICI Securities Limited, Axis Capital Limited, Citigroup Global Markets India Private Limited and IIFL Capital Services Limited\""
+   },
+   {
+    "title": "Sponsor Bank",
+    "value": "ICICI Bank Limited and HDFC Bank Limited"
+   },
+   {
+    "title": "Categories",
+    "value": "\"FI, IC, MF, FII, OTH, CO, IND, NOH\""
+   },
+   {
+    "title": "Sub-Categories applicable for UPI",
+    "value": "IND (upto 5 Lakhs)"
+   },
+   {
+    "title": "Name of the Registrar",
+    "value": "KFin Technologies Limited"
+   },
+   {
+    "title": "Address of the Registrar",
+    "value": "\"301, The Centrium, 3rd Floor, Lal Bahadur Shastri Road, Nav Pada, Kurla (west), Kurla, Mumbai 400 070 Maharashtra, India\""
+   },
+   {
+    "title": "Contact person name number and Email id",
+    "value": "\"Williams R, +91 406716 2222, integris.ipo@kfintech.com\""
+   },
+   {
+    "title": "e-form link",
+    "value": "https://bidcollection.nseindia.com/asba"
+   },
+   {
+    "title": "Branches of Self Certified Syndicate Banks (SCSBs) where syndicate / sub syndicate member to submit ASBA form",
+    "value": "<a href=http://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognisedFpi=yes&intmId=35 target=new>SCSB List</a>"
+   },
+   {
+    "title": "Ratios / Basis of Issue Price",
+    "value": "https://nsearchives.nseindia.com/content/ipo/RATIOS_INTEGRIS.zip"
+   },
+   {
+    "title": "Red Herring Prospectus",
+    "value": "https://nsearchives.nseindia.com/content/ipo/RHP_INTEGRIS.zip"
+   },
+   {
+    "title": "Bidding Centers",
+    "value": "https://nsearchives.nseindia.com/content/ipo/BIDDING_CENTERS_INTEGRIS.zip"
+   },
+   {
+    "title": "Sample Application Forms",
+    "value": "https://nsearchives.nseindia.com/content/ipo/FORMS_INTEGRIS.zip"
+   },
+   {
+    "title": "Security Parameters (Pre Anchor)",
+    "value": "https://nsearchives.nseindia.com/content/ipo/PREANCHOR_PARAMETERS_INTEGRIS.zip"
+   },
+   {
+    "title": "Security Parameters (Post Anchor)",
+    "value": "https://nsearchives.nseindia.com/content/ipo/POSTANCHOR_PARAMETERS_INTEGRIS.zip"
+   },
+   {
+    "title": "Anchor Allocation Report",
+    "value": "https://nsearchives.nseindia.com/content/ipo/ANCHOR_INTEGRIS.zip"
+   },
+   {
+    "title": "Processing of ASBA Applications",
+    "value": "<a href=https://archives.nseindia.com/content/circulars/IPO53197.pdf target=new>NSE Circular on ASBA Application Processing</a>"
+   },
+   {
+    "title": "Remark",
+    "value": "\"The dedicated window provided for bid modification (modification of selected fields viz. DP ID/Client ID or Pan ID, Bank code and Location code) on T+1 day (T being last day of bidding) shall not be available now. The bid modification of selected fields shall be allowed during bidding period of IPO only.\""
+   },
+   {
+    "title": "List of mobile applications accepting UPI as Payment Option",
+    "value": "<a href=https://www.sebi.gov.in/sebiweb/other/OtherAction.do?doRecognisedFpi=yes&intmId=43 target=new>Mobile APP for UPI</a>"
+   },
+   {
+    "title": "Video link  for UPI based ASBA process",
+    "value": "<a href=https://youtu.be/UJ394m2Q3rg target=new>UPI Based ASBA Process</a>"
+   },
+   {
+    "title": "Video link  for BHIM UPI Registration",
+    "value": "<a href=https://youtu.be/cIUJOIH0x4c target=new>BHIM UPI Registration</a>"
+   }
+  ],
+  "symbol": "INTEGRIS"
+ },
+ "activeCat": {
+  "dataList": [
+   {
+    "category": "Category",
+    "noOfShareOffered": "No.of shares offered/reserved",
+    "noOfSharesBid": "No. of shares bid for",
+    "noOfTotalMeant": "No. of times of total meant for the category",
+    "srNo": "Sr.No."
+   },
+   {
+    "category": "Qualified Institutional Buyers(QIBs)",
+    "noOfShareOffered": "7001924",
+    "noOfSharesBid": "10702068",
+    "noOfTotalMeant": "1.5284467526354184",
+    "srNo": "1"
+   },
+   {
+    "category": "Foreign Institutional Investors(FIIs)",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "2541473",
+    "noOfTotalMeant": "",
+    "srNo": "1(a)"
+   },
+   {
+    "category": "Domestic Financial Institutions(Banks/ Financial Institutions(FIs)/ Insurance Companies)",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "1130353",
+    "noOfTotalMeant": "",
+    "srNo": "1(b)"
+   },
+   {
+    "category": "Mutual funds",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "6278027",
+    "noOfTotalMeant": "",
+    "srNo": "1(c)"
+   },
+   {
+    "category": "Others",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "752215",
+    "noOfTotalMeant": "",
+    "srNo": "1(d)"
+   },
+   {
+    "category": "Non Institutional Investors",
+    "noOfShareOffered": "3625589",
+    "noOfSharesBid": "9734775",
+    "noOfTotalMeant": "2.6850189031354628",
+    "srNo": "2"
+   },
+   {
+    "category": "Non Institutional Investors(Bid amount of more than Ten Lakh Rupees)",
+    "noOfShareOffered": "2417060",
+    "noOfSharesBid": "6398958",
+    "noOfTotalMeant": "2.647413800236651",
+    "srNo": "2.1"
+   },
+   {
+    "category": "Corporates",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "502200",
+    "noOfTotalMeant": "",
+    "srNo": "2.1(a)"
+   },
+   {
+    "category": "Individuals(Other than RIIs)",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "5790459",
+    "noOfTotalMeant": "",
+    "srNo": "2.1(b)"
+   },
+   {
+    "category": "Others",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "106299",
+    "noOfTotalMeant": "",
+    "srNo": "2.1(c)"
+   },
+   {
+    "category": "Non Institutional Investors(Bid amount of more than Two Lakh Rupees upto Ten Lakh Rupees)",
+    "noOfShareOffered": "1208529",
+    "noOfSharesBid": "3335817",
+    "noOfTotalMeant": "2.760229171165938",
+    "srNo": "2.2"
+   },
+   {
+    "category": "Corporates",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "23932",
+    "noOfTotalMeant": "",
+    "srNo": "2.2(a)"
+   },
+   {
+    "category": "Individuals(Other than RIIs)",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "3235036",
+    "noOfTotalMeant": "",
+    "srNo": "2.2(b)"
+   },
+   {
+    "category": "Others",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "76849",
+    "noOfTotalMeant": "",
+    "srNo": "2.2(c)"
+   },
+   {
+    "category": "Retail Individual Investors(RIIs)",
+    "noOfShareOffered": "2417059",
+    "noOfSharesBid": "4114351",
+    "noOfTotalMeant": "1.7022137233720815",
+    "srNo": "3"
+   },
+   {
+    "category": "Cut Off",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "3652885",
+    "noOfTotalMeant": "",
+    "srNo": "3(a)"
+   },
+   {
+    "category": "Price bids",
+    "noOfShareOffered": "",
+    "noOfSharesBid": "461466",
+    "noOfTotalMeant": "",
+    "srNo": "3(b)"
+   },
+   {
+    "category": "Total",
+    "noOfShareOffered": "1.3044572E7",
+    "noOfSharesBid": "2.4551194E7",
+    "noOfTotalMeant": "1.8821003862756096",
+    "srNo": null
+   }
+  ],
+  "heading": null,
+  "symbol": null,
+  "updateTime": "Updated as on 08-Dec-2026 16:09:00"
+ },
+ "demandGraphALL": {
+  "noOfShare": "Cumulative Demand(no. of shares in lakhs)",
+  "note": "Cumulative bid quantity at each price point includes the quantity bid at that relevant price point and all valid bids at the next higher price point.  The graph is updated every hour.",
+  "totalBidAtCutOff": "3656109",
+  "heading1": "Integris Medtech Limited- Graphical display of bids received *",
+  "TOTAL_BIDS": "24565485",
+  "totalIssueSize": "13044572",
+  "heading2": "(* indicates bids position and not necessarily the subscription to the issue)",
+  "plotData": {
+   "450": "2,45,65,485",
+   "451": "2,45,24,782",
+   "452": "2,45,21,310",
+   "453": "2,45,20,411",
+   "454": "2,45,18,613",
+   "455": "2,45,18,272",
+   "456": "2,45,14,118",
+   "457": "2,45,13,870",
+   "458": "2,45,13,777",
+   "459": "2,45,13,405",
+   "460": "2,45,13,064",
+   "461": "2,45,07,670",
+   "462": "2,45,06,120",
+   "463": "2,45,05,655",
+   "464": "2,45,04,973",
+   "465": "2,45,04,911",
+   "466": "2,45,02,090",
+   "467": "2,45,01,842",
+   "468": "2,45,01,811",
+   "469": "2,45,01,408",
+   "470": "2,45,01,346",
+   "471": "2,44,96,262",
+   "472": "2,44,95,673",
+   "473": "2,44,95,301",
+   "Cut-Off": "36,56,109"
+  },
+  "noOfTimesIssueSubscribed": "1.88",
+  "graphLogic": "https://nsearchives.nseindia.in/content/ipo/ipo_graph_logic.pdf",
+  "totalBidRecieved": "24565485",
+  "timestamp": "As on 08-Dec-2026 16:09:00 IST"
+ },
+ "demandGraph": {
+  "noOfShare": "Cumulative Demand(no. of shares in lakhs)",
+  "note": "Cumulative (NSE) bid quantity at each price point includes the quantity (NSE) bidded at that relevant price point and all valid bids above that price point.",
+  "totalBidAtCutOff": "2489455",
+  "heading1": "Integris Medtech Limited- Graphical display of bids received *",
+  "TOTAL_BIDS": "18266285",
+  "totalIssueSize": "13044572",
+  "heading2": "(* indicates bids position and not necessarily the subscription to the issue)",
+  "plotData": {
+   "450": "1,82,66,285",
+   "451": "1,82,40,338",
+   "452": "1,82,37,548",
+   "453": "1,82,36,897",
+   "454": "1,82,35,626",
+   "455": "1,82,35,285",
+   "456": "1,82,32,681",
+   "457": "1,82,32,433",
+   "458": "1,82,32,340",
+   "459": "1,82,32,247",
+   "460": "1,82,31,937",
+   "461": "1,82,29,426",
+   "462": "1,82,27,969",
+   "463": "1,82,27,659",
+   "464": "1,82,27,225",
+   "465": "1,82,27,163",
+   "466": "1,82,25,644",
+   "467": "1,82,25,520",
+   "468": "1,82,25,489",
+   "469": "1,82,25,303",
+   "470": "1,82,25,241",
+   "471": "1,82,21,335",
+   "472": "1,82,20,963",
+   "473": "1,82,20,746",
+   "Cut-Off": "24,89,455"
+  },
+  "noOfTimesIssueSubscribed": "1.40",
+  "graphLogic": "https://nsearchives.nseindia.in/content/ipo/ipo_graph_logic.pdf",
+  "totalBidRecieved": "18266285",
+  "timestamp": "As on 08-Dec-2026 16:12:03 IST"
+ }
+}

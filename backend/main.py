@@ -465,6 +465,16 @@ try:
 except Exception as _e:                                      # pragma: no cover
     print(f"[query-ai] not loaded: {type(_e).__name__}: {_e}", flush=True)
 
+# The IPO desk: upcoming, open and recently listed issues, subscription as
+# the bids come in, the grey-market premium and a reading of each prospectus
+# (ipo.py, ipo_rhp.py). Nothing starts at import: the exchange is asked on
+# the first request and a prospectus is read in the background, one at a time.
+try:
+    import ipo_routes
+    app.include_router(ipo_routes.router)
+except Exception as _e:                                      # pragma: no cover
+    print(f"[ipo] not loaded: {type(_e).__name__}: {_e}", flush=True)
+
 
 # Connect your broker: members link their own Dhan account and, once
 # BROKER_TRADING=on, place orders from the stock page (BROKER.md). A market

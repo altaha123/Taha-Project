@@ -89,6 +89,13 @@ services:
                                    # WEALTH_NEWS_HOURLY reads an hour). Billed
                                    # per use; unset = each says it is off. Ask AI
                                    # also needs ADMIN_KEY: it is closed without one.
+      # The IPO desk (ipo.py). Bidding, dates and the prospectus come from NSE
+      # and need no setting. The grey-market premium has no official source:
+      # the desk shows only what the owner records (POST /ipo/gmp with
+      # ADMIN_KEY) or what this feed says. Unset = recorded quotes only.
+      - key: IPO_GMP_FEED_URL      # https address of a CSV or JSON you are
+        sync: false                # entitled to use: columns symbol, gmp,
+                                   # and optionally source, note.
       - key: QUERY_AI_HOURLY       # ceiling on Ask AI questions per hour, so a
         value: "60"                # leaked admin key has a bounded bill.
       # Concall summaries (concalls.py). Claude Sonnet writes one brief per

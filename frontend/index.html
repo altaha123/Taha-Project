@@ -220,7 +220,7 @@
 <link rel="stylesheet" href="special.css">
 <link rel="stylesheet" href="delivery-trends.css">
 <link rel="stylesheet" href="money-flow.css?v=20261204-radar">
-<link rel="stylesheet" href="stock-battle.css?v=20261208-sba">
+<link rel="stylesheet" href="battle.css?v=20261208-sba">
 </template>
 <template id="later-5">
 <link rel="stylesheet" href="filings-views.css?v=20261204-iv">
@@ -237,6 +237,7 @@
 <link rel="stylesheet" href="watchlists.css?v=20261121-fill">
 <link rel="stylesheet" href="strategy-lab.css?v=20261121-type">
 <link rel="stylesheet" href="price-action.css?v=20261201">
+<link rel="stylesheet" href="ipo.css?v=20261208">
 </template>
 <template id="later-9">
 <script src="charts.js" defer></script>
@@ -263,7 +264,7 @@
 <script src="special.js" defer></script>
 <script src="delivery-trends.js" defer></script>
 <script src="money-flow.js?v=20261204-radar" defer></script>
-<script src="stock-battle.js?v=20261208-sba" defer></script>
+<script src="battle.js?v=20261208-sba" defer></script>
 <script src="wow.js?v=20261202-filters" defer></script>
 <script src="concalls.js" defer></script>
 <script src="investor-pictures.js?v=20261204-iv" defer></script>
@@ -289,6 +290,8 @@
 <script src="watchlists.js?v=20261121-fill" defer></script>
 <script src="strategy-lab.js?v=20261121-type" defer></script>
 <script src="price-action.js?v=20261201" defer></script>
+<script src="ipo-logic.js?v=20261208" defer></script>
+<script src="ipo.js?v=20261208" defer></script>
 </template>
 <script>AltahaBoot.declared()</script>
 <script>AltahaBoot.late(1)</script>
@@ -1494,6 +1497,8 @@
         <button id="tab-priceaction" role="menuitem">Price action</button>
         <button id="tab-results" role="menuitem">Results</button>
         <button id="tab-options" role="menuitem">Options</button>
+        <button id="tab-ipo" role="menuitem">IPOs</button>
+        <button id="tab-battle" role="menuitem">Stock Battle</button>
         <button id="tab-wow" role="menuitem">WOW orders</button>
         <button id="tab-concalls" role="menuitem">Concall summaries</button>
         <button id="tab-investors" role="menuitem">Investor portfolios</button>
@@ -1521,6 +1526,8 @@
   <div id="view-strategies" style="display:none" aria-label="Strategy lab"></div>
   <!-- Price-action setups on the latest candle, read from the live bars (price-action.js). -->
   <div id="view-priceaction" style="display:none" aria-label="Price action"></div>
+  <!-- Open and upcoming public issues: bidding, the grey market and a reading of each prospectus (ipo.js). -->
+  <div id="view-ipo" style="display:none" aria-label="IPO desk"></div>
 
   <div id="view-screener" style="display:none">
   <div class="searchrow">
@@ -2232,7 +2239,7 @@
   </div><!-- /view-flows -->
 
   <div id="view-battle" style="display:none" aria-label="Stock Battle Arena">
-    <!-- Filled by stock-battle.js the first time the tab is shown:
+    <!-- Filled by battle.js the first time the tab is shown:
          1v1 head-to-head showdown between any two NSE stocks. -->
     <div id="sba-root"></div>
   </div><!-- /view-battle -->
@@ -2458,11 +2465,11 @@ const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7
 
 
 /* ── Tabs ───────────────────────────────────────────────────────────── */
-const TABS = ["today","ideahub","money","screener","filings","deals","flows","battle","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction"];
+const TABS = ["today","ideahub","money","screener","filings","deals","flows","battle","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction","ipo"];
 /* Tabs that live under the More menu rather than in the main bar. The bar was
    carrying nine items, which on a phone wrapped to two rows and made everything
    look equally important. Five primary, the rest one tap away. */
-const OVERFLOW_TABS = ["today","ideahub","money","deals","flows","battle","special","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction"];
+const OVERFLOW_TABS = ["today","ideahub","money","deals","flows","battle","special","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction","ipo"];
 function closeMore(){
   const m = $("moreMenu"), b = $("tab-more");
   if(m) m.classList.remove("open");
@@ -2608,6 +2615,8 @@ function switchTab(which){
   if(which==="strategies" && window.AltahaStrategyLab) window.AltahaStrategyLab.open();
   // Price action asks the server again only while it is the page on screen.
   if(window.AltahaPriceAction) window.AltahaPriceAction[which==="priceaction" ? "open" : "close"]();
+  // The IPO desk too: its clocks and its minute-by-minute read stop when it is left.
+  if(window.AltahaIPO) window.AltahaIPO[which==="ipo" ? "open" : "close"]();
   refreshSegsSoon();
   // The Alerts page polls only while it is the page on screen (laPoll).
   laPoll(which === "live");

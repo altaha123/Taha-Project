@@ -25,6 +25,13 @@ Pillow>=10.0
 # break a deploy on a free instance for want of a compiler.
 pypdf>=4.0
 
+# Reading a prospectus (ipo_rhp.py). A red herring prospectus is four hundred
+# pages, and pypdf takes most of a minute on one and cannot read several of
+# the SME ones at all. This reads the same file in a few seconds. It ships as
+# a prebuilt wheel with the PDF engine inside, so like pypdf it needs no
+# compiler; ipo_rhp.py falls back to pypdf wherever the wheel is missing.
+pypdfium2>=4.30
+
 # The written brief of an earnings call, and Ask AI on the query
 # screener. Dormant without a key: concalls.py and query_assistant.py import it lazily and
 # only when ANTHROPIC_API_KEY is set, so until a key is present this costs disk

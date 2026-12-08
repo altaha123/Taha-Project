@@ -28,7 +28,7 @@ and its own address, in exactly one door.
 
 | Door | The question it answers | What lives behind it |
 |---|---|---|
-| **Market** (`#discover`) | *What is happening today?* | A live overview — Nifty and the other indices, a three-month chart, FII/DII flows, every sector, the movers, headlines — then Alerts, Big trades, Order wins, Delivery trends, Results calendar, Filings & news, Options and the Market board |
+| **Market** (`#discover`) | *What is happening today?* | A live overview — Nifty and the other indices, a three-month chart, FII/DII flows, every sector, the movers, headlines — then Alerts, Big trades, Order wins, Delivery trends, Results calendar, Filings & news, Options, IPOs (see below) and the Market board |
 | **Ideas** (`#research`) | *What should I look at?* | Stock picks for a week, a month, momentum and the long term — see [`research/IDEAS-STUDY.md`](research/IDEAS-STUDY.md) — then the Track record, the Screener, Investor styles (with the companies several styles agree on), the Forum ([`FORUM.md`](FORUM.md)), the Research Deck ([`RESEARCH-DECK.md`](RESEARCH-DECK.md)), Who owns what and Fund houses, Charts, Price action (setups on the live bars, see below), the Strategy lab ([`STRATEGY-LAB.md`](STRATEGY-LAB.md)) and Concalls |
 | **Portfolio** (`#portfolio`) | *How am I doing, and what next?* | Your saved portfolio, the Watchlists, Your broker (connect Dhan or Zerodha, see funds, holdings and orders, and trade from any stock page — see [`BROKER.md`](BROKER.md)), the Portfolio review — see [`IC-REVIEW.md`](IC-REVIEW.md) — the Allocation plan ([`ALLOCATE-FLOW.md`](ALLOCATE-FLOW.md)), the Money planner (the month work becomes optional, and what moves it — see below), Advisors, and the Wealth desk for portfolio managers ([`WEALTH-DESK.md`](WEALTH-DESK.md)) |
 | **Me** | Account, settings and learning | Sign in, Altaha Pro (plans and pricing: ₹5,000 a quarter or ₹15,000 a year), appearance, the watchlist, How the score works, the Glossary, Post drafts |
@@ -343,6 +343,74 @@ and `frontend/tests/chart-story-browser.cjs` on the real tab.
 `window.AltahaCharts.state()` reports what is on screen, for tests and for
 anyone driving the chart from code. `frontend/tests/charts-browser.cjs` places
 every tool and runs the rest on desktop and on a phone.
+
+## IPOs — is this issue worth applying for?
+
+**Market › IPOs** (`#discover/ipo`) is a desk for public issues: the ones
+taking bids now, the ones about to open, the ones closed and waiting to list,
+and the ones that listed in the last 45 days. Mainboard and SME both.
+
+The board is one card an issue. A card says what the company is, the price
+band, what one lot costs, how many times the issue is bid for, the grey-market
+premium if one has been recorded, and a clock that counts down to the close.
+Search, sort (closing soonest, most subscribed, evidence score, grey-market
+premium, largest), filter by mainboard or SME, tick up to three to compare
+side by side.
+
+An issue's own page (`#discover/ipo/SYMBOL`, which can be shared) answers, in
+this order:
+
+| Section | What it answers | Where it comes from |
+|---|---|---|
+| The company | Which stock is it? What does it make, who are the promoters, when was it founded, what is the money for? | The prospectus |
+| Dates | Open, close, allotment, refunds, listing, and where today falls | NSE |
+| Demand | How many times each category is bid for, against the 1× line, and how the count moved | NSE, refreshed every 90 seconds while bids come in |
+| Applying | What a number of lots costs, and the rough chance of an allotment at the present retail bidding | Arithmetic on the two above |
+| Grey market | The premium, its trend, what it implies for the listing price and for one lot | Quotes the owner records — see below |
+| The numbers | Three years of revenue and profit, margins, return on net worth, debt | The restated statements in the prospectus |
+| The price | P/E at the top of the band against the listed peers the prospectus itself names | The "basis for issue price" chapter |
+| Risks | Every risk factor the company declared, numbered as filed, searchable, tagged (customer concentration, litigation, losses, promoter pledges…), each with its page | The "risk factors" chapter |
+| The evidence | Each check as *for*, *mixed* or *against*, a score out of 100, and what is missing | Everything above |
+| Your call | Apply, skip or undecided, with a note. Kept in the reader's browser only | — |
+
+The score is a tally of evidence, never an instruction. It is withheld until
+at least half the checks have data — an issue with nothing read but its
+bidding does not get a number. The page says nowhere that anyone should apply.
+
+**The prospectus is read on the server** (`backend/ipo_rhp.py`, pypdfium2,
+with pypdf as the fallback). NSE links each issue's Red Herring Prospectus; the
+reader finds the chapters from the table of contents, pulls the risk factors
+by their own numbering, and reads the restated figures in whatever unit the
+company used (lakh, million, crore). A new issue's page says "reading the
+prospectus" for the minute that takes, then fills in. What could not be read is
+said so on the page, never drawn as a zero.
+
+**The grey-market premium has no official source.** It is an unregulated,
+informal quote, and this site does not scrape the sites that publish one. The
+section stays empty, and says why, until a figure is recorded one of two ways:
+
+- By hand. With the admin key in the browser (the same one the other owner
+  controls use), the issue's page shows a small form. Or from a terminal:
+
+  ```bash
+  curl -X POST https://<your-api>/ipo/gmp -H "X-Admin-Key: $ADMIN_KEY" \
+       -H "Content-Type: application/json" \
+       -d '{"symbol":"INTEGRIS","gmp":55,"source":"Dealer quote"}'
+  ```
+
+- From a feed you are entitled to use. Set `IPO_GMP_FEED_URL` to an `https`
+  address that answers with CSV (a published Google Sheet works) or JSON, with
+  the columns `symbol` and `gmp`, and optionally `source` and `note`. It is
+  read every `IPO_GMP_FEED_MINUTES` (default 10). A quote is stored when the
+  figure changes, so the page can draw its trend.
+
+Every figure is shown with its source and its age, and one older than 36 hours
+is marked stale. A negative premium is a discount.
+
+Quotes live in `$DATA_DIR/ipo.db` and the read prospectuses' results beside
+them, so neither is lost on a deploy. Tests: `backend/tests/test_ipo.py`,
+`backend/tests/test_ipo_rhp.py` (a synthetic prospectus),
+`frontend/ipo-logic.test.js` and `frontend/tests/ipo-browser.cjs`.
 
 ## Price action — setups on the live bars
 
@@ -792,6 +860,8 @@ altaha/
 │   ├── wealth.py     the Wealth desk: ledger, fees, high-water mark, book
 │   ├── wealth_insights.py  its health, risk, tax, goals and morning brief
 │   ├── wealth_share.py     sharing a desk, moving it to another email, backup
+│   ├── ipo.py        the IPO desk: issues, bidding, grey-market quotes, the evidence score
+│   ├── ipo_rhp.py    reads a Red Herring Prospectus: company, risks, statements, peers
 │   └── requirements.txt
 ├── frontend/
 │   ├── index.html    the whole website — one file, no build step
