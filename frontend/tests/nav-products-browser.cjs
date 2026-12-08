@@ -572,7 +572,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await page.locator('#view-today .dr-hero').waitFor({ state: 'visible' });
   assert.match(await page.locator('#view-today .dr-hero').innerText(), /NIFTY 50/);
   assert.match(await page.locator('#drt-level').innerText(), /25,150\.75/);
-  assert.equal(await page.locator('#view-today .dr-tool').count(), 9, 'Market’s tool cards changed');
+  assert.equal(await page.locator('#view-today .dr-tool').count(), 10, 'Market’s tool cards changed');
   assert.equal(await page.locator('#view-today .dr-tool', { hasText: 'Setups' }).count(), 0,
                'the removed Setups tool still has a card on Market');
   // A card is a door to its tool. Market's Alerts card opens the calls,

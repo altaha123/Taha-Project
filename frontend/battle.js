@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Altaha Screener — stock-battle.js
+   Altaha Screener — battle.js
    Stock Battle Arena: 1v1 head-to-head showdown inside Market (#discover/battle).
 
    Fetches both fighters in parallel from /analyze?ticker=<SYM>.NS, computes a
@@ -66,7 +66,7 @@
   function logoHtml(sym, side) {
     var safe = cleanSym(sym);
     var init = safe.slice(0, 2) || 'EQ';
-    return '<span class="sb-logo is-' + side + '" aria-hidden="true"><i>' + esc(init) + '</i>' +
+    return '<span class="sba-logo is-' + side + '" aria-hidden="true"><i>' + esc(init) + '</i>' +
       (safe ? '<img loading="lazy" decoding="async" alt="" src="https://images.dhan.co/symbol/' +
         encodeURIComponent(safe) + '.png" onerror="this.remove()">' : '') +
       '</span>';
@@ -199,13 +199,13 @@
     var rings = [0.25, 0.5, 0.75, 1].map(function (f) {
       var pts = [];
       for (var i = 0; i < N; i++) { var p = pt(i, f); pts.push(p[0].toFixed(1) + ',' + p[1].toFixed(1)); }
-      return '<polygon class="sb-r-grid" points="' + pts.join(' ') + '"/>';
+      return '<polygon class="sba-r-grid" points="' + pts.join(' ') + '"/>';
     }).join('');
     var spokes = '', labs = '';
     for (var i = 0; i < N; i++) {
       var p1 = pt(i, 1), pl = pt(i, 1.22);
-      spokes += '<line class="sb-r-spoke" x1="' + cx + '" y1="' + cy + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '"/>';
-      labs += '<text class="sb-r-lab" x="' + pl[0].toFixed(1) + '" y="' + (pl[1] + 4).toFixed(1) + '" text-anchor="middle">' + LABELS[i] + '</text>';
+      spokes += '<line class="sba-r-spoke" x1="' + cx + '" y1="' + cy + '" x2="' + p1[0].toFixed(1) + '" y2="' + p1[1].toFixed(1) + '"/>';
+      labs += '<text class="sba-r-lab" x="' + pl[0].toFixed(1) + '" y="' + (pl[1] + 4).toFixed(1) + '" text-anchor="middle">' + LABELS[i] + '</text>';
     }
     function poly(axes, cls) {
       var pts = [], dots = '';
@@ -213,11 +213,11 @@
         var f = clamp((axes[j] || 0) / 100, 0.08, 1);
         var p = pt(j, f);
         pts.push(p[0].toFixed(1) + ',' + p[1].toFixed(1));
-        dots += '<circle class="sb-r-dot ' + cls + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5"/>';
+        dots += '<circle class="sba-r-dot ' + cls + '" cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5"/>';
       }
-      return '<g class="sb-r-series ' + cls + '"><polygon class="sb-r-poly ' + cls + '" points="' + pts.join(' ') + '"/>' + dots + '</g>';
+      return '<g class="sba-r-series ' + cls + '"><polygon class="sba-r-poly ' + cls + '" points="' + pts.join(' ') + '"/>' + dots + '</g>';
     }
-    return '<svg class="sb-radar-svg" viewBox="0 0 360 304" role="img" aria-label="Head-to-head radar chart comparing ' +
+    return '<svg class="sba-radar-svg" viewBox="0 0 360 304" role="img" aria-label="Head-to-head radar chart comparing ' +
       esc(A.sym) + ' and ' + esc(B.sym) + '">' +
       rings + spokes + poly(A.axes, 'is-a') + poly(B.axes, 'is-b') + labs +
     '</svg>';
@@ -227,10 +227,10 @@
     var r = 28, circ = 2 * Math.PI * r;
     var pct = val == null ? 0 : clamp(val, 0, 100) / 100;
     var off = circ * (1 - pct);
-    return '<div class="sb-ring is-' + side + '">' +
+    return '<div class="sba-ring is-' + side + '">' +
       '<svg viewBox="0 0 68 68" aria-hidden="true">' +
-        '<circle class="sb-ring-t" cx="34" cy="34" r="' + r + '"/>' +
-        '<circle class="sb-ring-v" cx="34" cy="34" r="' + r + '" style="stroke-dasharray:' + circ.toFixed(1) + ';--sb-off:' + off.toFixed(1) + ';stroke-dashoffset:' + off.toFixed(1) + '"/>' +
+        '<circle class="sba-ring-t" cx="34" cy="34" r="' + r + '"/>' +
+        '<circle class="sba-ring-v" cx="34" cy="34" r="' + r + '" style="stroke-dasharray:' + circ.toFixed(1) + ';--sba-off:' + off.toFixed(1) + ';stroke-dashoffset:' + off.toFixed(1) + '"/>' +
       '</svg>' +
       '<b>' + (val == null ? '—' : Math.round(val)) + '</b>' +
     '</div>';
@@ -240,24 +240,24 @@
     var chg = F.change_pct;
     var chgCls = chg == null ? '' : (chg > 0 ? 'up' : (chg < 0 ? 'dn' : ''));
     var chgTxt = chg == null ? '' : ((chg > 0 ? '+' : '') + chg.toFixed(2) + '%');
-    return '<article class="sb-fighter is-' + side + (isWinner ? ' is-winner' : '') + '">' +
-      '<div class="sb-f-top">' +
+    return '<article class="sba-fighter is-' + side + (isWinner ? ' is-winner' : '') + '">' +
+      '<div class="sba-f-top">' +
         logoHtml(F.sym, side) +
-        '<div class="sb-f-id">' +
-          '<div class="sb-f-sym-row">' +
-            '<a class="sb-f-sym" href="stock.html?ticker=' + encodeURIComponent(F.sym) + '">' + esc(F.sym) + '</a>' +
-            (isWinner ? '<span class="sb-crown">Winner · ' + wins + '–' + oppWins + '</span>' : '') +
+        '<div class="sba-f-id">' +
+          '<div class="sba-f-sym-row">' +
+            '<a class="sba-f-sym" href="stock.html?ticker=' + encodeURIComponent(F.sym) + '">' + esc(F.sym) + '</a>' +
+            (isWinner ? '<span class="sba-crown">Winner · ' + wins + '–' + oppWins + '</span>' : '') +
           '</div>' +
-          '<div class="sb-f-name">' + esc(F.name) + '</div>' +
-          '<span class="sb-f-sec">' + esc(F.sector) + '</span>' +
+          '<div class="sba-f-name">' + esc(F.name) + '</div>' +
+          '<span class="sba-f-sec">' + esc(F.sector) + '</span>' +
         '</div>' +
         scoreRing(F.overall, side) +
       '</div>' +
-      '<div class="sb-f-foot">' +
-        '<div class="sb-f-px"><b>' + esc(fmtPrice(F.price, F.currency)) + '</b>' +
-          (chgTxt ? '<span class="sb-chg ' + chgCls + '">' + esc(chgTxt) + '</span>' : '') +
+      '<div class="sba-f-foot">' +
+        '<div class="sba-f-px"><b>' + esc(fmtPrice(F.price, F.currency)) + '</b>' +
+          (chgTxt ? '<span class="sba-chg ' + chgCls + '">' + esc(chgTxt) + '</span>' : '') +
         '</div>' +
-        '<span class="sb-band">' + esc(F.band) + '</span>' +
+        '<span class="sba-band">' + esc(F.band) + '</span>' +
       '</div>' +
     '</article>';
   }
@@ -280,68 +280,68 @@
   }
 
   function renderArena(A, B) {
-    var out = $('sb-arena');
+    var out = $('sba-arena');
     if (!out) return;
     var res = buildRounds(A, B);
     var verdict = buildVerdict(A, B, res);
     state.last = { A: A, B: B, res: res, verdict: verdict };
 
     var roundsHtml = res.rounds.map(function (r, idx) {
-      return '<div class="sb-round" style="--sb-i:' + idx + '">' +
-        '<div class="sb-r-val is-a' + (r.win === 'a' ? ' is-win' : '') + '">' +
-          (r.win === 'a' ? '<span class="sb-win-dot" aria-label="Winner">★</span>' : '') +
+      return '<div class="sba-round" style="--sba-i:' + idx + '">' +
+        '<div class="sba-r-val is-a' + (r.win === 'a' ? ' is-win' : '') + '">' +
+          (r.win === 'a' ? '<span class="sba-win-dot" aria-label="Winner">★</span>' : '') +
           '<b>' + esc(r.aTxt) + '</b>' +
         '</div>' +
-        '<div class="sb-r-mid">' +
-          '<div class="sb-r-lbl">' + esc(r.label) + '</div>' +
-          '<div class="sb-tug" aria-hidden="true">' +
-            '<div class="sb-tug-l"><span class="sb-bar is-a' + (r.win === 'a' ? ' is-win' : '') + '" style="--sb-w:' + r.wa + '%"></span></div>' +
-            '<div class="sb-tug-r"><span class="sb-bar is-b' + (r.win === 'b' ? ' is-win' : '') + '" style="--sb-w:' + r.wb + '%"></span></div>' +
+        '<div class="sba-r-mid">' +
+          '<div class="sba-r-lbl">' + esc(r.label) + '</div>' +
+          '<div class="sba-tug" aria-hidden="true">' +
+            '<div class="sba-tug-l"><span class="sba-bar is-a' + (r.win === 'a' ? ' is-win' : '') + '" style="--sba-w:' + r.wa + '%"></span></div>' +
+            '<div class="sba-tug-r"><span class="sba-bar is-b' + (r.win === 'b' ? ' is-win' : '') + '" style="--sba-w:' + r.wb + '%"></span></div>' +
           '</div>' +
         '</div>' +
-        '<div class="sb-r-val is-b' + (r.win === 'b' ? ' is-win' : '') + '">' +
+        '<div class="sba-r-val is-b' + (r.win === 'b' ? ' is-win' : '') + '">' +
           '<b>' + esc(r.bTxt) + '</b>' +
-          (r.win === 'b' ? '<span class="sb-win-dot" aria-label="Winner">★</span>' : '') +
+          (r.win === 'b' ? '<span class="sba-win-dot" aria-label="Winner">★</span>' : '') +
         '</div>' +
       '</div>';
     }).join('');
 
     out.innerHTML =
-      '<div class="sb-faceoff">' +
+      '<div class="sba-faceoff">' +
         fighterCard(A, 'a', res.champ === 'a', res.winsA, res.winsB) +
-        '<div class="sb-vs-mid" aria-hidden="true"><span>VS</span><small>' + res.winsA + ' – ' + res.winsB + '</small></div>' +
+        '<div class="sba-vs-mid" aria-hidden="true"><span>VS</span><small>' + res.winsA + ' – ' + res.winsB + '</small></div>' +
         fighterCard(B, 'b', res.champ === 'b', res.winsB, res.winsA) +
       '</div>' +
-      '<div class="sb-verdict">' +
-        '<div class="sb-verdict-top">' +
-          '<span class="sb-v-eyebrow">Tale of the Tape</span>' +
-          '<button type="button" class="sb-copy-btn" id="sb-copy">Copy Scorecard</button>' +
+      '<div class="sba-verdict">' +
+        '<div class="sba-verdict-top">' +
+          '<span class="sba-v-eyebrow">Tale of the Tape</span>' +
+          '<button type="button" class="sba-copy-btn" id="sba-copy">Copy Scorecard</button>' +
         '</div>' +
-        '<p class="sb-v-text">' + esc(verdict) + '</p>' +
-        '<div class="sb-v-links">' +
-          '<a class="sb-open-link" href="stock.html?ticker=' + encodeURIComponent(A.sym) + '">Open ' + esc(A.sym) + ' Dossier →</a>' +
-          '<a class="sb-open-link" href="stock.html?ticker=' + encodeURIComponent(B.sym) + '">Open ' + esc(B.sym) + ' Dossier →</a>' +
+        '<p class="sba-v-text">' + esc(verdict) + '</p>' +
+        '<div class="sba-v-links">' +
+          '<a class="sba-open-link" href="stock.html?ticker=' + encodeURIComponent(A.sym) + '">Open ' + esc(A.sym) + ' Dossier →</a>' +
+          '<a class="sba-open-link" href="stock.html?ticker=' + encodeURIComponent(B.sym) + '">Open ' + esc(B.sym) + ' Dossier →</a>' +
         '</div>' +
       '</div>' +
-      '<div class="sb-grid">' +
-        '<section class="sb-panel sb-radar-panel">' +
-          '<div class="sb-panel-h"><h3>6-Axis DNA Radar</h3>' +
-            '<div class="sb-legend">' +
-              '<span><i class="sb-dot is-a"></i>' + esc(A.sym) + '</span>' +
-              '<span><i class="sb-dot is-b"></i>' + esc(B.sym) + '</span>' +
+      '<div class="sba-grid">' +
+        '<section class="sba-panel sba-radar-panel">' +
+          '<div class="sba-panel-h"><h3>6-Axis DNA Radar</h3>' +
+            '<div class="sba-legend">' +
+              '<span><i class="sba-dot is-a"></i>' + esc(A.sym) + '</span>' +
+              '<span><i class="sba-dot is-b"></i>' + esc(B.sym) + '</span>' +
             '</div>' +
           '</div>' +
           radarSvg(A, B) +
         '</section>' +
-        '<section class="sb-panel sb-rounds-panel">' +
-          '<div class="sb-panel-h"><h3>Round-by-Round Scorecard</h3>' +
-            '<span class="sb-tally">' + esc(A.sym) + ' ' + res.winsA + ' · ' + res.winsB + ' ' + esc(B.sym) + '</span>' +
+        '<section class="sba-panel sba-rounds-panel">' +
+          '<div class="sba-panel-h"><h3>Round-by-Round Scorecard</h3>' +
+            '<span class="sba-tally">' + esc(A.sym) + ' ' + res.winsA + ' · ' + res.winsB + ' ' + esc(B.sym) + '</span>' +
           '</div>' +
-          '<div class="sb-rounds">' + roundsHtml + '</div>' +
+          '<div class="sba-rounds">' + roundsHtml + '</div>' +
         '</section>' +
       '</div>';
 
-    var copyBtn = $('sb-copy');
+    var copyBtn = $('sba-copy');
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         var txt = 'Altaha Stock Battle: ' + A.sym + ' vs ' + B.sym + '\n' +
@@ -372,25 +372,25 @@
 
   function fight(symA, symB) {
     var a = cleanSym(symA), b = cleanSym(symB);
-    var out = $('sb-arena');
+    var out = $('sba-arena');
     if (!out) return;
     if (!a || !b) {
-      out.innerHTML = '<div class="sb-empty">Enter two NSE ticker symbols above (for example, BEL and HAL) to launch a showdown.</div>';
+      out.innerHTML = '<div class="sba-empty">Enter two NSE ticker symbols above (for example, BEL and HAL) to launch a showdown.</div>';
       return;
     }
     if (a === b) {
-      out.innerHTML = '<div class="sb-empty">Pick two different stocks — ' + esc(a) + ' cannot battle itself.</div>';
+      out.innerHTML = '<div class="sba-empty">Pick two different stocks — ' + esc(a) + ' cannot battle itself.</div>';
       return;
     }
     state.a = a; state.b = b;
-    var inpA = $('sb-in-a'), inpB = $('sb-in-b');
+    var inpA = $('sba-in-a'), inpB = $('sba-in-b');
     if (inpA) inpA.value = a;
     if (inpB) inpB.value = b;
 
     var mySeq = ++state.seq;
     out.innerHTML =
-      '<div class="sb-loading" aria-busy="true">' +
-        '<div class="sb-pulse-ring"></div>' +
+      '<div class="sba-loading" aria-busy="true">' +
+        '<div class="sba-pulse-ring"></div>' +
         '<b>Stepping into the arena: ' + esc(a) + ' vs ' + esc(b) + '…</b>' +
         '<span>Comparing Altaha Score, fundamentals, valuation &amp; momentum</span>' +
       '</div>';
@@ -402,54 +402,54 @@
       })
       .catch(function (err) {
         if (mySeq !== state.seq) return;
-        out.innerHTML = '<div class="sb-empty">Could not load both stocks (' + esc(err && err.message ? err.message : 'network error') +
+        out.innerHTML = '<div class="sba-empty">Could not load both stocks (' + esc(err && err.message ? err.message : 'network error') +
           '). Check the NSE ticker spelling and try again.</div>';
       });
   }
 
   function mount() {
-    var root = $('sb-root');
+    var root = $('sba-root');
     if (!root || booted) return;
     booted = true;
 
     var presets = RIVALRIES.map(function (r) {
-      return '<button type="button" class="sb-preset" data-a="' + esc(r.a) + '" data-b="' + esc(r.b) + '">' +
+      return '<button type="button" class="sba-preset" data-a="' + esc(r.a) + '" data-b="' + esc(r.b) + '">' +
         '<b>' + esc(r.a) + '</b> <i>vs</i> <b>' + esc(r.b) + '</b>' +
         '<span>' + esc(r.tag) + '</span>' +
       '</button>';
     }).join('');
 
     root.innerHTML =
-      '<div class="sb-stage">' +
-        '<header class="sb-head">' +
-          '<div class="sb-eyebrow">Market Arena · 1v1 Head-to-Head</div>' +
+      '<div class="sba-stage">' +
+        '<header class="sba-head">' +
+          '<div class="sba-eyebrow">Market Arena · 1v1 Head-to-Head</div>' +
           '<h2>Stock <i>Battle</i> Arena</h2>' +
           '<p>Put any two NSE stocks in the ring — compare Altaha Score, valuation, ROE/ROCE, momentum &amp; Piotroski strength side by side.</p>' +
         '</header>' +
-        '<form class="sb-form-bar" id="sb-form" autocomplete="off">' +
-          '<label class="sb-field is-a"><span>Corner A</span>' +
-            '<input id="sb-in-a" type="text" value="' + esc(state.a) + '" placeholder="e.g. BEL" maxlength="20" aria-label="First stock symbol">' +
+        '<form class="sba-form-bar" id="sba-form" autocomplete="off">' +
+          '<label class="sba-field is-a"><span>Corner A</span>' +
+            '<input id="sba-in-a" type="text" value="' + esc(state.a) + '" placeholder="e.g. BEL" maxlength="20" aria-label="First stock symbol">' +
           '</label>' +
-          '<button type="button" class="sb-swap" id="sb-swap" title="Swap fighters" aria-label="Swap stocks">⇄</button>' +
-          '<label class="sb-field is-b"><span>Corner B</span>' +
-            '<input id="sb-in-b" type="text" value="' + esc(state.b) + '" placeholder="e.g. HAL" maxlength="20" aria-label="Second stock symbol">' +
+          '<button type="button" class="sba-swap" id="sba-swap" title="Swap fighters" aria-label="Swap stocks">⇄</button>' +
+          '<label class="sba-field is-b"><span>Corner B</span>' +
+            '<input id="sba-in-b" type="text" value="' + esc(state.b) + '" placeholder="e.g. HAL" maxlength="20" aria-label="Second stock symbol">' +
           '</label>' +
-          '<button type="submit" class="sb-go">Fight</button>' +
+          '<button type="submit" class="sba-go">Fight</button>' +
         '</form>' +
-        '<div class="sb-presets" role="group" aria-label="Classic NSE rivalries">' + presets + '</div>' +
-        '<div id="sb-arena"></div>' +
+        '<div class="sba-presets" role="group" aria-label="Classic NSE rivalries">' + presets + '</div>' +
+        '<div id="sba-arena"></div>' +
       '</div>';
 
-    $('sb-form').addEventListener('submit', function (e) {
+    $('sba-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      fight($('sb-in-a').value, $('sb-in-b').value);
+      fight($('sba-in-a').value, $('sba-in-b').value);
     });
-    $('sb-swap').addEventListener('click', function () {
-      var a = $('sb-in-a').value, b = $('sb-in-b').value;
-      $('sb-in-a').value = b; $('sb-in-b').value = a;
+    $('sba-swap').addEventListener('click', function () {
+      var a = $('sba-in-a').value, b = $('sba-in-b').value;
+      $('sba-in-a').value = b; $('sba-in-b').value = a;
       fight(b, a);
     });
-    root.querySelectorAll('.sb-preset').forEach(function (btn) {
+    root.querySelectorAll('.sba-preset').forEach(function (btn) {
       btn.addEventListener('click', function () {
         fight(btn.getAttribute('data-a'), btn.getAttribute('data-b'));
       });
