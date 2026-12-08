@@ -105,6 +105,16 @@ const server = http.createServer((req, res) => {
     });
     return bad;
   });
+  /* Walk a page top to bottom, then give every section the time the page
+     itself allows: a section the reader scrolled past faster than a frame
+     was drawn is released by a timer four seconds on (watch() in ipo.js).
+     A fixed sleep here raced that on a slow runner. */
+  const walk = async page => {
+    const tall = await page.evaluate(() => document.documentElement.scrollHeight);
+    for (let y = 0; y < tall; y += 600) { await page.evaluate(v => window.scrollTo(0, v), y); await page.waitForTimeout(90); }
+    const until = Date.now() + 9000;
+    while ((await hidden(page)).length && Date.now() < until) await page.waitForTimeout(200);
+  };
 
   /* ── 1 · Desktop: the board ──────────────────────────────────────────── */
 
@@ -184,9 +194,7 @@ const server = http.createServer((req, res) => {
   assert.equal(await page.locator('.ipo-hero h2').innerText(), 'Integris Medtech');
   assert.match(await page.locator('.ipo-hero .ipo-clock').innerText(), /^Closes today, in 4h 5\dm$/);
   // Walk the page so every section arrives, then check nothing stayed hidden.
-  const tall = await page.evaluate(() => document.documentElement.scrollHeight);
-  for (let y = 0; y < tall; y += 600) { await page.evaluate(v => window.scrollTo(0, v), y); await page.waitForTimeout(90); }
-  await page.waitForTimeout(1800);
+  await walk(page);
   assert.deepEqual(await hidden(page), [], 'every section arrived');
   assert.equal(await page.locator('.ipo-hero .ipo-dial-n b').innerText(), String(DETAIL.score.value), 'the dial ends on the score');
   const text = await page.locator('#ipo-detail').innerText();
@@ -404,9 +412,7 @@ const server = http.createServer((req, res) => {
   await page.screenshot({ path: path.join(output, 'board-phone.png') });
   await page.locator('.ipo-card[data-sym="INTEGRIS"] .ipo-go').tap();
   await page.locator('#ipo-s-verdict').waitFor();
-  const h = await page.evaluate(() => document.documentElement.scrollHeight);
-  for (let y = 0; y < h; y += 600) { await page.evaluate(v => window.scrollTo(0, v), y); await page.waitForTimeout(70); }
-  await page.waitForTimeout(1500);
+  await walk(page);
   spill = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   assert.ok(spill <= 1, 'an issue fits a phone (' + spill + 'px over)');
   const wide = await page.evaluate(() => [...document.querySelectorAll('#view-ipo .ipo-sec, #view-ipo .ipo-sec *')]
