@@ -55,7 +55,7 @@ async function open(browser, size, file) {
     assert.deepEqual(await foot.locator('.sh-fcol h4').allInnerTexts().then(a => a.map(s => s.toLowerCase())),
                      ['ideas', 'market', 'portfolio', 'altaha']);
     assert.ok(await foot.locator('.sh-fcol a').count() >= 25, 'the footer does not list the tools');
-    assert.equal(await foot.locator('.sh-fmail').getAttribute('href'), 'mailto:hello@altahascreener.in');
+    assert.equal(await foot.locator('.sh-fmail').getAttribute('href'), 'mailto:kanchwalaalafiya17@gmail.com');
     assert.match(await foot.locator('.sh-fbase').innerText(), /not investment advice/);
     assert.match(await foot.locator('.sh-fbase').innerText(), new RegExp(String(new Date().getFullYear())));
     await foot.scrollIntoViewIfNeeded();

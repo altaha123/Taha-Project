@@ -426,7 +426,7 @@
      It is built from DOORS, so a tool added to a door appears here without
      anyone remembering to add it twice. The two full-screen desks (wealth,
      advisers) lay out their own viewport and carry no footer. */
-  var FOOT_EMAIL = 'hello@altahascreener.in';
+  var FOOT_EMAIL = 'kanchwalaalafiya17@gmail.com';
   var FOOT_COMPANY = [
     { section: 'me', tab: 'score', label: 'How the score works' },
     { section: 'me', tab: 'vocab', label: 'Glossary' },
