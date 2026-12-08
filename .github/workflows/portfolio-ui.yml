@@ -29,6 +29,8 @@ on:
       - 'backend/tests/*shareholding*'
       - 'backend/tests/*wow*'
       - 'backend/tests/*concall*'
+      - 'backend/ipo*.py'
+      - 'backend/tests/*ipo*'
       - '.github/workflows/portfolio-ui.yml'
 permissions:
   contents: read
@@ -660,3 +662,18 @@ jobs:
         with:
           name: weekly-brief-browser-verification
           path: test-results/weekly
+      - name: Verify the IPO desk tells an open issue from a closed one, draws the bidding, the prospectus and the grey market, and keeps the reader's own call
+        if: always()
+        # A clock that says "closes in" on an issue that shut yesterday, a
+        # grey-market figure with no date on it, a prospectus section left
+        # invisible by an animation that never ran. None of them throws. The
+        # clock is pinned to noon IST on a bidding day and the answers are
+        # two recorded ones from the exchange.
+        env:
+          NODE_PATH: /tmp/portfolio-browser/node_modules
+        run: node frontend/tests/ipo-browser.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ipo-browser-verification
+          path: test-results/ipo

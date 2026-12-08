@@ -374,13 +374,24 @@ def test_score_is_thin_when_little_was_read():
     assert "growth" in s["missing"] and s["coverage"] < 50
 
 
+def test_demand_alone_is_not_a_score():
+    # An issue bid for 140 times over is still unread until its prospectus is.
+    def c(key, tone, weight):
+        return {"key": key, "tone": tone, "weight": weight}
+    s = ipo.score([c("demand", "good", 3), c("qib", "good", 2), c("retail", "good", 1)])
+    assert s["value"] is None and s["band"] == "thin"
+    assert s["good"] == 3 and s["coverage"] < 50
+
+
 def test_score_weights():
     def c(key, tone, weight):
         return {"key": key, "tone": tone, "weight": weight}
-    s = ipo.score([c("demand", "good", 3), c("growth", "bad", 2), c("debt", "mixed", 2), c("x", "unknown", 2)])
+    s = ipo.score([c("demand", "good", 3), c("growth", "bad", 2), c("debt", "mixed", 2), c("x", "unknown", 2),
+                   c("profit", "unknown", 0), c("cash", "unknown", 0)])
     assert s["value"] == round(100 * (3 + 1) / 7)
     assert (s["good"], s["mixed"], s["bad"], s["read"]) == (1, 1, 1, 3)
-    assert ipo.score([c("demand", "bad", 3), c("growth", "bad", 2), c("debt", "bad", 2)])["band"] == "against"
+    bad = [c(k, "bad", 2) for k in ("demand", "growth", "debt", "profit", "cash", "price")]
+    assert ipo.score(bad)["band"] == "against"
 
 
 def test_no_check_tells_the_reader_what_to_do(detail):

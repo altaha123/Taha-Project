@@ -821,6 +821,13 @@ def _rhp_worker():
                 _rhp_store(symbol, rhp_read_now(symbol, url))
             except Exception:
                 pass
+            # The card on the board was drawn while this was still being
+            # read. Work the issue out again now that it has been, so the
+            # card gets its score without waiting for the next warm-up.
+            try:
+                detail(symbol)
+            except Exception:
+                pass
     finally:
         _rhp_jobs["running"] = False
         _rhp_jobs["now"] = None
@@ -1199,6 +1206,7 @@ def checks(issue, info, subs, gmp, rhp, m, val):
 
 # How far down the risk factors a warning sign still counts as prominent.
 RISK_TOP = 15
+SCORE_MIN_COVERAGE = 50       # per cent of what the page looks for
 
 # What the page would like to have read. Used to say how complete a score is.
 _WANTED = [("demand", 3), ("qib", 2), ("growth", 2), ("profit", 2), ("ronw", 2), ("debt", 2),
@@ -1223,7 +1231,10 @@ def score(items):
            "bad": sum(1 for c in read if c["tone"] == "bad"),
            "read": len(read), "coverage": coverage,
            "missing": [k for k, _w in _WANTED if k not in have]}
-    if total >= 6:
+    # A figure needs breadth as well as weight: three lines about demand add
+    # up to "enough weight" on their own, and an issue is not favourable
+    # because it was bid for. Half of what the page looks for must be read.
+    if total >= 6 and coverage >= SCORE_MIN_COVERAGE:
         v = round(100.0 * got / total)
         out["value"] = v
         if v >= 67:
@@ -1483,7 +1494,9 @@ def board(warm=True):
         "issues": issues, "counts": counts, "health": health,
         "gmp": {"note": GMP_NOTE, "feed": feed_status(),
                 "quoted": sum(1 for i in issues if i.get("gmp"))},
-        "warming": _warm["running"],
+        # Cards are still filling in while the details are being fetched or
+        # a prospectus is still being read; the page asks again sooner.
+        "warming": bool(_warm["running"] or _rhp_jobs["running"]),
         "disclaimer": DISCLAIMER,
     }
 
