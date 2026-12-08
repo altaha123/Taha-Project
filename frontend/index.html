@@ -220,6 +220,7 @@
 <link rel="stylesheet" href="special.css">
 <link rel="stylesheet" href="delivery-trends.css">
 <link rel="stylesheet" href="money-flow.css?v=20261204-radar">
+<link rel="stylesheet" href="stock-battle.css?v=20261208-sb">
 </template>
 <template id="later-5">
 <link rel="stylesheet" href="filings-views.css?v=20261204-iv">
@@ -262,6 +263,7 @@
 <script src="special.js" defer></script>
 <script src="delivery-trends.js" defer></script>
 <script src="money-flow.js?v=20261204-radar" defer></script>
+<script src="stock-battle.js?v=20261208-sb" defer></script>
 <script src="wow.js?v=20261202-filters" defer></script>
 <script src="concalls.js" defer></script>
 <script src="investor-pictures.js?v=20261204-iv" defer></script>
@@ -2228,6 +2230,12 @@
          sectors ranked on their Money Flow Score. -->
     <div id="mf-root"></div>
   </div><!-- /view-flows -->
+
+  <div id="view-battle" style="display:none" aria-label="Stock Battle Arena">
+    <!-- Filled by stock-battle.js the first time the tab is shown:
+         1v1 head-to-head showdown between any two NSE stocks. -->
+    <div id="sb-root"></div>
+  </div><!-- /view-battle -->
 
   <div id="view-score" style="display:none">
     <header class="tabhead">
@@ -4958,7 +4966,7 @@ if(fcSymParam){
      runs, and it asks picks.js which door an old list address belongs behind. -->
 <script src="alerts-logic.js?v=20261202-swing" defer></script>
 <script src="picks.js?v=20261202-c" defer></script>
-<script src="nav.js?v=20261202-c" defer></script>
+<script src="nav.js?v=20261208-sb" defer></script>
 <script>AltahaBoot.late(10)</script>
 <script src="motion.js" defer></script>
 <script>AltahaBoot.late(11)</script>
@@ -4969,7 +4977,7 @@ if(fcSymParam){
      alerts-logic.js (both above nav.js). Before doors.js, which hands the
      Ideas view to it. -->
 <script src="ideas-desk.js?v=20261202-f" defer></script>
-<script src="doors.js?v=20261202-c" defer></script>
+<script src="doors.js?v=20261208-sb" defer></script>
 <script>AltahaBoot.late(13)</script>
 <script src="experience.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(14)</script>
