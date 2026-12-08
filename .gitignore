@@ -83,3 +83,10 @@ technicals.json.tmp
 # The patterns replay downloads ten years of daily bars here
 # (research/patterns_lab.py). Its result, backend/pattern_stats.json, IS source.
 research/.patterns-data/
+
+# The IPO desk (backend/ipo.py): recorded grey-market quotes, and what was read
+# out of each prospectus. Data and cache, never source — the quotes live on the
+# mounted disk in production and a prospectus is read again on demand.
+ipo.db
+ipo.db-*
+ipo-rhp/
