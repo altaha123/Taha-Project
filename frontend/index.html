@@ -220,7 +220,7 @@
 <link rel="stylesheet" href="special.css">
 <link rel="stylesheet" href="delivery-trends.css">
 <link rel="stylesheet" href="money-flow.css?v=20261204-radar">
-<link rel="stylesheet" href="battle.css?v=20261208-sb">
+<link rel="stylesheet" href="battle.css?v=20261208-sba">
 </template>
 <template id="later-5">
 <link rel="stylesheet" href="filings-views.css?v=20261204-iv">
@@ -264,7 +264,7 @@
 <script src="special.js" defer></script>
 <script src="delivery-trends.js" defer></script>
 <script src="money-flow.js?v=20261204-radar" defer></script>
-<script src="battle.js?v=20261208-sb" defer></script>
+<script src="battle.js?v=20261208-sba" defer></script>
 <script src="wow.js?v=20261202-filters" defer></script>
 <script src="concalls.js" defer></script>
 <script src="investor-pictures.js?v=20261204-iv" defer></script>
@@ -2465,11 +2465,11 @@ const SHARE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12v7
 
 
 /* ── Tabs ───────────────────────────────────────────────────────────── */
-const TABS = ["today","ideahub","money","screener","filings","deals","flows","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction","ipo","battle"];
+const TABS = ["today","ideahub","money","screener","filings","deals","flows","battle","special","live","portfolio","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction","ipo"];
 /* Tabs that live under the More menu rather than in the main bar. The bar was
    carrying nine items, which on a phone wrapped to two rows and made everything
    look equally important. Five primary, the rest one tap away. */
-const OVERFLOW_TABS = ["today","ideahub","money","deals","flows","special","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction","ipo","battle"];
+const OVERFLOW_TABS = ["today","ideahub","money","deals","flows","battle","special","results","options","vocab","wow","concalls","investors","funds","allocate","score","lenses","query","calls","watchlists","strategies","priceaction","ipo"];
 function closeMore(){
   const m = $("moreMenu"), b = $("tab-more");
   if(m) m.classList.remove("open");
@@ -4979,14 +4979,14 @@ if(fcSymParam){
 <script>AltahaBoot.late(10)</script>
 <script src="motion.js" defer></script>
 <script>AltahaBoot.late(11)</script>
-<script src="shell.js?v=20261202-menu" defer></script>
+<script src="shell.js?v=20261208-sba" defer></script>
 <script src="home.js" defer></script>
 <script>AltahaBoot.late(12)</script>
 <!-- The desk that draws Ideas, the home page, from picks.js and
      alerts-logic.js (both above nav.js). Before doors.js, which hands the
      Ideas view to it. -->
 <script src="ideas-desk.js?v=20261202-f" defer></script>
-<script src="doors.js?v=20261208-sb" defer></script>
+<script src="doors.js?v=20261208-sba" defer></script>
 <script>AltahaBoot.late(13)</script>
 <script src="experience.js?v=20261202-desk" defer></script>
 <script>AltahaBoot.late(14)</script>

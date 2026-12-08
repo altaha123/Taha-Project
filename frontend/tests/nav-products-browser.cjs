@@ -184,7 +184,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await openMenu('discover');
   assert.deepEqual(await page.locator('#sh-mega-discover .sh-mega-col h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news'], 'Market’s menu groups changed');
-  assert.deepEqual(await menuTabs('discover'), ['ipo', 'options', 'deals', 'flows', 'special', 'wow', 'results', 'filings'],
+  assert.deepEqual(await menuTabs('discover'), ['ipo', 'options', 'deals', 'flows', 'battle', 'special', 'wow', 'results', 'filings'],
                    'Market’s menu does not list every tool behind the door');
   // A tool in a menu is its icon and its name; the hint is its tooltip.
   assert.match(await page.locator('#sh-mega-discover .sh-item[data-tab="options"]').getAttribute('title'), /open interest/i,
@@ -333,7 +333,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.deepEqual(await sheet.locator('.sh-sheet-tab[aria-selected="true"]').allInnerTexts().then(t => t.map(x => x.trim())), ['Market'],
                    'the sheet did not open on the door the reader is in');
   // The same tools, in the same order and groups, as the menu on a wide screen.
-  assert.deepEqual(await sheetTabs('discover'), ['ipo', 'options', 'deals', 'flows', 'special', 'wow', 'results', 'filings']);
+  assert.deepEqual(await sheetTabs('discover'), ['ipo', 'options', 'deals', 'flows', 'battle', 'special', 'wow', 'results', 'filings']);
   assert.deepEqual(await page.locator('#sh-sheet-discover h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news']);
   assert.match(await page.locator('#sh-sheet-discover .sh-item[data-tab="options"]').getAttribute('title'), /open interest/i,
@@ -449,7 +449,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   }));
   ['screener', 'charts', 'results', 'investors', 'funds', 'filings', 'concalls',
    'social', 'vocab', 'calls', 'portfolio', 'planner', 'live', 'deals', 'flows', 'special',
-   'wow', 'options', 'ipo', 'allocate', 'score', 'query', 'lenses',
+   'wow', 'options', 'ipo', 'battle', 'allocate', 'score', 'query', 'lenses',
    'today', 'ideahub', 'money', 'strategies', 'priceaction'].forEach(t => {
     assert.ok(owners[t], `${t} lost its home in the restructure`);
   });
@@ -459,7 +459,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.equal(sections[0].tabs[0], 'ideahub');
   assert.equal(sections[1].tabs[0], 'today');
   assert.equal(sections[2].tabs[0], 'money');
-  ['deals', 'flows', 'wow', 'special', 'results', 'filings', 'options', 'ipo', 'screener'].forEach(t =>
+  ['deals', 'flows', 'wow', 'special', 'results', 'filings', 'options', 'ipo', 'battle', 'screener'].forEach(t =>
     assert.equal(owners[t], 'discover', `${t} belongs behind Market`));
   // Alerts moved to Ideas: the calls are its Intraday door, and the full page is its Alerts desk.
   ['live', 'query', 'lenses', 'priceaction', 'investors', 'funds', 'charts', 'calls', 'strategies', 'concalls'].forEach(t =>
