@@ -305,6 +305,7 @@
         { tab: 'deals', g: 'flow', label: 'Big trades', icon: 'exchange', hint: 'Bulk and block deals, and who made them', kw: 'bulk block deals' },
         { tab: 'wow', g: 'news', label: 'Order wins', icon: 'flag', hint: 'New orders measured against company size', kw: 'wow orders contract' },
         { tab: 'flows', g: 'flow', label: 'Money flow', icon: 'flows', hint: 'Where FPI, FII and DII money is moving, sector by sector', kw: 'money flow fpi fii dii institutional nsdl sector rotation rrg relative strength accumulation' },
+        { tab: 'battle', g: 'flow', label: 'Stock Battle', icon: 'exchange', hint: '1v1 head-to-head showdown between any two NSE stocks', kw: 'stock battle compare versus vs arena showdown head to head' },
         { tab: 'special', g: 'flow', label: 'Delivery trends', icon: 'bars', hint: 'Where delivery is running above normal', kw: 'delivery special accumulation spike demat bhavcopy' },
         { tab: 'results', g: 'news', label: 'Results calendar', icon: 'calendar', hint: 'Who reports yesterday, today and this week', kw: 'results earnings quarterly calendar' },
         { tab: 'filings', g: 'news', label: 'Filings & news', icon: 'document', hint: 'Company announcements as they are filed', kw: 'news announcements filings exchange' },
