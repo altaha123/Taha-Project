@@ -206,7 +206,7 @@ function picture(){
 
     /* A later file that never arrives is not waited for for ever. */
     {
-      const {context,page}=await open('/',null,context=>context.route('**/strategy-lab.js*',route=>route.abort()));
+      const {context,page}=await open('/',null,context=>context.route('**/price-action.js*',route=>route.abort()));
       await ready(page);
       await page.evaluate(()=>window.AltahaNav.go('research','calls',true));
       await page.waitForFunction(()=>getComputedStyle(document.getElementById('view-calls')).display!=='none',null,{timeout:5000});
@@ -224,7 +224,7 @@ function picture(){
           hints:[...document.querySelectorAll('link[rel=preload][as=style]')].map(l=>l.getAttribute('href')),
           scripts:[...document.querySelectorAll('body script[src]')].map(s=>s.getAttribute('src')+(s.defer?'':' NOT DEFERRED')),
           styles:[...document.querySelectorAll('link[rel=stylesheet][href]')].filter(l=>l.sheet).length,
-          names:['AltahaPortfolio','AltahaQuery','AltahaPicks','AltahaIdeasDesk','AltahaStrategyLab'].filter(n=>!window[n])};});
+          names:['AltahaPortfolio','AltahaQuery','AltahaPicks','AltahaIdeasDesk','AltahaPriceAction'].filter(n=>!window[n])};});
       }));
       await page.waitForLoadState('load');
       const at=await page.evaluate(()=>window.__atReady);

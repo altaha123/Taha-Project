@@ -89,7 +89,6 @@
         { id: 'investors',   label: 'Who owns what',   hint: 'What well-known investors disclosed holding' },
         { id: 'funds',       label: 'Fund houses',     hint: 'What the mutual funds disclosed holding' },
         { id: 'charts',      label: 'Charts',          hint: 'Price charts, drawings, levels and indicators' },
-        { id: 'strategies',  label: 'Strategy lab',    hint: 'Would a trading rule have beaten holding this stock?' },
         { id: 'concalls',    label: 'Concalls',        hint: 'Earnings calls summarised, key calls first' }
       ],
       /* There is no Stock picks page any more: Ideas' own page shows every
@@ -187,7 +186,10 @@
     /* Factors was a tool behind Ideas and was removed. #factors and
        ?go=factors open Ideas rather than nothing; #research/factors already
        does, because an unknown tool falls back to its door's first page. */
-    factors:  'research'
+    factors:  'research',
+    /* The Strategy lab was a tool behind Ideas and was removed in December
+       2026. #strategies and ?go=strategies open Ideas, like #factors. */
+    strategies: 'research'
   };
 
   var reduced = false;

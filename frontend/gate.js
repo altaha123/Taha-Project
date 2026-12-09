@@ -2,7 +2,7 @@
 
    WHAT IT COVERS
    Some tools are for members: Alerts, Big trades, Delivery trends, Investor
-   styles, Who owns what, Fund houses and the Strategy lab on the main page,
+   styles, Who owns what and Fund houses on the main page,
    and the two pages of their own, Talk to an adviser (advisors.html) and the
    Wealth desk (wealth.html). Opened signed out, each shows a sign-in card in
    its place, and the sign-in page brings the reader back to the same tool.
@@ -36,8 +36,7 @@
     special:    ['Delivery trends', 'Where delivery is running above normal.'],
     lenses:     ['Investor styles', 'Stocks picked the way great investors pick them.'],
     investors:  ['Who owns what',   'What well-known investors disclosed holding.'],
-    funds:      ['Fund houses',     'What the mutual funds disclosed holding.'],
-    strategies: ['Strategy lab',    'Would a trading rule have beaten holding the stock?']
+    funds:      ['Fund houses',     'What the mutual funds disclosed holding.']
   };
   var PAGES = {
     advisors: ['Talk to an adviser', 'Chat with SEBI-registered advisers, free.', 'adv'],

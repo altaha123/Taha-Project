@@ -245,7 +245,7 @@ def test_frontend_step2_invariants():
     for needed in [
         "advisors_viewed", "advisor_chat_started", "broker_order_placed",
         "query_run", "query_ai_ask", "ideas_pillar", "score_explained",
-        "strategy_lab_run", "wealth_rebalance_run", "research_read",
+        "wealth_rebalance_run", "research_read",
     ]:
         assert needed in allowed, f"missing analytics event: {needed}"
 

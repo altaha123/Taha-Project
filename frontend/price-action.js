@@ -268,7 +268,7 @@
 
   // A #research/priceaction address can switch to the tab before this
   // deferred file has run, and then nobody called open(). Check once the
-  // page has settled, the way strategy-lab.js does.
+  // page has settled.
   function openIfShowing() {
     var v = $('view-priceaction');
     if (v && v.style.display === 'block' && !S.built) open();

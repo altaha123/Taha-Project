@@ -36,8 +36,7 @@ const GATED = [
   ['discover', 'special', 'Delivery trends'],
   ['research', 'lenses', 'Investor styles'],
   ['research', 'investors', 'Who owns what'],
-  ['research', 'funds', 'Fund houses'],
-  ['research', 'strategies', 'Strategy lab']
+  ['research', 'funds', 'Fund houses']
 ];
 
 /* Today's calls: one still in play (LIVECO) and one that has finished
@@ -168,7 +167,7 @@ function intraday() {
     // Signing out on this page closes the tool again, without a reload.
     await page.evaluate(() => window.AltahaAuth.signOut());
     await page.waitForFunction(() => document.documentElement.classList.contains('gate-out'));
-    assert.equal(await shown(page, '#view-strategies'), false, 'signing out hides the tool again');
+    assert.equal(await shown(page, '#view-funds'), false, 'signing out hides the tool again');
     assert.equal(await shown(page, '#altaha-gate'), true);
     await ctx.close();
   }

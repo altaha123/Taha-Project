@@ -29,7 +29,7 @@ and its own address, in exactly one door.
 | Door | The question it answers | What lives behind it |
 |---|---|---|
 | **Market** (`#discover`) | *What is happening today?* | A live overview — Nifty and the other indices, a three-month chart, FII/DII flows, every sector, the movers, headlines — then Alerts, Big trades, Order wins, Delivery trends, Results calendar, Filings & news, Options, IPOs (see below) and the Market board |
-| **Ideas** (`#research`) | *What should I look at?* | Stock picks for a week, a month, momentum and the long term — see [`research/IDEAS-STUDY.md`](research/IDEAS-STUDY.md) — then the Track record, the Screener, Investor styles (with the companies several styles agree on), the Forum ([`FORUM.md`](FORUM.md)), the Research Deck ([`RESEARCH-DECK.md`](RESEARCH-DECK.md)), Who owns what and Fund houses, Charts, Price action (setups on the live bars, see below), the Strategy lab ([`STRATEGY-LAB.md`](STRATEGY-LAB.md)) and Concalls |
+| **Ideas** (`#research`) | *What should I look at?* | Stock picks for a week, a month, momentum and the long term — see [`research/IDEAS-STUDY.md`](research/IDEAS-STUDY.md) — then the Track record, the Screener, Investor styles (with the companies several styles agree on), the Forum ([`FORUM.md`](FORUM.md)), the Research Deck ([`RESEARCH-DECK.md`](RESEARCH-DECK.md)), Who owns what and Fund houses, Charts, Price action (setups on the live bars, see below) and Concalls |
 | **Portfolio** (`#portfolio`) | *How am I doing, and what next?* | Your saved portfolio, the Watchlists, Your broker (connect Dhan or Zerodha, see funds, holdings and orders, and trade from any stock page — see [`BROKER.md`](BROKER.md)), the Portfolio review — see [`IC-REVIEW.md`](IC-REVIEW.md) — the Allocation plan ([`ALLOCATE-FLOW.md`](ALLOCATE-FLOW.md)), the Money planner (the month work becomes optional, and what moves it — see below), Advisors, and the Wealth desk for portfolio managers ([`WEALTH-DESK.md`](WEALTH-DESK.md)) |
 | **Me** | Account, settings and learning | Sign in, Altaha Pro (plans and pricing: ₹5,000 a quarter or ₹15,000 a year), appearance, the watchlist, How the score works, the Glossary, Post drafts |
 
@@ -453,40 +453,6 @@ Three things to know before changing it:
   advice at the top of this file.
 
 Tests: `backend/tests/test_price_action.py`.
-
----
-
-## Strategy lab — would a trading rule have beaten holding?
-
-`#research/strategies` (`backend/strategy_lab.py`, `/strategies`,
-`frontend/strategy-lab.js`). Pick any stock and eleven textbook rules run on
-its own daily history: golden cross, the 200-day filter, MACD, twelve-month
-momentum, RSI and Bollinger dips, a 20-day breakout, a trend with an ATR
-trailing exit, and two volatility-sized rules. Each is measured by the six
-numbers [quants.md](https://quants.md/) reports (return, CAGR, Sharpe,
-worst fall, win rate, profit factor) and set beside buying and holding the
-same stock.
-
-What it adds for an Indian investor:
-- **Costs:** 0.49% a round trip.
-- **Tax:** an after-tax CAGR at today's short- and long-term capital gains
-  rates.
-- **Risk-free rate:** Sharpe measured above 6%, not 2%.
-- **Consistency:** a two-halves check and every calendar year against
-  holding.
-- **A luck bar:** the Sharpe lead that the best of the few genuinely
-  different rules would show by chance.
-
-Rules decide at the close and fill at the next open; a test proves no rule
-sees a later bar. Parameters are textbook and never fitted to the stock. The
-report never says what a rule is doing today, because that would be a signal.
-The Chart pane on every stock page links straight in. On the stocks tried so
-far, no rule earned more than holding, and most had a shallower worst fall:
-a smoother ride, not a richer one.
-
-What quants.md is, what was taken from it, what was left out (bot building,
-shorts, intraday, parameter optimisation) and why:
-[`STRATEGY-LAB.md`](STRATEGY-LAB.md).
 
 ---
 

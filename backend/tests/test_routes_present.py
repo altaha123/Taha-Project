@@ -291,7 +291,6 @@ GET     /special/status
 GET     /stock/filings
 GET     /stock/news
 GET     /stock/peers
-GET     /strategies
 GET     /stream/quotes
 GET     /stream/status
 POST    /tracker/add
