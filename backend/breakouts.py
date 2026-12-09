@@ -320,19 +320,24 @@ SELECT = {
     "DAILY_TREND": _b("BOS_DAILY_TREND", True),
     "MA_WALL": _b("BOS_MA_WALL", True),
     "INDEX_VWAP": _b("BOS_INDEX_VWAP", True),
-    "WICK_MAX": _f("BOS_WICK_MAX", 0.45),
+    "WICK_MAX": _f("BOS_WICK_MAX", 0.35),
     "MOM5_MIN": _f("BOS_MOM5_MIN", 0.05),
     "MIN_BURST_CR": _f("BOS_MIN_BURST_CR", 0.4),
     "RSI_MIN": _f("BOS_RSI_MIN", 0.0),
     "RSI_MAX": _f("BOS_RSI_MAX", 100.0),
     "MIN_LEADER": _f("BOS_MIN_LEADER", 0.0),
     "MAX_DAY_MOVE": _f("BOS_MAX_DAY_MOVE", 0.0),
+    "MAX_DAY_ATR": _f("BOS_MAX_DAY_ATR", 1.5),    # block already-extended chases (>1.5x daily ATR)
+    "MIN_BREADTH": _f("BOS_MIN_BREADTH", 1.15),   # live NSE Adv/Dec floor for longs (when >=30 quotes)
+    "CHOP_SCORE_ADD": _i("BOS_CHOP_SCORE_ADD", 6),# tighter score bar during 11:30-13:00 IST chop
+    "T1_R": _f("BOS_T1_R", 0.8),                  # earlier half-book at 0.8R
+    "TRAIL_BE": _b("BOS_TRAIL_BE", True),         # auto-trail stop to cost after T1
     # Shared with Classic unless set on their own.
     "BUFFER_PCT": _opt_f("BOS_BUFFER_PCT"), "PACE_FLOOR": _opt_f("BOS_PACE_FLOOR"),
     "CHASE_MIN": _opt_f("BOS_CHASE_MIN"), "CHASE_PCT": _opt_f("BOS_CHASE_PCT"),
     "MIN_RISK": _opt_f("BOS_MIN_RISK"), "MAX_RISK": _opt_f("BOS_MAX_RISK"),
     "STOP_ATR": _opt_f("BOS_STOP_ATR"),
-    "RR": _opt_f("BOS_RR"), "ROOM_R": _opt_f("BOS_ROOM_R"),
+    "RR": _f("BOS_RR", 1.5), "ROOM_R": _opt_f("BOS_ROOM_R"),
     "SHORTS": _opt_b("BOS_SHORTS"),
 }
 
@@ -384,6 +389,8 @@ SWING = {
     "MAX_DAY_MOVE": _f("BOSW_MAX_DAY_MOVE", 6.5),
     "ALLOWED_KINDS": ("BASE", "HIGH52", "HIGH20"),
     "HOLD_DAYS": _i("BOSW_HOLD_DAYS", 15),
+    "BLOCK_LAGGING_MF": _b("BOSW_BLOCK_LAGGING_MF", True),
+    "MIN_DELIV_MULT": _f("BOSW_MIN_DELIV_MULT", 1.0),
     "BUFFER_PCT": _opt_f("BOSW_BUFFER_PCT"),
 }
 
@@ -955,7 +962,10 @@ def _cfg(name):
          "DAILY_TREND": DAILY_TREND, "MA_WALL": MA_WALL, "INDEX_VWAP": INDEX_VWAP,
          "WICK_MAX": WICK_MAX, "MOM5_MIN": MOM5_MIN, "MIN_BURST_CR": MIN_BURST_CR,
          "RSI_MIN": RSI_MIN, "RSI_MAX": RSI_MAX, "MIN_LEADER": MIN_LEADER,
-         "MAX_DAY_MOVE": MAX_DAY_MOVE, "ALLOWED_KINDS": None, "HOLD_DAYS": 0,
+         "MAX_DAY_MOVE": MAX_DAY_MOVE, "MAX_DAY_ATR": 0.0, "MIN_BREADTH": 0.0,
+         "CHOP_SCORE_ADD": 0, "T1_R": 1.0, "TRAIL_BE": False,
+         "BLOCK_LAGGING_MF": False, "MIN_DELIV_MULT": 0.0,
+         "ALLOWED_KINDS": None, "HOLD_DAYS": 0,
          "MAX_DAY": MAX_DAY, "SLOT_OPEN": SLOT_OPEN, "SLOT_MID": SLOT_MID, "SLOT_PM": SLOT_PM,
          "MID_FROM": SELECT.get("MID_FROM") or 60, "PM_FROM": SELECT.get("PM_FROM") or 195,
          "MAX_PER_PASS": MAX_PER_PASS, "MAX_PER_SECTOR": MAX_PER_SECTOR,
@@ -1741,6 +1751,19 @@ def _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active,
     prof = _prof_xy(today) if any(c["USE_PROFILE"] for c in active) else {}
     mflow = _mflow_map()
     deliv = _deliv_map()
+    # Live NSE Advance/Decline breadth across the active quote snapshot.
+    adv = dec = 0
+    for _s, _lv in feed["levels"].items():
+        _q = snap.get(_s)
+        _pc = float(_lv.get("pc") or 0)
+        _px = _num(_q, "ltp") if _q else 0.0
+        if _px > 0 and _pc > 0:
+            if _px > _pc:
+                adv += 1
+            elif _px < _pc:
+                dec += 1
+    breadth_n = adv + dec
+    breadth_ratio = round(adv / max(dec, 1), 2) if breadth_n >= 30 else None
     order = list(feed["levels"].keys())
     lanes = []
     for c in active:
@@ -1788,6 +1811,7 @@ def _pass(d, feed, snap, now, mso, i, t, t_now, index_pct, fired, log, active,
                  "mf": mflow.get(sec.strip().lower()) if sec else None,
                  "deliv_pct": dlv.get("pct"), "deliv_mult": dlv.get("mult"),
                  "index_vwap_pct": index_vwap_pct,
+                 "breadth_ratio": breadth_ratio,
                  "bq": _num(q, "buy_qty"), "sq": _num(q, "sell_qty"),
                  "p_pace": None, "p_surge": None}
             xy = prof.get(sym)
@@ -2022,10 +2046,24 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     idx_vwap = f.get("index_vwap_pct")
     if c.get("INDEX_VWAP") and idx_vwap is not None and sign * idx_vwap < -0.15:
         return wait("index_vwap", f"index is {idx_vwap:+.2f}% vs its day's average, against it")
-    # SECTOR
+    # LIVE MARKET BREADTH (Advance/Decline across the quote universe)
+    br = f.get("breadth_ratio")
+    min_br = c.get("MIN_BREADTH", 0.0)
+    if min_br > 0 and br is not None:
+        if sign > 0 and br < min_br:
+            return wait("breadth", f"market breadth {br:.2f} A/D is weak, needs {min_br:.2f}+")
+        if sign < 0 and br > max(1.25, min_br):
+            return wait("breadth", f"market breadth {br:.2f} A/D is strong, against a short")
+    # SECTOR & SWING INSTITUTIONAL CONFIRMATION (Money Flow + Delivery)
     sp = f["sector_pct"]
     if c["SECTOR_AGAINST"] > 0 and sp is not None and sign * sp < -c["SECTOR_AGAINST"]:
         return wait("sector", f"{sector_short(f['sector'])} stocks are {sp:+.1f}% today, against it")
+    if is_swing and sign > 0:
+        if c.get("BLOCK_LAGGING_MF") and f.get("mf") == "Lagging":
+            return wait("mflow", f"{sector_short(f['sector'])} is lagging on Money Flow")
+        dm = f.get("deliv_mult")
+        if c.get("MIN_DELIV_MULT", 0.0) > 0 and dm is not None and dm < c["MIN_DELIV_MULT"]:
+            return wait("delivery", f"prior delivery {dm:.1f}x normal, needs {c['MIN_DELIV_MULT']:g}x+")
     # DAILY TREND (20-EMA / 50-DMA / 200-DMA)
     trend = lv.get("trend")
     dt_rule = c.get("DAILY_TREND")
@@ -2063,10 +2101,12 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
             if pullback > c["WICK_MAX"]:
                 return wait("wick", f"pulled back {pullback:.2f}% from its 15-min "
                                     f"{'high' if sign > 0 else 'low'}")
-    # NOT SPENT
+    # NOT SPENT — block over-extended intraday chases (> MAX_DAY_ATR * daily ATR)
     day_cap = c["MAX_DAY_MOVE"] if c.get("MAX_DAY_MOVE", 0.0) > 0 else max(2.5 * atr, 3.0)
+    if c.get("MAX_DAY_ATR", 0.0) > 0 and atr > 0:
+        day_cap = min(day_cap, max(c["MAX_DAY_ATR"] * atr, 2.2))
     if abs(move) > day_cap:
-        return wait("spent", f"already {move:+.1f}% on the day")
+        return wait("spent", f"already {move:+.1f}% on the day (cap {day_cap:.1f}%)")
     # RISK
     if is_swing:
         max_risk = c["MAX_RISK"]
@@ -2173,8 +2213,11 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     if extra_pts:
         score = score + extra_pts
     score = int(round(max(0.0, min(score, 100))))
-    if score < c["MIN_SCORE"]:
-        return wait("score", f"score {score}, needs {c['MIN_SCORE']}", score=score,
+    need_score = c["MIN_SCORE"]
+    if c.get("CHOP_SCORE_ADD", 0) > 0 and 135 <= mso <= 225:
+        need_score = min(95, need_score + int(c["CHOP_SCORE_ADD"]))
+    if score < need_score:
+        return wait("score", f"score {score}, needs {need_score}", score=score,
                     rvol=round(vol_x, 1))
     # HELD — the break has to still be there on the next pass.
     if passes < c["CONFIRM_PASSES"]:
@@ -2245,8 +2288,11 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         "rvol": round(vol_x, 1), "day_rvol": round(pace, 1),
         "range_pos": round(f["rpos"], 2), "vwap": round(vwap, 2) if vwap else None,
         "entry": round(px, 2), "stop": round(stop, 2),
-        "t1": round(px + sign * risk, 2), "target": round(px + sign * c["RR"] * risk, 2),
+        "t1": round(px + sign * c.get("T1_R", 1.0) * risk, 2),
+        "target": round(px + sign * c["RR"] * risk, 2),
         "rr": round(c["RR"], 1), "risk_pct": round(risk_pct, 2),
+        "trail_be": bool(c.get("TRAIL_BE")),
+        "market_breadth": f.get("breadth_ratio"),
         "move_pct": round(move, 2), "score": score, "regime": index_pct,
         "sector": lv.get("sector"), "why": why,
         "outcome": None, "closed_at": None,

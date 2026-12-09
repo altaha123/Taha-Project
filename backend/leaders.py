@@ -321,6 +321,8 @@ RESULTS = {
     "quality_gate": True,              # the result must be real growth (below)
     "rev_min": 8.0,                    # sales growth on a year ago, %
     "other_income_max": 35.0,          # other income as a % of profit before tax
+    "opm_yoy_floor": -1.5,             # reject operating margin collapse (>1.5 pp YoY)
+    "opm_expand_bonus": 0.05,          # bonus on growth when operating margin expanded YoY
     "exceptional_max": 0.30,           # an exceptional gain as a share of profit before tax
     "chase_max": 0.18,                 # a result-day rise past this is not chased
     "floor": "sma200_85",              # None | "sma200_85" (within 15% of the 200-day) | "sma50"
@@ -2051,6 +2053,11 @@ def _result_quality(q, cfg):
         if oi is not None and oi > cfg["other_income_max"]:
             return (f"Other income was {_vs(oi, cfg['other_income_max'])}% of profit before tax: not the "
                     "business's own earnings.")
+        opm_chg = _fig(q, "opm_yoy_chg")
+        opm_floor = cfg.get("opm_yoy_floor")
+        if opm_chg is not None and opm_floor is not None and opm_chg < opm_floor:
+            return (f"Operating margin compressed {opm_chg:+.1f} pts on a year ago "
+                    f"(floor {opm_floor:+.1f} pts).")
     exc, pbt = _fig(q, "exceptional_cr"), _fig(q, "pbt_cr")
     if exc is not None and pbt and pbt > 0 and exc > cfg["exceptional_max"] * pbt:
         return (f"An exceptional gain made up {_vs(exc / pbt * 100, cfg['exceptional_max'] * 100)}% of profit "
@@ -2098,6 +2105,9 @@ def _results_list(events, reaction, snapshot):
         faster = rev is not None and prev is not None and rev > prev
         if growth is not None and faster:
             growth = min(1.0, growth + cfg["accel_bonus"])
+        opm_chg = None if (q or {}).get("is_financial") else _fig(q, "opm_yoy_chg")
+        if growth is not None and opm_chg is not None and opm_chg > 0 and cfg.get("opm_expand_bonus"):
+            growth = min(1.0, growth + cfg["opm_expand_bonus"])
         values = {"reaction": reaction.get(s), "volume": pct["volume"].get(s), "growth": growth}
         vol_x, day = _finite(ev.get("vol_x")), _short_day(ev["session"])
         details = {

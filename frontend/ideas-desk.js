@@ -532,6 +532,7 @@
         '</div>' +
         HERO_ART +
       '</header>' +
+      '<div id="idk-regime"></div>' +
       '<div id="idk-spot"></div>' +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
@@ -600,6 +601,48 @@
   function paintSpot() {
     var box = $('idk-spot');
     if (box) box.innerHTML = spotHTML();
+  }
+
+  /* ── Market Regime Traffic Light Banner ───────────────────────────────── */
+  function regimeHTML(r) {
+    if (!r || (!finite(r.pct_vs_50dma) && !r.traffic_light)) return '';
+    var p50 = finite(r.pct_vs_50dma) ? Number(r.pct_vs_50dma) : null;
+    var p200 = finite(r.pct_vs_200dma) ? Number(r.pct_vs_200dma) : null;
+    var light = r.traffic_light;
+    if (!light) {
+      if (p50 !== null && p50 >= 0 && (p200 === null || p200 >= 0)) light = 'green';
+      else if ((p200 !== null && p200 < 0) || (p50 !== null && p50 < -3)) light = 'red';
+      else light = 'amber';
+    }
+    var lbl = r.traffic_label || (light === 'green' ? 'Risk-On · Full Conviction'
+      : (light === 'red' ? 'Defensive · Capital Preservation' : 'Selective · Half Size'));
+    var note = r.sizing_note || r.label || '';
+    var pills = [];
+    if (p50 !== null) pills.push('Nifty ' + signed(p50, 1) + ' vs 50-DMA');
+    if (p200 !== null) pills.push(signed(p200, 1) + ' vs 200-DMA');
+    if (finite(r.change_5d_pct)) pills.push('5d ' + signed(Number(r.change_5d_pct), 1));
+    return '<div class="idk-regime is-' + esc(light) + '" role="status" aria-label="Market regime">' +
+      '<span class="idk-tl" aria-hidden="true">' +
+        '<i class="tl-r' + (light === 'red' ? ' on' : '') + '"></i>' +
+        '<i class="tl-a' + (light === 'amber' ? ' on' : '') + '"></i>' +
+        '<i class="tl-g' + (light === 'green' ? ' on' : '') + '"></i>' +
+      '</span>' +
+      '<div class="idk-reg-copy">' +
+        '<div class="idk-reg-top">' +
+          '<span class="idk-reg-k">Market Regime</span>' +
+          '<b class="idk-reg-v">' + esc(lbl) + '</b>' +
+        '</div>' +
+        (note ? '<p class="idk-reg-n">' + esc(note) + '</p>' : '') +
+      '</div>' +
+      (pills.length
+        ? '<div class="idk-reg-pills">' + pills.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>'
+        : '') +
+    '</div>';
+  }
+  function paintRegime(r) {
+    if (r) S.regime = r;
+    var box = $('idk-regime');
+    if (box && S.regime) box.innerHTML = regimeHTML(S.regime);
   }
 
   function toolsHTML() {
@@ -1330,6 +1373,7 @@
     P.load(key, !!fresh).then(function (d) {
       S.lists[key] = d || false;
       if (!d) S.asked[key] = false;
+      if (d && d.regime) paintRegime(d.regime);
       paintDoors();
       var p = pillar(S.pillar);
       if (p.lists.indexOf(key) >= 0) {

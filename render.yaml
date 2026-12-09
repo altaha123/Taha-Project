@@ -113,7 +113,7 @@ services:
       - key: MONEYFLOW_WEIGHTS     # the Sector Money Flow Score's three parts.
         value: "fpi=40,rs=35,breadth=25"   # A value that cannot be read is ignored whole.
       - key: IDEAS_MONEYFLOW_CAPS  # "on": a sector in the top quarter on money
-        value: "off"               # flow may give 5 names to an Ideas list, the
+        value: "on"                # flow may give 5 names to an Ideas list, the
                                    # bottom quarter 2. Off: every sector gives 4,
                                    # as before. No weight changes either way.
       - key: MONEYFLOW_TELEGRAM    # "off" silences the message sent when a sector

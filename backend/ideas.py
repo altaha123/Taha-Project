@@ -381,9 +381,24 @@ def market_regime():
                     stance = "Hostile"
                     label = ("Index well below its 50-day average. Breakouts fail at a much higher "
                              "rate in this regime; short-term ideas are suppressed.")
+                if pct >= 0 and (ma200 is None or ma200 >= 0):
+                    t_light = "green"
+                    t_label = "Risk-On · Full Conviction"
+                    t_note = "Nifty is above its 50- and 200-day averages — normal position sizing."
+                elif (ma200 is not None and ma200 < 0) or pct < -3:
+                    t_light = "red"
+                    t_label = "Defensive · Capital Preservation"
+                    t_note = "Nifty is below its 200-day average or extended down — keep size small and stay selective."
+                else:
+                    t_light = "amber"
+                    t_label = "Selective · Half Size"
+                    t_note = "Nifty is below its 50-day average while holding the 200-day — prefer high-conviction setups at reduced size."
                 out = {
                     "ok": pct >= 0,
                     "stance": stance,
+                    "traffic_light": t_light,
+                    "traffic_label": t_label,
+                    "sizing_note": t_note,
                     "pct_vs_50dma": round(pct, 2),
                     "pct_vs_200dma": round(ma200, 2) if ma200 is not None else None,
                     "change_5d_pct": round(chg5, 2) if chg5 is not None else None,
