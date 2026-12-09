@@ -327,9 +327,9 @@ SELECT = {
     "RSI_MAX": _f("BOS_RSI_MAX", 100.0),
     "MIN_LEADER": _f("BOS_MIN_LEADER", 0.0),
     "MAX_DAY_MOVE": _f("BOS_MAX_DAY_MOVE", 0.0),
-    "MAX_DAY_ATR": _f("BOS_MAX_DAY_ATR", 1.5),    # block already-extended chases (>1.5x daily ATR)
+    "MAX_DAY_ATR": _f("BOS_MAX_DAY_ATR", 2.0),    # block climax chases (>2.0x daily ATR, tighter than Classic's 2.5x)
     "MIN_BREADTH": _f("BOS_MIN_BREADTH", 1.15),   # live NSE Adv/Dec floor for longs (when >=30 quotes)
-    "CHOP_SCORE_ADD": _i("BOS_CHOP_SCORE_ADD", 6),# tighter score bar during 11:30-13:00 IST chop
+    "CHOP_SCORE_ADD": _i("BOS_CHOP_SCORE_ADD", 4),# tighter score bar during 11:45-12:20 IST lunch lull
     "T1_R": _f("BOS_T1_R", 0.8),                  # earlier half-book at 0.8R
     "TRAIL_BE": _b("BOS_TRAIL_BE", True),         # auto-trail stop to cost after T1
     # Shared with Classic unless set on their own.
@@ -2104,7 +2104,7 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     # NOT SPENT — block over-extended intraday chases (> MAX_DAY_ATR * daily ATR)
     day_cap = c["MAX_DAY_MOVE"] if c.get("MAX_DAY_MOVE", 0.0) > 0 else max(2.5 * atr, 3.0)
     if c.get("MAX_DAY_ATR", 0.0) > 0 and atr > 0:
-        day_cap = min(day_cap, max(c["MAX_DAY_ATR"] * atr, 2.2))
+        day_cap = min(day_cap, max(c["MAX_DAY_ATR"] * atr, 4.0))
     if abs(move) > day_cap:
         return wait("spent", f"already {move:+.1f}% on the day (cap {day_cap:.1f}%)")
     # RISK
@@ -2214,7 +2214,7 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         score = score + extra_pts
     score = int(round(max(0.0, min(score, 100))))
     need_score = c["MIN_SCORE"]
-    if c.get("CHOP_SCORE_ADD", 0) > 0 and 135 <= mso <= 225:
+    if c.get("CHOP_SCORE_ADD", 0) > 0 and 150 <= mso <= 185:
         need_score = min(95, need_score + int(c["CHOP_SCORE_ADD"]))
     if score < need_score:
         return wait("score", f"score {score}, needs {need_score}", score=score,

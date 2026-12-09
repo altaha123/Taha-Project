@@ -321,7 +321,7 @@ RESULTS = {
     "quality_gate": True,              # the result must be real growth (below)
     "rev_min": 8.0,                    # sales growth on a year ago, %
     "other_income_max": 35.0,          # other income as a % of profit before tax
-    "opm_yoy_floor": -1.5,             # reject operating margin collapse (>1.5 pp YoY)
+    "opm_yoy_floor": -3.0,             # reject operating margin collapse (>3.0 pp YoY)
     "opm_expand_bonus": 0.05,          # bonus on growth when operating margin expanded YoY
     "exceptional_max": 0.30,           # an exceptional gain as a share of profit before tax
     "chase_max": 0.18,                 # a result-day rise past this is not chased
