@@ -180,21 +180,6 @@
         <div class="lvls" id="levels"></div>
       </section>
 
-      <!-- Into the Strategy lab with this stock filled in (strategy-lab.js). -->
-      <a class="stk-lab-link" id="stk-lab-link" href="./?go=strategies">
-        <b>Would a trading rule have beaten holding it?</b>
-        <span>Test eleven rules on its own history ›</span>
-      </a>
-      <script>
-        (function () {
-          try {
-            var t = window.AltahaPageTicker ? window.AltahaPageTicker()
-              : (new URLSearchParams(location.search).get('ticker') || '').trim();
-            if (t) document.getElementById('stk-lab-link').href =
-              './?go=strategies&lab=' + encodeURIComponent(t);
-          } catch (e) {}
-        })();
-      </script>
     </div>
 
     <!-- ══ Score ═══════════════════════════════════════════════════════════

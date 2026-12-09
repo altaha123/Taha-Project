@@ -14,7 +14,6 @@ on:
       - 'backend/wow_orders.py'
       - 'backend/concalls.py'
       - 'backend/filings_text.py'
-      - 'backend/strategy_lab.py'
       - 'backend/money_flow*.py'
       - 'backend/tests/make_money_flow_fixture.py'
       - 'backend/wealth*.py'
@@ -98,7 +97,7 @@ jobs:
       - name: Verify the member tools ask for sign-in and open once signed in
         if: always()
         # Alerts, Big trades, Delivery trends, Investor styles, Who owns what,
-        # Fund houses, the Strategy lab, the adviser page and the wealth desk
+        # Fund houses, the adviser page and the wealth desk
         # show a sign-in card signed out, come back to the same tool after
         # sign-in, and stay open signed in. Ungated tools stay open.
         env:
@@ -197,19 +196,6 @@ jobs:
         with:
           name: chart-story-verification
           path: test-results/chart-story
-      - name: Verify the Strategy lab sorts, compares, sizes and fits a phone
-        if: always()
-        # A table sorted on the wrong column, a compare tick that draws no
-        # line, a calculator printing NaN, a chart spilling past a phone's
-        # edge. None of them throws. The fixture is the real report shape.
-        env:
-          NODE_PATH: /tmp/portfolio-browser/node_modules
-        run: node frontend/tests/strategy-lab-browser.cjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: strategy-lab-verification
-          path: test-results/strategy-lab
       - name: Verify the Wealth desk sends what each form says, keeps a client's view read-only and fits a phone
         if: always()
         # A buy that loses its link to the call, a fee what-if that disagrees

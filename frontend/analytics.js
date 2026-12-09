@@ -101,11 +101,10 @@
     watchlist_changed:     ['ticker', 'action', 'size', 'list'],
     watchlist_game_pick:   ['size'],
 
-    // Screener, Ideas desk & Strategy lab usage. Never raw query text.
+    // Screener & Ideas desk usage. Never raw query text.
     query_run:             ['length'],
     query_ai_ask:          ['length'],
     ideas_pillar:          ['pillar'],
-    strategy_lab_run:      ['years'],
 
     // The funnel that decides whether any of this becomes a business: how
     // many people ask for a link, and how many of those links get used.

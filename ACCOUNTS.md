@@ -9,7 +9,7 @@ stock pages, charts, the portfolio tools. A set of **member tools** asks for
 sign-in first (`frontend/gate.js`):
 
 - Market › Alerts, Big trades, Delivery trends
-- Ideas › Investor styles, Who owns what, Fund houses, Strategy lab
+- Ideas › Investor styles, Who owns what, Fund houses
 - Talk to an adviser (`advisors.html`) and the Wealth desk (`wealth.html`)
 
 Opened signed out — from the menu, a door card, the search palette or a

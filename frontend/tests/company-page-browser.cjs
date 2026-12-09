@@ -156,7 +156,6 @@ const fits = page => page.evaluate(() => document.documentElement.scrollWidth <=
                        ['NSE: ACME', 'Chemicals', 'Specialty Chemicals']);
       assert.equal(await t.page.locator('#tags a.stk-tag').getAttribute('href'), '/sector-chemicals');
       assert.equal(await t.page.locator('.stk-live-off').count(), 0);
-      assert.match(await t.page.locator('#stk-lab-link').getAttribute('href'), /lab=ACME/);
       assert.equal(await t.page.locator('.stk-id .ux-save, .stk-id button').count() >= 1, true,
                    'experience.js did not add the Save button');
       // The section stays, under the panes and above the disclaimer.

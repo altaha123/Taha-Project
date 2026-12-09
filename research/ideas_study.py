@@ -788,7 +788,7 @@ LISTS_NOTE = ("month, results and long are the three fundamental lists of Decemb
               "each list's lab). The setup lists are the engine's own replay too (ideas_study.py --setups). "
               "This week and momentum, which they replaced, are under retired as last measured.")
 # Brokerage, STT, exchange charges, stamp duty, GST and a little slippage for
-# one buy and one sell of a delivery trade: the figure the Strategy lab uses.
+# one buy and one sell of a delivery trade.
 ROUND_TRIP_COST_PCT = 0.49
 
 
