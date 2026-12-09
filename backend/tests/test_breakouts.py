@@ -325,11 +325,14 @@ def test_what_ships_is_what_the_replay_chose():
     assert (s["START_MIN"], s["END_MIN"], s["CONFIRM_PASSES"], s["CONFIRM_MIN_GAP_SEC"]) == (15, 285, 2, 60.0)
     assert (s["MAX_DAY"], s["SLOT_OPEN"], s["SLOT_MID"], s["SLOT_PM"]) == (6, 2, 2, 2)
     assert s["DAILY_TREND"] and s["MA_WALL"] and s["INDEX_VWAP"]
-    assert s["WICK_MAX"] == 0.45 and s["MOM5_MIN"] == 0.05 and s["MIN_BURST_CR"] == 0.4
+    assert s["WICK_MAX"] == 0.35 and s["MOM5_MIN"] == 0.05 and s["MIN_BURST_CR"] == 0.4
+    assert s["RR"] == 1.5 and s["T1_R"] == 0.8 and s["TRAIL_BE"] is True
+    assert s["MAX_DAY_ATR"] == 2.0 and s["MIN_BREADTH"] == 1.15
     # New 📈 Swing lane: positional 5–15d structural breakouts only.
     sw = fresh._cfg("swing")
     assert sw["ALLOWED_KINDS"] == ("BASE", "HIGH52", "HIGH20")
     assert sw["DAILY_TREND"] == "strict" and sw["MA_WALL"] and not sw["SHORTS"]
+    assert sw["BLOCK_LAGGING_MF"] is True and sw["MIN_DELIV_MULT"] == 1.0
     assert (sw["MIN_RISK"], sw["MAX_RISK"], sw["STOP_ATR"], sw["RR"], sw["HOLD_DAYS"]) == (2.5, 6.5, 1.0, 2.5, 15)
 
 

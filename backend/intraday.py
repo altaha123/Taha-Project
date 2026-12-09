@@ -1060,16 +1060,19 @@ def _track_live(snap, now=None):
                     a["t1_hit"] = False
                 if not a["t1_hit"] and sign * (px - t1) >= 0:
                     a["t1_hit"], a["t1_time"] = True, hhmm
+                    if a.get("trail_be") or _engine(a) == "select":
+                        a["trailed_be"] = True
                     events.append("t1")
             out = exit_ = None
+            eff_stop = entry if (a.get("trailed_be") and a.get("t1_hit")) else stop
             if swing:
                 # Multi-day positional call: do not stop on intraday wicks or
                 # square off at 3:15 pm. Only close live if target fills.
                 if sign * (px - target) >= 0:
                     out, exit_ = "TARGET", target
             else:
-                if sign * (px - stop) <= 0:
-                    out, exit_ = "STOP", stop
+                if sign * (px - eff_stop) <= 0:
+                    out, exit_ = "STOP", eff_stop
                 elif sign * (px - target) >= 0:
                     out, exit_ = "TARGET", target
                 elif closing:
