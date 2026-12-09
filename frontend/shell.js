@@ -277,8 +277,6 @@
           tip: 'How great investors pick, and where they agree', kw: 'lenses philosophy coffee can moat qglp convergence agree several styles' },
         /* Setups on the latest candle, read from the live bars: the one tool
            behind this door that changes during the session. */
-        { tab: 'priceaction', g: 'find', label: 'Price action', icon: 'pulse', hint: 'Stocks at support or resistance right now, and what the candle there says',
-          tip: 'Setups forming on the live bars', kw: 'price action setup setups pullback breakout false break retest support resistance hammer engulfing candle candlestick trigger live bars rayner swing trade buildup' },
         { href: 'forum.html', g: 'talk', label: 'Forum', icon: 'users', hint: 'Discuss stocks and the market with other investors',
           tip: 'Discuss stocks with other investors', kw: 'forum discussion discuss community talk chat ask question questions members opinion thread threads stock discussion' },
         /* The Research Deck: the owner's own articles, photos and charts, each

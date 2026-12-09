@@ -344,3 +344,29 @@ def test_the_route_answers_without_a_feed():
     import main
     out = main.price_action_board()
     assert out["state"] == "empty" and out["building"] is False and out["method"]
+
+
+def test_timing_for_returns_enter_now_exit_warn_and_stretched_levels():
+    # Bullish hammer pullback with 1.8x volume -> enter_now + spark_ohlc + exact stop/target
+    bull_ctx = stored(UP, [SUPPORT, CEILING])
+    bull_ctx["avg_vol"] = 100000
+    bull_ctx["last_vol"] = 180000
+    # Stretched stock far above support (no setup firing today) -> stretched + protective stop
+    far_bars = bars(list(np.linspace(110, 148, 35)))
+    far_ctx = stored(far_bars, [zone(120, 122), zone(175, 178)])
+    pa.ingest({"BULL": bull_ctx, "FAR": far_ctx}, force=True)
+    pa.note_quotes({"BULL": dict(quote(HAMMER), volume=195000)}, now=at(15, 29))
+
+    out = pa.timing_for(["BULL", "FAR"], now=at(16, 0))
+    assert out["BULL"]["state"] == "enter_now"
+    assert out["BULL"]["tone"] == "good"
+    assert out["BULL"]["stop"] == pytest.approx(117.0)
+    assert out["BULL"]["target"] == pytest.approx(134.0)
+    assert out["BULL"]["rel_vol"] == pytest.approx(1.95)
+    assert len(out["BULL"]["spark_ohlc"]) == 18
+
+    assert out["FAR"]["state"] == "stretched"
+    assert out["FAR"]["tone"] == "warn"
+    assert out["FAR"]["support"] == [120.0, 122.0]
+    assert out["FAR"]["stop"] == pytest.approx(118.0)
+    assert len(out["FAR"]["spark_ohlc"]) == 18

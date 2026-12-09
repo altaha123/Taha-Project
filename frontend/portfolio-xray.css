@@ -342,7 +342,7 @@
 .px-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--sp-2);
+  gap: 6px;
   margin-top: var(--sp-5);
   padding-top: var(--sp-4);
   border-top: 1px solid var(--border);
@@ -350,9 +350,9 @@
 .px-tab {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
-  min-height: 36px;
-  padding: 0 var(--sp-3);
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 11px;
   border-radius: var(--r-pill);
   border: 1px solid var(--border);
   background: var(--surface-raised);
@@ -630,6 +630,35 @@
 .px-tbl td a:hover { text-decoration: underline; }
 .px-empty { margin: 0; font-size: var(--fs-small); color: var(--text-muted); }
 .px-note { margin: var(--sp-3) 0 0; font-size: var(--fs-small); color: var(--text-secondary); }
+
+/* ── Price Action Chart Alert Ribbon & Expanded Rows ─────────────────────── */
+.px-pa-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--r-control);
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--fs-small);
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease-soft), box-shadow var(--t-fast) var(--ease);
+}
+.px-pa-alert:hover { transform: translateY(-1px); box-shadow: var(--shadow-raised); }
+.px-pa-alert.is-bad { background: var(--loss-bg); border-color: color-mix(in srgb, var(--loss) 35%, var(--border)); }
+.px-pa-alert.is-bad b, .px-pa-alert.is-bad em { color: var(--loss); }
+.px-pa-alert.is-good { background: var(--gain-bg); border-color: color-mix(in srgb, var(--gain) 35%, var(--border)); }
+.px-pa-alert.is-good b, .px-pa-alert.is-good em { color: var(--gain); }
+.px-pa-alert em { font-style: normal; font-weight: 600; white-space: nowrap; }
+.px-pa-stack { display: flex; flex-direction: column; gap: var(--sp-3); margin-bottom: var(--sp-4); }
+.px-pa-exp td { background: var(--surface-raised); padding: var(--sp-3); }
 
 @media (max-width: 700px) {
   .px-card { padding: var(--sp-4); }

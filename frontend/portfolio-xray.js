@@ -42,13 +42,14 @@
   var ST = {
     report: null,
     opts: {},
-    tab: 'plan',           // plan | whatif | stress | tax | xray
+    tab: 'plan',           // plan | timing | whatif | stress | tax | xray
     simOn: {},             // symbol -> bool (toggled actions in What-If)
     cashIn: 100000,        // Fresh cash to deploy (INR)
     cashMode: 'both',      // existing | both
     scenarioId: 'sharp_correction',
     sliders: {},           // sector -> custom shock %
     shareOpen: false,
+    timingOpen: '',        // expanded symbol in Entry & Exit table
     key: ''
   };
 
@@ -85,13 +86,34 @@
       '</div>';
     }).join('');
 
+    var tr = x.timing_radar || {};
+    var trCnt = tr.counts || {};
+    var exitN = trCnt.exit_warnings || 0;
+    var buyN = trCnt.buy_zones || 0;
+    var timingBadge = exitN ? (exitN + ' alert' + (exitN === 1 ? '' : 's'))
+      : (buyN ? (buyN + ' buy zone' + (buyN === 1 ? '' : 's')) : (trCnt.covered ? (trCnt.covered + ' charted') : 'Levels'));
+
     var tabs = [
       ['plan',   'Action Plan',      movesN ? movesN + ' moves' : 'Ready'],
+      ['timing', 'Entry & Exit',     timingBadge],
       ['whatif', 'What-If & Cash',   'Simulator'],
       ['stress', 'Crash Stress Lab', '5 shocks'],
       ['tax',    'India Tax Clock',  taxOpp >= 500 ? inrShort(taxOpp) : (clockN ? clockN + ' clocks' : 'Audit')],
       ['xray',   'MF & Earnings',    finite(x.mf_backed_pct) ? Math.round(x.mf_backed_pct) + '% MF' : 'X-Ray']
     ];
+
+    var alertRibbon = '';
+    if (exitN > 0) {
+      var wSyms = (tr.exit_warnings || []).slice(0, 3).map(function (w) { return w.symbol; }).join(', ');
+      alertRibbon = '<button type="button" class="px-pa-alert is-bad" data-px-tab="timing">' +
+        '<span><b>Chart Risk Alert:</b> ' + exitN + ' holding' + (exitN === 1 ? '' : 's') + ' (' + esc(wSyms) + ') showing bearish Price Action or downtrend — review trailing stops &amp; support levels</span>' +
+        '<em>Open Entry &amp; Exit →</em></button>';
+    } else if (buyN > 0) {
+      var bSyms = (tr.buy_zones || []).slice(0, 3).map(function (w) { return w.symbol; }).join(', ');
+      alertRibbon = '<button type="button" class="px-pa-alert is-good" data-px-tab="timing">' +
+        '<span><b>Chart Buy Zones Active:</b> ' + buyN + ' holding' + (buyN === 1 ? '' : 's') + ' (' + esc(bSyms) + ') sitting at support or breakout trigger with exact Entry, Stop &amp; Target</span>' +
+        '<em>View Levels →</em></button>';
+    }
 
     return '<div class="px-card px-head">' +
       '<div class="px-hero">' +
@@ -111,6 +133,7 @@
           '<div class="px-pillars">' + pillars + '</div>' +
         '</div>' +
       '</div>' +
+      alertRibbon +
       (ST.shareOpen ? shareCardHTML(x) : '') +
       '<div class="px-tabs" role="tablist" aria-label="Portfolio X-Ray interactive tools">' +
         tabs.map(function (t) {
@@ -586,6 +609,72 @@
     '</div>';
   }
 
+  /* ── 5b. Price Action Entry, Stop-Loss & Exit Levels Radar ─────────────── */
+
+  function timingHTML(d) {
+    var x = d.xray || {};
+    var rows = x.holdings || [];
+    var tr = x.timing_radar || {};
+    var cnt = tr.counts || {};
+    var exits = tr.exit_warnings || [];
+    var buys = tr.buy_zones || [];
+    var T = root.AltahaTiming;
+
+    function ticketBlock(list, heading, sizer) {
+      if (!list.length) return '';
+      return '<div class="px-pa-stack">' + list.slice(0, 4).map(function (it) {
+        var hdr = it.symbol + ' (' + pct(it.weight_pct) + ' of book · ' + (finite(it.pnl_pct) ? signedPct(it.pnl_pct) + ' P&L' : 'held') + ') · ' + heading;
+        return T ? T.ticket(it.timing, { heading: hdr, sizer: sizer }) : '';
+      }).join('') + '</div>';
+    }
+
+    var tableRows = rows.map(function (r) {
+      var tm = r.timing;
+      var open = ST.timingOpen === r.symbol;
+      var pill = tm && T ? T.pill(tm, { compact: true }) : '<span class="px-mute">Chart syncing</span>';
+      var sup = tm && tm.support ? (inr(tm.support[0]) + '–' + inr(tm.support[1])) : '—';
+      var res = tm && tm.resistance ? (inr(tm.resistance[0]) + '–' + inr(tm.resistance[1])) : 'Open highs';
+      var stp = tm && finite(tm.stop) ? inr(tm.stop) : '—';
+      var rsk = tm && finite(tm.risk_pct) ? ('−' + Number(tm.risk_pct).toFixed(1) + '%') : '';
+      var btn = tm && tm.available
+        ? '<button type="button" class="px-btn sm' + (open ? ' on' : '') + '" data-px-chart="' + esc(r.symbol) + '">' + (open ? 'Hide chart' : 'Chart ▾') + '</button>'
+        : '<span class="px-mute">—</span>';
+      var mainRow = '<tr>' +
+        '<td><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" target="_blank" rel="noopener"><b>' + esc(r.symbol) + '</b></a><small>' + pct(r.weight_pct) + ' weight</small></td>' +
+        '<td>' + pill + '</td>' +
+        '<td class="num">' + esc(sup) + '</td>' +
+        '<td class="num">' + esc(res) + '</td>' +
+        '<td class="num dn"><b>' + esc(stp) + '</b>' + (rsk ? '<small>' + esc(rsk) + '</small>' : '') + '</td>' +
+        '<td class="num">' + btn + '</td>' +
+      '</tr>';
+      var expRow = (open && tm && T)
+        ? '<tr class="px-pa-exp"><td colspan="6">' + T.ticket(tm, { heading: r.symbol + ' · Support, Resistance, Trailing Stop & Entry Timing', sizer: tm.side !== 'bearish' }) + '</td></tr>'
+        : '';
+      return mainRow + expRow;
+    }).join('');
+
+    return '<div class="px-panel">' +
+      '<div class="px-card">' +
+        '<div class="px-sec-head"><div><h3>Price Action Entry, Stop-Loss &amp; Exit Radar</h3>' +
+          '<p>Exact chart support, resistance, 1-ATR trailing stop-losses, and live candle triggers specifically for the stocks you own — zero random market noise.</p></div></div>' +
+        '<div class="px-kpis">' +
+          '<div class="px-kpi"><span>Bearish / Exit Alerts</span><b class="' + ((cnt.exit_warnings || 0) > 0 ? 'dn' : '') + '">' + (cnt.exit_warnings || 0) + '</b><small>Rejection at resistance or downtrend</small></div>' +
+          '<div class="px-kpi"><span>Dip-Buy / Add Zones</span><b class="' + ((cnt.buy_zones || 0) > 0 ? 'up' : '') + '">' + (cnt.buy_zones || 0) + '</b><small>At support or breakout trigger</small></div>' +
+          '<div class="px-kpi"><span>Near Resistance</span><b>' + (cnt.resistance_watch || 0) + '</b><small>Within ~2% of overhead supply</small></div>' +
+          '<div class="px-kpi"><span>Holdings Charted</span><b>' + (cnt.covered || 0) + ' / ' + rows.length + '</b><small>Daily support &amp; 1-ATR stop engine</small></div>' +
+        '</div>' +
+        (exits.length ? '<h4 class="px-subh">Bearish Warnings · Protect Profits &amp; Review Stops</h4>' + ticketBlock(exits, 'Bearish Warning', false) : '') +
+        (buys.length ? '<h4 class="px-subh">Active Buy / Add Zones · Support &amp; Breakout Setups</h4>' + ticketBlock(buys, 'Buy / Add Timing', true) : '') +
+        '<h4 class="px-subh">All Holdings · Support, Resistance &amp; 1-ATR Protective Stops</h4>' +
+        (rows.length
+          ? '<div class="px-tbl-wrap"><table class="px-tbl"><thead><tr>' +
+              '<th>Stock</th><th>Chart Timing Signal</th><th class="num">Support Zone</th><th class="num">Resistance</th><th class="num">1-ATR Stop</th><th class="num">Mini-Chart</th>' +
+            '</tr></thead><tbody>' + tableRows + '</tbody></table></div>'
+          : '<p class="px-empty">Add holdings above to calculate chart support, resistance, and trailing stop-losses.</p>') +
+      '</div>' +
+    '</div>';
+  }
+
   /* ── Mount & Wiring ───────────────────────────────────────────────────── */
 
   function paint(host) {
@@ -596,7 +685,8 @@
       return;
     }
     var body = '';
-    if (ST.tab === 'whatif') body = whatIfHTML(d);
+    if (ST.tab === 'timing') body = timingHTML(d);
+    else if (ST.tab === 'whatif') body = whatIfHTML(d);
     else if (ST.tab === 'stress') body = stressHTML(d);
     else if (ST.tab === 'tax') body = taxHTML(d);
     else if (ST.tab === 'xray') body = xrayHTML(d);
@@ -616,8 +706,16 @@
   function wire(host) {
     if (host.__pxWired) return;
     host.__pxWired = true;
+    if (root.AltahaTiming) root.AltahaTiming.wire(host);
 
     host.addEventListener('click', function (e) {
+      var ch = e.target.closest && e.target.closest('[data-px-chart]');
+      if (ch && host.contains(ch)) {
+        var sym = ch.getAttribute('data-px-chart');
+        ST.timingOpen = ST.timingOpen === sym ? '' : sym;
+        paint(host);
+        return;
+      }
       var tab = e.target.closest && e.target.closest('[data-px-tab]');
       if (tab && host.contains(tab)) {
         ST.tab = tab.getAttribute('data-px-tab');

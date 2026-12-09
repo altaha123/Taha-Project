@@ -210,13 +210,26 @@ def gather_mf_ownership(symbols: list[str]) -> dict:
     return out
 
 
+def gather_price_action(symbols: list[str]) -> dict:
+    """Batch Price Action Entry/Stop/Target timing + 18-bar mini-charts for every
+    equity held across the advisor's client book (zero network calls)."""
+    eq_syms = sorted({s for s in symbols or [] if s and not W.is_mf_symbol(s)})
+    if not eq_syms:
+        return {}
+    try:
+        import price_action as pa
+        return pa.timing_for(eq_syms) or {}
+    except Exception:
+        return {}
+
+
 # ---------------------------------------------------------------------------
 # 1. Unified Stock & MF Action Radar
 # ---------------------------------------------------------------------------
 
 def build_radar(book: dict, scan_rows: list = None, filings: list = None, press: list = None,
                 momentum: dict = None, fundamentals: dict = None, mf_ownership: dict = None,
-                on: str = None) -> dict:
+                price_action: dict = None, on: str = None) -> dict:
     """Analyze every stock & mutual fund across the entire client book and return
     actionable Advisor Decision Dossiers, LTCG Tax Clocks, and Regular MF Leaks."""
     as_of_iso = on or book.get("as_of") or W.today().isoformat()
@@ -347,6 +360,8 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
         fundamentals = gather_fundamentals(all_syms)
     if mf_ownership is None:
         mf_ownership = gather_mf_ownership(all_syms)
+    if price_action is None:
+        price_action = gather_price_action(all_syms)
 
     # Build Decision Dossiers
     dossiers = []
@@ -392,6 +407,7 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
                 filings_by.get(sym) or [],
                 sec_mom.get(e["sector"]) or {},
                 recs_by.get(sym),
+                price_action.get(sym),
             )
         dossiers.append(d)
 
@@ -416,6 +432,10 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
     if not priority:
         priority = dossiers[:3]
 
+    pa_exit_n = sum(1 for d in dossiers if (d.get("price_action") or {}).get("state") == "exit_warn")
+    pa_buy_n = sum(1 for d in dossiers if (d.get("price_action") or {}).get("state") in ("enter_now", "watch_trigger", "near_support"))
+    pa_charted_n = sum(1 for d in dossiers if (d.get("price_action") or {}).get("available"))
+
     return {
         "as_of": as_of_iso,
         "summary": {
@@ -430,6 +450,7 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
             "mf_annual_saving": round(tot_mf_annual, 0),
             "mf_ten_year_saving": round(tot_mf_10y, 0),
             "total_savings_spotted": round(tot_ltcg_save + tot_harvest + tot_mf_annual, 0),
+            "chart_signals": {"exit_warnings": pa_exit_n, "buy_zones": pa_buy_n, "charted": pa_charted_n},
         },
         "priority": priority,
         "dossiers": dossiers,
@@ -441,7 +462,7 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
     }
 
 
-def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, mf_own, news_list, smom, rec):
+def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, mf_own, news_list, smom, rec, pa_timing=None):
     sym = e["symbol"]
     score = _num(scan.get("position_score"))
     if score is None:
@@ -570,9 +591,11 @@ def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, m
         reasons.append(f"Institutional backing: held by {mf_own['schemes']} Indian Mutual Fund schemes across {mf_own['amcs']} AMCs.")
     if sec_1m is not None:
         reasons.append(f"Sector pulse ({e['sector']}): {sec_1m:+.1f}% over 1M" + (f" ({rel_1m:+.1f}% vs Nifty)." if rel_1m is not None else "."))
+    if pa_timing and pa_timing.get("available") and pa_timing.get("summary"):
+        reasons.append("Chart timing: " + pa_timing["summary"])
 
     meta = VERDICT_META[verdict]
-    wa = _draft_whatsapp(sym, e["name"], False, meta["label"], action_headline, reasons[:3])
+    wa = _draft_whatsapp(sym, e["name"], False, meta["label"], action_headline, reasons[:4])
     return {
         "symbol": sym, "name": e["name"], "asset_class": "equity", "sector": e["sector"],
         "ltp": _r(e["ltp"], 2), "change_pct": _r(e["change_pct"], 2),
@@ -580,7 +603,7 @@ def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, m
         "conviction": conviction,
         "verdict": verdict, "verdict_label": meta["label"], "tone": meta["tone"],
         "action_headline": action_headline,
-        "reasons": reasons[:5],
+        "reasons": reasons[:6],
         "factors": [
             {"label": "Altaha Score", "value": round(p_score)},
             {"label": "Fundamentals", "value": round(p_fund)},
@@ -590,6 +613,7 @@ def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, m
         ],
         "fundamentals": fund,
         "mf_ownership": mf_own,
+        "price_action": pa_timing,
         "news": news_list[:4],
         "total_value": _r(e["total_value"], 2),
         "total_pnl": _r(e["total_pnl"], 2),

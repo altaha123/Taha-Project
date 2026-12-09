@@ -736,9 +736,22 @@ def build_deploy_candidates(report: dict, scan_payload: dict | None, policy: dic
 # 5. Master Portfolio X-Ray Builder
 # ---------------------------------------------------------------------------
 
-def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict:
+def _gather_price_action(symbols: list, histories=None, now=None) -> dict:
+    """Read live Price Action Entry/Stop/Target timing + 18-bar mini-charts for
+    every holding (using price_action feed + daily histories fallback for small-caps)."""
+    if not symbols:
+        return {}
+    try:
+        import price_action as pa
+        return pa.timing_for(symbols, histories=histories, now=now) or {}
+    except Exception:
+        return {}
+
+
+def build_xray(report: dict, scan_payload: dict | None = None, now=None, histories=None) -> dict:
     """Build `report["xray"]`: 5-pillar MRI grade, Tax Radar, Institutional &
-    Quarterly Earnings X-Ray, Crash Stress Lab, and Fresh-Cash Deploy Blueprint."""
+    Quarterly Earnings X-Ray, Price Action Entry/Exit Radar, Crash Stress Lab,
+    and Fresh-Cash Deploy Blueprint."""
     holdings = report.get("holdings") or []
     total_value = _num(report.get("total_value")) or 0.0
     policy = report.get("policy") or {}
@@ -751,6 +764,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
     symbols = [h["symbol"] for h in holdings if h.get("symbol")]
     mf_map, amc_store_live = _gather_mf_backing(symbols)
     fund_map = _gather_fundamentals(symbols)
+    pa_map = _gather_price_action(symbols, histories=histories, now=now)
 
     # Enrich per-holding X-Ray rows
     xray_holdings = []
@@ -820,7 +834,42 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
             "period": fd.get("period"),
             "earnings_tag": tag,
             "earnings_tone": tone,
+            "timing": pa_map.get(sym),
         })
+
+    # Build Portfolio Price Action Entry / Exit Radar
+    exit_warnings, buy_zones, resist_watch = [], [], []
+    for row in xray_holdings:
+        tm = row.get("timing")
+        if not tm or not tm.get("available"):
+            continue
+        item = {
+            "symbol": row["symbol"], "name": row["name"], "sector": row["sector"],
+            "weight_pct": row["weight_pct"], "value": row["value"],
+            "score": row["score"], "pnl_pct": row["pnl_pct"], "timing": tm,
+        }
+        st = tm.get("state")
+        if st == "exit_warn":
+            exit_warnings.append(item)
+        elif st in ("enter_now", "watch_trigger", "near_support"):
+            buy_zones.append(item)
+        elif st == "near_resistance":
+            resist_watch.append(item)
+    exit_warnings.sort(key=lambda x: -(x.get("weight_pct") or 0))
+    buy_zones.sort(key=lambda x: (0 if x["timing"].get("state") == "enter_now" else 1, -(x.get("score") or 0)))
+    resist_watch.sort(key=lambda x: -(x.get("weight_pct") or 0))
+    timing_radar = {
+        "available": bool(pa_map),
+        "exit_warnings": exit_warnings,
+        "buy_zones": buy_zones,
+        "resistance_watch": resist_watch,
+        "counts": {
+            "exit_warnings": len(exit_warnings),
+            "buy_zones": len(buy_zones),
+            "resistance_watch": len(resist_watch),
+            "covered": len(pa_map),
+        },
+    }
 
     mf_backed_pct = round(100.0 * mf_backed_val / mf_measured_val, 1) if mf_measured_val > 0 else None
     mf_basis = "amc" if amc_store_live else ("inst" if mf_measured_val > 0 else "none")
@@ -942,6 +991,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None) -> dict
         "earnings_accel_pct": _r(100.0 * accel_val / total_value, 1) if accel_val else 0.0,
         "earnings_weak_pct": _r(100.0 * weak_earn_val / total_value, 1) if weak_earn_val else 0.0,
         "holdings": xray_holdings,
+        "timing_radar": timing_radar,
         "tax": tax,
         "stress": stress,
         "deploy": deploy,

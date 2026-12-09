@@ -210,7 +210,6 @@
     ['investors', 'Who owns what', '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>'],
     ['calls', 'Track record', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><circle cx="12" cy="12" r="1"/>'],
     ['funds', 'Fund houses', '<path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/>'],
-    ['priceaction', 'Price action', '<path d="M3 12h3.5l2.2-6 3.4 12 2.6-7.5 1.4 1.5H21"/>'],
     ['charts', 'Charts', '<path d="M7 4v3M7 17v3M17 4v3M17 17v3"/><rect x="4.5" y="7" width="5" height="10" rx="1"/><rect x="14.5" y="7" width="5" height="10" rx="1"/>'],
     ['concalls', 'Concalls', '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-5A8 8 0 1 1 21 12Z"/><path d="M8.5 11h7M8.5 14h4"/>'],
     ['forum.html', 'Forum', '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 20c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2"/><path d="M16 5.6a3.2 3.2 0 0 1 0 5.8M17.6 15.2c1.8.6 3 2.2 3.4 4.8"/>']
@@ -291,6 +290,7 @@
     confluence: null,   // /ideas/confluence answer
     confluenceAsked: false,
     peek: null,         // symbol currently expanded in-place on the chosen list
+    timingOnly: false,  // filter active list to picks with actionable entry timing right now
     alerts: null,       // { d, b, at } from the last good read
     alertsTried: false, // a read has finished, good or not
     alertsBusy: false,
@@ -901,8 +901,12 @@
       if (finite(f.pe) && Number(f.pe) > 0) stats.push('P/E ' + Number(f.pe).toFixed(0));
       if (finite(f.f_score)) stats.push('F-score ' + Number(f.f_score).toFixed(0) + '/9');
     }
+    var paTicket = (r.price_action && window.AltahaTiming)
+      ? window.AltahaTiming.ticket(r.price_action, { heading: 'Price Action · Entry, Stop-Loss & Target Timing' })
+      : '';
     return '<div class="idk-peek">' +
-      pickRailHTML(r, price) +
+      paTicket +
+      (paTicket ? '' : pickRailHTML(r, price)) +
       (stats.length ? '<div class="idk-peek-stats">' + stats.map(function (st) { return '<span>' + esc(st) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="idk-peek-cols">' +
         '<div><p class="idk-peek-h">Why it is on this list</p>' +
@@ -936,6 +940,11 @@
     var caution = (r.cautions && r.cautions[0])
       ? '<span class="idk-caution is-' + esc(r.cautions[0].tone || 'warn') + '" title="' + esc(r.cautions[0].detail || '') + '">⚠ ' + esc(r.cautions[0].label) + '</span>'
       : '';
+    var paPill = (r.price_action && window.AltahaTiming)
+      ? window.AltahaTiming.pill(r.price_action, { compact: true })
+      : '';
+    var pa = r.price_action;
+    var showPaPlan = !held && pa && pa.available && pa.side !== 'bearish' && finite(pa.stop);
     return '<li class="idk-item' + (isOpen ? ' is-open' : '') + '" style="--r:' + Math.min(i, 8) + '">' +
       '<div class="idk-row-wrap">' +
         '<a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
@@ -947,6 +956,7 @@
           '</span>' +
           '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
             (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
+            paPill +
             (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') +
             story + caution +
           '</span>' +
@@ -956,9 +966,11 @@
           '<span class="idk-row-plan">' +
             (held && finite(plan.aim) ? '<span class="idk-badge is-aim">Target ' + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
             (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
+            (showPaPlan && finite(pa.target) ? '<span class="idk-badge is-aim">Target ' + px(pa.target) + '</span>' : '') +
+            (showPaPlan ? '<span class="idk-badge is-exit">Stop ' + px(pa.stop) + (finite(pa.risk_pct) ? ' <i>−' + Number(pa.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
           '</span>' +
         '</a>' +
-        '<button type="button" class="idk-peek-btn' + (isOpen ? ' on' : '') + '" data-peek="' + esc(sym) + '" aria-expanded="' + isOpen + '" title="Quick peek at levels, story &amp; risks">' +
+        '<button type="button" class="idk-peek-btn' + (isOpen ? ' on' : '') + '" data-peek="' + esc(sym) + '" aria-expanded="' + isOpen + '" title="Quick peek at chart levels, Entry/Stop/Target, Position Sizer &amp; risks">' +
           (isOpen ? 'Hide' : 'Peek') + '<i>▾</i></button>' +
       '</div>' +
       (isOpen ? peekHTML(r, price) : '') +
@@ -1005,10 +1017,20 @@
 
   function picksHTML(key, animate) {
     var s = STRATS[key], d = S.lists[key], P = picks(), owned = portfolioSet();
+    var allRows = (d && d.rows) || [];
+    var readyRows = allRows.filter(function (r) {
+      var st = r && r.price_action && r.price_action.state;
+      return st === 'enter_now' || st === 'watch_trigger' || st === 'near_support';
+    });
+    var readyBtn = readyRows.length
+      ? '<button type="button" class="idk-peek-btn' + (S.timingOnly ? ' on' : '') + '" data-timing-only="1" aria-pressed="' + (!!S.timingOnly) + '">' +
+          'Entry ready (' + readyRows.length + ')</button>'
+      : '';
     var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
       '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
       '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' +
-      '<p class="idk-picks-meta">' + (d && P && P.updatedText ? esc(P.updatedText(d)) + ' · ' : '') + 'Held ' + esc(s.hold.replace(/^~ /, 'about ')) + '</p></header>';
+      '<div class="idk-picks-meta" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + readyBtn +
+      '<span>' + (d && P && P.updatedText ? esc(P.updatedText(d)) + ' · ' : '') + 'Held ' + esc(s.hold.replace(/^~ /, 'about ')) + '</span></div></header>';
     var body, shownRows = [];
     if (d === undefined || d === null) {
       body = '<ol class="idk-rows is-skel" aria-hidden="true">' + [0, 1, 2, 3, 4].map(function () { return '<li><span class="idk-skel"></span></li>'; }).join('') + '</ol>';
@@ -1017,10 +1039,11 @@
         '<button type="button" class="idk-retry" data-retry="' + key + '">Try again</button></p>';
     } else if (d.available === false) {
       body = '<p class="idk-quiet">No scan has run yet, so there are no picks to show.</p>';
-    } else if (!(d.rows || []).length) {
+    } else if (!allRows.length) {
       body = '<p class="idk-quiet">' + esc(d.empty_text || 'Nothing passed every test in this scan.') + '</p>';
     } else {
-      shownRows = S.expanded[key] ? d.rows : d.rows.slice(0, 5);
+      var pool = S.timingOnly && readyRows.length ? readyRows : allRows;
+      shownRows = S.expanded[key] ? pool : pool.slice(0, 5);
       body = (d.staleness && d.staleness.warn ? '<p class="idk-stale">' + esc(d.staleness.text || 'This list is old.') + '</p>' : '') +
         '<ol class="idk-rows' + (animate && !calm() ? ' is-fresh' : '') + '">' + shownRows.map(function (r, i) { return rowHTML(r, i, owned); }).join('') + '</ol>' +
         liveStripHTML(d);
@@ -1489,9 +1512,16 @@
   /* ── Wiring ───────────────────────────────────────────────────────────── */
 
   function wire(host) {
+    if (window.AltahaTiming) window.AltahaTiming.wire(host);
     host.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
+      if (t.closest('[data-timing-only]')) {
+        S.timingOnly = !S.timingOnly;
+        S.peek = null;
+        paintPicks();
+        return;
+      }
       var door = t.closest('.idk-door');
       if (door) { choosePillar(door.dataset.pillar, false); return; }
       var strat = t.closest('.idk-strat');

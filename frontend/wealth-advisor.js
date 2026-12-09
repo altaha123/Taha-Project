@@ -142,6 +142,7 @@
         if (d.sector) pills.push('<span class="wda-mpill">' + esc(d.sector) + '</span>');
       } else {
         if (d.altaha_score != null) pills.push('<span class="wda-mpill ' + (d.altaha_score >= 68 ? 'ok' : d.altaha_score < 42 ? 'bad' : '') + '">Altaha Score ' + Math.round(d.altaha_score) + '</span>');
+        if (d.price_action && window.AltahaTiming) pills.push(window.AltahaTiming.pill(d.price_action, { compact: true }));
         var f = d.fundamentals || {};
         if (f.revenue_yoy_pct != null) pills.push('<span class="wda-mpill ' + (f.revenue_yoy_pct >= 10 ? 'ok' : f.revenue_yoy_pct < 0 ? 'bad' : '') + '">Rev ' + (f.revenue_yoy_pct > 0 ? '+' : '') + f.revenue_yoy_pct.toFixed(0) + '% YoY</span>');
         if (f.pat_yoy_pct != null) pills.push('<span class="wda-mpill ' + (f.pat_yoy_pct >= 12 ? 'ok' : f.pat_yoy_pct < 0 ? 'bad' : '') + '">PAT ' + (f.pat_yoy_pct > 0 ? '+' : '') + f.pat_yoy_pct.toFixed(0) + '% YoY</span>');
@@ -219,6 +220,9 @@
         '<div class="wda-grid">' + pri.slice(0, 4).map(function (d) { return dossierCardHTML(d, true); }).join('') + '</div>' +
         '<div class="wda-launch">' +
           '<button type="button" class="wd-btn primary sm" data-go="action">' + ic('target') + 'Open Full Action Desk (' + sm.total_securities + ' holdings)</button>' +
+          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="timing">' + ic('pulse') + 'Chart Entry &amp; Exit Levels' +
+            (sm.chart_signals && (sm.chart_signals.exit_warnings + sm.chart_signals.buy_zones) > 0
+              ? ' (' + (sm.chart_signals.exit_warnings + sm.chart_signals.buy_zones) + ')' : '') + '</button>' +
           '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="tax">' + ic('clock') + 'LTCG Tax Clock &amp; MF Leaks</button>' +
           '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="stress">' + ic('pulse') + 'Market Crash Stress Lab</button>' +
           '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="mri">' + ic('shield') + 'Client MRI Audit Pitch</button>' +
@@ -243,9 +247,11 @@
           ? '<div class="wd-empty"><h3>Action Desk did not load</h3><p>' + esc(AD.radarErr) + '</p><button type="button" class="wd-btn primary" data-act="adv-refresh">Try again</button></div>'
           : '<div class="wd-skel"><i style="height:140px"></i><i style="height:260px"></i></div>';
       }
-      var r = AD.radar, sm = r.summary || {};
+      var r = AD.radar, sm = r.summary || {}, cs = sm.chart_signals || {};
+      var chartN = (cs.exit_warnings || 0) + (cs.buy_zones || 0);
       var subTabs = [
         ['radar', 'Stock & MF Decisions (' + (sm.total_securities || 0) + ')'],
+        ['timing', 'Chart Timing' + (chartN ? ' (' + chartN + ')' : '')],
         ['tax', 'LTCG Tax Clock & MF Leaks (' + ((r.tax_clocks || []).length + (r.mf_leaks || []).length) + ')'],
         ['stress', 'Market Stress Lab'],
         ['mri', 'Client MRI Pitch Report']
@@ -255,11 +261,65 @@
       }).join('') + '</div></div>';
 
       var inner = '';
-      if (AD.tab === 'tax') inner = taxAndLeaksPane(r);
+      if (AD.tab === 'timing') inner = timingPane(r);
+      else if (AD.tab === 'tax') inner = taxAndLeaksPane(r);
       else if (AD.tab === 'stress') inner = stressPane(r);
       else if (AD.tab === 'mri') inner = mriPane();
       else inner = radarPane(r);
       return nav + inner + '<p class="wd-note">' + esc(r.note || '') + '</p>';
+    }
+
+    /* ── Sub-Tab A2: Advisor Client-Book Chart Entry & Exit Desk ─────────── */
+    function timingPane(r) {
+      var eqs = (r.dossiers || []).filter(function (d) { return d.asset_class === 'equity'; });
+      var T = window.AltahaTiming;
+      if (!eqs.length) {
+        return '<div class="wd-empty"><h3>No equity holdings on your book yet</h3><p>Add client stocks to see live Support, Resistance, 1-ATR Stop-Losses, and Candlestick Entry/Exit signals.</p></div>';
+      }
+      var exits = eqs.filter(function (d) { return d.price_action && d.price_action.state === 'exit_warn'; });
+      var buys = eqs.filter(function (d) { var s = d.price_action && d.price_action.state; return s === 'enter_now' || s === 'watch_trigger' || s === 'near_support'; });
+      var nearRes = eqs.filter(function (d) { return d.price_action && d.price_action.state === 'near_resistance'; });
+      var charted = eqs.filter(function (d) { return d.price_action && d.price_action.available; }).length;
+
+      function advisorTicket(d, mode) {
+        if (!T || !d.price_action) return '';
+        var hdr = d.symbol + ' · ' + short(d.total_value) + ' across ' + plural((d.holders || []).length, 'client') +
+          (mode === 'buy' && (d.eligible_non_holders || []).length ? (' · ' + d.eligible_non_holders.length + ' clients with idle cash') : '');
+        var side = mode === 'exit' ? 'sell' : 'buy';
+        return '<div class="wd-panel" style="margin-bottom:14px">' +
+          T.ticket(d.price_action, { heading: hdr, sizer: mode !== 'exit' }) +
+          '<div class="wd-acts" style="margin-top:8px">' +
+            '<button type="button" class="wd-btn sm primary" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + side + '">' + ic('call') + (mode === 'exit' ? 'Draft Sell Call (Auto-Filled)' : 'Draft Buy Call (Auto-Filled)') + '</button>' +
+            '<button type="button" class="wd-btn sm" data-act="adv-dossier" data-sym="' + esc(d.symbol) + '">Open Full Dossier</button>' +
+            '<a class="wd-btn sm wa" href="' + esc(waLink('', d.whatsapp || '')) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + 'WhatsApp Client Note</a>' +
+          '</div></div>';
+      }
+
+      var rows = eqs.map(function (d) {
+        var tm = d.price_action;
+        var pill = tm && T ? T.pill(tm, { compact: true }) : '<span class="wd-muted">Chart syncing</span>';
+        var sup = tm && tm.support ? (px(tm.support[0]) + '–' + px(tm.support[1])) : '—';
+        var res = tm && tm.resistance ? (px(tm.resistance[0]) + '–' + px(tm.resistance[1])) : 'Open highs';
+        var stp = tm && finite(tm.stop) ? px(tm.stop) : '—';
+        var tgt = tm && finite(tm.target) ? px(tm.target) : (tm && tm.available ? 'Trail 20DMA' : '—');
+        return '<tr><td><b>' + esc(d.symbol) + '</b><small>' + esc(short(d.total_value)) + ' · ' + plural((d.holders || []).length, 'client') + '</small></td>' +
+          '<td>' + pill + '</td>' +
+          '<td>' + esc(sup) + '</td><td>' + esc(res) + '</td>' +
+          '<td class="dn"><b>' + esc(stp) + '</b>' + (tm && finite(tm.risk_pct) ? '<small>−' + Number(tm.risk_pct).toFixed(1) + '%</small>' : '') + '</td>' +
+          '<td class="up">' + esc(tgt) + '</td>' +
+          '<td><button type="button" class="wd-btn sm" data-act="adv-dossier" data-sym="' + esc(d.symbol) + '">Chart &amp; Dossier</button></td></tr>';
+      }).join('');
+
+      return '<div class="wd-kpis" style="margin-bottom:16px">' +
+          K.kpi('Bearish / Exit alerts', exits.length, 'Client holdings rejecting resistance / downtrend', 'alert', 'c-rose', 1) +
+          K.kpi('Active buy / add zones', buys.length, 'Pullback support or breakout setups', 'target', 'c-green', 2) +
+          K.kpi('Near resistance', nearRes.length, 'Within ~2% of overhead supply', 'pulse', 'c-gold', 3) +
+          K.kpi('Stocks charted', charted + ' / ' + eqs.length, 'Live support, resistance & 1-ATR stops', 'shield', 'c-blue', 4) +
+        '</div>' +
+        (exits.length ? '<h3 style="margin:0 0 10px">Bearish Warnings Across Client Book</h3>' + exits.slice(0, 4).map(function (d) { return advisorTicket(d, 'exit'); }).join('') : '') +
+        (buys.length ? '<h3 style="margin:12px 0 10px">Actionable Buy / Roll-Out Zones</h3>' + buys.slice(0, 4).map(function (d) { return advisorTicket(d, 'buy'); }).join('') : '') +
+        '<div class="wd-panel"><h3>All Client Equity Chart Levels <small>Support, Resistance, 1-ATR Protective Stop &amp; Target</small></h3>' +
+          '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Stock</th><th>Chart Timing</th><th>Support</th><th>Resistance</th><th>1-ATR Stop</th><th>Target</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     }
 
     function radarPane(r) {
@@ -493,6 +553,10 @@
               return '<li><b>' + esc(n.category) + ':</b> ' + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(n.headline) + ' ↗</a>' : esc(n.headline)) + '</li>';
             }).join('') + '</ul></div>' : '';
 
+        var paTicketHtml = (!isMf && d.price_action && window.AltahaTiming)
+          ? window.AltahaTiming.ticket(d.price_action, { heading: 'Advisor Chart Timing · Entry, Stop-Loss & Target', sizer: d.price_action.side !== 'bearish' })
+          : '';
+
         modal({
           title: (isMf ? esc(d.name) : esc(d.symbol) + ' · ' + esc(d.name)), wide: true, cancel: 'Done', noFocus: true,
           sub: esc(d.sector) + ' · LTP ' + esc(px(d.ltp)) + ' · Book Value ' + esc(inr(d.total_value, 0)) + ' (' + esc(pct(d.pnl_pct, 1)) + ')',
@@ -500,6 +564,7 @@
             '<div class="wda-dos-hero"><div>' + verdictPill(d) + '<h4 style="margin:8px 0 4px">' + esc(d.action_headline) + '</h4>' +
               '<ul class="wda-reasons">' + (d.reasons || []).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div>' +
               gaugeHTML(d.conviction, d.tone === 'neutral' ? 'gain' : d.tone) + '</div>' +
+            paTicketHtml +
             mfBox + factorsHtml + fundGrid +
             '<div class="wd-panel" style="padding:12px"><small class="wd-kick">Who Holds It Across Your Book</small>' +
               '<div class="wd-table-wrap" style="margin-top:8px"><table class="wd-table"><thead><tr><th>Client</th><th>Qty</th><th>Avg</th><th>Value</th><th>P&amp;L</th><th>Wt</th><th>Tax Clock</th></tr></thead><tbody>' + holdersRows + '</tbody></table></div></div>' +
@@ -650,7 +715,11 @@
             var sEl = m.querySelector('input[name="symbol"]');
             if (sEl) sEl.value = sym;
             var pEl = m.querySelector('input[name="price"]');
-            if (pEl && d && d.ltp) pEl.value = d.ltp;
+            if (pEl && d) pEl.value = (d.price_action && finite(d.price_action.entry)) ? d.price_action.entry : (d.ltp || '');
+            var stEl = m.querySelector('input[name="stop"]');
+            if (stEl && d && d.price_action && finite(d.price_action.stop)) stEl.value = d.price_action.stop;
+            var tgEl = m.querySelector('input[name="target"]');
+            if (tgEl && d && d.price_action && finite(d.price_action.target)) tgEl.value = d.price_action.target;
           }, 40);
           return true;
         }
@@ -670,6 +739,7 @@
     }
 
     function after() {
+      if (window.AltahaTiming) window.AltahaTiming.wire(document.body);
       if ((S.mode === 'desk' || S.mode === 'demo') && (S.view === 'overview' || S.view === 'action')) {
         fetchRadar(false);
       }

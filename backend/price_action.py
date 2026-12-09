@@ -177,12 +177,14 @@ def _trend(c):
     return "side", "Sideways: the price is not clearly above or below a moving " + name + "."
 
 
-def read_daily(df, drop_partial=None, today=None):
+def read_daily(df, drop_partial=None, today=None, min_turnover_cr=None):
     """
     What price action needs from one stock's daily bars, or None.
 
     `drop_partial` drops a last bar dated today while the session is open, so
     a mid-day read never files a half-formed candle as a closed one.
+    `min_turnover_cr=0` lets portfolio/client holdings (including small-caps)
+    use the exact same support/resistance & candle engine.
     """
     try:
         frame = df.dropna(subset=["Close"])
@@ -202,7 +204,7 @@ def read_daily(df, drop_partial=None, today=None):
 
     c = np.asarray(frame["Close"], dtype=float)
     px = float(c[-1])
-    if not (np.isfinite(px) and px >= MIN_PRICE):
+    if not (np.isfinite(px) and px >= (1.0 if min_turnover_cr == 0 else MIN_PRICE)):
         return None
 
     def col(name):
@@ -215,11 +217,19 @@ def read_daily(df, drop_partial=None, today=None):
     v = (np.nan_to_num(np.asarray(frame["Volume"], dtype=float))
          if "Volume" in frame.columns else np.zeros(n))
     turnover_cr = float((c[-60:] * v[-60:]).mean() / 1e7)
+    floor_cr = MIN_TURNOVER_CR if min_turnover_cr is None else float(min_turnover_cr)
     # The floor is applied here, not only in ingest(): the scan holds one of
     # these per candidate until it finishes, and two thousand of them is
     # memory the instance does not have.
-    if turnover_cr < MIN_TURNOVER_CR:
+    if turnover_cr < floor_cr:
         return None
+
+    avg_vol20 = float(v[-21:-1].mean()) if len(v) >= 21 else float(v[-20:].mean())
+    last_vol = float(v[-1]) if len(v) else 0.0
+    if not np.isfinite(avg_vol20) or avg_vol20 <= 0:
+        avg_vol20 = 0.0
+    if not np.isfinite(last_vol) or last_vol < 0:
+        last_vol = 0.0
 
     tr = np.maximum(h[1:] - low[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(low[1:] - c[:-1])))
     atr = float(tr[-14:].mean())
@@ -243,13 +253,24 @@ def read_daily(df, drop_partial=None, today=None):
                           "strength": int(z["strength"]), "touches": int(z.get("touches") or 1),
                           "key": any(z is b for b in best)})
     if not any(z["key"] for z in zones):
-        return None
+        if min_turnover_cr == 0:
+            # Portfolio holding fallback: anchor support/resistance to 20-day swing floor/ceiling
+            lo20, hi20 = float(low[-20:].min()), float(h[-20:].max())
+            zones = [
+                {"lo": round(max(0.01, lo20 - 0.25 * atr), 2), "hi": round(lo20 + 0.25 * atr, 2),
+                 "strength": 1, "touches": 1, "key": True},
+                {"lo": round(max(0.01, hi20 - 0.25 * atr), 2), "hi": round(hi20 + 0.25 * atr, 2),
+                 "strength": 1, "touches": 1, "key": True},
+            ]
+        else:
+            return None
 
     trend, trend_note = _trend(c)
     bars = np.round(np.column_stack([o, h, low, c])[-TAIL:], 2).astype(np.float32)
     return {"asof": _date(frame.index[-1]), "close": round(px, 2), "atr": round(atr, 2),
             "sma50": round(float(c[-50:].mean()), 2), "trend": trend, "trend_note": trend_note,
-            "zones": zones, "bars": bars, "turnover_cr": round(turnover_cr, 1)}
+            "zones": zones, "bars": bars, "turnover_cr": round(turnover_cr, 1),
+            "avg_vol": round(avg_vol20, 0), "last_vol": round(last_vol, 0)}
 
 
 def _read_json(path, default):
@@ -302,6 +323,10 @@ def ingest(reads, meta=None, now=None, force=False):
     stocks = {}
     for sym, r in pool[:UNIVERSE]:
         row = {k: r[k] for k in ("close", "atr", "sma50", "trend", "trend_note", "zones", "turnover_cr")}
+        if r.get("avg_vol"):
+            row["avg_vol"] = round(float(r["avg_vol"]), 0)
+        if r.get("last_vol"):
+            row["last_vol"] = round(float(r["last_vol"]), 0)
         row["bars"] = [[round(float(x), 2) for x in b] for b in np.asarray(r["bars"]).tolist()]
         m = meta.get(sym) or {}
         if m.get("sector"):
@@ -679,6 +704,7 @@ def _row(sym, ctx, s, side, b, forming, prev_close):
     ticks = {"m": bool(s["m"]), "a": bool(s["a"]), "e": bool(s["e"]), "x": bool(s["x"])}
     pc = float(prev_close)
     last = float(b[3])
+    rel_vol = ctx.get("_rel_vol")
     return {
         "symbol": sym, "name": ctx.get("name"), "sector": ctx.get("sector"),
         "side": side, "setup": kind, "title": TITLES[(side, kind)], "status": status,
@@ -688,9 +714,228 @@ def _row(sym, ctx, s, side, b, forming, prev_close):
         "entry": round(entry, 2), "stop": round(stop, 2),
         "target": round(target, 2) if target is not None else None,
         "risk_pct": round(risk_pct, 1), "rr": round(rr, 1) if rr is not None else None,
+        "rel_vol": round(float(rel_vol), 2) if rel_vol is not None else None,
         "ticks": ticks, "score": sum(ticks.values()),
         "why": [w for w in why if w], "warn": warn,
     }
+
+
+def _rel_vol_for(ctx, quote=None):
+    avg_v = _num(ctx.get("avg_vol"))
+    if not avg_v:
+        return None
+    cur_v = _num((quote or {}).get("volume")) if isinstance(quote, dict) else _num(ctx.get("last_vol"))
+    if not cur_v:
+        return None
+    return round(cur_v / avg_v, 2)
+
+
+def _spark_ohlc(prior, b, n=18):
+    seq = [list(map(float, x[:4])) for x in (prior or [])[-(n - 1):]]
+    if b is not None:
+        seq.append([round(float(x), 2) for x in b[:4]])
+    return [[round(v, 2) for v in row] for row in seq]
+
+
+def _nearest_zones(zones, price):
+    sup, res = None, None
+    for z in zones or []:
+        lo, hi = _num(z.get("lo")), _num(z.get("hi"))
+        if lo is None or hi is None:
+            continue
+        if lo <= price * 1.005:
+            if sup is None or hi > sup["hi"]:
+                sup = {"lo": round(lo, 2), "hi": round(hi, 2),
+                       "strength": int(z.get("strength") or 0), "touches": int(z.get("touches") or 1)}
+        if lo > price * 1.003:
+            if res is None or lo < res["lo"]:
+                res = {"lo": round(lo, 2), "hi": round(hi, 2),
+                       "strength": int(z.get("strength") or 0), "touches": int(z.get("touches") or 1)}
+    return sup, res
+
+
+def timing_for_ctx(sym, ctx, quote=None, forming=False):
+    """Unified Entry / Stop / Target timing dossier for ONE stock (whether an
+    active candle setup fired today OR it is between zones). Never returns
+    noise — always answers: Enter now, Watch trigger, Stretched/Wait,
+    Near resistance, Bearish warning, or Mid-range + exact protective stop."""
+    if not isinstance(ctx, dict):
+        return None
+    bars = ctx.get("bars") or []
+    if len(bars) < 20:
+        return None
+    live = live_bar(quote) if quote else None
+    if live is not None:
+        prior, b = bars, [float(x) for x in live]
+    else:
+        prior, b = bars[:-1], [float(x) for x in bars[-1]]
+    price = float(b[3])
+    if not (np.isfinite(price) and price > 0):
+        return None
+    atr = _num(ctx.get("atr")) or (price * 0.025)
+    trend = ctx.get("trend") or "side"
+    zones = ctx.get("zones") or []
+    rel_vol = _rel_vol_for(ctx, quote if live is not None else None)
+    spark = _spark_ohlc(prior, b, n=18)
+    sup, res = _nearest_zones(zones, price)
+    sup_z = [sup["lo"], sup["hi"]] if sup else None
+    res_z = [res["lo"], res["hi"]] if res else None
+    dist_sup = round((price - sup["hi"]) / price * 100, 1) if sup else None
+    dist_res = round((res["lo"] - price) / price * 100, 1) if res else None
+
+    ctx_v = dict(ctx, _rel_vol=rel_vol)
+    found = setups(sym, ctx_v, live=live, forming=forming) if len(prior) >= 30 else []
+    vol_tag = f" · {rel_vol:.1f}x vol" if (rel_vol is not None and rel_vol >= 1.4) else ""
+
+    if found:
+        best = found[0]
+        bull = best["side"] == "bullish"
+        trig = best["status"] in ("confirmed", "forming")
+        rr = best.get("rr")
+        risk_pct = best.get("risk_pct")
+        if bull:
+            strong_vol = (rel_vol is None) or (rel_vol >= 0.85)
+            good_rr = (rr is None) or (rr >= 1.2)
+            if trig and good_rr and strong_vol:
+                state, tone = "enter_now", "good"
+                badge = f"Entry zone · {best['title']}"
+            else:
+                state, tone = "watch_trigger", "info"
+                badge = f"Watch trigger · {best['title']}"
+            if best["setup"] == "coiled":
+                summary = (f"Coiling below ₹{_px(best['entry'])}. Enters on close above ₹{_px(best['entry'])}, "
+                           f"stop ₹{_px(best['stop'])} ({risk_pct:.1f}% risk)"
+                           + (f", target ₹{_px(best['target'])} ({rr:.1f}R)." if best.get("target") else ", trail 20DMA."))
+            else:
+                summary = (f"{best['title']}{vol_tag} — Entry near ₹{_px(best['entry'])}, "
+                           f"stop ₹{_px(best['stop'])} ({risk_pct:.1f}% risk)"
+                           + (f", target ₹{_px(best['target'])} ({rr:.1f}R)." if best.get("target") else ", trail 20DMA."))
+        else:
+            if trig:
+                state, tone = "exit_warn", "bad"
+                badge = f"Bearish alert · {best['title']}"
+            else:
+                state, tone = "near_resistance", "warn"
+                badge = f"At resistance · {best['title']}"
+            summary = (f"{best['title']}{vol_tag} near ₹{_px(best['zone'][0])}–₹{_px(best['zone'][1])}. "
+                       f"Holders: tighten stop / protect gains"
+                       + (f" (next support ₹{_px(best['target'])})." if best.get("target") else "."))
+        return {
+            "available": True, "symbol": sym, "state": state, "tone": tone,
+            "badge": badge, "summary": summary,
+            "side": best["side"], "setup": best["setup"], "title": best["title"],
+            "status": best["status"], "trigger": best.get("trigger"),
+            "price": round(price, 2), "entry": best["entry"], "stop": best["stop"],
+            "target": best.get("target"), "risk_pct": risk_pct, "rr": rr,
+            "zone": best["zone"], "support": sup_z, "resistance": res_z,
+            "dist_support_pct": dist_sup, "dist_resist_pct": dist_res,
+            "trend": trend, "rel_vol": rel_vol, "atr": round(atr, 2),
+            "why": best.get("why") or [], "warn": best.get("warn") or [],
+            "spark_ohlc": spark, "asof": ctx.get("asof"),
+        }
+
+    # No active trigger candle today — still compute exact Support, Resistance & 1-ATR Protective Stop!
+    prot_stop = round(sup["lo"] - ATR_STOP * atr, 2) if sup else round(max(1.0, price - 2.0 * atr), 2)
+    if prot_stop >= price:
+        prot_stop = round(max(1.0, price - 1.5 * atr), 2)
+    risk_pct = round((price - prot_stop) / price * 100, 1)
+    tgt = res["lo"] if res else None
+    rr = round((tgt - price) / (price - prot_stop), 1) if (tgt and price > prot_stop and tgt > price) else None
+
+    if dist_sup is not None and dist_sup <= 2.5 and trend != "down":
+        state, tone = "near_support", "info"
+        badge = f"Near support ₹{_px(sup['hi'])}"
+        summary = (f"Sitting {max(0.0, dist_sup):.1f}% above support (₹{_px(sup['lo'])}–₹{_px(sup['hi'])}). "
+                   f"Wait for a reversal candle; protective stop sits at ₹{_px(prot_stop)} ({risk_pct:.1f}% risk).")
+    elif dist_res is not None and dist_res <= 2.2:
+        state, tone = "near_resistance", "warn"
+        badge = f"Near resistance ₹{_px(res['lo'])}"
+        summary = (f"Only {max(0.0, dist_res):.1f}% below resistance at ₹{_px(res['lo'])}. "
+                   f"Fresh buyers should wait for a clean breakout; holders watch for rejection (stop ₹{_px(prot_stop)}).")
+    elif (dist_sup is not None and dist_sup >= 7.5) or risk_pct > 9.0:
+        state, tone = "stretched", "warn"
+        badge = (f"Stretched +{dist_sup:.0f}% · Wait pullback" if dist_sup is not None else "Extended · Wait pullback")
+        summary = (f"Price is extended above support"
+                   + (f" (₹{_px(sup['lo'])}–₹{_px(sup['hi'])}, {dist_sup:.1f}% below)" if sup else "")
+                   + f". Avoid chasing — better entry on a pullback; trail stop at ₹{_px(prot_stop)}.")
+    elif trend == "down":
+        state, tone = "exit_warn", "bad"
+        badge = "Downtrend · Below key averages"
+        summary = (f"Trading in a downtrend below its 50/200-day averages. "
+                   + (f"Nearest floor ₹{_px(sup['lo'])}; " if sup else "")
+                   + f"protective stop ₹{_px(prot_stop)}.")
+    else:
+        state, tone = "mid_range", "neutral"
+        badge = "Mid-range · Hold / Trail"
+        summary = (f"Between key zones"
+                   + (f" (support ₹{_px(sup['hi'])}" if sup else "")
+                   + (f", resistance ₹{_px(res['lo'])})" if (sup and res) else (")" if sup else ""))
+                   + f". Protective stop ₹{_px(prot_stop)} ({risk_pct:.1f}% below).")
+
+    return {
+        "available": True, "symbol": sym, "state": state, "tone": tone,
+        "badge": badge, "summary": summary,
+        "side": "bearish" if trend == "down" else "bullish",
+        "setup": None, "title": badge, "status": "levels", "trigger": None,
+        "price": round(price, 2),
+        "entry": round(sup["hi"], 2) if (state == "stretched" and sup) else round(price, 2),
+        "stop": prot_stop, "target": round(tgt, 2) if tgt is not None else None,
+        "risk_pct": risk_pct, "rr": rr,
+        "zone": sup_z or res_z, "support": sup_z, "resistance": res_z,
+        "dist_support_pct": dist_sup, "dist_resist_pct": dist_res,
+        "trend": trend, "rel_vol": rel_vol, "atr": round(atr, 2),
+        "why": [ctx.get("trend_note") or "", summary], "warn": [],
+        "spark_ohlc": spark, "asof": ctx.get("asof"),
+    }
+
+
+def timing_from_history(sym, df, quote=None, now=None):
+    """Compute timing_for_ctx directly from a daily DataFrame (for small-cap
+    holdings outside the top-400 feed, or when the feed is cold)."""
+    try:
+        ctx = read_daily(df, min_turnover_cr=0.0)
+        if not ctx:
+            return None
+        ctx["bars"] = [[round(float(x), 2) for x in b] for b in np.asarray(ctx["bars"]).tolist()]
+        return timing_for_ctx(str(sym).upper(), ctx, quote=quote, forming=session_live(now))
+    except Exception:
+        return None
+
+
+def timing_for(symbols, live_quotes=None, histories=None, now=None):
+    """Batch Entry / Stop / Target timing lookup for Ideas, Portfolio Review,
+    and Wealth Desk. Zero network calls — reads in-memory feed + optional
+    DataFrames in `histories` for holdings outside the top-400 liquid universe."""
+    syms = []
+    seen = set()
+    for s in symbols or []:
+        u = str(s or "").strip().upper().replace(".NS", "").replace(".BO", "")
+        if u and u not in seen:
+            seen.add(u)
+            syms.append(u)
+    if not syms:
+        return {}
+    now = now or now_ist()
+    feed = _feed()
+    stocks = feed.get("stocks") or {}
+    snap, forming = _mode(feed, now)
+    qmap = live_quotes if isinstance(live_quotes, dict) else snap
+    hmap = histories if isinstance(histories, dict) else {}
+    out = {}
+    for sym in syms:
+        q = (qmap or {}).get(sym)
+        ctx = stocks.get(sym)
+        res = None
+        if ctx is not None:
+            try:
+                res = timing_for_ctx(sym, ctx, quote=q, forming=forming)
+            except Exception:
+                res = None
+        if res is None and sym in hmap and hmap[sym] is not None:
+            res = timing_from_history(sym, hmap[sym], quote=q, now=now)
+        if res is not None:
+            out[sym] = res
+    return out
 
 
 def setups(sym, ctx, live=None, forming=False):
@@ -772,12 +1017,13 @@ def board(now=None):
     for sym, ctx in stocks.items():
         try:
             if snap is not None:
-                bar = live_bar(snap.get(sym))
+                q = snap.get(sym)
+                bar = live_bar(q)
                 if bar is None:
                     continue
-                found = setups(sym, ctx, live=bar, forming=forming)
+                found = setups(sym, dict(ctx, _rel_vol=_rel_vol_for(ctx, q)), live=bar, forming=forming)
             else:
-                found = setups(sym, ctx)
+                found = setups(sym, dict(ctx, _rel_vol=_rel_vol_for(ctx)), forming=False)
             read += 1
         except Exception:
             continue

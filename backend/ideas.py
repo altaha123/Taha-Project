@@ -2082,6 +2082,18 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         row["thesis"] = spec["idea"]
         chosen.append(row)
 
+    # Attach live Price Action Entry / Stop / Target timing + 18-bar mini-chart
+    # directly onto each Ideas pick (zero network calls — reads in-memory feed).
+    try:
+        import price_action as _pa
+        pa_map = _pa.timing_for([r.get("symbol") for r in chosen])
+        for r in chosen:
+            pa_t = pa_map.get(str(r.get("symbol") or "").upper())
+            if pa_t:
+                r["price_action"] = pa_t
+    except Exception:
+        pass
+
     if key in CATALYST_LISTS and any(r.get("catalysts") for r in chosen):
         # Picks with a fresh catalyst first, the strongest first; the rest keep
         # the list's own order. Which stocks are on the list does not change.
@@ -2436,6 +2448,16 @@ def select(payload: dict, horizon: str = "short", limit: int = 15,
         per_sector[sec] = per_sector.get(sec, 0) + 1
         r["sector_tailwind"] = sector_tailwind(r.get("symbol"))
         chosen.append(r)
+
+    try:
+        import price_action as _pa
+        pa_map = _pa.timing_for([r.get("symbol") for r in chosen])
+        for r in chosen:
+            pa_t = pa_map.get(str(r.get("symbol") or "").upper())
+            if pa_t:
+                r["price_action"] = pa_t
+    except Exception:
+        pass
 
     # Regime warning on trend-dependent setups, applied per row so the reader
     # sees it where the decision is made rather than in a banner they scroll past.

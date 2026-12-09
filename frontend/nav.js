@@ -84,7 +84,6 @@
         { id: 'ideahub',     label: 'Overview',        hint: 'Fundamentals, Technicals & Charts and Intraday Alerts, in three doors' },
         { id: 'calls',       label: 'Track record',    hint: 'Every idea, the day it was made, and its return since' },
         { id: 'query',       label: 'Screener',        hint: 'Pick what you want in a company, or write your own query' },
-        { id: 'priceaction', label: 'Price action',    hint: 'Stocks at support or resistance right now, and what the candle there says' },
         { id: 'lenses',      label: 'Investor styles', hint: 'Stocks picked the way great investors pick them, and the ones several styles agree on' },
         { id: 'investors',   label: 'Who owns what',   hint: 'What well-known investors disclosed holding' },
         { id: 'funds',       label: 'Fund houses',     hint: 'What the mutual funds disclosed holding' },
@@ -98,7 +97,11 @@
         /* The full Alerts page: the record, the stocks testing a level and
            Telegram. The calls themselves are the Intraday door on Ideas'
            own page; this is where its "full alerts desk" link goes. */
-        { id: 'live',        label: 'Alerts desk',     hint: 'Every intraday call, the record and the stocks testing a level' }
+        { id: 'live',        label: 'Alerts desk',     hint: 'Every intraday call, the record and the stocks testing a level' },
+        /* Price Action now lives inside Ideas, Portfolio Review & Wealth Desk
+           as Entry/Stop/Target timing pills & candlestick charts (Option 2).
+           Keep the standalone view routable for old bookmarks. */
+        { id: 'priceaction', label: 'Price action',    hint: 'Stocks at support or resistance right now, and what the candle there says' }
       ]
     },
     {
