@@ -7424,6 +7424,17 @@ def analyze(ticker: str, horizon: str = "position"):
         business = {"key": model["key"], "name": model["name"]}
     except Exception:
         business = None
+    try:
+        import company_story as _cs
+        business_story = _cs.build_story(
+            sym,
+            name=info.get("longName") or info.get("shortName") or sym.replace(".NS", "").replace(".BO", ""),
+            sector=info.get("sector"),
+            industry=info.get("industry"),
+            description=info.get("longBusinessSummary"),
+        )
+    except Exception:
+        business_story = None
 
     return to_native({
         "ticker": sym,
@@ -7468,6 +7479,7 @@ def analyze(ticker: str, horizon: str = "position"):
             "market_cap": info.get("marketCap"),
             "source": "Business description as published by the data provider",
         },
+        "business_story": business_story,
         "business_model": business,
         # The domain the page asks for the company's mark. Its own website
         # where the provider publishes one; nothing is fetched here.

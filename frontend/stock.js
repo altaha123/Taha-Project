@@ -1090,29 +1090,153 @@
         esc(money(hi, cur)) + '</span></div>';
   }
 
-  /* The description the provider publishes runs to a thousand characters and
-     is the last thing that should push the page down. It opens clamped to
-     four lines with the rest one tap away. */
+  /* ── What this company does: plain-English summary, visual product/sector
+     illustration, and structured Products & Services cards. ────────────── */
+  var BS_ICONS = {
+    pay:    '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 14h4"/>',
+    bill:   '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/>',
+    gov:    '<path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 10l10-6 10 6z"/>',
+    ai:     '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    bag:    '<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+    store:  '<path d="M4 10h16v10H4zM3 10l2-6h14l2 6M9 20v-6h6v6"/>',
+    cart:   '<circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2l2.5 11h11l2-8H6"/>',
+    spark:  '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>',
+    watch:  '<circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1.5M9 3h6M9 21h6"/>',
+    radar:  '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.5-4.5"/>',
+    jet:    '<path d="M12 2l3 8 6 3-6 2-1 6-2-2-2 2-1-6-6-2 6-3z"/>',
+    chip:   '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4"/>',
+    phone:  '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    gear:   '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+    auto:   '<path d="M4 15l2-6h12l2 6v4h-2v-2H6v2H4z"/><circle cx="7.5" cy="15" r="1.3"/><circle cx="16.5" cy="15" r="1.3"/>',
+    bank:   '<path d="M3 20h18M4 10h16M6 10v10M12 10v10M18 10v10M2 10l10-6 10 6"/>',
+    energy: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'
+  };
+
+  function bsSceneSvg(theme) {
+    var art = {
+      fintech:
+        '<rect class="bs-art-card" x="14" y="24" width="66" height="44" rx="8"/>' +
+        '<line class="bs-art-ac" x1="22" y1="38" x2="72" y2="38"/>' +
+        '<rect class="bs-art-chip" x="24" y="47" width="14" height="10" rx="2"/>' +
+        '<path class="bs-art-wave" d="M88 34c9 5 9 19 0 24M98 26c14 10 14 30 0 40"/>' +
+        '<circle class="bs-art-dot" cx="116" cy="46" r="10"/><path class="bs-art-tick" d="M111.5 46l3 3 6-6"/>',
+      defence:
+        '<circle class="bs-art-ring" cx="72" cy="48" r="34"/><circle class="bs-art-ring" cx="72" cy="48" r="21"/>' +
+        '<circle class="bs-art-ring" cx="72" cy="48" r="9"/><path class="bs-art-ac" d="M72 48L98 26"/>' +
+        '<circle class="bs-art-dot" cx="93" cy="31" r="4"/><circle class="bs-art-dot" cx="55" cy="60" r="3"/>',
+      retail:
+        '<path class="bs-art-card" d="M26 38h88v40H26z"/><path class="bs-art-ac" d="M20 38l8-18h84l8 18z"/>' +
+        '<rect class="bs-art-chip" x="38" y="48" width="22" height="18" rx="3"/>' +
+        '<rect class="bs-art-chip" x="72" y="48" width="30" height="30" rx="3"/>',
+      electronics:
+        '<rect class="bs-art-card" x="40" y="20" width="60" height="56" rx="8"/>' +
+        '<rect class="bs-art-chip" x="54" y="34" width="32" height="28" rx="4"/>' +
+        '<path class="bs-art-ac" d="M52 10v10M70 10v10M88 10v10M52 76v10M70 76v10M88 76v10M24 36h16M24 58h16M100 36h16M100 58h16"/>',
+      bank:
+        '<path class="bs-art-ac" d="M22 34L70 12l48 22z"/>' +
+        '<rect class="bs-art-card" x="26" y="34" width="88" height="42" rx="4"/>' +
+        '<line class="bs-art-ac" x1="44" y1="38" x2="44" y2="72"/><line class="bs-art-ac" x1="70" y1="38" x2="70" y2="72"/>' +
+        '<line class="bs-art-ac" x1="96" y1="38" x2="96" y2="72"/><line class="bs-art-ac" x1="18" y1="78" x2="122" y2="78"/>',
+      it:
+        '<rect class="bs-art-card" x="20" y="20" width="100" height="56" rx="8"/>' +
+        '<path class="bs-art-ac" d="M40 42l-10 8 10 8M64 42l10 8-10 8M56 38l-8 24"/>' +
+        '<circle class="bs-art-dot" cx="96" cy="48" r="12"/><path class="bs-art-tick" d="M91 48l3.5 3.5 6.5-6.5"/>',
+      auto:
+        '<path class="bs-art-card" d="M20 56l14-24h56l20 14 10 10v12H20z"/>' +
+        '<circle class="bs-art-dot" cx="44" cy="68" r="10"/><circle class="bs-art-dot" cx="98" cy="68" r="10"/>' +
+        '<path class="bs-art-ac" d="M46 38h36"/>',
+      energy:
+        '<circle class="bs-art-ring" cx="70" cy="48" r="32"/>' +
+        '<path class="bs-art-dot" d="M74 16L48 52h20l-4 28 28-36H72z"/>',
+      exchange:
+        '<rect class="bs-art-card" x="18" y="18" width="104" height="60" rx="8"/>' +
+        '<path class="bs-art-ac" d="M32 62l18-16 16 10 22-24 18 8"/>' +
+        '<circle class="bs-art-dot" cx="88" cy="32" r="4.5"/><circle class="bs-art-dot" cx="106" cy="40" r="4.5"/>',
+      pharma:
+        '<rect class="bs-art-card" x="30" y="24" width="80" height="48" rx="24"/>' +
+        '<line class="bs-art-ac" x1="70" y1="24" x2="70" y2="72"/>' +
+        '<circle class="bs-art-dot" cx="50" cy="48" r="8"/><path class="bs-art-ac" d="M84 48h14M91 41v14"/>',
+      consumer:
+        '<path class="bs-art-card" d="M30 34h80l-8 42H38z"/><path class="bs-art-ac" d="M48 34c0-14 44-14 44 0"/>' +
+        '<circle class="bs-art-dot" cx="56" cy="54" r="6"/><circle class="bs-art-dot" cx="84" cy="54" r="6"/>',
+      infra:
+        '<path class="bs-art-card" d="M22 76V32l32 16V32l32 16V24h32v52z"/>' +
+        '<path class="bs-art-ac" d="M22 76h96M98 38h10M98 50h10M98 62h10"/>'
+    };
+    return '<svg class="bs-scene" viewBox="0 0 140 96" aria-hidden="true">' + (art[theme] || art.infra) + '</svg>';
+  }
+
   function paintAbout(d) {
     var p = d.profile || {};
+    var st = d.business_story || null;
     var box = $('brief');
-    if (!p.description) { box.hidden = true; return; }
+    if (!st && !p.description) { box.hidden = true; return; }
+    box.hidden = false;
 
-    $('brief-body').textContent = p.description;
+    var sym = String(d.ticker || d.symbol || '').toUpperCase().replace(/\.(NS|BO)$/i, '');
+    var tag = $('brief-tag');
+    if (tag) tag.textContent = p.industry || p.sector || (st && st.curated ? 'Plain English' : '');
 
-    var more = $('brief-more');
-    // Clamped text is only worth a control when there is something hidden by
-    // the clamp. scrollHeight is read after layout for the same reason.
-    requestAnimationFrame(function () {
-      var el = $('brief-body');
-      if (el.scrollHeight - el.clientHeight > 4) {
-        more.hidden = false;
-        more.addEventListener('click', function () {
-          var open = el.classList.toggle('open');
-          more.textContent = open ? 'Show less' : 'Read more';
-        });
-      }
-    });
+    var storyBox = $('brief-story');
+    if (storyBox && st) {
+      var prods = (st.products || []).map(function (pr, idx) {
+        var path = BS_ICONS[pr.icon] || BS_ICONS.gear;
+        return '<div class="bs-prod" style="--bs-i:' + idx + '">' +
+          '<span class="bs-p-ico" aria-hidden="true"><svg viewBox="0 0 24 24">' + path + '</svg></span>' +
+          '<div class="bs-p-copy"><b>' + esc(pr.name) + '</b><p>' + esc(pr.desc || '') + '</p></div>' +
+        '</div>';
+      }).join('');
+
+      var custs = (st.customers || []).map(function (c) {
+        return '<span class="bs-cust">' + esc(c) + '</span>';
+      }).join('');
+
+      var safeSym = sym.replace(/[^A-Z0-9&_-]/g, '');
+      var logoTile = '<span class="bs-logo" aria-hidden="true"><i>' + esc(safeSym.slice(0, 2) || 'EQ') + '</i>' +
+        (safeSym ? '<img loading="lazy" decoding="async" alt="" src="https://images.dhan.co/symbol/' +
+          encodeURIComponent(safeSym) + '.png" onerror="this.remove()">' : '') +
+        '</span>';
+
+      storyBox.innerHTML =
+        '<div class="bs-banner t-' + esc(st.visual_theme || 'infra') + '">' +
+          '<div class="bs-b-main">' +
+            '<div class="bs-b-top">' + logoTile +
+              '<span class="bs-badge">In simple words</span>' +
+            '</div>' +
+            '<p class="bs-summary">' + esc(st.simple_summary || '') + '</p>' +
+          '</div>' +
+          '<div class="bs-b-art">' + bsSceneSvg(st.visual_theme) + '</div>' +
+        '</div>' +
+        (prods ? '<div class="bs-subh">Products &amp; services</div><div class="bs-products">' + prods + '</div>' : '') +
+        (st.how_it_earns || custs
+          ? '<div class="bs-model">' +
+              (st.how_it_earns ? '<div class="bs-m-earn"><span>How it makes money</span><p>' + esc(st.how_it_earns) + '</p></div>' : '') +
+              (custs ? '<div class="bs-m-cust"><span>Who buys from it</span><div class="bs-custs">' + custs + '</div></div>' : '') +
+            '</div>'
+          : '');
+    } else if (storyBox) {
+      storyBox.innerHTML = '';
+    }
+
+    var bodyEl = $('brief-body'), more = $('brief-more');
+    if (p.description) {
+      bodyEl.hidden = false;
+      bodyEl.textContent = p.description;
+      if (st) bodyEl.classList.add('is-secondary');
+      requestAnimationFrame(function () {
+        if (bodyEl.scrollHeight - bodyEl.clientHeight > 4) {
+          more.hidden = false;
+          more.textContent = st ? 'Full company description' : 'Read more';
+          more.onclick = function () {
+            var open = bodyEl.classList.toggle('open');
+            more.textContent = open ? 'Show less' : (st ? 'Full company description' : 'Read more');
+          };
+        }
+      });
+    } else {
+      bodyEl.hidden = true;
+      more.hidden = true;
+    }
 
     var meta = [];
     if (p.employees) meta.push(Number(p.employees).toLocaleString('en-IN') + ' employees');
