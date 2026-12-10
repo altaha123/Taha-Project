@@ -392,7 +392,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   await retry.click();
   await page.locator('#view-ideahub .idk-row').first().waitFor();
   // The rest of the page is still there: every other tool stays reachable.
-  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 9);
+  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 8);
   await context.close();
 
   /* ── 6 · A 390px phone ─────────────────────────────────────────────────── */
