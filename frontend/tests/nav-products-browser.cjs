@@ -584,7 +584,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await page.evaluate(() => window.AltahaNav.go('research', null, true));
   await page.locator('#view-ideahub .idk-door').first().waitFor({ state: 'visible' });
   assert.equal(await page.locator('#view-ideahub .idk-door').count(), 3);
-  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 9);
+  assert.equal(await page.locator('#view-ideahub .idk-tool').count(), 8);
   await page.evaluate(() => window.AltahaNav.go('portfolio', null, true));
   await page.locator('#view-money .dr-pfhero').waitFor({ state: 'visible' });
   assert.match(page.url(), /#portfolio\/money$/);

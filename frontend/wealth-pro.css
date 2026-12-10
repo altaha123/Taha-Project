@@ -418,7 +418,7 @@
 .wda-rat-plan{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--sp-2)}
 .wda-rat-plan>div{padding:var(--sp-3);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
 .wda-rat-plan span{display:block;font-size:var(--fs-label);text-transform:uppercase;letter-spacing:var(--ls-label);color:var(--text-muted)}
-.wda-rat-plan b{display:block;margin-top:2px;font-family:var(--font-mono);font-size:var(--fs-body);font-weight:700;color:var(--text-primary)}
+.wda-rat-plan b{display:block;margin-top:2px;font-family:var(--font-mono);font-size:var(--fs-body);font-weight:600;color:var(--text-primary)}
 .wda-rat-plan b.up::before,.wda-rat-plan b.dn::before{content:none;display:none}
 .wda-rat-plan small{display:block;font-size:var(--fs-label);color:var(--text-secondary)}
 .wda-rat-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,1fr);gap:var(--sp-4);align-items:start}

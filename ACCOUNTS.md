@@ -39,6 +39,37 @@ clients) is checked server-side by the session token, as before.
 4. **The daily email** — on by default once there is a portfolio, off in one
    click, from a link in every message that needs no login.
 
+## Paid Pro
+
+`pro.html` sells two prepaid passes: a quarter for ₹5,000 and a year for
+₹15,000 (`backend/pro_billing.py`). Each is one Razorpay payment for one
+period; nothing renews by itself, and a payment made early is added to the
+end of the time already bought.
+
+| Setting (Render → Environment) | Effect |
+|---|---|
+| `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` | Unset, `pro.html` is the founding list and `/pro/checkout` answers in preview mode. Set, the page takes payments. |
+| `RAZORPAY_WEBHOOK_SECRET` | Lets Razorpay's webhook (`/wealth/billing/webhook`, events `payment.captured` and `order.paid`) activate a plan when the browser never returns. Shared with the Wealth Desk. |
+| `PRO_BILLING_ENFORCE` | `off` (default): every Pro feature is open to everyone. `on`: the server asks for a paid plan. |
+
+With `PRO_BILLING_ENFORCE=on` these answer 401 signed out and 402 without a
+paid plan, checked on the server by `_require_pro` in `main.py`:
+
+- the portfolio action plan (`POST /portfolio/start`, `POST /portfolio`)
+- saving a screen (`PUT /me/screens`; reading and deleting stay free)
+- turning the daily email on and the test send; the daily and weekly emails
+  are then sent to paid members only
+- the plain-English score explanation (`GET /explain`)
+- the ideas export (`GET /ideas/export.csv`)
+
+The sign-in gate in `gate.js` is unchanged and separate: it covers member
+tools over public market data, and is not a paywall.
+
+For the owner: `GET /admin/pro` counts paid members and money collected, and
+`POST /admin/pro/grant` with `{"email", "days"}` gives an account Pro time
+without a payment (a founding member, or a payment that was taken and never
+activated). Both need `X-Admin-Key`.
+
 ## Switching it on
 
 | Where | Setting | Why |

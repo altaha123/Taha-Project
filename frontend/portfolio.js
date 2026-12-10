@@ -1652,15 +1652,28 @@
     setBusy(true, progressBar(0, holdings.length) + '<div class="pi-skeleton" aria-hidden="true"></div>');
     var policy = currentPolicy();
 
+    // The session goes along when there is one: once Pro is being asked for,
+    // the server checks the plan on this call (402 without one, 401 signed out).
+    var startHeaders = { 'Content-Type': 'application/json' };
+    var sessionToken = window.AltahaAuth && window.AltahaAuth.token && window.AltahaAuth.token();
+    if (sessionToken) startHeaders.Authorization = 'Bearer ' + sessionToken;
     fetchJSON(API + '/portfolio/start', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: startHeaders,
       body: JSON.stringify({ holdings: holdings, policy: policy })
     }, 25000)
       .then(function (d) { if (request !== state.request) return; state.jobId = d.job_id; poll(request); })
       .catch(function (err) {
         if (request !== state.request) return;
-        setBusy(false, '<b>' + esc(err.message || 'Analysis could not start.') + '</b>');
+        if (err.status === 402) {
+          setBusy(false, '<b>The portfolio action plan is part of Altaha Pro.</b> ' +
+            '<a href="pro.html?from=portfolio">See the plans</a>');
+        } else if (err.status === 401) {
+          setBusy(false, '<b>Sign in to run the portfolio action plan.</b> ' +
+            '<a href="signin.html?next=' + encodeURIComponent('index.html#portfolio') + '">Sign in</a>');
+        } else {
+          setBusy(false, '<b>' + esc(err.message || 'Analysis could not start.') + '</b>');
+        }
       });
   }
 
@@ -2993,7 +3006,15 @@
       var on = this.checked;
       window.AltahaAuth.fetch('/me/digest/settings', {
         method: 'POST', body: JSON.stringify({ opt_in: on })
-      }).then(function () {
+      }).then(function (r) {
+        // Refused (the daily email is part of Pro once Pro is being asked
+        // for): put the box back and say so, instead of claiming it is on.
+        if (r && !r.ok) {
+          opt.checked = !on;
+          say(r.status === 402 ? 'The daily email is part of Altaha Pro. See the plans on the Pro page.'
+            : 'That could not be saved just now.', 'warn');
+          return;
+        }
         if (window.AltahaTrack) window.AltahaTrack('digest_opt_in_changed', { opt_in: on });
         say(on ? 'The daily email is on.' : 'The daily email is off.', 'good');
       }).catch(function () {});

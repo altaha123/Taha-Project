@@ -68,7 +68,9 @@ POST    /admin/lenses/crawl
 POST    /admin/lenses/run
 POST    /admin/lenses/run/stop
 POST    /admin/moneyflow/run
+GET     /admin/pro
 GET     /admin/pro-waitlist
+POST    /admin/pro/grant
 GET     /admin/query/ai
 POST    /admin/query/ai
 GET     /admin/research
@@ -245,6 +247,9 @@ GET     /portfolio/policy
 POST    /portfolio/start
 GET     /portfolio/status
 GET     /price-action
+POST    /pro/checkout
+GET     /pro/status
+POST    /pro/verify
 POST    /pro/waitlist
 GET     /pro/waitlist/me
 GET     /quote

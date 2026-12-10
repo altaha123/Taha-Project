@@ -169,6 +169,13 @@ services:
         sync: false
       - key: WEALTH_BILLING_ENFORCE
         value: "off"
+      # Paid Pro for readers (pro_billing.py) uses the same three Razorpay keys
+      # and the same webhook URL (/wealth/billing/webhook). With the keys set,
+      # pro.html takes payments. PRO_BILLING_ENFORCE=off keeps every Pro
+      # feature open to everyone, as in the founding beta; "on" makes the
+      # server ask for a paid plan (ACCOUNTS.md, "Paid Pro").
+      - key: PRO_BILLING_ENFORCE
+        value: "off"
       # Desk-owner emails (comma-separated) allowed to create Razorpay payment
       # links for their CLIENTS' invoices. Those links are paid into this
       # platform's Razorpay account, not the advisor's, so leave this empty

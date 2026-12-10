@@ -1400,9 +1400,18 @@
       box.innerHTML = '<p class="sai-you">' + esc(QUESTION) + '</p>' +
         '<p class="sai-wait" role="status"><span class="sai-dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
         'Reading the numbers…</p>';
+      // The session goes along when there is one: once Pro is being asked
+      // for, the server checks the plan here (402 without one, 401 signed out).
+      var saiToken = window.AltahaAuth && window.AltahaAuth.token && window.AltahaAuth.token();
       fetch(API + '/explain?ticker=' + encodeURIComponent(TICKER) +
-            '&horizon=' + encodeURIComponent(horizon))
+            '&horizon=' + encodeURIComponent(horizon),
+            saiToken ? { headers: { Authorization: 'Bearer ' + saiToken } } : {})
         .then(function (r) {
+          if (r.status === 402 || r.status === 401) {
+            return { available: false, reason: 'pro', message: r.status === 402
+              ? 'The plain-English explanation is part of Altaha Pro.'
+              : 'Sign in to read the plain-English explanation.', pro_status: r.status };
+          }
           if (!r.ok) throw new Error('down');
           return r.json();
         })
@@ -1417,6 +1426,10 @@
             box.innerHTML = you;
             if (x.reason === 'busy' || x.reason === 'error') {
               retry(x.message || 'No explanation is available right now.');
+            } else if (x.reason === 'pro') {
+              box.insertAdjacentHTML('beforeend', '<p class="sai-note">' + esc(x.message) + ' ' +
+                (x.pro_status === 402 ? '<a href="pro.html?from=stock">See the plans</a>'
+                                      : '<a href="signin.html">Sign in</a>') + '</p>');
             } else {
               box.insertAdjacentHTML('beforeend', '<p class="sai-note">' +
                 esc(x.message || 'No explanation is available.') + '</p>');

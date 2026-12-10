@@ -542,6 +542,16 @@ def handle_webhook(raw_body: bytes, signature: str) -> dict:
         currency = str((pay or order).get("currency") or "INR").upper()
         if oid and currency == "INR":
             _row, outcome = _settle_order(oid, str(pay.get("id") or "").strip(), paid_paise=paid_paise)
+            if outcome == "unknown":
+                # Not a Wealth Desk order: this account takes payments for
+                # reader Pro passes too (pro_billing.py), on the same webhook.
+                import pro_billing
+                pro_outcome = pro_billing.settle_from_webhook(
+                    oid, str(pay.get("id") or "").strip(), paid_paise)
+                if pro_outcome == "activated":
+                    handled = "pro_activated"
+                elif pro_outcome != "unknown":
+                    outcome = pro_outcome
             if outcome == "activated":
                 handled = "subscription_activated"
             elif outcome == "already":

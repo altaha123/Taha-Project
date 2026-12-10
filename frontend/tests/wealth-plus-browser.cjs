@@ -216,6 +216,12 @@ async function clean(page, label) {
       assert.equal(await page.locator('.wd-idea').count(), PULSE.ideas.buy.length, 'a card per idea');
       assert.deepEqual(await page.locator('.wd-idea .n b').allInnerTexts(), PULSE.ideas.buy.map(x => x.symbol));
       assert.equal(await page.locator('.wd-hv').count(), PULSE.harvest.clients.length, 'a card per client with losses to book');
+      // The figure counts up to its value, so it is read once the count has
+      // landed: one frame early it shows the number before (145 for 146).
+      await page.waitForFunction(want => {
+        const b = document.querySelector('.wd-count b');
+        return !!b && b.textContent.trim() === want;
+      }, String(PULSE.harvest.days_left), { timeout: 5000 }).catch(() => {});
       assert.equal((await page.textContent('.wd-count b')).trim(), String(PULSE.harvest.days_left), 'the days left to 31 March');
       await clean(page, 'insights');
       await page.screenshot({ path: `${output}/insights.png`, fullPage: true });

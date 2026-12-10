@@ -694,7 +694,7 @@
 .px-lh-kicker {
   display: block;
   font-size: var(--fs-label);
-  font-weight: 700;
+  font-weight: 600;
   text-transform: uppercase;
   letter-spacing: var(--ls-label);
   color: var(--text-muted);
@@ -751,7 +751,7 @@
 .px-lh-tile b {
   font-family: var(--font-mono);
   font-size: var(--fs-body);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .px-lh-tile small { font-size: var(--fs-label); color: var(--text-secondary); }
@@ -795,7 +795,7 @@
   justify-content: center;
   font-family: var(--font-mono);
   font-size: var(--fs-label);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--text-primary);
 }
 .px-surg-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 3px; }
@@ -804,7 +804,7 @@
   padding: 1px 7px;
   border-radius: var(--r-pill);
   font-size: var(--fs-label);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: var(--ls-label);
   background: var(--surface);
   border: 1px solid var(--border);
