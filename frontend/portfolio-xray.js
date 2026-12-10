@@ -42,7 +42,7 @@
   var ST = {
     report: null,
     opts: {},
-    tab: 'plan',           // plan | timing | whatif | stress | tax | xray
+    tab: 'plan',           // plan | leaks | timing | whatif | stress | tax | xray
     simOn: {},             // symbol -> bool (toggled actions in What-If)
     cashIn: 100000,        // Fresh cash to deploy (INR)
     cashMode: 'both',      // existing | both
@@ -50,6 +50,8 @@
     sliders: {},           // sector -> custom shock %
     shareOpen: false,
     timingOpen: '',        // expanded symbol in Entry & Exit table
+    forOpen: '',           // expanded symbol in Forensic Audit table
+    mfEst: 1500000,        // interactive Regular MF leak estimator (₹15L default)
     key: ''
   };
 
@@ -93,27 +95,70 @@
     var timingBadge = exitN ? (exitN + ' alert' + (exitN === 1 ? '' : 's'))
       : (buyN ? (buyN + ' buy zone' + (buyN === 1 ? '' : 's')) : (trCnt.covered ? (trCnt.covered + ' charted') : 'Levels'));
 
+    var ml = x.money_leak || {};
+    var fr = x.forensic_radar || {};
+    var frCnt = fr.counts || {};
+    var trapN = frCnt.traps || 0;
+    var cautN = frCnt.cautions || 0;
+    var yr1Save = finite(ml.total_saveable_yr1_inr) ? ml.total_saveable_yr1_inr : taxOpp;
+    var leakBadge = trapN ? (trapN + ' TRAP' + (trapN === 1 ? '' : 'S'))
+      : (yr1Save >= 500 ? inrShort(yr1Save) : (cautN ? (cautN + ' caution') : 'Scanner'));
+
     var tabs = [
       ['plan',   'Action Plan',      movesN ? movesN + ' moves' : 'Ready'],
+      ['leaks',  'Money Leaks',      leakBadge],
       ['timing', 'Entry & Exit',     timingBadge],
       ['whatif', 'What-If & Cash',   'Simulator'],
-      ['stress', 'Crash Stress Lab', '5 shocks'],
-      ['tax',    'India Tax Clock',  taxOpp >= 500 ? inrShort(taxOpp) : (clockN ? clockN + ' clocks' : 'Audit')],
+      ['stress', 'Crash Stress',     '5 shocks'],
+      ['tax',    'Tax Clock',        taxOpp >= 500 ? inrShort(taxOpp) : (clockN ? clockN + ' clocks' : 'Audit')],
       ['xray',   'MF & Earnings',    finite(x.mf_backed_pct) ? Math.round(x.mf_backed_pct) + '% MF' : 'X-Ray']
     ];
 
-    var alertRibbon = '';
-    if (exitN > 0) {
-      var wSyms = (tr.exit_warnings || []).slice(0, 3).map(function (w) { return w.symbol; }).join(', ');
-      alertRibbon = '<button type="button" class="px-pa-alert is-bad" data-px-tab="timing">' +
-        '<span><b>Chart Risk Alert:</b> ' + exitN + ' holding' + (exitN === 1 ? '' : 's') + ' (' + esc(wSyms) + ') showing bearish Price Action or downtrend — review trailing stops &amp; support levels</span>' +
-        '<em>Open Entry &amp; Exit →</em></button>';
-    } else if (buyN > 0) {
-      var bSyms = (tr.buy_zones || []).slice(0, 3).map(function (w) { return w.symbol; }).join(', ');
-      alertRibbon = '<button type="button" class="px-pa-alert is-good" data-px-tab="timing">' +
-        '<span><b>Chart Buy Zones Active:</b> ' + buyN + ' holding' + (buyN === 1 ? '' : 's') + ' (' + esc(bSyms) + ') sitting at support or breakout trigger with exact Entry, Stop &amp; Target</span>' +
-        '<em>View Levels →</em></button>';
-    }
+    /* ── Dramatic Portfolio Money-Leak & Forensic Trap Scanner Banner ──── */
+    var trapCap = finite(ml.trap_capital_inr) ? ml.trap_capital_inr : 0;
+    var chartCap = finite(ml.chart_risk_inr) ? ml.chart_risk_inr : 0;
+    var hasUrgent = trapN > 0 || exitN > 0 || yr1Save >= 500;
+    var leakBanner = '<div class="px-leak-hero' + (trapN > 0 ? ' has-trap' : (hasUrgent ? ' has-leak' : ' is-clean')) + '">' +
+      '<div class="px-lh-top">' +
+        '<div class="px-lh-copy">' +
+          '<span class="px-lh-kicker">Portfolio Money-Leak &amp; Forensic Trap Scanner</span>' +
+          '<h4 class="px-lh-title">' +
+            (trapN > 0
+              ? ('🚨 ' + inrShort(trapCap) + ' flagged in ' + trapN + ' Forensic Trap' + (trapN === 1 ? '' : 's') +
+                 (yr1Save >= 500 ? (' · Plus ' + inrShort(yr1Save) + ' in saveable taxes &amp; fees') : ''))
+              : (yr1Save >= 500
+                  ? ('Found ' + inrShort(yr1Save) + ' in immediate tax &amp; fee leaks' +
+                     (chartCap > 0 ? (' + ' + inrShort(chartCap) + ' facing bearish chart risk') : ''))
+                  : (chartCap > 0
+                      ? (inrShort(chartCap) + ' sitting in bearish chart setups — review 1-ATR stops')
+                      : 'Zero critical traps or urgent tax leaks detected — run the Regular-MF bleed check'))) +
+          '</h4>' +
+        '</div>' +
+        '<button type="button" class="px-lh-cta" data-px-tab="leaks">Open Surgery Plan →</button>' +
+      '</div>' +
+      '<div class="px-lh-tiles">' +
+        '<button type="button" class="px-lh-tile' + (yr1Save >= 500 ? ' is-good' : '') + '" data-px-tab="tax">' +
+          '<span>Tax Savings Spotted</span>' +
+          '<b>' + (yr1Save >= 500 ? inr(yr1Save) : '₹0') + '</b>' +
+          '<small>' + (clockN ? (clockN + ' STCG→LTCG clock' + (clockN > 1 ? 's' : '')) : 'FY LTCG &amp; Sec 70(3)') + '</small>' +
+        '</button>' +
+        '<button type="button" class="px-lh-tile' + (trapN > 0 ? ' is-bad' : (cautN > 0 ? ' is-warn' : ' is-good')) + '" data-px-tab="leaks">' +
+          '<span>Forensic Trap Risk</span>' +
+          '<b>' + (trapN > 0 ? (trapN + ' TRAP · ' + inrShort(trapCap)) : (cautN > 0 ? (cautN + ' Caution') : '0 Traps')) + '</b>' +
+          '<small>' + (frCnt.audited ? (frCnt.audited + ' stocks XBRL-audited') : '10-point cash &amp; pledge check') + '</small>' +
+        '</button>' +
+        '<button type="button" class="px-lh-tile' + (exitN > 0 ? ' is-bad' : (buyN > 0 ? ' is-good' : '')) + '" data-px-tab="timing">' +
+          '<span>Bearish Chart Exposure</span>' +
+          '<b>' + (exitN > 0 ? (exitN + ' alert · ' + inrShort(chartCap)) : (buyN > 0 ? (buyN + ' dip-buy zone' + (buyN > 1 ? 's' : '')) : 'All clear')) + '</b>' +
+          '<small>' + (exitN > 0 ? 'Tighten 1-ATR trailing stops' : 'Daily support &amp; stop radar') + '</small>' +
+        '</button>' +
+        '<button type="button" class="px-lh-tile' + ((ml.mf_annual_leak_inr || 0) >= 300 ? ' is-warn' : '') + '" data-px-tab="leaks">' +
+          '<span>Regular MF Fee Bleed</span>' +
+          '<b>' + ((ml.mf_annual_leak_inr || 0) >= 300 ? (inrShort(ml.mf_annual_leak_inr) + '/yr') : 'Check MFs') + '</b>' +
+          '<small>' + ((ml.mf_ten_year_leak_inr || 0) >= 1000 ? (inrShort(ml.mf_ten_year_leak_inr) + ' lost in 10 yrs') : 'Interactive 10-yr leak calculator') + '</small>' +
+        '</button>' +
+      '</div>' +
+    '</div>';
 
     return '<div class="px-card px-head">' +
       '<div class="px-hero">' +
@@ -133,7 +178,7 @@
           '<div class="px-pillars">' + pillars + '</div>' +
         '</div>' +
       '</div>' +
-      alertRibbon +
+      leakBanner +
       (ST.shareOpen ? shareCardHTML(x) : '') +
       '<div class="px-tabs" role="tablist" aria-label="Portfolio X-Ray interactive tools">' +
         tabs.map(function (t) {
@@ -675,6 +720,118 @@
     '</div>';
   }
 
+  /* ── 6. Portfolio Money-Leak Scanner & Forensic Trap Surgery Tab ─────── */
+
+  function mfBleedOutHTML(amt) {
+    var v = Math.max(0, Number(amt) || 0);
+    var yr1 = v * 0.009;
+    var yr10 = v * (Math.pow(1.12, 10) - Math.pow(1.111, 10));
+    var yr20 = v * (Math.pow(1.12, 20) - Math.pow(1.111, 20));
+    return '<div class="px-mf-calc-out">' +
+      '<div><span>Year-1 Hidden Commission</span><b class="dn">' + inr(yr1) + '/yr</b><small>~0.90% typical Regular equity TER gap</small></div>' +
+      '<div><span>10-Year Wealth Destroyed</span><b class="dn">' + inrShort(yr10) + '</b><small>Compounded at 12% CAGR</small></div>' +
+      '<div><span>20-Year Wealth Destroyed</span><b class="dn">' + inrShort(yr20) + '</b><small>Switching to Direct keeps this for you</small></div>' +
+    '</div>';
+  }
+
+  function leaksHTML(d) {
+    var x = d.xray || {};
+    var ml = x.money_leak || {};
+    var fr = x.forensic_radar || {};
+    var frCnt = fr.counts || {};
+    var traps = fr.traps || [];
+    var cautions = fr.cautions || [];
+    var rows = x.holdings || [];
+    var F = root.AltahaForensic;
+
+    var surgeryList = (ml.surgery || []).length
+      ? '<div class="px-surg-list">' + (ml.surgery || []).map(function (s, idx) {
+          return '<div class="px-surg-item t-' + esc(s.tone || 'warn') + '">' +
+            '<div class="px-surg-num">' + (idx + 1) + '</div>' +
+            '<div class="px-surg-body">' +
+              '<div class="px-surg-top">' +
+                '<span class="px-surg-tag">' + esc(s.tag || '') + '</span>' +
+                '<b>' + esc(s.title || '') + '</b>' +
+              '</div>' +
+              '<p>' + esc(s.detail || '') + '</p>' +
+            '</div>' +
+            '<div class="px-surg-right">' +
+              '<b class="' + (s.tone === 'good' || s.tone === 'info' ? 'up' : 'dn') + '">' + inrShort(s.rupee_impact) + '</b>' +
+              '<small>' + esc(s.rupee_label || '') + '</small>' +
+              (s.action_tab && s.action_tab !== 'leaks'
+                ? '<button type="button" class="px-btn sm" data-px-tab="' + esc(s.action_tab) + '">Fix now →</button>' : '') +
+            '</div>' +
+          '</div>';
+        }).join('') + '</div>'
+      : '<p class="px-empty">No urgent tax bombs, forensic traps, or commission leaks flagged on the uploaded holdings.</p>';
+
+    var flaggedCards = (traps.concat(cautions)).length && F
+      ? '<div class="px-pa-stack">' + traps.concat(cautions).map(function (item) {
+          var hd = item.symbol + ' (' + pct(item.weight_pct) + ' of portfolio · ' + inrShort(item.value) + ') · Forensic Audit';
+          return F.card(item.forensic, { heading: hd });
+        }).join('') + '</div>'
+      : '';
+
+    var auditRows = rows.map(function (r) {
+      var fo = r.forensic;
+      var open = ST.forOpen === r.symbol;
+      var pill = (fo && F) ? F.pill(fo) : '<span class="px-mute">Pending filings</span>';
+      var sc = (fo && finite(fo.score)) ? (fo.score + '/100') : '—';
+      var topFlag = (fo && fo.flags && fo.flags.length && fo.flags[0].severity !== 'pass')
+        ? (fo.flags[0].title + ' (' + fo.flags[0].metric + ')')
+        : (fo && fo.verdict === 'CLEAN' ? 'All checked cash-flow, pledge &amp; filing tests clean' : 'Limited statutory filings');
+      var btn = (fo && fo.flags && fo.flags.length)
+        ? '<button type="button" class="px-btn sm' + (open ? ' on' : '') + '" data-px-for="' + esc(r.symbol) + '">' + (open ? 'Hide audit' : 'Audit ▾') + '</button>'
+        : '<span class="px-mute">—</span>';
+      var trMain = '<tr>' +
+        '<td><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" target="_blank" rel="noopener"><b>' + esc(r.symbol) + '</b></a><small>' + inrShort(r.value) + ' · ' + pct(r.weight_pct) + '</small></td>' +
+        '<td>' + pill + '</td>' +
+        '<td class="num"><b>' + esc(sc) + '</b></td>' +
+        '<td>' + esc(topFlag) + '</td>' +
+        '<td class="num">' + btn + '</td>' +
+      '</tr>';
+      var trExp = (open && fo && F)
+        ? '<tr class="px-pa-exp"><td colspan="5">' + F.card(fo, { heading: r.symbol + ' · Full 10-Point Forensic Audit', expandPassed: true }) + '</td></tr>'
+        : '';
+      return trMain + trExp;
+    }).join('');
+
+    var estVal = (ml.mf_regular_value && ml.mf_regular_value > 0) ? ml.mf_regular_value : ST.mfEst;
+    var mfCalc = '<div class="px-mf-calc">' +
+      '<div class="px-mf-calc-h">' +
+        '<div><h4>Hidden Regular Mutual Fund Commission Bleed Check</h4>' +
+          '<p>Regular MF plans silently deduct ~0.9%/yr in distributor commissions compared to Direct plans. Slide or enter your total Regular MF holdings to see your 10-year wealth bleed:</p></div>' +
+        '<div class="px-mf-chips">' +
+          [500000, 1500000, 3000000, 5000000].map(function (v) {
+            return '<button type="button" class="px-btn sm' + (estVal === v ? ' on' : '') + '" data-px-mfest="' + v + '">' + inrShort(v) + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>' +
+      '<div id="px_mf_bleed_out">' + mfBleedOutHTML(estVal) + '</div>' +
+    '</div>';
+
+    return '<div class="px-panel">' +
+      '<div class="px-card">' +
+        '<div class="px-sec-head"><div><h3>Portfolio Surgery · Money-Leak &amp; Forensic Trap Prescription</h3>' +
+          '<p>Every avoidable rupee leak (STCG tax bombs, FY tax-loss recovery, Regular MF commissions) and high-risk forensic trap spotted across your holdings.</p></div></div>' +
+        '<div class="px-kpis">' +
+          '<div class="px-kpi"><span>Year-1 Tax &amp; Fee Savings</span><b class="up">' + inr(ml.total_saveable_yr1_inr || 0) + '</b><small>Direct rupee savings spotted</small></div>' +
+          '<div class="px-kpi"><span>Forensic Traps Found</span><b class="' + ((frCnt.traps || 0) > 0 ? 'dn' : 'up') + '">' + (frCnt.traps || 0) + ' TRAP · ' + (frCnt.cautions || 0) + ' Caution</b><small>' + inrShort(ml.trap_capital_inr || 0) + ' in TRAP stocks</small></div>' +
+          '<div class="px-kpi"><span>Bearish Chart Exposure</span><b class="' + ((ml.chart_risk_count || 0) > 0 ? 'dn' : '') + '">' + inrShort(ml.chart_risk_inr || 0) + '</b><small>' + (ml.chart_risk_count || 0) + ' stock(s) rejecting resistance</small></div>' +
+          '<div class="px-kpi"><span>Excess Over Cap</span><b>' + inrShort(ml.concentration_excess_inr || 0) + '</b><small>Above single-stock safety cap</small></div>' +
+        '</div>' +
+        '<h4 class="px-subh">Step-by-Step Portfolio Surgery</h4>' +
+        surgeryList +
+        (flaggedCards ? '<h4 class="px-subh">Flagged Forensic Trap &amp; Caution Holdings</h4>' + flaggedCards : '') +
+        mfCalc +
+        '<h4 class="px-subh">All Holdings · 10-Point Forensic Integrity Audit</h4>' +
+        '<div class="px-tbl-wrap"><table class="px-tbl"><thead><tr>' +
+          '<th>Stock</th><th>Forensic Verdict</th><th class="num">Integrity</th><th>Key Finding</th><th class="num">Report</th>' +
+        '</tr></thead><tbody>' + auditRows + '</tbody></table></div>' +
+      '</div>' +
+    '</div>';
+  }
+
   /* ── Mount & Wiring ───────────────────────────────────────────────────── */
 
   function paint(host) {
@@ -685,7 +842,8 @@
       return;
     }
     var body = '';
-    if (ST.tab === 'timing') body = timingHTML(d);
+    if (ST.tab === 'leaks') body = leaksHTML(d);
+    else if (ST.tab === 'timing') body = timingHTML(d);
     else if (ST.tab === 'whatif') body = whatIfHTML(d);
     else if (ST.tab === 'stress') body = stressHTML(d);
     else if (ST.tab === 'tax') body = taxHTML(d);
@@ -707,8 +865,22 @@
     if (host.__pxWired) return;
     host.__pxWired = true;
     if (root.AltahaTiming) root.AltahaTiming.wire(host);
+    if (root.AltahaForensic) root.AltahaForensic.wire(host);
 
     host.addEventListener('click', function (e) {
+      var mfBtn = e.target.closest && e.target.closest('[data-px-mfest]');
+      if (mfBtn && host.contains(mfBtn)) {
+        ST.mfEst = Number(mfBtn.getAttribute('data-px-mfest')) || 1500000;
+        paint(host);
+        return;
+      }
+      var foBtn = e.target.closest && e.target.closest('[data-px-for]');
+      if (foBtn && host.contains(foBtn)) {
+        var fsym = foBtn.getAttribute('data-px-for');
+        ST.forOpen = ST.forOpen === fsym ? '' : fsym;
+        paint(host);
+        return;
+      }
       var ch = e.target.closest && e.target.closest('[data-px-chart]');
       if (ch && host.contains(ch)) {
         var sym = ch.getAttribute('data-px-chart');

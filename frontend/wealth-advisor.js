@@ -30,7 +30,9 @@
       stressPreset: 'crash_20',
       stressCustom: {},
       stressData: null, stressBusy: false,
-      mriCid: 0, mriData: null, mriBusy: false
+      mriCid: 0, mriData: null, mriBusy: false,
+      pitchMode: 'prospect',  // prospect | client
+      tdData: null, tdBusy: false, tdErr: '', tdName: '', tdRisk: 'moderate'
     };
 
     var VERDICT_FILTERS = [
@@ -142,6 +144,7 @@
         if (d.sector) pills.push('<span class="wda-mpill">' + esc(d.sector) + '</span>');
       } else {
         if (d.altaha_score != null) pills.push('<span class="wda-mpill ' + (d.altaha_score >= 68 ? 'ok' : d.altaha_score < 42 ? 'bad' : '') + '">Altaha Score ' + Math.round(d.altaha_score) + '</span>');
+        if (d.forensic && window.AltahaForensic) pills.push(window.AltahaForensic.pill(d.forensic, { hideUnrated: true }));
         if (d.price_action && window.AltahaTiming) pills.push(window.AltahaTiming.pill(d.price_action, { compact: true }));
         var f = d.fundamentals || {};
         if (f.revenue_yoy_pct != null) pills.push('<span class="wda-mpill ' + (f.revenue_yoy_pct >= 10 ? 'ok' : f.revenue_yoy_pct < 0 ? 'bad' : '') + '">Rev ' + (f.revenue_yoy_pct > 0 ? '+' : '') + f.revenue_yoy_pct.toFixed(0) + '% YoY</span>');
@@ -182,6 +185,9 @@
               ? ' · <b>+' + d.eligible_non_holders.length + ' ready to add</b>' : '') + '</span></span>' +
           '<div class="wda-acts">' +
             '<button type="button" class="wd-btn sm primary" data-act="adv-dossier" data-sym="' + esc(d.symbol) + '">Dossier &amp; Action</button>' +
+            (d.asset_class === 'equity'
+              ? '<button type="button" class="wd-btn sm" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('shield') + 'SEBI Rationale</button>'
+              : '') +
             (d.asset_class === 'equity' ? '<button type="button" class="wd-btn sm" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'Draft Sell' : 'Draft Call') + '</button>' : '') +
           '</div>' +
         '</div>' +
@@ -225,7 +231,7 @@
               ? ' (' + (sm.chart_signals.exit_warnings + sm.chart_signals.buy_zones) + ')' : '') + '</button>' +
           '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="tax">' + ic('clock') + 'LTCG Tax Clock &amp; MF Leaks</button>' +
           '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="stress">' + ic('pulse') + 'Market Crash Stress Lab</button>' +
-          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="mri">' + ic('shield') + 'Client MRI Audit Pitch</button>' +
+          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="mri">' + ic('shield') + 'White-Label Pitch PDF</button>' +
           '<button type="button" class="wd-btn sm" data-go="models">' + ic('swap') + '1-Click Rebalancer</button>' +
         '</div>';
     }
@@ -254,7 +260,7 @@
         ['timing', 'Chart Timing' + (chartN ? ' (' + chartN + ')' : '')],
         ['tax', 'LTCG Tax Clock & MF Leaks (' + ((r.tax_clocks || []).length + (r.mf_leaks || []).length) + ')'],
         ['stress', 'Market Stress Lab'],
-        ['mri', 'Client MRI Pitch Report']
+        ['mri', 'White-Label Pitch PDF']
       ];
       var nav = '<div class="wd-tools"><div class="wd-seg" role="tablist">' + subTabs.map(function (t) {
         return '<button type="button" data-act="adv-sub" data-v="' + t[0] + '" class="' + (AD.tab === t[0] ? 'on' : '') + '" aria-pressed="' + (AD.tab === t[0]) + '">' + t[1] + '</button>';
@@ -290,6 +296,7 @@
           T.ticket(d.price_action, { heading: hdr, sizer: mode !== 'exit' }) +
           '<div class="wd-acts" style="margin-top:8px">' +
             '<button type="button" class="wd-btn sm primary" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + side + '">' + ic('call') + (mode === 'exit' ? 'Draft Sell Call (Auto-Filled)' : 'Draft Buy Call (Auto-Filled)') + '</button>' +
+            '<button type="button" class="wd-btn sm" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + side + '">' + ic('shield') + 'SEBI Rationale PDF</button>' +
             '<button type="button" class="wd-btn sm" data-act="adv-dossier" data-sym="' + esc(d.symbol) + '">Open Full Dossier</button>' +
             '<a class="wd-btn sm wa" href="' + esc(waLink('', d.whatsapp || '')) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + 'WhatsApp Client Note</a>' +
           '</div></div>';
@@ -469,19 +476,239 @@
       '</div>';
     }
 
+    /* ── Sub-Tab D: White-Label Prospect Teardown & Client MRI Pitch Studio ─ */
+    function runTeardown(payload) {
+      AD.tdBusy = true; AD.tdErr = '';
+      paintRadarSlots();
+      var job = S.mode === 'demo'
+        ? fetch(API + '/wealth/demo/teardown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}) })
+            .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.detail || 'Teardown failed.'); return b; }); })
+        : api('/wealth/advisor/teardown', { method: 'POST', body: payload || {} });
+      job.then(function (d) {
+        AD.tdData = d; AD.tdBusy = false; AD.tdErr = '';
+        paintRadarSlots();
+      }).catch(function (e) {
+        AD.tdBusy = false; AD.tdErr = (e && e.message) || 'Could not generate prospect teardown.';
+        toast(AD.tdErr, true);
+        paintRadarSlots();
+      });
+    }
+
+    function teardownReportHTML(t) {
+      var sv = t.savings || {}, d = t.desk || {}, br = d.branding || {};
+      var logoImg = safeUrl(br.logo_url) ? '<img class="wdp-inv-logo" src="' + esc(safeUrl(br.logo_url)) + '" alt="">'
+        : '<div class="wda-wl-mono">' + esc(initials(d.firm || 'WD')) + '</div>';
+      var gradeCls = t.score >= 80 ? 'gain' : t.score >= 60 ? 'warning' : 'loss';
+
+      var baRows = (t.before_after || []).map(function (r) {
+        return '<tr><td><b>' + esc(r.metric) + '</b></td><td class="dn">' + esc(r.current) + '</td>' +
+          '<td class="up"><b>' + esc(r.proposed) + '</b></td><td><span class="wda-vpill t-gain">' + esc(r.win) + '</span></td></tr>';
+      }).join('');
+
+      var mfSection = (t.mf_leaks || []).length
+        ? '<div class="wda-wl-sec"><h4>Regular → Direct Mutual Fund Commission Bleed</h4>' +
+            '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Current Regular Fund</th><th>Value</th><th>Annual Bleed</th><th>10-Yr Wealth Lost</th><th>Recommended Direct Twin</th></tr></thead><tbody>' +
+            (t.mf_leaks || []).map(function (m) {
+              return '<tr><td><b>' + esc(m.name) + '</b><small>' + esc(m.category) + '</small></td>' +
+                '<td class="pv">' + esc(inr(m.value, 0)) + '</td>' +
+                '<td class="dn pv"><b>' + esc(inr(m.annual_saving, 0)) + '/yr</b></td>' +
+                '<td class="dn pv"><b>' + esc(short(m.ten_year_saving)) + '</b></td>' +
+                '<td class="up">' + esc(m.direct_name) + '</td></tr>';
+            }).join('') +
+            '</tbody></table></div></div>'
+        : '';
+
+      var forSection = (t.forensic_flags || []).length
+        ? '<div class="wda-wl-sec"><h4>Forensic Trap &amp; Governance Warnings Found in Prospect’s Stocks</h4>' +
+            '<div class="wda-wl-flags">' + (t.forensic_flags || []).map(function (f) {
+              return '<div class="wda-wl-flag ' + (f.verdict === 'TRAP' ? 'is-bad' : 'is-warn') + '">' +
+                '<div><span class="wda-vpill t-' + (f.verdict === 'TRAP' ? 'loss' : 'warning') + '">' + esc(f.verdict) + (f.score != null ? ' · ' + f.score + '/100' : '') + '</span> ' +
+                  '<b>' + esc(f.symbol) + '</b> · ' + esc(inr(f.value, 0)) + ' (' + f.weight + '%)</div>' +
+                '<p>' + esc(f.headline) + '</p></div>';
+            }).join('') + '</div></div>'
+        : '';
+
+      var modelPills = ((t.proposed_model && t.proposed_model.targets) || []).map(function (x) {
+        return '<span class="wda-mpill ok">' + esc(x.symbol) + ' · ' + x.weight + '%</span>';
+      }).join('');
+
+      return '<div class="wda-mri wda-wl-deck">' +
+        '<div class="wda-mri-top">' +
+          '<div class="wdp-inv-brand">' + logoImg + '<div>' +
+            '<small class="wd-kick">' + esc(d.firm || 'Wealth Advisory Desk') + (d.registration ? ' · ' + esc(d.reg_short || 'SEBI Reg') + ' ' + esc(d.registration) : '') + ' · Confidential Prospect Portfolio Teardown</small>' +
+            '<h3 style="margin:4px 0 2px">' + esc(t.prospect_name) + '</h3>' +
+            '<p style="margin:0">' + esc(String(t.risk || 'moderate').toUpperCase()) + ' Mandate · Current Portfolio <b class="pv">' + esc(inr(t.value, 0)) + '</b> (' + t.holdings_count + ' holdings) · Audited ' + esc(t.as_of || '') + '</p>' +
+          '</div></div>' +
+          '<div class="wda-grade t-' + gradeCls + '"><b>' + esc(t.grade) + '</b><small>' + t.score + '/100 Health</small></div>' +
+        '</div>' +
+        '<div class="wda-mri-unlock">' +
+          '<div><small>10-Year Total Wealth Unlocked</small><b class="pv">' + esc(short(sv.total_ten_year || 0)) + '</b><span>Fees + taxes saved under our desk</span></div>' +
+          '<div><small>Immediate Year-1 Cash Saved</small><b class="pv">' + esc(inr(sv.total_year_one || 0, 0)) + '</b><span>MF fee cut + FY tax harvest</span></div>' +
+          '<div><small>Regular MF Drag / yr</small><b class="pv">' + esc(inr(sv.annual_mf_leak || 0, 0)) + '</b><span>' + (sv.ten_year_mf_leak ? esc(short(sv.ten_year_mf_leak)) + ' over 10 yrs' : 'Clean Direct plans') + '</span></div>' +
+          '<div><small>Capital Exposed to Traps/Risk</small><b class="pv">' + esc(short((sv.trap_capital_exposed || 0) + (sv.chart_risk_exposed || 0))) + '</b><span>Forensic traps &amp; chart warnings</span></div>' +
+        '</div>' +
+        '<div class="wda-pillars">' + (t.pillars || []).map(function (p) {
+          var cls = p.status === 'strong' ? 'gain' : p.status === 'warn' ? 'warning' : 'loss';
+          return '<div class="wda-pillar"><div class="wda-pillar-h"><b>' + esc(p.name) + '</b><span class="wda-vpill t-' + cls + '">' + p.score + '/100</span></div>' +
+            '<div class="wdp-meter"><i class="t-' + cls + '" style="width:' + p.score + '%"></i></div>' +
+            '<small>' + esc(p.detail) + '</small></div>';
+        }).join('') + '</div>' +
+        '<div class="wda-wl-sec wda-print-break"><h4>Before vs After · Why Switch to ' + esc(d.firm || 'Our Desk') + '</h4>' +
+          '<p class="wd-muted" style="margin:0 0 10px">Side-by-side impact of moving from the prospect’s current portfolio into <b>' + esc((t.proposed_model && t.proposed_model.name) || 'Our House Model') + '</b>:</p>' +
+          '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Diagnostic Dimension</th><th>Prospect’s Current Book</th><th>Our Proposed Portfolio</th><th>Client Benefit</th></tr></thead><tbody>' + baRows + '</tbody></table></div>' +
+          (modelPills ? '<div class="wda-mpills" style="margin-top:10px">' + modelPills + '</div>' : '') +
+        '</div>' +
+        mfSection +
+        forSection +
+        '<div class="wda-roadmap"><h4>Recommended 90-Day Transition Roadmap</h4><ol>' +
+          (t.roadmap || []).map(function (step) { return '<li>' + esc(step) + '</li>'; }).join('') +
+        '</ol></div>' +
+        '<footer class="wda-wl-foot">' +
+          '<div><b>Prepared exclusively by ' + esc(d.display_name || d.firm || 'Principal Advisor') + '</b> · ' + esc(d.firm || '') + (d.registration ? ' (' + esc(d.reg_short || 'SEBI Reg') + ' ' + esc(d.registration) + ')' : '') + '</div>' +
+          '<small>Diagnostic generated strictly from prospect holdings &amp; statutory filings. Investments in securities market are subject to market risks.</small>' +
+        '</footer>' +
+      '</div>';
+    }
+
     function mriPane() {
+      var modeBar = '<div class="wd-tools" style="margin-bottom:12px"><div class="wd-seg" role="tablist">' +
+        '<button type="button" data-act="adv-pitch-mode" data-v="prospect" class="' + (AD.pitchMode === 'prospect' ? 'on' : '') + '">🎯 New Prospect Teardown (Close Clients)</button>' +
+        '<button type="button" data-act="adv-pitch-mode" data-v="client" class="' + (AD.pitchMode === 'client' ? 'on' : '') + '">Existing Client Review PDF</button>' +
+      '</div>' +
+      (AD.pitchMode === 'prospect' && AD.tdData ? '<button type="button" class="wd-btn primary sm" data-act="adv-td-print">' + ic('print') + 'Print White-Label Pitch PDF</button>' : '') +
+      (AD.pitchMode === 'client' && AD.mriData ? '<button type="button" class="wd-btn primary sm" data-act="adv-mri-print">' + ic('print') + 'Print Branded MRI PDF</button>' : '') +
+      '</div>';
+
+      if (AD.pitchMode === 'prospect') {
+        var studio = '<div class="wd-panel wda-td-studio" style="margin-bottom:16px">' +
+          '<div class="wda-td-head"><div><small class="wd-kick">60-Second White-Label Client Closer</small>' +
+            '<h3 style="margin:4px 0 4px">Drop any Prospect’s CAS PDF → Print a Branded Teardown Under Your Logo</h3>' +
+            '<p class="wd-muted" style="margin:0">Quantifies hidden Regular MF commissions (1-yr &amp; 10-yr), STCG tax bombs, Forensic Traps, and −20% crash loss vs your house Model Portfolio. Processed strictly in memory — zero prospect data saved.</p>' +
+          '</div></div>' +
+          '<div class="wda-td-form">' +
+            '<label><span>Prospect Name</span><input type="text" class="wd-in" data-td-name placeholder="e.g. Rajesh &amp; Meera Mehta" value="' + esc(AD.tdName) + '"></label>' +
+            '<label><span>Risk Mandate</span><select class="wd-select" data-td-risk>' +
+              ['conservative', 'moderate', 'aggressive'].map(function (rk) {
+                return '<option value="' + rk + '"' + (AD.tdRisk === rk ? ' selected' : '') + '>' + rk.charAt(0).toUpperCase() + rk.slice(1) + '</option>';
+              }).join('') +
+            '</select></label>' +
+            '<label><span>Prospect CAS PDF (CDSL / NSDL / MFCentral)</span><input type="file" accept=".pdf,application/pdf" class="wd-in" data-td-file></label>' +
+            '<label><span>PDF Password (if PAN/DOB protected)</span><input type="password" class="wd-in" data-td-pass placeholder="Optional"></label>' +
+          '</div>' +
+          '<div class="wd-acts" style="margin-top:12px">' +
+            '<button type="button" class="wd-btn primary sm" data-act="adv-td-cas"' + (AD.tdBusy ? ' disabled' : '') + '>' + ic('spark') + (AD.tdBusy ? 'Building Teardown…' : 'Analyze Prospect CAS PDF') + '</button>' +
+            '<button type="button" class="wd-btn sm" data-act="adv-td-sample"' + (AD.tdBusy ? ' disabled' : '') + '>Load ₹84.5L Sample HNI Prospect</button>' +
+            (AD.tdErr ? '<span class="wd-err">' + esc(AD.tdErr) + '</span>' : '') +
+          '</div>' +
+        '</div>';
+        if (AD.tdBusy) return modeBar + studio + '<div class="wd-skel"><i style="height:320px"></i></div>';
+        if (!AD.tdData) {
+          // Auto-load the ₹84.5L sample teardown on first open in demo mode so advisors immediately see the finished PDF!
+          if (S.mode === 'demo' && !AD.tdErr) { runTeardown({ sample: true }); return modeBar + studio + '<div class="wd-skel"><i style="height:320px"></i></div>'; }
+          return modeBar + studio;
+        }
+        return modeBar + studio + teardownReportHTML(AD.tdData);
+      }
+
       var live = clients().filter(function (c) { return c.status !== 'closed'; });
-      if (!live.length) return '<div class="wd-empty"><p style="margin:0">Add a client first to run a Portfolio MRI Audit.</p></div>';
+      if (!live.length) return modeBar + '<div class="wd-empty"><p style="margin:0">Add a client first to run a Portfolio MRI Audit.</p></div>';
       if (!AD.mriCid) AD.mriCid = live[0].id;
       if ((!AD.mriData || AD.mriData.client_id !== AD.mriCid) && !AD.mriBusy) { loadMri(AD.mriCid, false); }
       var picker = '<div class="wd-tools">' +
         '<label><span class="wd-sr">Choose client</span><select class="wd-select" data-adv-mri-pick>' +
           live.map(function (c) { return '<option value="' + c.id + '"' + (c.id === AD.mriCid ? ' selected' : '') + '>' + esc(c.name) + ' (' + esc(short(c.value)) + ')</option>'; }).join('') +
         '</select></label>' +
-        (AD.mriData ? '<button type="button" class="wd-btn primary sm" data-act="adv-mri-print">' + ic('print') + 'Print Branded MRI PDF</button>' : '') +
       '</div>';
-      if (AD.mriBusy || !AD.mriData) return picker + '<div class="wd-skel"><i style="height:280px"></i></div>';
-      return picker + mriReportHTML(AD.mriData);
+      if (AD.mriBusy || !AD.mriData) return modeBar + picker + '<div class="wd-skel"><i style="height:280px"></i></div>';
+      return modeBar + picker + mriReportHTML(AD.mriData);
+    }
+
+    /* ── 1-Click SEBI-Compliant Call Rationale PDF Modal ────────────────── */
+    function rationaleReportHTML(r) {
+      var d = r.desk || {}, br = d.branding || {}, tp = r.trade_plan || {}, f = r.fundamentals || {}, mo = r.mf_ownership || {};
+      var logoImg = safeUrl(br.logo_url) ? '<img class="wdp-inv-logo" src="' + esc(safeUrl(br.logo_url)) + '" alt="">'
+        : '<div class="wda-wl-mono">' + esc(initials(d.firm || 'RA')) + '</div>';
+      var sideCls = r.side === 'SELL' || r.side === 'TRIM' ? 'loss' : 'gain';
+      var svgHtml = (r.price_action && window.AltahaTiming && r.price_action.spark_ohlc)
+        ? '<div class="wda-rat-chart">' + window.AltahaTiming.svgChart(r.price_action, 332, 155) + '</div>' : '';
+      var forPill = (r.forensic && window.AltahaForensic) ? window.AltahaForensic.pill(r.forensic) : '';
+      return '<div class="wda-rat-sheet">' +
+        '<div class="wda-mri-top">' +
+          '<div class="wdp-inv-brand">' + logoImg + '<div>' +
+            '<small class="wd-kick">' + esc(d.firm || 'Wealth Advisory Desk') + (d.registration ? ' · ' + esc(d.reg_short || 'SEBI Reg') + ' ' + esc(d.registration) : '') + ' · Research Call Rationale</small>' +
+            '<h3 style="margin:4px 0 2px"><span class="wda-vpill t-' + sideCls + '">' + esc(r.side) + '</span> ' + esc(r.symbol) + ' · ' + esc(r.name) + '</h3>' +
+            '<p style="margin:0">' + esc(r.sector) + ' · Horizon: <b>' + esc(r.horizon) + '</b> · Logged ' + esc(r.timestamp_ist) + '</p>' +
+          '</div></div>' +
+          '<div class="wda-rat-hash"><small>AUDIT FINGERPRINT</small><b>' + esc(r.doc_id) + '</b><code>SHA-256: ' + esc(r.sha256) + '</code></div>' +
+        '</div>' +
+        '<div class="wda-rat-plan">' +
+          '<div><span>CMP</span><b>' + (tp.cmp ? esc(px(tp.cmp)) : '—') + '</b></div>' +
+          '<div><span>Entry Zone</span><b>' + (tp.entry ? esc(px(tp.entry)) : 'CMP') + '</b></div>' +
+          '<div><span>Stop-Loss (1 ATR)</span><b class="dn">' + (tp.stop ? esc(px(tp.stop)) : '—') + '</b>' + (tp.risk_pct ? '<small>−' + tp.risk_pct + '%</small>' : '') + '</div>' +
+          '<div><span>Target</span><b class="up">' + (tp.target ? esc(px(tp.target)) : 'Trail 20DMA') + '</b>' + (tp.reward_pct ? '<small>+' + tp.reward_pct + '%</small>' : '') + '</div>' +
+          '<div><span>Reward : Risk</span><b>' + (tp.rr ? (tp.rr.toFixed(1) + ' : 1') : '—') + '</b></div>' +
+        '</div>' +
+        '<div class="wda-rat-body">' +
+          '<div class="wda-rat-col">' +
+            '<h4>Documented Research Rationale</h4>' +
+            '<ul class="wda-reasons">' + (r.rationale_bullets || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+            '<h4 style="margin-top:12px">Key Risk Factors &amp; Invalidation</h4>' +
+            '<ul class="wda-reasons">' + (r.risk_factors || []).map(function (b) { return '<li>' + esc(b) + '</li>'; }).join('') + '</ul>' +
+          '</div>' +
+          '<div class="wda-rat-side">' +
+            svgHtml +
+            (forPill ? '<div class="wda-rat-for"><small>10-Point Forensic Integrity</small><div>' + forPill + '</div></div>' : '') +
+            '<div class="wda-rat-fgrid">' +
+              '<div><span>Rev YoY</span><b>' + (f.revenue_yoy_pct != null ? pct(f.revenue_yoy_pct, 1) : '—') + '</b></div>' +
+              '<div><span>PAT YoY</span><b>' + (f.pat_yoy_pct != null ? pct(f.pat_yoy_pct, 1) : '—') + '</b></div>' +
+              '<div><span>OPM</span><b>' + (f.opm_pct != null ? f.opm_pct.toFixed(1) + '%' : '—') + '</b></div>' +
+              '<div><span>MFs Holding</span><b>' + (mo.schemes ? mo.schemes + ' schemes' : '—') + '</b></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div class="wda-rat-disc"><b>Mandatory Regulatory &amp; Risk Disclosures</b><ul>' +
+          (r.sebi_disclosures || []).map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') +
+        '</ul></div>' +
+      '</div>';
+    }
+
+    function openRationaleModal(sym, side) {
+      var s = String(sym || '').toUpperCase();
+      var sd = String(side || 'buy').toLowerCase();
+      modal({
+        title: 'SEBI-Compliant Call Rationale · ' + esc(s), wide: true, cancel: 'Done', noFocus: true,
+        sub: 'Generating timestamped compliance rationale sheet & SHA-256 audit hash…',
+        body: '<div class="wd-skel"><i style="height:260px"></i></div>'
+      });
+      var payload = { symbol: s, side: sd };
+      var job = S.mode === 'demo'
+        ? fetch(API + '/wealth/demo/rationale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(function (r) { return r.json(); })
+        : api('/wealth/advisor/rationale', { method: 'POST', body: payload });
+      job.then(function (res) {
+        modal({
+          title: 'SEBI Research Call Rationale · ' + esc(res.symbol), wide: true, cancel: 'Done', noFocus: true,
+          sub: 'Ref ' + esc(res.doc_id) + ' · Logged ' + esc(res.timestamp_ist) + ' · SHA-256 ' + esc(res.sha256),
+          body: rationaleReportHTML(res) +
+            '<div class="wdp-inv-acts">' +
+              '<button type="button" class="wd-btn primary" data-rat-print>' + ic('print') + 'Print / Save Compliance PDF</button>' +
+              '<button type="button" class="wd-btn" data-rat-copy>Copy Client Broadcast</button>' +
+              '<a class="wd-btn wa" href="' + esc(waLink('', res.whatsapp_broadcast || '')) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + 'Send WhatsApp Broadcast</a>' +
+            '</div>',
+          wire: function (form) {
+            var pb = form.querySelector('[data-rat-print]');
+            if (pb) pb.addEventListener('click', function () { printHtml(rationaleReportHTML(res)); });
+            var cb = form.querySelector('[data-rat-copy]');
+            if (cb) cb.addEventListener('click', function () {
+              if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(res.whatsapp_broadcast || '').then(function () { toast('Client broadcast copied!'); });
+              }
+            });
+          }
+        });
+      }).catch(function (e) {
+        closeModal();
+        toast((e && e.message) || 'Could not build SEBI rationale.', true);
+      });
     }
 
     function showMriModal(m) {
@@ -556,6 +783,9 @@
         var paTicketHtml = (!isMf && d.price_action && window.AltahaTiming)
           ? window.AltahaTiming.ticket(d.price_action, { heading: 'Advisor Chart Timing · Entry, Stop-Loss & Target', sizer: d.price_action.side !== 'bearish' })
           : '';
+        var forCardHtml = (!isMf && d.forensic && window.AltahaForensic && (d.forensic.available || (d.forensic.flags && d.forensic.flags.length)))
+          ? window.AltahaForensic.card(d.forensic, { heading: '10-Point Forensic Trap Audit · ' + d.symbol, compact: true })
+          : '';
 
         modal({
           title: (isMf ? esc(d.name) : esc(d.symbol) + ' · ' + esc(d.name)), wide: true, cancel: 'Done', noFocus: true,
@@ -564,6 +794,7 @@
             '<div class="wda-dos-hero"><div>' + verdictPill(d) + '<h4 style="margin:8px 0 4px">' + esc(d.action_headline) + '</h4>' +
               '<ul class="wda-reasons">' + (d.reasons || []).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul></div>' +
               gaugeHTML(d.conviction, d.tone === 'neutral' ? 'gain' : d.tone) + '</div>' +
+            forCardHtml +
             paTicketHtml +
             mfBox + factorsHtml + fundGrid +
             '<div class="wd-panel" style="padding:12px"><small class="wd-kick">Who Holds It Across Your Book</small>' +
@@ -572,6 +803,7 @@
             '<div class="wda-memo-box" data-memo-box hidden></div>' +
             '<div class="wdp-inv-acts">' +
               (!isMf ? '<button type="button" class="wd-btn primary" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('call') + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'Draft Sell Call' : 'Draft Buy Call') + '</button>' : '') +
+              (!isMf ? '<button type="button" class="wd-btn" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('shield') + 'SEBI Rationale PDF</button>' : '') +
               '<button type="button" class="wd-btn" data-dos-memo="' + esc(d.symbol) + '">' + ic('spark') + 'Draft AI Client Memo</button>' +
               '<a class="wd-btn wa" href="' + esc(waLink('', d.whatsapp || '')) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + 'Share on WhatsApp</a>' +
               (!isMf ? '<a class="wd-btn ghost" href="stock.html?ticker=' + encodeURIComponent(d.symbol) + '" target="_blank" rel="noopener noreferrer">Full Stock Page ↗</a>' : '') +
@@ -728,6 +960,36 @@
         case 'adv-stress-reset': AD.stressCustom = {}; runStress(AD.stressPreset, {}); return true;
         case 'adv-mri': closeModal(); loadMri(c ? c.id : +el.dataset.id, true); return true;
         case 'adv-mri-print': if (AD.mriData) printHtml(mriReportHTML(AD.mriData)); return true;
+        case 'adv-pitch-mode': AD.pitchMode = el.dataset.v || 'prospect'; paintRadarSlots(); return true;
+        case 'adv-td-print': if (AD.tdData) printHtml(teardownReportHTML(AD.tdData)); return true;
+        case 'adv-td-sample': {
+          var nmEl = document.querySelector('[data-td-name]');
+          var rkEl = document.querySelector('[data-td-risk]');
+          AD.tdName = nmEl ? nmEl.value.trim() : '';
+          AD.tdRisk = rkEl ? rkEl.value : 'moderate';
+          runTeardown({ sample: true, prospect_name: AD.tdName || 'Rajesh & Meera Mehta (Sample HNI Prospect)', risk: AD.tdRisk });
+          return true;
+        }
+        case 'adv-td-cas': {
+          var fIn = document.querySelector('[data-td-file]');
+          var pIn = document.querySelector('[data-td-pass]');
+          var nIn = document.querySelector('[data-td-name]');
+          var rIn = document.querySelector('[data-td-risk]');
+          AD.tdName = nIn ? nIn.value.trim() : '';
+          AD.tdRisk = rIn ? rIn.value : 'moderate';
+          var file = fIn && fIn.files && fIn.files[0];
+          if (!file) { toast('Choose a CDSL/NSDL/MFCentral CAS PDF first, or click Load Sample Prospect.', true); return true; }
+          var reader = new FileReader();
+          reader.onload = function () {
+            var res = String(reader.result || '');
+            var b64 = res.indexOf(',') >= 0 ? res.split(',')[1] : res;
+            runTeardown({ pdf_base64: b64, password: pIn ? pIn.value : '', prospect_name: AD.tdName, risk: AD.tdRisk });
+          };
+          reader.onerror = function () { toast('Could not read the selected PDF file.', true); };
+          reader.readAsDataURL(file);
+          return true;
+        }
+        case 'adv-rationale': closeModal(); openRationaleModal(el.dataset.sym, el.dataset.side || 'buy'); return true;
         case 'adv-model-auto': autoBuildModel(); return true;
         case 'adv-model-tpl': {
           var tpl = MODEL_TEMPLATES.filter(function (t) { return t.id === el.dataset.v; })[0];
@@ -740,6 +1002,7 @@
 
     function after() {
       if (window.AltahaTiming) window.AltahaTiming.wire(document.body);
+      if (window.AltahaForensic) window.AltahaForensic.wire(document.body);
       if ((S.mode === 'desk' || S.mode === 'demo') && (S.view === 'overview' || S.view === 'action')) {
         fetchRadar(false);
       }

@@ -748,6 +748,180 @@ def _gather_price_action(symbols: list, histories=None, now=None) -> dict:
         return {}
 
 
+def _gather_forensic(symbols: list, holdings: list) -> dict:
+    """Run read-only 10-point Forensic Trap Audit across all portfolio equity symbols."""
+    if not symbols:
+        return {}
+    try:
+        import forensic_trap as ft
+        meta = {h["symbol"]: {"name": h.get("name"), "sector": h.get("sector")}
+                for h in holdings if h.get("symbol")}
+        return ft.analyze_batch(symbols, meta_by_sym=meta) or {}
+    except Exception:
+        return {}
+
+
+def _build_money_leak(holdings: list, xray_holdings: list, tax: dict, timing_radar: dict,
+                      policy: dict, total_value: float) -> tuple[dict, dict]:
+    """Assemble both `forensic_radar` and the Portfolio Money-Leak Scanner ledger."""
+    traps, cautions = [], []
+    clean_cnt = audited_cnt = 0
+    trap_val = caution_val = 0.0
+    for row in xray_holdings:
+        fr = row.get("forensic")
+        if not fr or not fr.get("available"):
+            continue
+        audited_cnt += 1
+        v = str(fr.get("verdict") or "").upper()
+        item = {
+            "symbol": row["symbol"], "name": row["name"], "sector": row["sector"],
+            "weight_pct": row["weight_pct"], "value": row["value"],
+            "pnl_pct": row["pnl_pct"], "forensic": fr,
+        }
+        if v == "TRAP":
+            traps.append(item)
+            trap_val += row["value"] or 0.0
+        elif v == "CAUTION":
+            cautions.append(item)
+            caution_val += row["value"] or 0.0
+        elif v == "CLEAN":
+            clean_cnt += 1
+    traps.sort(key=lambda x: -(x.get("value") or 0))
+    cautions.sort(key=lambda x: -(x.get("value") or 0))
+    forensic_radar = {
+        "available": audited_cnt > 0,
+        "traps": traps,
+        "cautions": cautions,
+        "counts": {
+            "traps": len(traps),
+            "cautions": len(cautions),
+            "clean": clean_cnt,
+            "audited": audited_cnt,
+        },
+        "trap_value": _r(trap_val, 0),
+        "caution_value": _r(caution_val, 0),
+    }
+
+    # Regular Mutual Fund commission leak (if any Regular plan MF rows are present)
+    mf_reg_val = mf_ann_leak = mf_10y_leak = 0.0
+    for h in holdings:
+        nm = f"{h.get('name') or ''} {h.get('symbol') or ''}".lower()
+        if ("regular" in nm and ("fund" in nm or "plan" in nm or str(h.get("symbol") or "").startswith("MF:"))):
+            hv = _num(h.get("value")) or 0.0
+            mf_reg_val += hv
+            drag = 0.009
+            mf_ann_leak += hv * drag
+            mf_10y_leak += hv * ((1.12 ** 10) - ((1.12 - drag) ** 10))
+
+    # Tax leaks (STCG -> LTCG clock + FY loss harvesting + unused 1.25L step-up)
+    ltcg_clock_inr = _num(tax.get("ltcg_clock_saving")) or 0.0
+    sec70_inr = _num(tax.get("sec70_saving")) or 0.0
+    stepup_inr = _num(tax.get("ltcg_free_tax_saved")) or 0.0
+    tax_saving_inr = _num(tax.get("total_tax_opportunity")) or (ltcg_clock_inr + sec70_inr + stepup_inr)
+
+    # Bearish Price Action exposure
+    exits = timing_radar.get("exit_warnings") or []
+    chart_risk_inr = sum((_num(e.get("value")) or 0.0) for e in exits)
+
+    # Single-stock concentration excess above policy cap
+    cap = _num(policy.get("max_stock_pct")) or 15.0
+    conc_excess = 0.0
+    over_syms = []
+    for h in holdings:
+        wt = _num(h.get("weight_pct")) or 0.0
+        if wt > cap and len(holdings) > 1:
+            conc_excess += ((wt - cap) / 100.0) * total_value
+            over_syms.append(f"{h['symbol']} ({wt:.1f}%)")
+
+    saveable_yr1 = round(tax_saving_inr + mf_ann_leak, 0)
+    capital_at_risk = round(trap_val + chart_risk_inr, 0)
+
+    # Ranked Portfolio Surgery Prescription
+    surgery = []
+    if traps:
+        syms = ", ".join(x["symbol"] for x in traps[:3])
+        surgery.append({
+            "id": "forensic_traps", "tone": "bad", "tag": "FORENSIC TRAP",
+            "title": f"Review {len(traps)} Forensic Trap holding{'s' if len(traps) > 1 else ''} ({syms})",
+            "rupee_impact": _r(trap_val, 0), "rupee_label": "capital in TRAP stocks",
+            "action_tab": "leaks",
+            "detail": f"₹{trap_val:,.0f} sits in stock(s) with critical cash-flow, promoter-pledge, or governance red flags. Audit immediately before adding.",
+        })
+    if ltcg_clock_inr >= 500:
+        c0 = (tax.get("ltcg_clock") or [{}])[0]
+        surgery.append({
+            "id": "ltcg_clock", "tone": "info", "tag": "STCG TAX BOMB",
+            "title": f"Do NOT sell {c0.get('symbol', 'nearing-LTCG lots')} early — wait {c0.get('days_left', '')}d for 12.5% LTCG",
+            "rupee_impact": _r(ltcg_clock_inr, 0), "rupee_label": "tax saved by waiting",
+            "action_tab": "tax",
+            "detail": f"Holding past 365 days cuts tax from 20% STCG to 12.5% LTCG — saving ₹{ltcg_clock_inr:,.0f} cleanly.",
+        })
+    if (sec70_inr + stepup_inr) >= 500:
+        surgery.append({
+            "id": "tax_harvest", "tone": "good", "tag": "FREE TAX RECOVERY",
+            "title": "Harvest FY tax-free LTCG step-up & Sec 70(3) loss offset before 31 March",
+            "rupee_impact": _r(sec70_inr + stepup_inr, 0), "rupee_label": "legal FY tax savings",
+            "action_tab": "tax",
+            "detail": f"Use your ₹1.25 Lakh tax-free LTCG bucket (₹{stepup_inr:,.0f} saved) and book eligible tax losses (₹{sec70_inr:,.0f} saved).",
+        })
+    if exits:
+        esyms = ", ".join(x["symbol"] for x in exits[:3])
+        surgery.append({
+            "id": "chart_risk", "tone": "bad", "tag": "CHART BREAKDOWN",
+            "title": f"Tighten 1-ATR trailing stops on {len(exits)} bearish holding{'s' if len(exits) > 1 else ''} ({esyms})",
+            "rupee_impact": _r(chart_risk_inr, 0), "rupee_label": "exposed to bearish chart",
+            "action_tab": "timing",
+            "detail": f"₹{chart_risk_inr:,.0f} is rejecting resistance or trading in a downtrend — check exact protective stop-loss levels in Entry & Exit.",
+        })
+    if mf_ann_leak >= 300:
+        surgery.append({
+            "id": "mf_leak", "tone": "warn", "tag": "COMMISSION BLEED",
+            "title": f"Switch ₹{mf_reg_val:,.0f} from Regular to Direct Mutual Funds",
+            "rupee_impact": _r(mf_ann_leak, 0), "rupee_label": f"saved/yr (₹{mf_10y_leak:,.0f} in 10 yrs)",
+            "action_tab": "leaks",
+            "detail": f"Regular plans silently deduct ~0.9%/yr in distributor trail commissions — compounding to ₹{mf_10y_leak:,.0f} lost over 10 years.",
+        })
+    if cautions and not traps:
+        csyms = ", ".join(x["symbol"] for x in cautions[:3])
+        surgery.append({
+            "id": "forensic_caution", "tone": "warn", "tag": "FORENSIC CAUTION",
+            "title": f"Verify {len(cautions)} holding{'s' if len(cautions) > 1 else ''} with forensic warning flags ({csyms})",
+            "rupee_impact": _r(caution_val, 0), "rupee_label": "capital under caution",
+            "action_tab": "leaks",
+            "detail": f"₹{caution_val:,.0f} shows moderate accounting, leverage, or promoter-selling flags worth monitoring.",
+        })
+    if conc_excess >= 10_000 and over_syms:
+        surgery.append({
+            "id": "concentration", "tone": "warn", "tag": "CONCENTRATION RISK",
+            "title": f"Trim overweight stock{'s' if len(over_syms) > 1 else ''} ({', '.join(over_syms[:2])}) toward {cap:.0f}% cap",
+            "rupee_impact": _r(conc_excess, 0), "rupee_label": "above single-stock cap",
+            "action_tab": "whatif",
+            "detail": f"Simulate trimming excess concentration in the What-If Lab while checking tax impact before placing any order.",
+        })
+
+    money_leak = {
+        "available": True,
+        "tax_saving_inr": _r(tax_saving_inr, 0),
+        "ltcg_clock_inr": _r(ltcg_clock_inr, 0),
+        "sec70_saving_inr": _r(sec70_inr, 0),
+        "ltcg_stepup_inr": _r(stepup_inr, 0),
+        "mf_regular_value": _r(mf_reg_val, 0),
+        "mf_annual_leak_inr": _r(mf_ann_leak, 0),
+        "mf_ten_year_leak_inr": _r(mf_10y_leak, 0),
+        "trap_capital_inr": _r(trap_val, 0),
+        "trap_count": len(traps),
+        "caution_capital_inr": _r(caution_val, 0),
+        "caution_count": len(cautions),
+        "chart_risk_inr": _r(chart_risk_inr, 0),
+        "chart_risk_count": len(exits),
+        "concentration_excess_inr": _r(conc_excess, 0),
+        "total_saveable_yr1_inr": saveable_yr1,
+        "total_capital_at_risk_inr": capital_at_risk,
+        "surgery": surgery[:6],
+    }
+    return forensic_radar, money_leak
+
+
 def build_xray(report: dict, scan_payload: dict | None = None, now=None, histories=None) -> dict:
     """Build `report["xray"]`: 5-pillar MRI grade, Tax Radar, Institutional &
     Quarterly Earnings X-Ray, Price Action Entry/Exit Radar, Crash Stress Lab,
@@ -765,6 +939,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None, histori
     mf_map, amc_store_live = _gather_mf_backing(symbols)
     fund_map = _gather_fundamentals(symbols)
     pa_map = _gather_price_action(symbols, histories=histories, now=now)
+    forensic_map = _gather_forensic(symbols, holdings)
 
     # Enrich per-holding X-Ray rows
     xray_holdings = []
@@ -835,6 +1010,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None, histori
             "earnings_tag": tag,
             "earnings_tone": tone,
             "timing": pa_map.get(sym),
+            "forensic": forensic_map.get(sym),
         })
 
     # Build Portfolio Price Action Entry / Exit Radar
@@ -877,6 +1053,7 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None, histori
     tax = build_tax_radar(holdings, today)
     stress = build_stress_lab(holdings, total_value)
     deploy = build_deploy_candidates(report, scan_payload, policy)
+    forensic_radar, money_leak = _build_money_leak(holdings, xray_holdings, tax, timing_radar, policy, total_value)
 
     # ── 5-Pillar MRI Grade (0-100) ────────────────────────────────────────
     # 1. Conviction / Quality (weighted Altaha score)
@@ -992,6 +1169,8 @@ def build_xray(report: dict, scan_payload: dict | None = None, now=None, histori
         "earnings_weak_pct": _r(100.0 * weak_earn_val / total_value, 1) if weak_earn_val else 0.0,
         "holdings": xray_holdings,
         "timing_radar": timing_radar,
+        "forensic_radar": forensic_radar,
+        "money_leak": money_leak,
         "tax": tax,
         "stress": stress,
         "deploy": deploy,

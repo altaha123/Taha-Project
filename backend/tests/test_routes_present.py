@@ -129,6 +129,8 @@ GET     /digest/preview
 GET     /explain
 GET     /factors
 GET     /factors/rank
+POST    /forensic/batch
+GET     /forensic/{symbol}
 GET     /forum
 GET     /forum/me
 POST    /forum/me/handle
@@ -316,7 +318,9 @@ GET     /wealth/activity
 POST    /wealth/advisor/memo
 GET     /wealth/advisor/mri/{client_id}
 GET     /wealth/advisor/radar
+POST    /wealth/advisor/rationale
 POST    /wealth/advisor/stress
+POST    /wealth/advisor/teardown
 GET     /wealth/backup.json
 POST    /wealth/billing/checkout
 GET     /wealth/billing/plans
@@ -347,8 +351,10 @@ GET     /wealth/demo/mri/{client_id}
 GET     /wealth/demo/news
 GET     /wealth/demo/pulse
 GET     /wealth/demo/radar
+POST    /wealth/demo/rationale
 POST    /wealth/demo/rebalance
 POST    /wealth/demo/stress
+POST    /wealth/demo/teardown
 DELETE  /wealth/desk
 GET     /wealth/desk
 PUT     /wealth/desk

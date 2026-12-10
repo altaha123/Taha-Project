@@ -76,6 +76,10 @@ try:
 except Exception:
     attention_mod = None
 try:
+    import forensic_trap as forensic_mod
+except Exception:
+    forensic_mod = None
+try:
     import deals as deals_source
 except Exception:
     deals_source = None
@@ -3100,6 +3104,46 @@ def attention_for(ticker: str):
     return to_native(attention_mod.assess(base, df=hist, filings=filings,
                                           stories=stories, liquidity_tier=tier,
                                           deals=deal))
+
+
+@app.get("/forensic/{symbol}")
+def forensic_for(symbol: str):
+    """10-point Forensic Red-Flag & Trap Detector using NSE XBRL filings,
+    Reg 31 shareholding/pledges, and live exchange governance announcements."""
+    if forensic_mod is None:
+        raise HTTPException(503, "Forensic module unavailable.")
+    base = symbol.strip().upper().replace(".NS", "").replace(".BO", "")
+    if not base or len(base) > 30:
+        raise HTTPException(400, "Invalid NSE symbol.")
+    filings = []
+    try:
+        filings = (ann.feed(limit=30, min_importance="routine", symbol=base) or {}).get("rows") or []
+    except Exception:
+        filings = []
+    sec = ind = ""
+    try:
+        for r in ((_state["payload"] or {}).get("rankings") or []):
+            if str(r.get("symbol") or "").upper() == base:
+                sec = r.get("sector") or ""
+                ind = r.get("industry") or ""
+                break
+    except Exception:
+        pass
+    out = forensic_mod.analyze(base, filings=filings, sector=sec, industry=ind)
+    out["disclaimer"] = DISCLAIMER
+    return to_native(out)
+
+
+@app.post("/forensic/batch")
+def forensic_batch(payload: dict = Body(...)):
+    """Batch Forensic Trap check for up to 60 NSE symbols (zero network calls)."""
+    if forensic_mod is None:
+        raise HTTPException(503, "Forensic module unavailable.")
+    syms = payload.get("symbols") if isinstance(payload, dict) else None
+    if not isinstance(syms, list):
+        raise HTTPException(400, "symbols must be a list.")
+    clean = [str(s).strip().upper() for s in syms[:60] if str(s or "").strip()]
+    return to_native({"results": forensic_mod.analyze_batch(clean), "count": len(clean)})
 
 
 @app.get("/fundamentals/xbrl")
