@@ -362,8 +362,11 @@ const server = http.createServer((req, res) => {
   // An unlabelled or converted figure is flagged rather than presented flat.
   assert.match(await mid.locator(':scope > summary').innerText(), /unlabelled figure/i);
   assert.match(await mid.locator(':scope > summary').innerText(), /converted/i);
-  await mid.evaluate(el => { el.open = true; });
-  assert.match(await mid.locator('.wo-facts').innerText(), /under a week of FY26 sales/);
+  // Opened and read in one step. The list repaints itself in the background,
+  // and a repaint between the two put a fresh, closed row under this locator,
+  // whose hidden detail reads as ''.
+  assert.match(await mid.evaluate(el => { el.open = true; return el.querySelector('.wo-facts').innerText; }),
+               /under a week of FY26 sales/);
   assert.match(await mid.locator('.wo-ev .basis').evaluate(el => el.textContent),
     /converted at ₹93\.5, an assumed rate/);
 
