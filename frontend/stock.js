@@ -4024,6 +4024,36 @@
     var RETRY_AFTER = [6000, 18000];
     load(0);
 
+    function loadForensic() {
+      var host = $('ov-forensic');
+      if (!host || !BASE || !window.AltahaForensic) return;
+      getJSON('/forensic/' + encodeURIComponent(BASE))
+        .then(function (f) {
+          if (!f || (!f.available && f.verdict === 'UNRATED' && !(f.flags && f.flags.length))) {
+            host.hidden = true;
+            return;
+          }
+          host.innerHTML = window.AltahaForensic.card(f, { heading: 'Altaha Forensic Trap Detector · 10-Point Audit' });
+          host.hidden = false;
+          window.AltahaForensic.wire(host);
+          // Also surface a crisp pill beside the company tags at top of header
+          var tagsEl = $('tags');
+          if (tagsEl && !tagsEl.querySelector('.af-pill')) {
+            var wrap = document.createElement('span');
+            wrap.innerHTML = window.AltahaForensic.pill(f, { hideUnrated: true });
+            if (wrap.firstChild) {
+              wrap.firstChild.style.cursor = 'pointer';
+              wrap.firstChild.addEventListener('click', function () {
+                showPane('info');
+                try { host.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+              });
+              tagsEl.appendChild(wrap.firstChild);
+            }
+          }
+        })
+        .catch(function () { host.hidden = true; });
+    }
+
     function load(attempt) {
       loading();
       fetch(API + '/analyze?ticker=' + encodeURIComponent(TICKER))
@@ -4066,6 +4096,7 @@
           // The day's move for the headline and the year for the Overview; the
           // full chart draws itself when its section is first opened.
           loadYear(d);
+          loadForensic();
 
           // A link can name the section to open: ?pane=owners, or #owners.
           var want = (param('pane') || (location.hash || '').replace(/^#/, '')).toLowerCase();

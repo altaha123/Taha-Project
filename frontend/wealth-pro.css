@@ -389,13 +389,66 @@
 /* Rebalancer 1-Click Starter Templates */
 .wda-tpl-wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--sp-4)}
 
+/* White-Label Prospect Teardown Studio & SEBI Rationale Sheet (pure tokens.css) */
+.wda-td-studio{display:grid;gap:var(--sp-3)}
+.wda-td-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-3);margin-top:var(--sp-2)}
+.wda-td-form label{display:flex;flex-direction:column;gap:4px;min-width:0}
+.wda-td-form label span{font-size:var(--fs-label);text-transform:uppercase;letter-spacing:var(--ls-label);color:var(--text-muted);font-weight:600}
+.wda-wl-mono{width:46px;height:46px;border-radius:var(--r-control);background:var(--accent);color:var(--on-accent);
+  display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:var(--fs-h3);font-weight:600;flex-shrink:0}
+.wda-wl-deck .wda-pillars{grid-template-columns:repeat(5,minmax(0,1fr))}
+.wda-wl-deck .up::before,.wda-wl-deck .dn::before,.wda-rat-sheet .up::before,.wda-rat-sheet .dn::before{content:none;display:none}
+.wda-wl-sec{display:grid;gap:var(--sp-2);padding-top:var(--sp-2)}
+.wda-wl-sec h4{margin:0;font-family:var(--font-display);font-size:var(--fs-h3);font-weight:600;color:var(--text-primary)}
+.wda-wl-flags{display:grid;gap:var(--sp-2)}
+.wda-wl-flag{padding:var(--sp-3);border-radius:var(--r-control);border:1px solid var(--border);border-left:3px solid var(--border-strong);background:var(--surface-raised)}
+.wda-wl-flag.is-bad{border-left-color:var(--loss);background:color-mix(in srgb, var(--loss-bg) 28%, var(--surface))}
+.wda-wl-flag.is-warn{border-left-color:var(--warning);background:color-mix(in srgb, var(--warning-bg) 25%, var(--surface))}
+.wda-wl-flag p{margin:4px 0 0;font-size:var(--fs-small);color:var(--text-secondary)}
+.wda-wl-foot{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);flex-wrap:wrap;
+  padding-top:var(--sp-3);border-top:1px solid var(--border-strong);font-size:var(--fs-label);color:var(--text-secondary)}
+
+/* SEBI-Compliant Call Rationale Sheet */
+.wda-rat-sheet{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-card);padding:var(--sp-5);display:grid;gap:var(--sp-4)}
+.wda-rat-sheet .wda-mri-top{flex-wrap:nowrap;align-items:center}
+.wda-rat-hash{flex-shrink:0;text-align:right;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
+.wda-rat-hash small{display:block;font-size:var(--fs-label);letter-spacing:var(--ls-label);color:var(--text-muted)}
+.wda-rat-hash b{display:block;font-family:var(--font-mono);font-size:var(--fs-small);color:var(--text-primary)}
+.wda-rat-hash code{font-family:var(--font-mono);font-size:var(--fs-label);color:var(--text-secondary)}
+.wda-rat-plan{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--sp-2)}
+.wda-rat-plan>div{padding:var(--sp-3);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
+.wda-rat-plan span{display:block;font-size:var(--fs-label);text-transform:uppercase;letter-spacing:var(--ls-label);color:var(--text-muted)}
+.wda-rat-plan b{display:block;margin-top:2px;font-family:var(--font-mono);font-size:var(--fs-body);font-weight:700;color:var(--text-primary)}
+.wda-rat-plan b.up::before,.wda-rat-plan b.dn::before{content:none;display:none}
+.wda-rat-plan small{display:block;font-size:var(--fs-label);color:var(--text-secondary)}
+.wda-rat-body{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(240px,1fr);gap:var(--sp-4);align-items:start}
+.wda-rat-col h4{margin:0 0 6px;font-family:var(--font-display);font-size:var(--fs-body);font-weight:600}
+.wda-rat-side{display:grid;gap:var(--sp-3)}
+.wda-rat-chart{padding:var(--sp-2);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
+.wda-rat-for{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);
+  border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
+.wda-rat-for small{font-size:var(--fs-label);text-transform:uppercase;letter-spacing:var(--ls-label);color:var(--text-muted)}
+.wda-rat-fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+.wda-rat-fgrid>div{padding:var(--sp-2) var(--sp-3);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border)}
+.wda-rat-fgrid span{display:block;font-size:var(--fs-label);color:var(--text-muted);text-transform:uppercase}
+.wda-rat-fgrid b{font-family:var(--font-mono);font-size:var(--fs-small);color:var(--text-primary)}
+.wda-rat-disc{padding:var(--sp-3);border-radius:var(--r-control);background:var(--surface-raised);border:1px solid var(--border);font-size:var(--fs-label);color:var(--text-secondary)}
+.wda-rat-disc ul{margin:4px 0 0;padding-left:18px;display:grid;gap:3px}
+
+@media print{
+  .wda-print-break{break-before:page;page-break-before:always}
+  .wda-mri,.wda-rat-sheet{border:0;padding:0;box-shadow:none}
+}
+
 @media (max-width:980px){
-  .wda-grid,.wda-presets,.wda-mri-unlock{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .wda-stat-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .wda-shock-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wda-grid,.wda-presets,.wda-mri-unlock,.wda-td-form,.wda-wl-deck .wda-pillars{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wda-stat-grid,.wda-rat-plan{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .wda-shock-grid,.wda-rat-body{grid-template-columns:1fr}
+  .wda-rat-sheet .wda-mri-top{flex-wrap:wrap}
 }
 @media (max-width:640px){
-  .wda-grid,.wda-presets,.wda-mri-unlock,.wda-shock-grid{grid-template-columns:minmax(0,1fr)}
-  .wda-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .wda-mri{padding:var(--sp-4)}
+  .wda-grid,.wda-presets,.wda-mri-unlock,.wda-shock-grid,.wda-td-form,.wda-wl-deck .wda-pillars{grid-template-columns:minmax(0,1fr)}
+  .wda-stat-grid,.wda-rat-plan{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wda-mri,.wda-rat-sheet{padding:var(--sp-4)}
+  .wda-rat-hash{text-align:left}
 }

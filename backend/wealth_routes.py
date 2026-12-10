@@ -1147,9 +1147,110 @@ def wealth_advisor_memo(payload: dict = Body(...), authorization: Optional[str] 
     return WA.ai_research_memo(dossier, desk=book.get("desk"), desk_id=user["id"])
 
 
+def _run_teardown(payload: dict, desk: dict, models: list, *, is_demo: bool = False) -> dict:
+    p = payload if isinstance(payload, dict) else {}
+    prospect_name = str(p.get("prospect_name") or "").strip() or "Prospective HNI Client"
+    risk = str(p.get("risk") or "moderate").strip().lower()
+    holdings = p.get("holdings")
+
+    # Optional in-memory CDSL/NSDL/MFCentral CAS PDF upload (never saved to disk!)
+    if p.get("pdf_base64"):
+        parsed = _do(WC.parse_cas_pdf, p.get("pdf_base64"), p.get("password") or "")
+        holdings = parsed.get("holdings") or []
+        if parsed.get("holder_name") and prospect_name == "Prospective HNI Client":
+            prospect_name = parsed["holder_name"]
+
+    if not holdings and p.get("sample"):
+        holdings = WA.sample_prospect_holdings()
+        if prospect_name == "Prospective HNI Client":
+            prospect_name = "Rajesh & Meera Mehta (Sample HNI Prospect)"
+
+    if not isinstance(holdings, list) or not holdings:
+        raise HTTPException(400, "Upload a prospect CAS PDF, paste holdings, or load the sample prospect.")
+
+    # Resolve latest live quotes for equity holdings missing LTP
+    need_syms = sorted({str(h.get("symbol") or "").strip().upper()
+                        for h in holdings if h.get("symbol") and not W.is_mf_symbol(str(h.get("symbol"))) and not h.get("ltp") and not h.get("value")})
+    if need_syms:
+        qmap, _, _ = _quotes(need_syms)
+        for h in holdings:
+            sym = str(h.get("symbol") or "").strip().upper()
+            q = qmap.get(sym)
+            if q and q.get("ltp") and not h.get("ltp"):
+                h["ltp"] = q["ltp"]
+
+    mid = p.get("model_id")
+    model = None
+    if models:
+        if mid is not None:
+            model = next((m for m in models if str(m.get("id")) == str(mid)), models[0])
+        else:
+            model = models[0]
+
+    scan, _, _, _ = _market()
+    out = _do(WA.prospect_teardown, prospect_name, holdings, risk=risk, desk=desk, model_portfolio=model, scan_rows=scan)
+    out["demo"] = is_demo
+    return out
+
+
+@router.post("/wealth/advisor/teardown")
+def wealth_advisor_teardown(payload: dict = Body(default={}), authorization: Optional[str] = Header(None)):
+    """60-Second White-Label Prospect Portfolio Teardown & Side-by-Side Model Proposal."""
+    user = _manager(authorization)
+    book = _book(user["id"])
+    models = _do(WB.list_models, user["id"]) or WB.sample_models()
+    return _run_teardown(payload, book.get("desk") or {}, models, is_demo=False)
+
+
+@router.post("/wealth/advisor/rationale")
+def wealth_advisor_rationale(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    """1-Click SEBI-Compliant Research Call Rationale Sheet with SHA-256 audit fingerprint."""
+    user = _manager(authorization)
+    p = payload if isinstance(payload, dict) else {}
+    sym = _do(W.clean_symbol, str(p.get("symbol") or "")[:40])
+    book = _book(user["id"])
+    radar = _radar(book)
+    dossier = next((d for d in radar["dossiers"] if d["symbol"] == sym), None)
+    return _do(
+        WA.build_sebi_rationale, sym,
+        side=p.get("side") or "buy",
+        entry=p.get("entry"), stop=p.get("stop"), target=p.get("target"),
+        horizon=str(p.get("horizon") or "Swing / 2–6 Weeks")[:60],
+        thesis=str(p.get("thesis") or "")[:600],
+        dossier=dossier, desk=book.get("desk"),
+    )
+
+
 @router.get("/wealth/demo/radar")
 def wealth_demo_radar():
     return _radar(_demo_book())
+
+
+@router.post("/wealth/demo/teardown")
+def wealth_demo_teardown(payload: dict = Body(default={})):
+    """Sample White-Label Prospect Teardown (supports sample ₹84.5L HNI prospect or live CAS PDF)."""
+    book = _demo_book()
+    return _run_teardown(payload, book.get("desk") or {}, WB.sample_models(), is_demo=True)
+
+
+@router.post("/wealth/demo/rationale")
+def wealth_demo_rationale(payload: dict = Body(...)):
+    """Sample 1-Click SEBI-Compliant Call Rationale Sheet."""
+    p = payload if isinstance(payload, dict) else {}
+    sym = _do(W.clean_symbol, str(p.get("symbol") or "HAL")[:40])
+    book = _demo_book()
+    radar = _radar(book)
+    dossier = next((d for d in radar["dossiers"] if d["symbol"] == sym), None)
+    out = _do(
+        WA.build_sebi_rationale, sym,
+        side=p.get("side") or "buy",
+        entry=p.get("entry"), stop=p.get("stop"), target=p.get("target"),
+        horizon=str(p.get("horizon") or "Swing / 2–6 Weeks")[:60],
+        thesis=str(p.get("thesis") or "")[:600],
+        dossier=dossier, desk=book.get("desk"),
+    )
+    out["demo"] = True
+    return out
 
 
 @router.post("/wealth/demo/stress")
