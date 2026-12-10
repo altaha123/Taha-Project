@@ -1929,7 +1929,9 @@ def _horizon_slug(sel, horizon):
 
 @app.get("/ideas/export.csv")
 def ideas_export(horizon: str = "short", limit: int = 25,
-                 min_tier: str = "moderate", include_thin: bool = False):
+                 min_tier: str = "moderate", include_thin: bool = False,
+                 authorization: Optional[str] = Header(None)):
+    _require_pro(authorization, "Exporting ideas")
     p = _state["payload"]
     if not p:
         raise HTTPException(404, "No scan yet.")
@@ -5020,7 +5022,8 @@ def portfolio_cas_parse(payload: dict = Body(...)):
 
 
 @app.post('/portfolio/start')
-def portfolio_start(payload: dict = Body(...)):
+def portfolio_start(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    _require_pro(authorization, "The portfolio action plan")
     holdings = _pf_inputs(payload)
     policy = clean_policy(payload.get('policy'))
     _pf_sweep()
@@ -5047,7 +5050,8 @@ def portfolio_status(job: str):
 
 
 @app.post('/portfolio')
-def portfolio(payload: dict = Body(...)):
+def portfolio(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    _require_pro(authorization, "The portfolio action plan")
     # Backward-compatible synchronous result with the same arithmetic / contract.
     holdings = _pf_inputs(payload,20)
     scan = _state.get('payload') or {}
@@ -5239,6 +5243,36 @@ def _require_user(authorization: Optional[str]):
     if not user:
         raise HTTPException(401, "Sign in to use this.")
     return user
+
+
+def _require_pro(authorization: Optional[str], what: str = "This"):
+    """The paid-plan check for a Pro feature (pro_billing.py).
+
+    While PRO_BILLING_ENFORCE is off this asks for nothing and returns None,
+    so the feature is as open as it was during the founding beta. Switched
+    on, it wants a session (401) with a Pro period that has not run out (402).
+    This is the check itself, on the server: what the page hides or shows is
+    only presentation."""
+    import pro_billing
+    if not pro_billing.enforced():
+        return None
+    user = _require_user(authorization)
+    try:
+        paid = pro_billing.is_pro(user["id"])
+    except Exception as e:
+        raise HTTPException(503, f"Your plan could not be checked just now ({type(e).__name__}). Try again in a minute.")
+    if not paid:
+        raise HTTPException(402, f"{what} is part of Altaha Pro. See the plans at {_site()}/pro.html")
+    return user
+
+
+def _pro_only() -> bool:
+    """Whether the Pro emails go to paid members only."""
+    try:
+        import pro_billing
+        return pro_billing.enforced()
+    except Exception:
+        return False
 
 
 def _site() -> str:
@@ -5463,6 +5497,15 @@ def auth_me(authorization: Optional[str] = Header(None)):
             out["wealth_desk"] = bool(wealth_share.desks_for(user["email"]))
     except Exception:
         out["wealth_desk"], out["wealth_shared"] = False, 0
+    # Whether this account has paid Pro, and whether Pro is being asked for
+    # at all yet, so a page can offer the plans instead of a feature that
+    # would be refused. Never a reason to fail.
+    try:
+        import pro_billing
+        out["pro"] = pro_billing.is_pro(user["id"])
+        out["pro_enforced"] = pro_billing.enforced()
+    except Exception:
+        out["pro"], out["pro_enforced"] = False, False
     return out
 
 
@@ -5700,6 +5743,7 @@ def save_my_screen(payload: dict = Body(...), authorization: Optional[str] = Hea
     """Save a screen by name; saving the same name again updates it."""
     import accounts
     user = _require_user(authorization)
+    _require_pro(authorization, "Saving screens")
     try:
         screen = accounts.save_screen(user["id"], payload.get("name"), payload.get("query"))
     except ValueError as e:
@@ -5793,11 +5837,85 @@ def admin_pro_waitlist(key: str = "", x_admin_key: Optional[str] = Header(None, 
         raise HTTPException(503, f"The accounts database is unavailable: {type(e).__name__}")
 
 
+# ---------------------------------------------------------------------------
+# Paid Pro (pro_billing.py): plans, checkout, and the account's standing
+# ---------------------------------------------------------------------------
+
+def _pro_do(fn, *a, **k):
+    import sqlite3
+    try:
+        return fn(*a, **k)
+    except LookupError as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except sqlite3.Error as e:
+        print(f"[pro] database: {type(e).__name__}: {e}", flush=True)
+        raise HTTPException(503, "Pro billing is unavailable just now. Try again in a minute.")
+
+
+@app.get("/pro/status")
+def pro_status(authorization: Optional[str] = Header(None)):
+    """The plans and whether payments are live, for anyone; and, signed in,
+    whether this account has Pro and until when."""
+    import accounts, pro_billing
+    out = pro_billing.list_plans()
+    user = None
+    if authorization:
+        try:
+            user = accounts.user_for_session(_bearer(authorization))
+        except Exception:
+            user = None
+    out["signed_in"] = bool(user)
+    out["pro"] = _pro_do(pro_billing.status, user["id"]) if user else None
+    return out
+
+
+@app.post("/pro/checkout")
+def pro_checkout(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    import pro_billing
+    user = _require_user(authorization)
+    p = payload if isinstance(payload, dict) else {}
+    return _pro_do(pro_billing.create_checkout, user["id"], p.get("plan"))
+
+
+@app.post("/pro/verify")
+def pro_verify(payload: dict = Body(...), authorization: Optional[str] = Header(None)):
+    import pro_billing
+    user = _require_user(authorization)
+    p = payload if isinstance(payload, dict) else {}
+    return {"pro": _pro_do(pro_billing.verify_payment, user["id"], p.get("order_id"),
+                           p.get("payment_id"), p.get("signature"))}
+
+
+@app.get("/admin/pro")
+def admin_pro(key: str = "", x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """Paid members and money collected, for the owner. Closed without ADMIN_KEY."""
+    import pro_billing
+    if not _admin_key_ok(x_admin_key or key):
+        raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
+    return _pro_do(pro_billing.summary)
+
+
+@app.post("/admin/pro/grant")
+def admin_pro_grant(payload: Optional[dict] = Body(None), key: str = "",
+                    x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """Give an account Pro time without a payment: {"email", "days", "plan"}."""
+    import pro_billing
+    if not _admin_key_ok(x_admin_key or key):
+        raise HTTPException(401, "This needs the admin key (X-Admin-Key, or ?key=).")
+    p = payload if isinstance(payload, dict) else {}
+    return _pro_do(pro_billing.grant, p.get("email"), p.get("days"), p.get("plan") or "yearly")
+
+
 @app.post("/me/digest/settings")
 def my_digest_settings(payload: dict = Body(...),
                        authorization: Optional[str] = Header(None)):
     import accounts
     user = _require_user(authorization)
+    # Turning the email off is always allowed; turning it on is the Pro part.
+    if payload.get("opt_in"):
+        _require_pro(authorization, "The daily email")
     accounts.set_digest_opt_in(user["id"], bool(payload.get("opt_in")))
     return {"digest_opt_in": bool(payload.get("opt_in"))}
 
@@ -5935,6 +6053,7 @@ def send_my_digest_now(authorization: Optional[str] = Header(None)):
     import mailer
 
     user = _require_user(authorization)
+    _require_pro(authorization, "The daily email")
     holdings = accounts.get_holdings(user["id"])
     if not holdings:
         raise HTTPException(400, "Save a portfolio first.")
@@ -6011,7 +6130,7 @@ def _send_daily_digests(dry_run: bool = False, limit: int = 500, by: str = "requ
         return out
     try:
         people = accounts.digest_recipients(
-            unsent_kind="daily", unsent_date=today, limit=max(1, limit))
+            unsent_kind="daily", unsent_date=today, limit=max(1, limit), pro_only=_pro_only())
         sent, skipped, failed = 0, 0, 0
         for person in people:
             if accounts.already_sent(person["id"], "daily", today):
@@ -6302,7 +6421,7 @@ def run_weekly_brief(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Ke
         out.update(busy=True, reason="another run is sending now")
         return out
     try:
-        for person in accounts.digest_recipients():
+        for person in accounts.digest_recipients(pro_only=_pro_only()):
             if accounts.already_sent(person["id"], "weekly", wk):
                 out["skipped"] += 1
                 continue
@@ -7350,7 +7469,8 @@ def _sector_tailwind(sym):
 
 
 @app.get("/explain")
-def explain_score(ticker: str, request: Request, horizon: str = "position"):
+def explain_score(ticker: str, request: Request, horizon: str = "position",
+                  authorization: Optional[str] = Header(None)):
     """The Altaha Score in plain English, written by an open model on Groq.
 
     Off unless GROQ_API_KEY is set, and says so. A stock's explanation is
@@ -7361,6 +7481,7 @@ def explain_score(ticker: str, request: Request, horizon: str = "position"):
     """
     if not ticker or len(ticker) > 20:
         raise HTTPException(400, "Provide a valid ticker symbol.")
+    _require_pro(authorization, "The plain-English explanation")
     if score_explain is None:
         return {"available": False, "reason": "not_configured",
                 "message": "Plain-English explanations are not available on this instance."}

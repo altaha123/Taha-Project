@@ -138,8 +138,8 @@
       a clear call on every stock you own, an email after the close about the stocks you follow, the weekly brief
       in your inbox, and your screens saved to your account.</p>
     <p class="pro-free"><b>Everything that is free today stays free</b>: every stock page, the 0 to 100 score for every
-      Indian stock and the ledger behind it, the screener and the forum. The Pro features below are live now and free
-      during the founding beta.</p>
+      Indian stock and the ledger behind it, the screener and the forum. <span data-when="beta">The Pro features below are live now and free
+      during the founding beta.</span></p>
   </section>
 
   <form id="pro-form" novalidate>
@@ -193,13 +193,15 @@
       </label>
       <button class="pro-go" id="pro-go" type="submit">Join the founding list</button>
       <p class="pro-msg" id="pro-msg" role="status"></p>
-      <p class="pro-fine">Nothing is charged today, and no card is asked for. Founding members are offered this price
+      <p class="pro-fine" data-when="list">Nothing is charged today, and no card is asked for. Founding members are offered this price
         first, by email, before Pro launches. You decide then.</p>
+      <p class="pro-fine" data-when="paid" hidden>One payment for the period you pick, taken securely by Razorpay (UPI, card or
+        netbanking). It does not renew by itself: nothing more is charged unless you pay again.</p>
     </div>
   </form>
 
   <h2>Free and Pro, side by side</h2>
-  <p class="pro-sub">During the founding beta every Pro feature is open to everyone. This is what each plan includes when Pro launches.</p>
+  <p class="pro-sub" data-when="beta">During the founding beta every Pro feature is open to everyone. This is what each plan includes when Pro launches.</p>
   <div class="pro-table-wrap">
     <table class="pro-table">
       <thead><tr><th scope="col">What you get</th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
@@ -224,7 +226,7 @@
   </div>
 
   <h2>What Pro adds</h2>
-  <p class="pro-sub">Each one is live. Try them now, free, while the beta runs.</p>
+  <p class="pro-sub" data-when="beta">Each one is live. Try them now, free, while the beta runs.</p>
   <div class="pro-features">
     <article class="pro-feat"><i aria-hidden="true">◐</i>
       <h3>Your portfolio action plan <span class="pro-beta">Live</span></h3>
@@ -258,7 +260,11 @@
 
   <h2>Questions</h2>
   <div class="pro-faq">
-    <details><summary>What happens when I join the list?</summary>
+    <details data-when="paid" hidden><summary>How do I pay, and does it renew?</summary>
+      <p>Sign in, pick quarterly or yearly, and pay through Razorpay by UPI, card or netbanking. Pro starts the moment
+        the payment goes through. It is one payment for one period and does not renew by itself. If you pay again
+        before your time runs out, the new period is added to the end of the one you have.</p></details>
+    <details data-when="list"><summary>What happens when I join the list?</summary>
       <p>Your address is saved with the plan you picked, and nothing else happens. Before Pro launches you get one
         email with the final price and what it includes. Nothing is charged unless you choose to subscribe then.</p></details>
     <details><summary>Why quarterly or yearly, and no monthly plan?</summary>
@@ -278,7 +284,7 @@
       <p>Because the free site answers questions when you ask them, and Pro keeps answering them when you do not: the
         email after the close, the brief on Saturday, the story of your own portfolio, the screens you keep coming
         back to.</p></details>
-    <details><summary>Can I leave the list?</summary>
+    <details data-when="list"><summary>Can I leave the list?</summary>
       <p>Yes. Reply to any email from us, or write to us, and your address is removed.</p></details>
   </div>
 </main>
@@ -293,13 +299,44 @@
   var form = document.getElementById('pro-form'), msg = document.getElementById('pro-msg'),
       go = document.getElementById('pro-go'), email = document.getElementById('pro-email');
 
+  /* Two shapes of this page. Until the server says payments are live
+     (/pro/status → checkout_live) it is the founding list it always was.
+     Once they are, the same button takes a payment through Razorpay.
+     `pro` is this account's paid standing, when signed in. */
+  var live = false, pro = null;
+
+  function token() {
+    var a = window.AltahaAuth;
+    return (a && a.token && a.token()) || '';
+  }
   function signedIn() {
     var a = window.AltahaAuth;
     return a && a.authed && a.authed() ? (a.user && a.user()) : null;
   }
+  function authed() { return !!token(); }
+
+  function niceDate(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+    if (!m) return iso || '';
+    var names = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    return Number(m[3]) + ' ' + names[Number(m[2]) - 1] + ' ' + m[1];
+  }
+
   function paintUser() {
     var u = signedIn(), note = document.getElementById('pro-signedin'), field = document.getElementById('pro-email-field');
-    if (u && u.email) {
+    if (live) {
+      field.hidden = true;
+      note.hidden = false;
+      if (pro && pro.active) {
+        note.textContent = 'You have Pro until ' + niceDate(pro.current_period_end) +
+          '. Paying again adds the new period to the end of this one.';
+      } else if (authed()) {
+        note.textContent = u && u.email ? 'Signed in as ' + u.email + '. Pro is added to this account.'
+          : 'Pro is added to the account you are signed in to.';
+      } else {
+        note.textContent = 'Sign in first, so that Pro is added to your account. It takes a minute and no password.';
+      }
+    } else if (u && u.email) {
       note.hidden = false;
       note.textContent = 'Signed in as ' + u.email + '. We will use this address.';
       field.hidden = true;
@@ -307,17 +344,52 @@
       note.hidden = true;
       field.hidden = false;
     }
+    paintPlan();
   }
-  window.addEventListener('altaha-auth', paintUser);
-  document.addEventListener('DOMContentLoaded', paintUser);
 
   /* The plan in words, under the cards and in the thank-you. */
-  var PLANS = { quarterly: ['Quarterly', '₹5,000 a quarter'], yearly: ['Yearly', '₹15,000 a year'] };
+  var PLANS = { quarterly: ['Quarterly', '₹5,000 a quarter', '₹5,000'], yearly: ['Yearly', '₹15,000 a year', '₹15,000'] };
   function chosen() { return (form.querySelector('input[name="plan"]:checked') || {}).value || 'yearly'; }
+  function idleLabel() {
+    var p = PLANS[chosen()] || PLANS.yearly;
+    if (!live) return 'Join the founding list';
+    if (!authed()) return 'Sign in to continue';
+    return (pro && pro.active ? 'Extend Pro · pay ' : 'Pay ') + p[2];
+  }
   function paintPlan() {
     var p = PLANS[chosen()] || PLANS.yearly, el = document.getElementById('pro-chosen');
-    if (el) el.innerHTML = 'Your plan: <b>' + p[0] + '</b>, ' + p[1] + '. Join the founding list to be offered it first.';
+    if (el) {
+      el.innerHTML = 'Your plan: <b>' + p[0] + '</b>, ' + p[1] + '. ' +
+        (live ? 'One payment, no automatic renewal.' : 'Join the founding list to be offered it first.');
+    }
+    if (go && !go.disabled) go.textContent = idleLabel();
   }
+  function paintWhen(enforced) {
+    document.querySelectorAll('[data-when]').forEach(function (el) {
+      var w = el.getAttribute('data-when');
+      el.hidden = (w === 'paid') ? !live : (w === 'list') ? live : (w === 'beta') ? !!enforced : false;
+    });
+  }
+
+  var asked = '';
+  function loadStatus() {
+    var t = token();
+    if (asked === 'done:' + t) return;
+    asked = 'done:' + t;
+    fetch(API + '/pro/status', t ? { headers: { Authorization: 'Bearer ' + t } } : {})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d) return;
+        live = !!d.checkout_live;
+        pro = d.pro || null;
+        paintWhen(d.enforced);
+        paintUser();
+      })
+      .catch(function () { /* the page stays the founding list */ });
+  }
+  window.addEventListener('altaha-auth', function () { paintUser(); loadStatus(); });
+  document.addEventListener('DOMContentLoaded', function () { paintUser(); loadStatus(); });
+
   form.addEventListener('change', function (e) {
     if (e.target && e.target.name === 'plan') {
       paintPlan();
@@ -326,21 +398,104 @@
   });
   paintPlan();
 
-  function done(addr, already) {
-    var card = document.getElementById('pro-card');
-    var plan = PLANS[chosen()] || PLANS.yearly;
+  function card(title, body) {
+    var box = document.getElementById('pro-card');
     form.querySelectorAll('input[name="plan"]').forEach(function (i) { i.disabled = true; });
-    card.innerHTML = '<div class="pro-done"><div class="pro-tick" aria-hidden="true">✓</div>' +
-      '<b>' + (already ? 'You were already on the list' : 'You are on the founding list') + '</b>' +
-      '<p></p></div>';
-    card.querySelector('p').textContent = 'We will write to ' + (addr || 'you') +
+    box.innerHTML = '<div class="pro-done"><div class="pro-tick" aria-hidden="true">✓</div><b></b><p></p></div>';
+    box.querySelector('b').textContent = title;
+    box.querySelector('p').textContent = body;
+  }
+  function done(addr, already) {
+    var plan = PLANS[chosen()] || PLANS.yearly;
+    card(already ? 'You were already on the list' : 'You are on the founding list',
+      'We will write to ' + (addr || 'you') +
       ' before Pro launches, with the ' + plan[0].toLowerCase() + ' founding price (' + plan[1] +
-      '). Nothing is charged until you say yes. Meanwhile, every Pro feature on this page is free to use.';
+      '). Nothing is charged until you say yes. Meanwhile, every Pro feature on this page is free to use.');
+  }
+  function fail(text) {
+    go.disabled = false; go.textContent = idleLabel();
+    msg.textContent = text; msg.className = 'pro-msg err';
+  }
+
+  // An error page from a proxy or a sleeping server is HTML, not JSON: its
+  // parse error ("Unexpected token '<'") is never put in front of a reader.
+  // Only a sentence the server wrote is shown as it is.
+  function call(path, body) {
+    var headers = { 'Content-Type': 'application/json' };
+    if (token()) headers.Authorization = 'Bearer ' + token();
+    return fetch(API + path, { method: 'POST', headers: headers, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j || {} }; }); })
+      .then(function (res) {
+        if (!res.ok) {
+          var detail = res.j.detail, e = new Error(typeof detail === 'string' ? detail : '');
+          e.fromServer = !!e.message; e.status = res.status;
+          throw e;
+        }
+        return res.j;
+      });
+  }
+
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve();
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = 'https://checkout.razorpay.com/v1/checkout.js';
+      s.onload = resolve;
+      s.onerror = function () { reject(new Error('')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function pay() {
+    var plan = chosen();
+    if (!authed()) {
+      location.href = 'signin.html?next=' + encodeURIComponent('pro.html');
+      return;
+    }
+    go.disabled = true; go.textContent = 'Opening the payment…';
+    if (window.AltahaTrack) window.AltahaTrack('pro_checkout_started', { plan: plan, from: from });
+    call('/pro/checkout', { plan: plan }).then(function (res) {
+      if (res.mode !== 'razorpay') { fail(res.message || 'Payments are not switched on yet. Nothing was charged.'); return; }
+      return loadRazorpay().then(function () {
+        var u = signedIn();
+        var rzp = new window.Razorpay({
+          key: res.key_id, amount: res.amount_paise, currency: res.currency || 'INR',
+          name: 'Altaha Screener', description: res.description, order_id: res.order_id,
+          prefill: { email: (u && u.email) || '' },
+          modal: { ondismiss: function () { go.disabled = false; go.textContent = idleLabel(); } },
+          handler: function (p) {
+            go.textContent = 'Confirming your payment…';
+            call('/pro/verify', { order_id: p.razorpay_order_id, payment_id: p.razorpay_payment_id,
+                                  signature: p.razorpay_signature })
+              .then(function (out) {
+                pro = out.pro || pro;
+                if (window.AltahaTrack) window.AltahaTrack('pro_purchased', { plan: res.plan, from: from });
+                card('You have Altaha Pro', 'Thank you. Your ' + (PLANS[res.plan] || PLANS.yearly)[0].toLowerCase() +
+                  ' plan runs until ' + niceDate(pro && pro.current_period_end) +
+                  '. Everything on this page is open on your account now.');
+              })
+              .catch(function (err) {
+                fail((err && err.fromServer && err.message) ? err.message
+                  : 'Your payment went through but could not be confirmed here. It is usually picked up within a few minutes: reload this page, and write to us with payment id ' + p.razorpay_payment_id + ' if Pro has not appeared.');
+              });
+          }
+        });
+        rzp.on('payment.failed', function () {
+          fail('That payment did not go through, and nothing was charged. You can try again.');
+        });
+        rzp.open();
+      });
+    }).catch(function (err) {
+      if (err && err.status === 401) { location.href = 'signin.html?next=' + encodeURIComponent('pro.html'); return; }
+      fail((err && err.fromServer && err.message) ? err.message
+        : 'The payment could not be started just now. Nothing was charged. Try again in a minute.');
+    });
   }
 
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     msg.textContent = ''; msg.className = 'pro-msg';
+    if (live) { pay(); return; }
     var u = signedIn();
     var addr = u && u.email ? u.email : String(email.value || '').trim();
     if (!u && !/^[^@\s]+@[^@\s.]+\.[^@\s]{2,}$/.test(addr)) {
@@ -350,30 +505,14 @@
     }
     var plan = chosen();
     go.disabled = true; go.textContent = 'Adding you…';
-    var headers = { 'Content-Type': 'application/json' };
-    var token = window.AltahaAuth && window.AltahaAuth.token && window.AltahaAuth.token();
-    if (token) headers.Authorization = 'Bearer ' + token;
-    fetch(API + '/pro/waitlist', { method: 'POST', headers: headers,
-      body: JSON.stringify({ email: u ? undefined : addr, source: from, plan: plan }) })
-      // An error page from a proxy or a sleeping server is HTML, not JSON: its
-      // parse error ("Unexpected token '<'") is never put in front of a reader.
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j || {} }; }); })
-      .then(function (res) {
-        if (!res.ok) {
-          // Only a sentence the server wrote is shown as it is; anything else
-          // gets the friendly line below.
-          var detail = res.j.detail, e = new Error(typeof detail === 'string' ? detail : '');
-          e.fromServer = !!e.message;
-          throw e;
-        }
-        if (window.AltahaTrack) window.AltahaTrack('pro_waitlist_joined', { from: from, signed_in: !!res.j.signed_in });
-        done(addr, res.j.already);
+    call('/pro/waitlist', { email: u ? undefined : addr, source: from, plan: plan })
+      .then(function (j) {
+        if (window.AltahaTrack) window.AltahaTrack('pro_waitlist_joined', { from: from, signed_in: !!j.signed_in });
+        done(addr, j.already);
       })
       .catch(function (err) {
-        go.disabled = false; go.textContent = 'Join the founding list';
-        msg.textContent = (err && err.fromServer && err.message) ? err.message
-          : 'The list could not be reached just now. Try again in a minute.';
-        msg.className = 'pro-msg err';
+        fail((err && err.fromServer && err.message) ? err.message
+          : 'The list could not be reached just now. Try again in a minute.');
       });
   });
 })();

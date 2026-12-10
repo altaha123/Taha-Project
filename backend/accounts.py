@@ -180,6 +180,35 @@ CREATE TABLE IF NOT EXISTS pro_waitlist (
   plan       TEXT,
   created_at TEXT NOT NULL
 );
+-- Paid Pro (pro_billing.py). One row per account: the plan last bought and
+-- the day it runs to. A renewal moves `current_period_end` on; nothing is
+-- deleted when it lapses, so a returning member's history is still here.
+CREATE TABLE IF NOT EXISTS pro_subscriptions (
+  user_id            INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  plan               TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'active',
+  started_at         TEXT NOT NULL,
+  current_period_end TEXT NOT NULL,
+  order_id           TEXT,
+  payment_id         TEXT,
+  amount_inr         REAL,
+  source             TEXT NOT NULL DEFAULT 'razorpay',
+  updated_at         TEXT NOT NULL
+);
+-- What was ordered, written down by the server at checkout. A payment is
+-- matched to this row, so the plan and the account it activates are the ones
+-- that were priced: never whatever a browser or a webhook's notes say.
+CREATE TABLE IF NOT EXISTS pro_orders (
+  order_id     TEXT PRIMARY KEY,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  plan         TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  status       TEXT NOT NULL DEFAULT 'created',
+  payment_id   TEXT,
+  created_at   TEXT NOT NULL,
+  paid_at      TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_pro_orders_user ON pro_orders(user_id);
 -- Saved query-screener screens, per account. A name is unique per person so
 -- saving "Cheap compounders" again updates it rather than adding a second.
 CREATE TABLE IF NOT EXISTS saved_screens (
@@ -1044,8 +1073,13 @@ def unsubscribe_by_token(token: str) -> bool:
     return cur.rowcount > 0
 
 
-def digest_recipients(unsent_kind: str = None, unsent_date: str = None, limit: int = None) -> list:
+def digest_recipients(unsent_kind: str = None, unsent_date: str = None, limit: int = None,
+                      pro_only: bool = False) -> list:
     """Everyone who has opted in AND actually holds something.
+
+    `pro_only` keeps only accounts with a paid Pro period that has not run
+    out (pro_billing.py). It is applied in SQL, before `limit`, for the same
+    reason the unsent filter is.
 
     When `unsent_kind` and `unsent_date` are given, people already recorded as
     sent in `send_log` are filtered out in SQL *before* `limit`, so batch runs
@@ -1064,6 +1098,12 @@ def digest_recipients(unsent_kind: str = None, unsent_date: str = None, limit: i
             "WHERE s.user_id=u.id AND s.kind=? AND s.ref_date=? AND s.ok=1)"
         )
         args.extend([unsent_kind, unsent_date])
+    if pro_only:
+        sql += (
+            " AND EXISTS (SELECT 1 FROM pro_subscriptions p WHERE p.user_id=u.id "
+            "AND p.status='active' AND p.current_period_end>=?)"
+        )
+        args.append(_now().date().isoformat())
     sql += " ORDER BY u.id"
     if limit is not None:
         sql += " LIMIT ?"
