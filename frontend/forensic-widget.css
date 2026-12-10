@@ -27,7 +27,7 @@
   fill: none;
   flex: none;
 }
-.af-pill b { font-weight: 700; letter-spacing: var(--ls-label); }
+.af-pill b { font-weight: 600; letter-spacing: var(--ls-label); }
 .af-pill span { opacity: .88; }
 .af-pill.t-good { background: var(--gain-bg); border-color: color-mix(in srgb, var(--gain) 35%, var(--border)); color: var(--gain); }
 .af-pill.t-warn { background: var(--warning-bg); border-color: color-mix(in srgb, var(--warning) 35%, var(--border)); color: var(--warning); }
@@ -80,7 +80,7 @@
   padding: 4px var(--sp-3);
   border-radius: var(--r-pill);
   font-size: var(--fs-small);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: var(--ls-label);
   border: 1px solid var(--border-strong);
   background: var(--surface-raised);
@@ -179,7 +179,7 @@
 }
 .af-sev {
   font-size: var(--fs-label);
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: var(--ls-label);
   padding: 1px 6px;
   border-radius: var(--r-pill);
