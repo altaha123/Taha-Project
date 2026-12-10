@@ -5,6 +5,10 @@
    Fetches both fighters in parallel from /analyze?ticker=<SYM>.NS, computes a
    6-axis SVG radar comparison and round-by-round Tale of the Tape tug-of-war,
    and crowns a winner with a plain-English CA verdict + 1-click shareable text.
+
+   Each corner is a dropdown: opened, it lists the stocks of the classic
+   match-ups; typed in, it lists the NSE companies whose symbol or name match,
+   from the same /universe list the header's search box uses.
    ═══════════════════════════════════════════════════════════════════════════ */
 (function () {
   'use strict';
@@ -358,6 +362,219 @@
     }
   }
 
+  /* ── The stock pickers ─────────────────────────────────────────────────────
+     /universe is the list the header's search box reads (shell.js), cached
+     there for the day under UNI_KEY; a copy from today is used as it is and
+     nothing is asked for. The arena scores NSE listings ('.NS' in fetchStock),
+     so the companies listed on BSE alone are left off the list. */
+  var UNI_KEY = 'altaha-universe-v4';
+  var UNI_PATH = '/universe?v=4';
+  var MAX_OPTIONS = 8;
+  var universe = null, bySym = {}, uniBusy = false, uniRetryAt = 0, combos = [];
+
+  var POPULAR = [];
+  RIVALRIES.forEach(function (r) {
+    [r.a, r.b].forEach(function (s) { if (POPULAR.indexOf(s) < 0) POPULAR.push(s); });
+  });
+
+  function useUniverse(rows) {
+    var out = [], map = {};
+    (rows || []).forEach(function (r) {
+      r = r || {};
+      var sym = String(r.s || r.symbol || '').trim().toUpperCase();
+      var board = String(r.x || 'NSE').toUpperCase();
+      if (!sym || (board !== 'NSE' && board !== 'NSE SME') || map[sym]) return;
+      map[sym] = { s: sym, n: String(r.n || r.name || '').trim() || sym, x: board };
+      out.push(map[sym]);
+    });
+    if (!out.length) return false;
+    universe = out; bySym = map;
+    combos.forEach(function (c) { c.refresh(); });
+    return true;
+  }
+  function loadUniverse() {
+    if (universe || uniBusy || Date.now() < uniRetryAt) return;
+    try {
+      var o = JSON.parse(localStorage.getItem(UNI_KEY) || 'null');
+      if (o && o.day === new Date().toISOString().slice(0, 10) && useUniverse(o.rows)) return;
+    } catch (e) {}
+    uniBusy = true;
+    fetch(API + UNI_PATH)
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) { if (!useUniverse(d && d.rows)) throw new Error('empty'); uniBusy = false; })
+      .catch(function () {
+        /* Asked again the next time a picker is opened, not sooner than this. */
+        uniBusy = false; uniRetryAt = Date.now() + 5000;
+        combos.forEach(function (c) { c.refresh(); });
+      });
+  }
+
+  /* The ladder the header's search ranks companies on, so the two agree on
+     the best answer: an exact symbol, a symbol that starts with what was
+     typed, a name that does, a word inside the name, then anywhere. */
+  function rank(r, q) {
+    var s = r.s, n = r.n.toUpperCase();
+    if (s === q) return 1000;
+    if (s.indexOf(q) === 0) return 600 - s.length;
+    if (n.indexOf(q) === 0) return 400 - n.length / 10;
+    if (n.indexOf(' ' + q) > -1) return 300;
+    if (s.indexOf(q) > -1) return 200;
+    if (n.indexOf(q) > -1) return 100;
+    return 0;
+  }
+  function matchStocks(q) {
+    q = String(q || '').trim().toUpperCase();
+    if (!universe || !q) return [];
+    var hits = [];
+    for (var i = 0; i < universe.length; i++) {
+      var sc = rank(universe[i], q);
+      if (sc) hits.push({ r: universe[i], sc: sc });
+    }
+    hits.sort(function (a, b) { return b.sc - a.sc || (a.r.s < b.r.s ? -1 : 1); });
+    return hits.slice(0, MAX_OPTIONS).map(function (h) { return h.r; });
+  }
+  /* What was typed, as a symbol. A company's name typed in full ("Reliance
+     Industries") and sent with Fight is the best match's symbol. */
+  function typedSymbol(v) {
+    var sym = cleanSym(v);
+    if (!universe || bySym[sym]) return sym;
+    var hits = matchStocks(v);
+    return hits.length ? hits[0].s : sym;
+  }
+  function markHit(text, q) {
+    var i = q ? text.toUpperCase().indexOf(q) : -1;
+    if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + '<i>' + esc(text.slice(i, i + q.length)) + '</i>' + esc(text.slice(i + q.length));
+  }
+
+  var CARET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+  function comboHtml(side, value, example) {
+    var up = side.toUpperCase();
+    return '<div class="sba-field is-' + side + '">' +
+      '<label class="sba-field-l" for="sba-in-' + side + '">Corner ' + up + '</label>' +
+      '<div class="sba-combo" id="sba-combo-' + side + '">' +
+        '<input id="sba-in-' + side + '" type="text" value="' + esc(value) + '" placeholder="Search, e.g. ' + example + '" maxlength="40" ' +
+          'role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" ' +
+          'aria-controls="sba-list-' + side + '" autocapitalize="characters" spellcheck="false">' +
+        '<button type="button" class="sba-caret" id="sba-caret-' + side + '" tabindex="-1" ' +
+          'aria-label="Show stocks for corner ' + up + '">' + CARET + '</button>' +
+        '<div class="sba-list" id="sba-list-' + side + '" role="listbox" aria-label="Stocks for corner ' + up + '" hidden></div>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function wireCombo(side) {
+    var other = side === 'a' ? 'b' : 'a';
+    var box = $('sba-combo-' + side), input = $('sba-in-' + side);
+    var list = $('sba-list-' + side), caret = $('sba-caret-' + side);
+    var rows = [], sel = -1, open = false, query = '';
+
+    function taken(sym) { return sym === cleanSym($('sba-in-' + other).value); }
+
+    function draw() {
+      var q = query.trim().toUpperCase(), html = '';
+      rows = q ? matchStocks(q) : POPULAR.map(function (s) { return bySym[s] || { s: s, n: '', x: 'NSE' }; });
+      sel = -1;
+      if (rows.length) {
+        html = '<div class="sba-list-h">' + (q ? 'Companies' : 'Popular match-ups') + '</div>' +
+          rows.map(function (r, i) {
+            var off = taken(r.s);
+            return '<div class="sba-opt' + (off ? ' is-off' : '') + '" role="option" id="sba-opt-' + side + '-' + i + '" data-i="' + i + '" ' +
+              'aria-selected="false"' + (off ? ' aria-disabled="true"' : '') + '>' +
+              (window.AltahaLogo ? window.AltahaLogo.tag(r.s, r.n || r.s) : '') +
+              '<b class="sba-opt-s">' + markHit(r.s, q) + '</b>' +
+              '<span class="sba-opt-n">' + markHit(r.n, q) + '</span>' +
+              (off ? '<em class="sba-opt-x">Corner ' + other.toUpperCase() + '</em>'
+                : (r.x === 'NSE SME' ? '<em class="sba-opt-x">SME</em>' : '')) +
+            '</div>';
+          }).join('');
+      } else {
+        html = '<div class="sba-list-none">' + (universe
+          ? 'No NSE company matches “' + esc(query.trim()) + '”.'
+          : (uniBusy ? 'Loading the company list…' : 'The company list could not be loaded. Type the NSE symbol and press Fight.')) + '</div>';
+      }
+      list.innerHTML = html;
+      input.removeAttribute('aria-activedescendant');
+      if (window.AltahaLogo) window.AltahaLogo.hydrate(list);
+    }
+    function show(q) {
+      query = q || '';
+      loadUniverse();
+      draw();
+      open = true;
+      list.hidden = false;
+      box.classList.add('is-open');
+      input.setAttribute('aria-expanded', 'true');
+    }
+    function hide() {
+      if (!open) return;
+      open = false;
+      list.hidden = true;
+      box.classList.remove('is-open');
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    }
+    function move(step) {
+      var n = rows.length, i = sel, tries = 0;
+      if (!n) return;
+      do { i = (i + step + (i < 0 && step < 0 ? n + 1 : 0) + n) % n; tries++; } while (taken(rows[i].s) && tries <= n);
+      if (taken(rows[i].s)) return;
+      sel = i;
+      [].forEach.call(list.querySelectorAll('.sba-opt'), function (el, k) {
+        el.classList.toggle('is-sel', k === sel);
+        el.setAttribute('aria-selected', k === sel ? 'true' : 'false');
+        if (k === sel) {
+          input.setAttribute('aria-activedescendant', el.id);
+          if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+        }
+      });
+    }
+    function pick(i) {
+      var r = rows[i];
+      if (!r || taken(r.s)) return;
+      input.value = r.s;
+      hide();
+      var opp = cleanSym($('sba-in-' + other).value);
+      if (opp) fight(side === 'a' ? r.s : opp, side === 'a' ? opp : r.s);
+    }
+
+    /* Opening shows the whole short list, as a dropdown does, whatever symbol
+       is already in the box; the symbol is selected so that typing replaces it. */
+    input.addEventListener('focus', function () { show(''); input.select(); });
+    input.addEventListener('click', function () { if (!open) { show(''); input.select(); } });
+    input.addEventListener('input', function () { show(input.value); });
+    input.addEventListener('blur', hide);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!open) show('');
+        move(e.key === 'ArrowDown' ? 1 : -1);
+      } else if (e.key === 'Enter') {
+        if (open && sel >= 0) { e.preventDefault(); pick(sel); }
+        else hide();
+      } else if (e.key === 'Escape' && open) {
+        e.preventDefault(); e.stopPropagation(); hide();
+      }
+    });
+    /* mousedown is held so that the box keeps its focus: a blur would close
+       the list before the click on a row arrived. */
+    caret.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    caret.addEventListener('click', function () {
+      if (open) { hide(); return; }
+      if (document.activeElement !== input) input.focus();
+      else show('');
+    });
+    list.addEventListener('mousedown', function (e) { e.preventDefault(); });
+    list.addEventListener('click', function (e) {
+      var el = e.target.closest ? e.target.closest('.sba-opt') : null;
+      if (el) pick(Number(el.getAttribute('data-i')));
+    });
+
+    combos.push({ refresh: function () { if (open) draw(); } });
+  }
+
   function fetchStock(sym) {
     var s = cleanSym(sym);
     if (cache[s]) return Promise.resolve(cache[s]);
@@ -375,7 +592,7 @@
     var out = $('sba-arena');
     if (!out) return;
     if (!a || !b) {
-      out.innerHTML = '<div class="sba-empty">Enter two NSE ticker symbols above (for example, BEL and HAL) to launch a showdown.</div>';
+      out.innerHTML = '<div class="sba-empty">Pick two NSE stocks above (for example, BEL and HAL) to launch a showdown.</div>';
       return;
     }
     if (a === b) {
@@ -424,16 +641,12 @@
         '<header class="sba-head">' +
           '<div class="sba-eyebrow">Market Arena · 1v1 Head-to-Head</div>' +
           '<h2>Stock <i>Battle</i> Arena</h2>' +
-          '<p>Put any two NSE stocks in the ring — compare Altaha Score, valuation, ROE/ROCE, momentum &amp; Piotroski strength side by side.</p>' +
+          '<p>Put any two NSE stocks in the ring: pick each from its dropdown or type a name. Compare Altaha Score, valuation, ROE/ROCE, momentum &amp; Piotroski strength side by side.</p>' +
         '</header>' +
         '<form class="sba-form-bar" id="sba-form" autocomplete="off">' +
-          '<label class="sba-field is-a"><span>Corner A</span>' +
-            '<input id="sba-in-a" type="text" value="' + esc(state.a) + '" placeholder="e.g. BEL" maxlength="20" aria-label="First stock symbol">' +
-          '</label>' +
+          comboHtml('a', state.a, 'BEL') +
           '<button type="button" class="sba-swap" id="sba-swap" title="Swap fighters" aria-label="Swap stocks">⇄</button>' +
-          '<label class="sba-field is-b"><span>Corner B</span>' +
-            '<input id="sba-in-b" type="text" value="' + esc(state.b) + '" placeholder="e.g. HAL" maxlength="20" aria-label="Second stock symbol">' +
-          '</label>' +
+          comboHtml('b', state.b, 'HAL') +
           '<button type="submit" class="sba-go">Fight</button>' +
         '</form>' +
         '<div class="sba-presets" role="group" aria-label="Classic NSE rivalries">' + presets + '</div>' +
@@ -442,8 +655,10 @@
 
     $('sba-form').addEventListener('submit', function (e) {
       e.preventDefault();
-      fight($('sba-in-a').value, $('sba-in-b').value);
+      fight(typedSymbol($('sba-in-a').value), typedSymbol($('sba-in-b').value));
     });
+    wireCombo('a');
+    wireCombo('b');
     $('sba-swap').addEventListener('click', function () {
       var a = $('sba-in-a').value, b = $('sba-in-b').value;
       $('sba-in-a').value = b; $('sba-in-b').value = a;
