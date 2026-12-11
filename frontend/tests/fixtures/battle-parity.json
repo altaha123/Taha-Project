@@ -1,0 +1,1792 @@
+[
+ {
+  "name": "a clear winner, as /analyze sends the two stocks",
+  "symA": "RELTD",
+  "symB": "HAL",
+  "a": {
+   "ticker": "RELTD.NS",
+   "name": "Ravindra Energy Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 36,
+    "label": "MIXED",
+    "band": "Weak",
+    "model": {
+     "key": "general",
+     "name": "General"
+    },
+    "pillars": {
+     "quality": {
+      "score": 41.2
+     },
+     "growth": {
+      "score": 58
+     },
+     "value": {
+      "score": 22.5
+     },
+     "momentum": {
+      "score": 51
+     },
+     "financial_strength": {
+      "score": 63
+     }
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 51,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 66,
+    "f_score": 7,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 24601234567,
+    "pe": 41.04,
+    "roe": 9.31,
+    "roce": 12.4,
+    "debt_to_equity": 0.8
+   },
+   "profile": {
+    "sector": "Utilities"
+   },
+   "business_model": null
+  },
+  "b": {
+   "ticker": "HAL.NS",
+   "name": "Hindustan Aeronautics Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 54,
+    "label": "MIXED",
+    "band": "Average",
+    "model": {
+     "key": "general",
+     "name": "General"
+    },
+    "pillars": {
+     "quality": 77,
+     "growth": 61.5,
+     "value": 30,
+     "momentum": 86,
+     "financial_strength": 70
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 86,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 71,
+    "f_score": 6,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 3657214000000,
+    "pe": 32.5,
+    "roe": 27.1,
+    "roce": 33.9,
+    "debt_to_equity": 0
+   },
+   "profile": {
+    "sector": "Industrials"
+   },
+   "business_model": null
+  },
+  "expect": {
+   "a": {
+    "sym": "RELTD",
+    "name": "Ravindra Energy Limited",
+    "sector": "NSE Equity",
+    "band": "Weak",
+    "isLender": false,
+    "axes": [
+     36,
+     41,
+     58,
+     23,
+     51,
+     63
+    ]
+   },
+   "b": {
+    "sym": "HAL",
+    "name": "Hindustan Aeronautics Limited",
+    "sector": "NSE Equity",
+    "band": "Average",
+    "isLender": false,
+    "axes": [
+     54,
+     77,
+     62,
+     30,
+     86,
+     70
+    ]
+   },
+   "winsA": 1,
+   "winsB": 6,
+   "ties": 0,
+   "champ": "b",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "36 / 100",
+     "bTxt": "54 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 67,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "51 / 100",
+     "bTxt": "86 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 59,
+     "wb": 100
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "66 / 100",
+     "bTxt": "71 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 93,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "41.0×",
+     "bTxt": "32.5×",
+     "win": "b",
+     "info": false,
+     "wa": 100,
+     "wb": 79
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "9.3%",
+     "bTxt": "27.1%",
+     "win": "b",
+     "info": false,
+     "wa": 34,
+     "wb": 100
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "12.4%",
+     "bTxt": "33.9%",
+     "win": "b",
+     "info": false,
+     "wa": 37,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "7 / 9",
+     "bTxt": "6 / 9",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 86
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹2,460 Cr",
+     "bTxt": "₹3,65,721 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 8,
+     "wb": 100
+    }
+   ],
+   "verdict": "HAL takes the showdown 6–1 over RELTD — winning on Altaha Score, Momentum Score, Fundamental Score, while RELTD holds the edge on Piotroski F-Score."
+  }
+ },
+ {
+  "name": "two lenders: no ROCE round, named by the scoring model alone",
+  "symA": "HDFCBANK",
+  "symB": "ICICIBANK",
+  "a": {
+   "ticker": "HDFCBANK.NS",
+   "name": "HDFC Bank Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 58.4,
+    "label": "MIXED",
+    "band": "Good",
+    "model": {
+     "key": "lender",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "lender"
+    }
+   },
+   "technical": {
+    "score": 47,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 61,
+    "f_score": 5,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 14321000000000,
+    "pe": 19.84,
+    "roe": 14.4,
+    "roce": 7.1
+   },
+   "profile": {
+    "sector": null
+   },
+   "business_model": {
+    "key": "lender",
+    "name": "lender"
+   }
+  },
+  "b": {
+   "ticker": "ICICIBANK.NS",
+   "name": "ICICI Bank Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 62.5,
+    "label": "MIXED",
+    "band": "Strong",
+    "model": {
+     "key": "lender",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "lender"
+    }
+   },
+   "technical": {
+    "score": 64,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 61,
+    "f_score": 7,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 9870000000000,
+    "pe": 18.02,
+    "roe": 17.9,
+    "roce": 7.9
+   },
+   "profile": {
+    "sector": null
+   },
+   "business_model": {
+    "key": "lender",
+    "name": "lender"
+   }
+  },
+  "expect": {
+   "a": {
+    "sym": "HDFCBANK",
+    "name": "HDFC Bank Limited",
+    "sector": "NSE Equity",
+    "band": "Good",
+    "isLender": true,
+    "axes": [
+     58,
+     61,
+     61,
+     80,
+     47,
+     56
+    ]
+   },
+   "b": {
+    "sym": "ICICIBANK",
+    "name": "ICICI Bank Limited",
+    "sector": "NSE Equity",
+    "band": "Strong",
+    "isLender": true,
+    "axes": [
+     63,
+     61,
+     61,
+     83,
+     64,
+     78
+    ]
+   },
+   "winsA": 0,
+   "winsB": 5,
+   "ties": 1,
+   "champ": "b",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "58 / 100",
+     "bTxt": "63 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 93,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "47 / 100",
+     "bTxt": "64 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 73,
+     "wb": 100
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "61 / 100",
+     "bTxt": "61 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "19.8×",
+     "bTxt": "18.0×",
+     "win": "b",
+     "info": false,
+     "wa": 100,
+     "wb": 91
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "14.4%",
+     "bTxt": "17.9%",
+     "win": "b",
+     "info": false,
+     "wa": 80,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "5 / 9",
+     "bTxt": "7 / 9",
+     "win": "b",
+     "info": false,
+     "wa": 71,
+     "wb": 100
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹14,32,100 Cr",
+     "bTxt": "₹9,87,000 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 100,
+     "wb": 69
+    }
+   ],
+   "verdict": "ICICIBANK takes the showdown 5–0 over HDFCBANK — winning on Altaha Score, Momentum Score, Valuation (P/E)."
+  }
+ },
+ {
+  "name": "a scan row that names its sector as finance meets a company that is not a lender",
+  "symA": "BAJFINANCE",
+  "symB": "TCS",
+  "a": {
+   "sector": "Financial Services",
+   "ticker": "BAJFINANCE.NS",
+   "name": "Bajaj Finance Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 61,
+    "label": "MIXED",
+    "band": "Strong",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 58,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 72,
+    "f_score": 6,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 5600000000000,
+    "pe": 28.4,
+    "roe": 19.2,
+    "roce": 11.1
+   },
+   "profile": {
+    "sector": "Financial Services"
+   },
+   "business_model": null
+  },
+  "b": {
+   "ticker": "TCS.NS",
+   "name": "Tata Consultancy Services Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 61,
+    "label": "MIXED",
+    "band": "Strong",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 44,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 80,
+    "f_score": 8,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 13100000000000,
+    "pe": 28.5,
+    "roe": 51.3,
+    "roce": 64.2
+   },
+   "profile": {
+    "sector": "Technology"
+   },
+   "business_model": null
+  },
+  "expect": {
+   "a": {
+    "sym": "BAJFINANCE",
+    "name": "Bajaj Finance Limited",
+    "sector": "Financial Services",
+    "band": "Strong",
+    "isLender": true,
+    "axes": [
+     61,
+     72,
+     72,
+     68,
+     58,
+     67
+    ]
+   },
+   "b": {
+    "sym": "TCS",
+    "name": "Tata Consultancy Services Limited",
+    "sector": "NSE Equity",
+    "band": "Strong",
+    "isLender": false,
+    "axes": [
+     61,
+     80,
+     80,
+     68,
+     44,
+     89
+    ]
+   },
+   "winsA": 1,
+   "winsB": 3,
+   "ties": 2,
+   "champ": "b",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "61 / 100",
+     "bTxt": "61 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "58 / 100",
+     "bTxt": "44 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 76
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "72 / 100",
+     "bTxt": "80 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 90,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "28.4×",
+     "bTxt": "28.5×",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "19.2%",
+     "bTxt": "51.3%",
+     "win": "b",
+     "info": false,
+     "wa": 37,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "6 / 9",
+     "bTxt": "8 / 9",
+     "win": "b",
+     "info": false,
+     "wa": 75,
+     "wb": 100
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹5,60,000 Cr",
+     "bTxt": "₹13,10,000 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 43,
+     "wb": 100
+    }
+   ],
+   "verdict": "TCS takes the showdown 3–1 over BAJFINANCE — winning on Fundamental Score, Return on Equity, Piotroski F-Score, while BAJFINANCE holds the edge on Momentum Score."
+  }
+ },
+ {
+  "name": "margins too thin to call, and halves that round up",
+  "symA": "AAA",
+  "symB": "BBB",
+  "a": {
+   "ticker": "AAA.NS",
+   "name": "Aaa Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 50.5,
+    "label": "MIXED",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 60.04,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 42.5,
+    "f_score": 4.5,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 9999999,
+    "pe": 20.25,
+    "roe": 0.25,
+    "roce": 12.35
+   },
+   "profile": {
+    "sector": "Consumer"
+   },
+   "business_model": null
+  },
+  "b": {
+   "ticker": "BBB.NS",
+   "name": "Bbb Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 50.46,
+    "label": "MIXED",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 60,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 43.5,
+    "f_score": 5.5,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 950000,
+    "pe": 20.1,
+    "roe": 0.35,
+    "roce": 12.45
+   },
+   "profile": {
+    "sector": "Consumer"
+   },
+   "business_model": null
+  },
+  "expect": {
+   "a": {
+    "sym": "AAA",
+    "name": "Aaa Limited",
+    "sector": "NSE Equity",
+    "band": "Average",
+    "isLender": false,
+    "axes": [
+     51,
+     43,
+     43,
+     80,
+     60,
+     50
+    ]
+   },
+   "b": {
+    "sym": "BBB",
+    "name": "Bbb Limited",
+    "sector": "NSE Equity",
+    "band": "Average",
+    "isLender": false,
+    "axes": [
+     50,
+     44,
+     44,
+     80,
+     60,
+     61
+    ]
+   },
+   "winsA": 1,
+   "winsB": 3,
+   "ties": 3,
+   "champ": "b",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "51 / 100",
+     "bTxt": "50 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "60 / 100",
+     "bTxt": "60 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "43 / 100",
+     "bTxt": "44 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 98,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "20.3×",
+     "bTxt": "20.1×",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 99
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "0.3%",
+     "bTxt": "0.3%",
+     "win": "tie",
+     "info": false,
+     "wa": 25,
+     "wb": 35
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "12.3%",
+     "bTxt": "12.4%",
+     "win": "b",
+     "info": false,
+     "wa": 99,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "5 / 9",
+     "bTxt": "6 / 9",
+     "win": "b",
+     "info": false,
+     "wa": 82,
+     "wb": 100
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹100.0 L",
+     "bTxt": "₹9.5 L",
+     "win": "tie",
+     "info": true,
+     "wa": 100,
+     "wb": 10
+    }
+   ],
+   "verdict": "BBB takes the showdown 3–1 over AAA — winning on Fundamental Score, ROCE, Piotroski F-Score, while AAA holds the edge on Altaha Score."
+  }
+ },
+ {
+  "name": "a loss-making company has no P/E to win on",
+  "symA": "LOSS-CO",
+  "symB": "M&M",
+  "a": {
+   "ticker": "LOSS-CO.NS",
+   "name": "Loss Making Company Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 31,
+    "label": "MIXED",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 22,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 35,
+    "f_score": 2,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 81234567,
+    "pe": -4,
+    "roe": -12.5,
+    "roce": -3.25
+   },
+   "profile": {
+    "sector": "Industrials"
+   },
+   "business_model": null
+  },
+  "b": {
+   "ticker": "M&M.NS",
+   "name": "Mahindra & Mahindra Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 66,
+    "label": "MIXED",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 70,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 68,
+    "f_score": 8,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 3900000000000,
+    "pe": 30.2,
+    "roe": 18.6,
+    "roce": 14.9
+   },
+   "profile": {
+    "sector": "Consumer Cyclical"
+   },
+   "business_model": null
+  },
+  "expect": {
+   "a": {
+    "sym": "LOSS-CO",
+    "name": "Loss Making Company Limited",
+    "sector": "NSE Equity",
+    "band": "Weak",
+    "isLender": false,
+    "axes": [
+     31,
+     35,
+     35,
+     50,
+     22,
+     22
+    ]
+   },
+   "b": {
+    "sym": "M&M",
+    "name": "Mahindra & Mahindra Limited",
+    "sector": "NSE Equity",
+    "band": "Strong",
+    "isLender": false,
+    "axes": [
+     66,
+     68,
+     68,
+     66,
+     70,
+     89
+    ]
+   },
+   "winsA": 0,
+   "winsB": 6,
+   "ties": 1,
+   "champ": "b",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "31 / 100",
+     "bTxt": "66 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 47,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "22 / 100",
+     "bTxt": "70 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 31,
+     "wb": 100
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "35 / 100",
+     "bTxt": "68 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 51,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "-4.0×",
+     "bTxt": "30.2×",
+     "win": "tie",
+     "info": false,
+     "wa": 8,
+     "wb": 100
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "-12.5%",
+     "bTxt": "18.6%",
+     "win": "b",
+     "info": false,
+     "wa": 8,
+     "wb": 100
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "-3.3%",
+     "bTxt": "14.9%",
+     "win": "b",
+     "info": false,
+     "wa": 8,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "2 / 9",
+     "bTxt": "8 / 9",
+     "win": "b",
+     "info": false,
+     "wa": 25,
+     "wb": 100
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹8 Cr",
+     "bTxt": "₹3,90,000 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 8,
+     "wb": 100
+    }
+   ],
+   "verdict": "M&M takes the showdown 6–0 over LOSS-CO — winning on Altaha Score, Momentum Score, Fundamental Score."
+  }
+ },
+ {
+  "name": "one corner has nothing scored yet",
+  "symA": "NEWCO",
+  "symB": "INFY",
+  "a": {
+   "ticker": "NEWCO.NS",
+   "name": "Newly Listed Company Limited",
+   "scoring": {
+    "score": null,
+    "label": "AWAITING SCAN"
+   },
+   "technical": {
+    "score": null
+   },
+   "fundamental": {
+    "score": null,
+    "f_score": null
+   },
+   "ratios": {},
+   "profile": {}
+  },
+  "b": {
+   "ticker": "INFY.NS",
+   "name": "Infosys Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 57,
+    "label": "MIXED",
+    "band": "Good",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 49,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 77,
+    "f_score": 7,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 6400000000000,
+    "pe": 23.9,
+    "roe": 31.8,
+    "roce": 40.1
+   },
+   "profile": {
+    "sector": "Technology"
+   },
+   "business_model": null
+  },
+  "expect": {
+   "a": {
+    "sym": "NEWCO",
+    "name": "Newly Listed Company Limited",
+    "sector": "NSE Equity",
+    "band": "Unranked",
+    "isLender": false,
+    "axes": [
+     50,
+     50,
+     50,
+     50,
+     50,
+     55
+    ]
+   },
+   "b": {
+    "sym": "INFY",
+    "name": "Infosys Limited",
+    "sector": "NSE Equity",
+    "band": "Good",
+    "isLender": false,
+    "axes": [
+     57,
+     77,
+     77,
+     75,
+     49,
+     78
+    ]
+   },
+   "winsA": 0,
+   "winsB": 0,
+   "ties": 0,
+   "champ": "tie",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "—",
+     "bTxt": "57 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "—",
+     "bTxt": "49 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "—",
+     "bTxt": "77 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "—",
+     "bTxt": "23.9×",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "—",
+     "bTxt": "31.8%",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "—",
+     "bTxt": "40.1%",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "—",
+     "bTxt": "7 / 9",
+     "win": "tie",
+     "info": false,
+     "wa": 0,
+     "wb": 100
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "—",
+     "bTxt": "₹6,40,000 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 0,
+     "wb": 100
+    }
+   ],
+   "verdict": "Dead heat (0–0): NEWCO leads on selected checks, while INFY counters on its own strengths."
+  }
+ },
+ {
+  "name": "a flat row: no headline score, figures sent as text",
+  "symA": "ACME",
+  "symB": "ZED",
+  "a": {
+   "symbol": "ACME.NS",
+   "name": "Acme Ltd",
+   "sector": "Chemicals",
+   "technical": {
+    "score": "81"
+   },
+   "fundamental": {
+    "score": "66",
+    "f_score": "7"
+   },
+   "ratios": {
+    "pe": "15.5",
+    "roe": "22.05",
+    "roce": "25",
+    "market_cap": "45000000"
+   }
+  },
+  "b": {
+   "symbol": "zed",
+   "technical": {
+    "score": 40
+   },
+   "fundamental": {
+    "score": 67
+   },
+   "altaha_score_v4": {
+    "score": 73.5,
+    "pillars": {
+     "quality": 90,
+     "value": 2
+    }
+   },
+   "ratios": {
+    "pe": 15.6,
+    "roe": 22.1,
+    "market_cap": ""
+   }
+  },
+  "expect": {
+   "a": {
+    "sym": "ACME",
+    "name": "Acme Ltd",
+    "sector": "Chemicals",
+    "band": "Strong",
+    "isLender": false,
+    "axes": [
+     74,
+     66,
+     66,
+     86,
+     81,
+     78
+    ]
+   },
+   "b": {
+    "sym": "ZED",
+    "name": "ZED",
+    "sector": "NSE Equity",
+    "band": "Strong",
+    "isLender": false,
+    "axes": [
+     74,
+     90,
+     67,
+     5,
+     40,
+     55
+    ]
+   },
+   "winsA": 1,
+   "winsB": 1,
+   "ties": 3,
+   "champ": "tie",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "74 / 100",
+     "bTxt": "74 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 99
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "81 / 100",
+     "bTxt": "40 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 49
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "66 / 100",
+     "bTxt": "67 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 99,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "15.5×",
+     "bTxt": "15.6×",
+     "win": "tie",
+     "info": false,
+     "wa": 99,
+     "wb": 100
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "22.1%",
+     "bTxt": "22.1%",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "25.0%",
+     "bTxt": "—",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 0
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "7 / 9",
+     "bTxt": "—",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 0
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹5 Cr",
+     "bTxt": "—",
+     "win": "tie",
+     "info": true,
+     "wa": 100,
+     "wb": 0
+    }
+   ],
+   "verdict": "Dead heat (1–1): ACME leads on Momentum Score, while ZED counters on Fundamental Score."
+  }
+ },
+ {
+  "name": "an exchange is Financial Services in its profile and keeps its ROCE round",
+  "symA": "BSE",
+  "symB": "CDSL",
+  "a": {
+   "ticker": "BSE.NS",
+   "name": "BSE Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 68.2,
+    "label": "MIXED",
+    "band": "Strong",
+    "model": {
+     "key": "compounder",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "compounder"
+    }
+   },
+   "technical": {
+    "score": 77,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 82,
+    "f_score": 8,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 1100000000000,
+    "pe": 61.3,
+    "roe": 32.4,
+    "roce": 41.9
+   },
+   "profile": {
+    "sector": "Financial Services"
+   },
+   "business_model": {
+    "key": "compounder",
+    "name": "compounder"
+   }
+  },
+  "b": {
+   "ticker": "CDSL.NS",
+   "name": "Central Depository Services (India) Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 59.7,
+    "label": "MIXED",
+    "band": "Good",
+    "model": {
+     "key": "compounder",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "compounder"
+    }
+   },
+   "technical": {
+    "score": 52,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 79,
+    "f_score": 6,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 310000000000,
+    "pe": 58.8,
+    "roe": 29.1,
+    "roce": 37.6
+   },
+   "profile": {
+    "sector": "Financial Services"
+   },
+   "business_model": {
+    "key": "compounder",
+    "name": "compounder"
+   }
+  },
+  "expect": {
+   "a": {
+    "sym": "BSE",
+    "name": "BSE Limited",
+    "sector": "NSE Equity",
+    "band": "Strong",
+    "isLender": false,
+    "axes": [
+     68,
+     82,
+     82,
+     22,
+     77,
+     89
+    ]
+   },
+   "b": {
+    "sym": "CDSL",
+    "name": "Central Depository Services (India) Limited",
+    "sector": "NSE Equity",
+    "band": "Good",
+    "isLender": false,
+    "axes": [
+     60,
+     79,
+     79,
+     26,
+     52,
+     67
+    ]
+   },
+   "winsA": 6,
+   "winsB": 1,
+   "ties": 0,
+   "champ": "a",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "68 / 100",
+     "bTxt": "60 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 88
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "77 / 100",
+     "bTxt": "52 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 68
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "82 / 100",
+     "bTxt": "79 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 96
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "61.3×",
+     "bTxt": "58.8×",
+     "win": "b",
+     "info": false,
+     "wa": 100,
+     "wb": 96
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "32.4%",
+     "bTxt": "29.1%",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 90
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "41.9%",
+     "bTxt": "37.6%",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 90
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "8 / 9",
+     "bTxt": "6 / 9",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 75
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹1,10,000 Cr",
+     "bTxt": "₹31,000 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 100,
+     "wb": 28
+    }
+   ],
+   "verdict": "BSE takes the showdown 6–1 over CDSL — winning on Altaha Score, Momentum Score, Fundamental Score, while CDSL holds the edge on Valuation (P/E)."
+  }
+ },
+ {
+  "name": "a dead heat",
+  "symA": "ONE",
+  "symB": "TWO",
+  "a": {
+   "ticker": "ONE.NS",
+   "name": "One Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 55,
+    "label": "MIXED",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 70,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 40,
+    "f_score": 6,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 200000000000,
+    "pe": 12,
+    "roe": 20,
+    "roce": 10
+   },
+   "profile": {
+    "sector": "Energy"
+   },
+   "business_model": null
+  },
+  "b": {
+   "ticker": "TWO.NS",
+   "name": "Two Limited",
+   "currency": "INR",
+   "plan": {
+    "entry": 1995.98,
+    "stop": 1836.31,
+    "t1": 2315.34
+   },
+   "scoring": {
+    "score": 55,
+    "label": "MIXED",
+    "model": {
+     "key": "general",
+     "name": "General"
+    }
+   },
+   "altaha_score_v4": {
+    "model": {
+     "key": "general"
+    }
+   },
+   "technical": {
+    "score": 40,
+    "checks": [],
+    "extras": {}
+   },
+   "fundamental": {
+    "score": 70,
+    "f_score": 6,
+    "checks": [],
+    "extras": {}
+   },
+   "ratios": {
+    "market_cap": 200000000000,
+    "pe": 24,
+    "roe": 10,
+    "roce": 20
+   },
+   "profile": {
+    "sector": "Energy"
+   },
+   "business_model": null
+  },
+  "expect": {
+   "a": {
+    "sym": "ONE",
+    "name": "One Limited",
+    "sector": "NSE Equity",
+    "band": "Good",
+    "isLender": false,
+    "axes": [
+     55,
+     40,
+     40,
+     91,
+     70,
+     67
+    ]
+   },
+   "b": {
+    "sym": "TWO",
+    "name": "Two Limited",
+    "sector": "NSE Equity",
+    "band": "Good",
+    "isLender": false,
+    "axes": [
+     55,
+     70,
+     70,
+     74,
+     40,
+     67
+    ]
+   },
+   "winsA": 3,
+   "winsB": 2,
+   "ties": 2,
+   "champ": "a",
+   "rounds": [
+    {
+     "label": "Altaha Score",
+     "aTxt": "55 / 100",
+     "bTxt": "55 / 100",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Momentum Score",
+     "aTxt": "70 / 100",
+     "bTxt": "40 / 100",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 57
+    },
+    {
+     "label": "Fundamental Score",
+     "aTxt": "40 / 100",
+     "bTxt": "70 / 100",
+     "win": "b",
+     "info": false,
+     "wa": 57,
+     "wb": 100
+    },
+    {
+     "label": "Valuation (P/E)",
+     "aTxt": "12.0×",
+     "bTxt": "24.0×",
+     "win": "a",
+     "info": false,
+     "wa": 50,
+     "wb": 100
+    },
+    {
+     "label": "Return on Equity",
+     "aTxt": "20.0%",
+     "bTxt": "10.0%",
+     "win": "a",
+     "info": false,
+     "wa": 100,
+     "wb": 50
+    },
+    {
+     "label": "ROCE",
+     "aTxt": "10.0%",
+     "bTxt": "20.0%",
+     "win": "b",
+     "info": false,
+     "wa": 50,
+     "wb": 100
+    },
+    {
+     "label": "Piotroski F-Score",
+     "aTxt": "6 / 9",
+     "bTxt": "6 / 9",
+     "win": "tie",
+     "info": false,
+     "wa": 100,
+     "wb": 100
+    },
+    {
+     "label": "Market Cap",
+     "aTxt": "₹20,000 Cr",
+     "bTxt": "₹20,000 Cr",
+     "win": "tie",
+     "info": true,
+     "wa": 100,
+     "wb": 100
+    }
+   ],
+   "verdict": "ONE takes the showdown 3–2 over TWO — winning on Momentum Score, Valuation (P/E), Return on Equity, while TWO holds the edge on Fundamental Score & ROCE."
+  }
+ }
+]

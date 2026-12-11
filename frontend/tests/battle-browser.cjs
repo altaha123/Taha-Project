@@ -9,7 +9,10 @@
      · a company listed on BSE alone being offered, when the arena can only
        score an NSE listing;
      · a pick filling the box but leaving the old fight on the page;
-     · the stock already in the other corner being picked against itself.
+     · the stock already in the other corner being picked against itself;
+     · a battle shared as last battle's card, or as no battle at all: the row
+       of networks under the verdict must name the two stocks on the page;
+     · a shared link opening the default pair instead of the one it names.
 
    Provider calls are fulfilled from fixtures; nothing here touches a network. */
 
@@ -50,9 +53,14 @@ const server = http.createServer((req, res) => {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
 
-  async function open(viewport) {
+  async function open(viewport, address) {
     const context = await browser.newContext({ viewport });
-    await context.addInitScript(() => localStorage.setItem('altaha-guide-dismissed', '1'));
+    await context.addInitScript(() => {
+      localStorage.setItem('altaha-guide-dismissed', '1');
+      /* A network's share address opens in a new window; keep the address. */
+      window.__opened = [];
+      window.open = url => { window.__opened.push(String(url)); return null; };
+    });
     const page = await context.newPage(), errors = [], fights = [];
     page.on('pageerror', e => errors.push(String(e.stack)));
     await context.route('**/*', route => {
@@ -67,7 +75,7 @@ const server = http.createServer((req, res) => {
       }
       return route.fulfill({ json: { available: false, rows: [], rankings: [], sectors: [], items: [], status: 'idle' } });
     });
-    await page.goto(origin + '/#discover/battle', { waitUntil: 'domcontentloaded' });
+    await page.goto(origin + (address || '/#discover/battle'), { waitUntil: 'domcontentloaded' });
     await page.waitForSelector('#sba-in-a');
     await page.waitForSelector('.sba-faceoff');
     return { context, page, errors, fights };
@@ -154,7 +162,57 @@ const server = http.createServer((req, res) => {
   }
   await context.close();
 
-  /* ── 7 · On a phone neither list runs off the screen ───────────────────── */
+  /* ── 7 · The battle on the page is the battle that is shared ───────────── */
+
+  ({ context, page, errors } = await open({ width: 1280, height: 900 }));
+  await page.waitForSelector('#sba-share [data-to="x"]');
+  assert.match(await page.locator('.sba-share').innerText(), /share this battle/i);
+  for (const to of ['x', 'wa', 'tg', 'sheet', 'copy']) {
+    assert.equal(await page.locator('#sba-share [data-to="' + to + '"]').count(), 1, 'no ' + to + ' button under the verdict');
+  }
+  const opened = async () => decodeURIComponent((await page.evaluate(() => window.__opened)).pop() || '');
+  await page.click('#sba-share [data-to="x"]');
+  let sent = await opened();
+  assert.match(sent, /^https:\/\/x\.com\/intent\/post\?text=BEL vs HAL: /, 'X was not handed the battle: ' + sent);
+  assert.match(sent, /url=https:\/\/altahascreener\.in\/share\/battle\/BEL\/HAL$/, sent);
+  assert.match(sent, /Altaha Score: \d+ vs \d+/, 'the post carries no round: ' + sent);
+  await page.click('#sba-share [data-to="wa"]');
+  sent = await opened();
+  assert.match(sent, /^https:\/\/wa\.me\/\?text=BEL vs HAL: /);
+  assert.match(sent, /\nhttps:\/\/altahascreener\.in\/share\/battle\/BEL\/HAL$/, 'WhatsApp was not handed the link: ' + sent);
+
+  /* The sheet shows the card itself, for this pair. */
+  await page.click('#sba-share [data-to="sheet"]');
+  await page.waitForSelector('#shsheet:not([hidden])');
+  assert.equal(await page.locator('#shttl').innerText(), 'BEL vs HAL: stock battle');
+  assert.match(await page.getAttribute('#shcardimg', 'src'), /\/og\/battle\.png\?a=BEL&b=HAL$/);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#shsheet').isHidden(), true);
+
+  /* Another fight: the row follows it, corners in the order on the page. */
+  await page.click('#sba-swap');
+  await corner(page, 'a', 'HAL');
+  await page.click('#sba-share [data-to="x"]');
+  assert.match(await opened(), /\/share\/battle\/HAL\/BEL$/, 'the share row kept the last battle');
+  assert.deepEqual(errors.filter(e => /battle\.js|share\.js/.test(e)), []);
+  if (process.env.BATTLE_SHOTS) {
+    await page.locator('.sba-verdict').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(process.env.BATTLE_SHOTS, 'battle-share-desktop.png') });
+  }
+  await context.close();
+
+  /* ── 8 · A shared link opens the battle it names ───────────────────────── */
+
+  let fights;
+  ({ context, page, errors, fights } = await open({ width: 1280, height: 900 }, '/?go=battle&a=tcs&b=INFY'));
+  await corner(page, 'a', 'TCS');
+  assert.deepEqual(await symbols(page), ['TCS', 'INFY']);
+  assert.deepEqual([await page.inputValue('#sba-in-a'), await page.inputValue('#sba-in-b')], ['TCS', 'INFY']);
+  assert.deepEqual(fights, ['TCS', 'INFY'], 'the default pair was fetched before the shared one: ' + fights);
+  assert.deepEqual(errors.filter(e => /battle\.js/.test(e)), []);
+  await context.close();
+
+  /* ── 9 · On a phone neither list runs off the screen, nor the share row ── */
 
   ({ context, page, errors } = await open({ width: 390, height: 800 }));
   for (const side of ['a', 'b']) {
@@ -166,8 +224,18 @@ const server = http.createServer((req, res) => {
     if (process.env.BATTLE_SHOTS) await page.screenshot({ path: path.join(process.env.BATTLE_SHOTS, 'battle-phone-' + side + '.png') });
     await page.click('#sba-caret-' + side);
   }
+  await page.waitForSelector('#sba-share [data-to="wa"]');
+  for (const b of await page.locator('#sba-share button').all()) {
+    const box = await b.boundingBox();
+    assert.ok(box && box.x >= 0 && box.x + box.width <= 390, 'a share button runs off a phone: ' + JSON.stringify(box));
+    assert.ok(box.height >= 40, 'a share button is too small to press: ' + JSON.stringify(box));
+  }
+  if (process.env.BATTLE_SHOTS) {
+    await page.locator('.sba-verdict').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(process.env.BATTLE_SHOTS, 'battle-share-phone.png') });
+  }
   assert.deepEqual(errors.filter(e => /battle\.js/.test(e)), []);
 
   await browser.close(); server.close();
-  console.log('Stock Battle: both corners open as dropdowns, search the NSE list, and a pick runs the fight');
+  console.log('Stock Battle: both corners open as dropdowns, search the NSE list, a pick runs the fight, and the battle on the page is the one shared');
 })().catch(e => { console.error(e); server.close(); process.exit(1); });

@@ -2604,6 +2604,93 @@ def wow_order_one(ticker: str, id: str = ""):
         raise
 
 
+# ---------------------------------------------------------------------------
+# A Stock Battle, shared
+#
+# Market › Stock Battle puts two NSE stocks head to head; this is that
+# showdown as a card and as a link. The rounds are decided in og.py by the
+# same rules the page uses in the browser (og.battle_rounds says why there are
+# two copies and what keeps them the same), from the same /analyze payloads.
+#
+# The order of the two symbols is part of the address: corner A is on the
+# left of the page and of the card. The click-through opens the battle itself
+# with both corners filled (battle.js reads ?a= and ?b=).
+# ---------------------------------------------------------------------------
+
+def _battle_pair(a: str, b: str):
+    """The two symbols of a battle, cleaned, or a 400."""
+    import re as _re
+
+    def one(raw):
+        s = _re.sub(r"\.(NS|BO)$", "", str(raw or "").strip().upper())
+        if not s or len(s) > 20 or _re.search(r"[^A-Z0-9&_-]", s):
+            raise HTTPException(400, "Provide two valid NSE symbols.")
+        return s
+
+    sa, sb = one(a), one(b)
+    if sa == sb:
+        raise HTTPException(400, f"{sa} cannot battle itself. Pick two different stocks.")
+    return sa, sb
+
+
+def _battle_payloads(sa: str, sb: str):
+    # '.NS', as the page asks for them: the arena scores the NSE listing.
+    return analyze(sa + ".NS"), analyze(sb + ".NS")
+
+
+@app.get("/og/battle.png")
+def og_battle(a: str, b: str):
+    """Two stocks, round by round: each one's Altaha Score, the tally, and
+    every round with both figures. Scores and reported ratios only."""
+    sa, sb = _battle_pair(a, b)
+    site = SITE_URL.split("://", 1)[-1]
+
+    def build():
+        pa, pb = _battle_payloads(sa, sb)
+        return og_cards.battle_card(pa, pb, sa, sb, site)
+
+    try:
+        png = og_cards.cached(f"battle:{sa}:{sb}", build)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(500, f"Could not render the card: {str(e)[:100]}")
+    return Response(content=png, media_type="image/png", headers=_PNG_HEADERS)
+
+
+@app.get("/share/battle/{a}/{b}")
+def share_battle(a: str, b: str):
+    from urllib.parse import quote as _q
+    sa, sb = _battle_pair(a, b)
+    try:
+        pa, pb = _battle_payloads(sa, sb)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(404, f"Couldn't analyse {sa} and {sb}.")
+    A, B = og_cards.battle_read(pa, sa), og_cards.battle_read(pb, sb)
+    res = og_cards.battle_rounds(A, B)
+    if res["champ"] == "tie":
+        head = f"level at {res['winsA']}–{res['winsB']}"
+    else:
+        won = A if res["champ"] == "a" else B
+        head = (f"{won['sym']} wins {max(res['winsA'], res['winsB'])}–"
+                f"{min(res['winsA'], res['winsB'])}")
+    figures = "; ".join(f"{r['label']} {r['aTxt']} vs {r['bTxt']}"
+                        for r in res["rounds"] if not r["info"])
+    desc = og_cards.battle_verdict(A, B, res)
+    if figures:
+        desc += f" {sa} vs {sb}: {figures}."
+    if len(desc) > 300:
+        desc = desc[:299].rsplit(" ", 1)[0].rstrip(" ,;:") + "…"
+    qa, qb = _q(sa, safe=""), _q(sb, safe="")
+    return Response(content=og_cards.share_page(
+        f"{sa} vs {sb}: {head} | Altaha Stock Battle", desc,
+        f"{SHARE_ORIGIN}/og/battle.png?a={qa}&b={qb}",
+        f"{SITE_URL}/?go=battle&a={qa}&b={qb}"),
+        media_type="text/html")
+
+
 @app.get("/share/{ticker}")
 def share_stock(ticker: str):
     if not ticker or len(ticker) > 20:

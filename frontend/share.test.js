@@ -88,6 +88,21 @@ const ORDER = {
   customer: "NTPC Green Energy Limited", order_kind: "Letter of award",
 };
 
+// A battle as battle.js hands it over: the symbols in corner order, the
+// tally, and each scored round's two figures as the page prints them.
+const BATTLE = {
+  kind: "battle", a: "RELTD", b: "HAL", wins_a: 1, wins_b: 6, champ: "b",
+  rounds: [
+    { label: "Altaha Score", a: "36 / 100", b: "54 / 100", win: "b" },
+    { label: "Momentum Score", a: "51 / 100", b: "86 / 100", win: "b" },
+    { label: "Fundamental Score", a: "66 / 100", b: "71 / 100", win: "b" },
+    { label: "Valuation (P/E)", a: "41.0\u00D7", b: "32.5\u00D7", win: "b" },
+    { label: "Return on Equity", a: "9.3%", b: "27.1%", win: "b" },
+    { label: "ROCE", a: "12.4%", b: "33.9%", win: "b" },
+    { label: "Piotroski F-Score", a: "7 / 9", b: "6 / 9", win: "a" },
+  ],
+};
+
 const cases = [
   { d: { kind: "stock", ticker: "TCS" },
     link: "https://site.example/share/TCS",
@@ -117,6 +132,9 @@ const cases = [
   { d: ORDER,
     link: "https://site.example/share/wow/PACEDIGITK?id=6eed6d67e567",
     card: "https://site.example/og/wow.png?ticker=PACEDIGITK&id=6eed6d67e567" },
+  { d: BATTLE,
+    link: "https://site.example/share/battle/RELTD/HAL",
+    card: "https://site.example/og/battle.png?a=RELTD&b=HAL" },
   { d: { kind: "research", slug: "capital-goods-order-books", version: 3,
          title: "Capital goods: why the order book matters this year",
          summary: "Order inflows have doubled in two years. Execution, not demand, is the constraint.",
@@ -208,6 +226,33 @@ for (const d of [{ kind: "wow", ticker: "X" },
 assert.strictEqual(S.link({ kind: "wow", ticker: "M&M", id: "AB12-zz" }),
   "https://site.example/share/wow/M%26M?id=ab12");
 assert.strictEqual(S.link({ kind: "wow", ticker: "X" }), "https://site.example/share/wow/X");
+
+/* ── a battle post is the tally, then the rounds with both figures ─────── */
+
+assert.strictEqual(S.compose(BATTLE),
+  "RELTD vs HAL: HAL wins 6\u20131 in Altaha\u2019s Stock Battle.\n\n" +
+  "Altaha Score: 36 vs 54\nMomentum: 51 vs 86\nFundamental: 66 vs 71\n" +
+  "P/E: 41.0\u00D7 vs 32.5\u00D7\nROE: 9.3% vs 27.1%\nROCE: 12.4% vs 33.9%\nPiotroski: 7/9 vs 6/9\n\n" +
+  "Put any two NSE stocks head to head.");
+assert.ok(S.compose(Object.assign({}, BATTLE, { champ: "a", wins_a: 5, wins_b: 2 }))
+  .startsWith("RELTD vs HAL: RELTD wins 5\u20132 in"), "corner A's win is told as corner A's");
+assert.ok(S.compose(Object.assign({}, BATTLE, { champ: "tie", wins_a: 3, wins_b: 3 }))
+  .startsWith("RELTD vs HAL: level at 3\u20133 in"), "a level battle names no winner");
+/* Long symbols leave less room: rounds are dropped whole, never cut. */
+const longBattle = S.compose(Object.assign({}, BATTLE, { a: "TATAMOTORS-DVR.NS", b: "ADANIPORTS&SEZ-EQ" }));
+assert.ok(longBattle.length <= 240, `a long battle post is ${longBattle.length} chars`);
+assert.ok(longBattle.split("\n").every(l => !l || /[.9%\u00D7\d]$/.test(l)), longBattle);
+for (const d of [{ kind: "battle", a: "X", b: "Y" },
+                 { kind: "battle", a: "X", b: "Y", rounds: [{ label: "ROCE" }, null, {}] }]) {
+  const t = S.compose(d);
+  assert.ok(t.length <= 240 && !/undefined|NaN|null/.test(t), `sparse battle post:\n${t}`);
+}
+/* The corners are the address, in order, and a symbol's ampersand stays inside it. */
+assert.strictEqual(S.link({ kind: "battle", a: "m&m.ns", b: "BAJAJ-AUTO" }),
+  "https://site.example/share/battle/M%26M/BAJAJ-AUTO");
+assert.strictEqual(S.card({ kind: "battle", a: "M&M", b: "HAL" }),
+  "https://site.example/og/battle.png?a=M%26M&b=HAL");
+assert.notStrictEqual(S.link({ kind: "battle", a: "HAL", b: "BEL" }), S.link({ kind: "battle", a: "BEL", b: "HAL" }));
 
 /* ── every network gets the link, and the card travels with it ─────────── */
 

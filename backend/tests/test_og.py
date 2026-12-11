@@ -11,6 +11,7 @@ that asserts no entry, stop or target appears on the card is the reason this
 feature is safe to ship.
 """
 import json
+import os
 import re
 
 import pytest
@@ -662,6 +663,157 @@ def test_a_sparse_order_still_renders(row):
     assert _png_size(og.wow_card(row)) == (1200, 630)
 
 
+# ---------------------------------------------------------------------------
+# The Stock Battle card: two stocks, round by round
+# ---------------------------------------------------------------------------
+
+def _analyzed(sym, name, sector, score, band, tech, fund, fs, mcap, pe, roe, roce):
+    """An /analyze payload, cut to what a battle reads, with a plan it must not."""
+    return {"ticker": sym + ".NS", "name": name, "price": 5484.5,
+            "plan": {"entry": 1995.98, "stop": 1836.31, "t1": 2315.34},
+            "scoring": {"score": score, "band": band, "model": {"key": "general"}},
+            "technical": {"score": tech}, "fundamental": {"score": fund, "f_score": fs},
+            "ratios": {"market_cap": mcap, "pe": pe, "roe": roe, "roce": roce},
+            "profile": {"sector": sector}}
+
+
+RELTD = _analyzed("RELTD", "Ravindra Energy Limited", "Utilities", 36, "Weak", 51, 66, 7,
+                  24601234567, 41.04, 9.31, 12.4)
+HAL = _analyzed("HAL", "Hindustan Aeronautics Limited", "Industrials", 54, "Average", 86, 71, 6,
+                3657214000000, 32.5, 27.1, 33.9)
+
+BATTLE_PARITY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))), "frontend", "tests", "fixtures", "battle-parity.json")
+
+
+def _parity_cases():
+    with open(BATTLE_PARITY, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+@pytest.mark.parametrize("case", _parity_cases(), ids=lambda c: c["name"])
+def test_the_card_decides_a_battle_exactly_as_the_page_does(case):
+    """
+    The page decides the rounds in the browser and the card decides them
+    here. The fixture was written by battle.js and frontend/battle.test.js
+    holds battle.js to it; this holds og.py to the same file. A card that says
+    6–1 over a page that says 5–2 would render perfectly.
+    """
+    A, B = og.battle_read(case["a"], case["symA"]), og.battle_read(case["b"], case["symB"])
+    res = og.battle_rounds(A, B)
+    want = case["expect"]
+    for got, corner in ((A, want["a"]), (B, want["b"])):
+        assert {"sym": got["sym"], "name": got["name"], "sector": got["sector"], "band": got["band"],
+                "isLender": got["is_lender"], "axes": got["axes"]} == corner
+    assert res["rounds"] == want["rounds"]
+    assert (res["winsA"], res["winsB"], res["ties"], res["champ"]) == (
+        want["winsA"], want["winsB"], want["ties"], want["champ"])
+    assert og.battle_verdict(A, B, res) == want["verdict"]
+
+
+def test_the_parity_fixture_still_covers_what_it_was_written_for():
+    cases = _parity_cases()
+    champs = {c["expect"]["champ"] for c in cases}
+    assert champs == {"a", "b", "tie"}, "a win for each corner and a dead heat"
+    labels = [[r["label"] for r in c["expect"]["rounds"]] for c in cases]
+    assert any("ROCE" not in ls for ls in labels) and any("ROCE" in ls for ls in labels)
+    assert any(r["aTxt"] == "—" for c in cases for r in c["expect"]["rounds"])
+
+
+def test_battle_card_carries_both_stocks_the_tally_and_every_round():
+    png, text = _drawn(lambda: og.battle_card(RELTD, HAL, "RELTD", "HAL", "altahascreener.in"))
+    assert _png_size(png) == (1200, 630)
+    flat = text.replace(" ", "")
+    for want in ("STOCK BATTLE", "7 ROUNDS, HEAD TO HEAD", "RELTD", "HAL",
+                 "RAVINDRA ENERGY LIMITED", "HINDUSTAN AERONAUTICS LIMITED", "WINNER", "WEAK",
+                 "ROUNDS WON", "ALTAHA SCORE", "36 / 100", "54 / 100", "MOMENTUM SCORE",
+                 "86 / 100", "FUNDAMENTAL SCORE", "VALUATION (P/E)", "41.0×", "32.5×",
+                 "RETURN ON EQUITY", "9.3%", "27.1%", "ROCE", "12.4%", "33.9%",
+                 "PIOTROSKI F-SCORE", "7 / 9", "6 / 9", "MARKET CAP", "₹2,460 Cr",
+                 "₹3,65,721 Cr", "ALTAHASCREENER.IN", "NOT INVESTMENT ADVICE"):
+        assert want.replace(" ", "") in flat, want
+    # The tally, as the two figures either side of the dash.
+    assert "1–6" in flat
+
+
+def test_a_level_battle_names_no_winner():
+    a = _analyzed("ONE", "One Limited", "Energy", 55, "Good", 70, 40, 6, 2e11, 12, 20, 10)
+    b = _analyzed("TWO", "Two Limited", "Energy", 55, "Good", 40, 70, 6, 2e11, 24, 10, 15)
+    b["ratios"]["pe"] = 12
+    _png, text = _drawn(lambda: og.battle_card(a, b, "ONE", "TWO"))
+    flat = text.replace(" ", "")
+    assert "DEADHEAT" in flat and "WINNER" not in flat and "2–2" in flat
+
+
+def test_the_battle_card_never_carries_a_level_or_a_directive():
+    """Both payloads carry a price and a plan. Scores and reported ratios only."""
+    _png, text = _drawn(lambda: og.battle_card(RELTD, HAL, "RELTD", "HAL"))
+    for bad in ("1995", "1836", "2315", "5484"):
+        assert bad not in text.replace(",", "").replace(" ", ""), f"a level reached the card: {bad}"
+    for word in ("BUY", "SELL", "TARGET", "STOP", "ENTRY"):
+        assert word not in text.upper()
+    assert "NOTINVESTMENTADVICE" in text.replace(" ", "")
+
+
+def test_nothing_on_a_battle_card_runs_off_the_card_or_into_the_other_corner():
+    from PIL import Image, ImageDraw
+    d = ImageDraw.Draw(Image.new("RGB", (og.W, og.H)))
+    a = _analyzed("TATAMOTORS-DVR", "Tata Motors Limited Differential Voting Rights Ordinary "
+                  "Shares Of The Company", "Consumer Cyclical", 100, "Strong", 100, 100, 9,
+                  9.9e13, 1234.5, 123.4, 123.4)
+    b = _analyzed("ADANIPORTS&SEZ-EQ", "Adani Ports And Special Economic Zone Limited Equity "
+                  "Shares", "Industrials", 100, "Strong", 100, 100, 9, 9.9e13, 1234.4, 123.4, 123.4)
+    seen = []
+    original = ImageDraw.ImageDraw.text
+
+    def spy(self, xy, text, *a, **k):
+        w = d.textlength(str(text), font=k.get("font"))
+        anchor = k.get("anchor") or "la"
+        x0 = xy[0] - (w / 2 if anchor[0] == "m" else w if anchor[0] == "r" else 0)
+        seen.append((x0, x0 + w, xy[1]))
+        return original(self, xy, text, *a, **k)
+
+    ImageDraw.ImageDraw.text = spy
+    try:
+        png = og.battle_card(a, b, "TATAMOTORS-DVR", "ADANIPORTS&SEZ-EQ", "altahascreener.in")
+    finally:
+        ImageDraw.ImageDraw.text = original
+    assert _png_size(png) == (1200, 630)
+    assert min(x0 for x0, _x1, _y in seen) >= 60
+    assert max(x1 for _x0, x1, _y in seen) <= og.W - 60
+    # Corner A's symbol and name stop short of the tally, and corner B's start after it.
+    corners = [(x0, x1) for x0, x1, y in seen if 170 <= y <= 250]
+    assert all(x1 <= 505 for x0, x1 in corners if x0 < 500), corners
+    assert all(x0 >= 695 for x0, x1 in corners if x1 > 700), corners
+
+
+@pytest.mark.parametrize("pair", [
+    ({}, {}), ({"ticker": "X"}, {"ticker": "Y"}), (None, None),
+    ({"scoring": {"score": "n/a"}, "ratios": {"pe": "", "roe": None}}, HAL),
+    (RELTD, {"name": None, "scoring": None, "technical": None, "fundamental": None, "ratios": None}),
+])
+def test_a_sparse_battle_still_renders(pair):
+    assert _png_size(og.battle_card(pair[0], pair[1], "X", "Y")) == (1200, 630)
+
+
+@pytest.mark.parametrize("v,dp,want", [
+    (0.25, 1, "0.3"), (0.35, 1, "0.3"), (-0.25, 1, "-0.3"), (41.04, 1, "41.0"),
+    (12.35, 1, "12.3"), (2.5, 0, "3"), (1e21 / 1e21, 2, "1.00"),
+])
+def test_figures_round_the_way_the_browser_rounds_them(v, dp, want):
+    """Number.toFixed, not Python's round-half-even: the page prints the first."""
+    assert og._js_fixed(v, dp) == want
+
+
+def test_a_half_rounds_up_and_crores_group_the_indian_way():
+    assert [og._js_round(v) for v in (0.5, 1.5, 2.5, -0.5, 73.5)] == [1, 2, 3, 0, 74]
+    assert og._battle_cap(3657214000000) == "₹3,65,721 Cr"
+    assert og._battle_cap(1.4321e13) == "₹14,32,100 Cr"
+    assert og._battle_cap(9999999) == "₹100.0 L"
+    assert og._battle_cap(81234) == "₹81,234"
+    assert og._battle_cap(0) == "—" and og._battle_cap(None) == "—"
+
+
 @pytest.mark.parametrize("v,want", [
     (278400, "₹2.78 lakh cr"), (2691.3, "₹2,691 cr"), (136.29, "₹136 cr"),
     (18.51, "₹18.51 cr"), (6.0, "₹6 cr"), (0.45, "₹45 lakh"), (None, "—"), ("x", "—"),
@@ -698,6 +850,7 @@ def test_every_card_carries_the_mark():
         "results": og.results_card(RESULTS),
         "concall": og.concall_card(CONCALL),
         "wow": og.wow_card(ORDER),
+        "battle": og.battle_card(RELTD, HAL, "RELTD", "HAL"),
     }
     for name, png in cards.items():
         im = Image.open(_io.BytesIO(png)).convert("RGB")

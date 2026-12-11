@@ -34,6 +34,8 @@ domain:
 | `/share/RELIANCE`                   | `…onrender.com/share/RELIANCE`                    |
 | `/share/chart/RELIANCE?range=1D`    | `…onrender.com/share/chart/RELIANCE?range=1D`     |
 | `/og/stock.png?ticker=RELIANCE`     | `…onrender.com/og/stock.png?ticker=RELIANCE`      |
+| `/share/battle/BEL/HAL`             | `…onrender.com/share/battle/BEL/HAL`              |
+| `/og/battle.png?a=BEL&b=HAL`        | `…onrender.com/og/battle.png?a=BEL&b=HAL`         |
 | `/share`                            | the track-record page                             |
 
 Query strings are forwarded by Vercel automatically. Everything else on the

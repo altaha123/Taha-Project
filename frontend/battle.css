@@ -267,6 +267,16 @@
 .sba-v-text{
   margin:8px 0 12px; font-size:var(--fs-body); line-height:var(--lh-body); color:var(--text-primary);
 }
+/* The card's way out (share.js draws the row; share.css styles its buttons). */
+.sba-share{
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px 14px;
+  margin:0 0 14px; padding:12px 0; border-top:1px solid var(--border); border-bottom:1px solid var(--border);
+}
+.sba-share[hidden]{ display:none }
+.sba-share-l{
+  font:600 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
+  text-transform:uppercase; color:var(--text-muted);
+}
 .sba-v-links{ display:flex; flex-wrap:wrap; gap:14px }
 .sba-open-link{
   font:600 var(--fs-small)/var(--lh-none) var(--font-sans); color:var(--highlight-text); text-decoration:none;

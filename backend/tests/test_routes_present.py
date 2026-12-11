@@ -220,6 +220,7 @@ GET     /moneyflow/sector/{slug}
 GET     /moneyflow/status
 GET     /news/press
 GET     /news/status
+GET     /og/battle.png
 GET     /og/chart.png
 GET     /og/concall.png
 GET     /og/holding.png
@@ -266,6 +267,7 @@ GET     /sector/benchmarks
 GET     /sector/overview
 GET     /sector/story
 GET     /sectors
+GET     /share/battle/{a}/{b}
 GET     /share/chart/{ticker}
 GET     /share/concall/{ticker}
 GET     /share/holding/{ticker}
