@@ -53,6 +53,12 @@ class Client:
                 return self.main.og_record()
             if path == "/og/wow.png":
                 return self.main.og_wow(**q)
+            if path == "/og/battle.png":
+                return self.main.og_battle(**q)
+            if path.startswith("/share/battle/"):
+                from urllib.parse import unquote
+                a, b = path[len("/share/battle/"):].split("/", 1)
+                return self.main.share_battle(unquote(a), unquote(b))
             if path.startswith("/share/wow/"):
                 return self.main.share_wow(path.rsplit("/", 1)[1], **q)
             if path == "/wow-order":
@@ -325,6 +331,99 @@ def test_an_order_with_no_card_has_no_share_page(client, order_on_file):
     assert _status(client.get("/og/wow.png?ticker=NOORDER")) == 404
     assert _status(client.get("/share/wow/NOORDER")) == 404
     assert _status(client.get("/og/wow.png?ticker=")) in (400, 422)
+
+
+# ---------------------------------------------------------------------------
+# A Stock Battle, shared
+# ---------------------------------------------------------------------------
+
+def _analyzed(sym, name, score, tech, fund, fs, mcap, pe, roe, roce):
+    return {"ticker": sym + ".NS", "name": name, "price": 5484.5,
+            "plan": {"entry": 1995.98, "stop": 1836.31, "t1": 2315.34},
+            "scoring": {"score": score, "band": "Average"},
+            "technical": {"score": tech}, "fundamental": {"score": fund, "f_score": fs},
+            "ratios": {"market_cap": mcap, "pe": pe, "roe": roe, "roce": roce},
+            "profile": {"sector": "Industrials"}}
+
+
+@pytest.fixture
+def two_stocks(client, monkeypatch):
+    """/analyze answers for three symbols and 404s for the rest, as it does
+    for a symbol nobody lists. Every ask is kept, with the suffix it came with."""
+    from fastapi import HTTPException
+    book = {
+        "RELTD": _analyzed("RELTD", "Ravindra Energy Limited", 36, 51, 66, 7, 24601234567,
+                           41.04, 9.31, 12.4),
+        "HAL": _analyzed("HAL", "Hindustan Aeronautics Limited", 54, 86, 71, 6, 3657214000000,
+                         32.5, 27.1, 33.9),
+        "M&M": _analyzed("M&M", "Mahindra & Mahindra <b>Limited</b>", 54, 86, 71, 6, 3.9e12,
+                         30.2, 18.6, 33.9),
+    }
+    asked = []
+
+    def fake_analyze(ticker, horizon="position"):
+        asked.append(ticker)
+        row = book.get(ticker.replace(".NS", ""))
+        if row is None:
+            raise HTTPException(404, f"Couldn't find '{ticker}'.")
+        return row
+
+    monkeypatch.setattr(client.main, "analyze", fake_analyze)
+    monkeypatch.setattr(client.main.og_cards, "_cache", {})
+    return asked
+
+
+def test_a_battle_card_renders_for_the_pair_in_the_address(client, two_stocks):
+    assert _png(client.get("/og/battle.png?a=RELTD&b=HAL")) == (1200, 630)
+    # The NSE listing, as the page asks for it.
+    assert two_stocks == ["RELTD.NS", "HAL.NS"]
+    # A suffix or lower case in a hand-typed link is the same battle, already drawn.
+    assert _png(client.get("/og/battle.png?a=reltd.ns&b=hal")) == (1200, 630)
+    assert two_stocks == ["RELTD.NS", "HAL.NS"], "the same battle was analysed twice in a day"
+    # The corners swapped is another card: A is on the left.
+    assert _png(client.get("/og/battle.png?a=HAL&b=RELTD")) == (1200, 630)
+    assert two_stocks[2:] == ["HAL.NS", "RELTD.NS"]
+
+
+def test_a_battle_share_page_is_that_battle(client, two_stocks):
+    r = client.get("/share/battle/RELTD/HAL")
+    assert _status(r) == 200, _text(r)[:300]
+    html = _text(r)
+    for tag in ('property="og:image"', 'name="twitter:card" content="summary_large_image"',
+                'rel="canonical"'):
+        assert tag in html
+    assert "<title>RELTD vs HAL: HAL wins 6–1 | Altaha Stock Battle</title>" in html
+    desc = re.search(r'<meta name="description" content="([^"]*)"', html).group(1)
+    assert desc.startswith("HAL takes the showdown 6–1 over RELTD")
+    assert "Altaha Score 36 / 100 vs 54 / 100" in desc and len(desc) <= 300
+    assert "/og/battle.png?a=RELTD&amp;b=HAL" in html
+    # The link a reader follows opens this battle, both corners filled.
+    assert "go=battle&amp;a=RELTD&amp;b=HAL" in html
+    assert re.search(r'location\.replace\("[^"]*\?go=battle\\u0026a=RELTD\\u0026b=HAL"\)', html)
+    assert "onrender.com" not in html
+    for level in ("1995", "1836", "2315", "5484"):
+        assert level not in html.replace(",", ""), "a price level reached a share page"
+
+
+def test_a_level_battle_and_a_symbol_with_an_ampersand(client, two_stocks):
+    html = _text(client.get("/share/battle/M%26M/HAL"))
+    # Level on every score and on ROCE; the cheaper P/E against the higher ROE.
+    assert "M&amp;M vs HAL: level at 1–1 | Altaha Stock Battle" in html
+    assert "Dead heat (1–1)" in html
+    # The ampersand must not end the parameter it is in, on the card or the click-through.
+    assert "/og/battle.png?a=M%26M&amp;b=HAL" in html
+    assert "go=battle&amp;a=M%26M&amp;b=HAL" in html
+    assert _png(client.get("/og/battle.png?a=M%26M&b=HAL")) == (1200, 630)
+
+
+def test_a_battle_that_cannot_be_fought_has_no_card_and_no_share_page(client, two_stocks):
+    """Better an error than a card of dashes for a stock that is not there."""
+    for url in ("/og/battle.png?a=HAL&b=NOSUCHCO", "/share/battle/NOSUCHCO/HAL"):
+        assert _status(client.get(url)) == 404, url
+    for url in ("/og/battle.png?a=HAL&b=HAL", "/og/battle.png?a=HAL&b=hal.ns", "/share/battle/HAL/HAL",
+                "/og/battle.png?a=HAL&b=", "/og/battle.png?a=HAL&b=A%20B",
+                "/og/battle.png?a=HAL&b=" + "X" * 21, "/share/battle/HAL/%3Cscript%3E"):
+        assert _status(client.get(url)) in (400, 422), url
 
 
 def test_vercel_rewrites_cover_every_public_path():

@@ -1558,3 +1558,407 @@ def research_card(a: dict, cover_bytes: bytes = None) -> bytes:
     buf = io.BytesIO()
     img.save(buf, "PNG", optimize=True)
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------------------
+# Stock Battle cards
+#
+# Two stocks, head to head: the tally, each one's Altaha Score, and every
+# round of Market › Stock Battle with both figures and the round's winner.
+# The page decides those rounds in the browser (frontend/battle.js: extract,
+# buildRounds, buildVerdict), from the same /analyze payload this is handed.
+# The three functions below are that code again, line for line, because a
+# card that says 6–1 above a page that says 5–2 is worse than no card.
+# frontend/tests/fixtures/battle-parity.json holds pairs both sides are run
+# against: change a round here or there and the other side's test fails.
+#
+# What it may say is what the page says: scores, ratios the company reports,
+# and which of the two is higher. "Winner" is the winner of that comparison.
+# No price, no level and nothing to do about either stock.
+# ---------------------------------------------------------------------------
+
+BATTLE_A = (20, 33, 61)        # corner A, the site's navy (--chart-2)
+BATTLE_B = (168, 100, 44)      # corner B, the site's cognac (--chart-1)
+
+
+def _js_round(x):
+    """Math.round: a half goes up, where Python's round() goes to even."""
+    import math
+    return int(math.floor(float(x) + 0.5))
+
+
+def _js_fixed(x, dp=1):
+    """Number.toFixed: the binary value, a tie rounded away from zero."""
+    from decimal import Decimal, ROUND_HALF_UP
+    return str(Decimal(float(x)).quantize(Decimal(1).scaleb(-dp), rounding=ROUND_HALF_UP))
+
+
+def _indian(n):
+    """365721 -> '3,65,721', the grouping toLocaleString('en-IN') writes."""
+    s = str(abs(int(n)))
+    if len(s) > 3:
+        head, tail, parts = s[:-3], s[-3:], []
+        while len(head) > 2:
+            parts.insert(0, head[-2:])
+            head = head[:-2]
+        s = ",".join(([head] if head else []) + parts + [tail])
+    return ("-" if n < 0 else "") + s
+
+
+def _bnum(v):
+    """battle.js num(): a finite number, or None."""
+    import math
+    if v is None or v == "" or isinstance(v, (dict, list, tuple)):
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
+
+
+def _bclamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def _battle_sym(s):
+    import re
+    s = re.sub(r"\.(NS|BO)$", "", str(s or "").strip().upper())
+    return re.sub(r"[^A-Z0-9&_-]", "", s)
+
+
+def _battle_cap(v):
+    n = _bnum(v)
+    if n is None or n <= 0:
+        return "—"
+    if n >= 1e7:
+        return "₹" + _indian(_js_round(n / 1e7)) + " Cr"
+    if n >= 1e5:
+        return "₹" + _js_fixed(n / 1e5, 1) + " L"
+    return "₹" + _indian(_js_round(n))
+
+
+def battle_read(d, fallback=""):
+    """One corner, from an /analyze payload. battle.js: extract()."""
+    d = d or {}
+    r = d.get("ratios") or {}
+    sc = d.get("scoring") or {}
+    t = d.get("technical") or {}
+    f = d.get("fundamental") or {}
+    v4 = d.get("altaha_score_v4") or {}
+    pillars = v4.get("pillars") or sc.get("pillars") or {}
+    sym = _battle_sym(d.get("symbol") or fallback or d.get("ticker"))
+
+    tech, fund = _bnum(t.get("score")), _bnum(f.get("score"))
+    overall = _bnum(sc.get("score"))
+    if overall is None:
+        overall = _bnum(v4.get("score"))
+    if overall is None and tech is not None and fund is not None:
+        overall = _js_round((tech + fund) / 2)
+    pe, roe, roce = _bnum(r.get("pe")), _bnum(r.get("roe")), _bnum(r.get("roce"))
+    de, fscore = _bnum(r.get("debt_to_equity")), _bnum(f.get("f_score"))
+
+    # /analyze sends the sector under `profile`, which the page does not read:
+    # for its payloads a lender is one the scoring model calls a lender. An
+    # exchange or an asset manager is "Financial Services" too, and has a ROCE.
+    sector = d.get("sector") or d.get("industry") or ""
+    model = sc.get("model") if isinstance(sc.get("model"), dict) else {}
+    import re
+    is_lender = bool(re.search(r"(bank|finance|nbfc|insurance|lender|financial)", str(sector).lower())
+                     or model.get("key") == "lender")
+
+    def pval(k, fallback_value):
+        p = pillars.get(k) if isinstance(pillars, dict) else None
+        v = _bnum(p.get("score")) if isinstance(p, dict) else _bnum(p)
+        return _bclamp(_js_round(v), 5, 100) if v is not None else fallback_value
+
+    fund_axis = _bclamp(_js_round(fund), 10, 100) if fund is not None else None
+    axes = [
+        _bclamp(_js_round(overall), 5, 100) if overall is not None else 50,
+        pval("quality", fund_axis if fund_axis is not None
+             else (_bclamp(_js_round(roe * 3.2), 10, 100) if roe is not None else 50)),
+        pval("growth", pval("acceleration", fund_axis if fund_axis is not None else 50)),
+        pval("value", _bclamp(_js_round(108 - pe * 1.4), 12, 96) if pe is not None and pe > 0 else 50),
+        pval("momentum", _bclamp(_js_round(tech), 10, 100) if tech is not None else 50),
+        pval("financial_strength",
+             _bclamp(_js_round((fscore / 9) * 100), 10, 100) if fscore is not None
+             else (_bclamp(_js_round(92 - de * 28), 10, 95) if de is not None and de >= 0 else 55)),
+    ]
+
+    if sc.get("band"):
+        band = str(sc["band"])
+    elif overall is None:
+        band = "Unranked"
+    else:
+        band = ("Strong" if overall >= 60 else "Good" if overall >= 55
+                else "Average" if overall >= 40 else "Weak")
+
+    return {"sym": sym, "name": str(d.get("name") or sym), "sector": str(sector or "NSE Equity"),
+            "band": band, "overall": overall, "tech": tech, "fund": fund, "pe": pe,
+            "roe": roe, "roce": roce, "de": de, "fscore": fscore,
+            "mcap": _bnum(r.get("market_cap")), "is_lender": is_lender, "axes": axes}
+
+
+def battle_rounds(A, B):
+    """The rounds and the tally. battle.js: buildRounds()."""
+    def score(v):
+        return "—" if v is None else f"{_js_round(v)} / 100"
+
+    def pct(v):
+        return "—" if v is None else _js_fixed(v, 1) + "%"
+
+    def times(v):
+        return "—" if v is None else _js_fixed(v, 1) + "×"
+
+    def of_nine(v):
+        return "—" if v is None else f"{_js_round(v)} / 9"
+
+    defs = [
+        ("Altaha Score", A["overall"], B["overall"], score, 0, "high", False),
+        ("Momentum Score", A["tech"], B["tech"], score, 0, "high", False),
+        ("Fundamental Score", A["fund"], B["fund"], score, 0, "high", False),
+        ("Valuation (P/E)", A["pe"], B["pe"], times, 1, "low_pos", False),
+        ("Return on Equity", A["roe"], B["roe"], pct, 1, "high", False),
+        ("ROCE", A["roce"], B["roce"], pct, 1, "high", A["is_lender"] or B["is_lender"]),
+        ("Piotroski F-Score", A["fscore"], B["fscore"], of_nine, 0, "high", False),
+        ("Market Cap", A["mcap"], B["mcap"], _battle_cap, 0, "info", False),
+    ]
+
+    def shown(v, dp):
+        # A round is decided on the figures as printed (battle.js says why).
+        return float(_js_fixed(v, dp)) if dp else _js_round(v)
+
+    wins_a = wins_b = ties = 0
+    rounds = []
+    for label, a, b, fmt, dp, mode, skip in defs:
+        if skip or (a is None and b is None):
+            continue
+        win = "tie"
+        if mode == "high" and a is not None and b is not None:
+            ha, hb = shown(a, dp), shown(b, dp)
+            if abs(ha - hb) > 0.05:
+                win = "a" if ha > hb else "b"
+        elif mode == "low_pos" and a is not None and b is not None and a > 0 and b > 0:
+            la, lb = shown(a, dp), shown(b, dp)
+            if abs(la - lb) > 0.2:
+                win = "a" if la < lb else "b"
+        if mode != "info":
+            if win == "a":
+                wins_a += 1
+            elif win == "b":
+                wins_b += 1
+            elif a is not None and b is not None:
+                ties += 1
+        aa, bb = max(0.0, a or 0.0), max(0.0, b or 0.0)
+        mx = max(aa, bb, 1.0)
+        rounds.append({
+            "label": label, "aTxt": fmt(a), "bTxt": fmt(b), "win": win, "info": mode == "info",
+            "wa": max(8, _js_round(aa / mx * 100)) if a is not None else 0,
+            "wb": max(8, _js_round(bb / mx * 100)) if b is not None else 0,
+        })
+    champ = "a" if wins_a > wins_b else ("b" if wins_b > wins_a else "tie")
+    return {"rounds": rounds, "winsA": wins_a, "winsB": wins_b, "ties": ties, "champ": champ}
+
+
+def battle_verdict(A, B, res):
+    """The sentence under the two corners. battle.js: buildVerdict()."""
+    a_wins = [r["label"] for r in res["rounds"] if not r["info"] and r["win"] == "a"]
+    b_wins = [r["label"] for r in res["rounds"] if not r["info"] and r["win"] == "b"]
+    if res["champ"] == "tie":
+        return (f"Dead heat ({res['winsA']}–{res['winsB']}): {A['sym']} leads on "
+                f"{' & '.join(a_wins[:2]) or 'selected checks'}, while {B['sym']} counters on "
+                f"{' & '.join(b_wins[:2]) or 'its own strengths'}.")
+    won, lost = (A, B) if res["champ"] == "a" else (B, A)
+    w_list, l_list = (a_wins, b_wins) if res["champ"] == "a" else (b_wins, a_wins)
+    tally = f"{max(res['winsA'], res['winsB'])}–{min(res['winsA'], res['winsB'])}"
+    out = f"{won['sym']} takes the showdown {tally} over {lost['sym']} — winning on {', '.join(w_list[:3])}"
+    if l_list:
+        return out + f", while {lost['sym']} holds the edge on {' & '.join(l_list[:2])}."
+    return out + "."
+
+
+def _tint(colour, share, ground=PAPER):
+    """`colour` at `share` strength over the paper: an opacity without alpha."""
+    return tuple(round(g + (c - g) * share) for c, g in zip(colour, ground))
+
+
+def _fit_serif(draw, text, sizes, width):
+    """The largest of `sizes` at which `text` fits `width`, and that size."""
+    size = sizes[-1]
+    for size in sizes:
+        if draw.textlength(text, font=serif(size)) <= width:
+            break
+    return size
+
+
+def _trim_tracked(draw, text, font, px, width):
+    if _tracked_width(draw, text, font, px) <= width:
+        return text
+    while text and _tracked_width(draw, text + "…", font, px) > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+def _score_ring(img, cx, cy, radius, value, colour, stroke=9):
+    """
+    A score as a ring that fills clockwise from twelve, the figure inside it.
+
+    Drawn at four times the size and scaled down: Pillow's arcs are not
+    anti-aliased, and a ring with a staircase edge is the first thing a reader
+    would see on the card.
+    """
+    from PIL import Image, ImageDraw
+    k = 4
+    side = (radius + stroke) * 2
+    layer = Image.new("RGBA", (side * k, side * k), (0, 0, 0, 0))
+    ld = ImageDraw.Draw(layer)
+    inset = stroke * k / 2
+    box = [inset, inset, side * k - inset, side * k - inset]
+    ld.ellipse(box, outline=RULE + (255,), width=stroke * k)
+    if value is not None:
+        share = _bclamp(float(value), 0, 100) / 100
+        if share > 0:
+            ld.arc(box, -90, -90 + 360 * share, fill=colour + (255,), width=stroke * k)
+            # Round ends, as the page draws them.
+            import math
+            mid = (side * k) / 2
+            rr = mid - inset - stroke * k / 2
+            for ang in (-90, -90 + 360 * share):
+                x = mid + rr * math.cos(math.radians(ang))
+                y = mid + rr * math.sin(math.radians(ang))
+                h = stroke * k / 2
+                ld.ellipse([x - h, y - h, x + h, y + h], fill=colour + (255,))
+    layer = layer.resize((side, side), Image.LANCZOS)
+    img.paste(layer, (int(cx - side / 2), int(cy - side / 2)), layer)
+    d = ImageDraw.Draw(img)
+    txt = "—" if value is None else str(_js_round(value))
+    # Three figures ("100") need a smaller face to clear the ring.
+    d.text((cx, cy - 2), txt, font=serif(round(radius * (0.98 if len(txt) < 3 else 0.8))),
+           fill=INK, anchor="mm")
+
+
+def _star(draw, cx, cy, r, fill):
+    import math
+    pts = []
+    for i in range(10):
+        ang = math.radians(-90 + i * 36)
+        rad = r if i % 2 == 0 else r * 0.42
+        pts.append((cx + rad * math.cos(ang), cy + rad * math.sin(ang)))
+    draw.polygon(pts, fill=fill)
+
+
+def battle_card(payload_a: dict, payload_b: dict, sym_a: str = "", sym_b: str = "",
+                site: str = "") -> bytes:
+    """
+    Two stocks, round by round. `payload_a` and `payload_b` are /analyze
+    responses; `sym_a` and `sym_b` are the symbols as they were asked for.
+    """
+    from PIL import Image, ImageDraw
+
+    A, B = battle_read(payload_a, sym_a), battle_read(payload_b, sym_b)
+    res = battle_rounds(A, B)
+
+    img = Image.new("RGB", (W, H), PAPER)
+    d = ImageDraw.Draw(img)
+    _shell(d, img)
+
+    # What this is, top right.
+    tag = "STOCK BATTLE"
+    tw = _tracked_width(d, tag, mono(20, True), 3)
+    _tracking(d, (W - 64 - tw, 60), tag, mono(20, True), GOLD, 3)
+    scored = sum(1 for r in res["rounds"] if not r["info"])
+    sub = f"{scored} ROUND{'' if scored == 1 else 'S'}, HEAD TO HEAD"
+    sw = _tracked_width(d, sub, mono(14), 2.2)
+    _tracking(d, (W - 64 - sw, 96), sub, mono(14), MUTE, 2.2)
+
+    # The two corners: score ring on the outside, symbol and name beside it.
+    ring_r, ring_y = 40, 200
+    text_w = 318
+    pill_f, name_f = mono(13, True), mono(14)
+    for side, F, colour in (("a", A, BATTLE_A), ("b", B, BATTLE_B)):
+        left = side == "a"
+        cx = 64 + ring_r + 5 if left else W - 64 - ring_r - 5
+        _score_ring(img, cx, ring_y, ring_r, F["overall"], colour)
+        d = ImageDraw.Draw(img)
+        edge = cx + ring_r + 26 if left else cx - ring_r - 26
+
+        size = _fit_serif(d, F["sym"], (56, 50, 44, 38, 32), text_w)
+        sym_w = d.textlength(F["sym"], font=serif(size))
+        d.text((edge if left else edge - sym_w, 221), F["sym"], font=serif(size), fill=INK,
+               anchor="ls")
+
+        name = _trim_tracked(d, F["name"].upper(), name_f, 1.6, text_w)
+        nw = _tracked_width(d, name, name_f, 1.6)
+        _tracking(d, (edge if left else edge - nw, 236), name, name_f, MUTE, 1.6)
+
+        # Above the symbol: which corner won, or what the stock's band is.
+        won = res["champ"] == side
+        word = "WINNER" if won else F["band"].upper()
+        ww = _tracked_width(d, word, pill_f, 2.2)
+        px = edge if left else edge - ww - 20
+        if won:
+            d.rounded_rectangle([px, 146, px + ww + 20, 169], radius=11, fill=PASS)
+            _tracking(d, (px + 11, 149), word, pill_f, PAPER, 2.2)
+        else:
+            d.rounded_rectangle([px, 146, px + ww + 20, 169], radius=11, outline=RULE, width=1)
+            _tracking(d, (px + 11, 149), word, pill_f, MUTE, 2.2)
+
+    # Between them: the tally.
+    tally_f = serif(92)
+    a_txt, b_txt, dash = str(res["winsA"]), str(res["winsB"]), "–"
+    gap = 16
+    aw, bw, dw = (d.textlength(t, font=tally_f) for t in (a_txt, b_txt, dash))
+    x = W / 2 - (aw + dw + bw + 2 * gap) / 2
+    base = 224
+    d.text((x, base), a_txt, font=tally_f, anchor="ls",
+           fill=BATTLE_A if res["champ"] != "b" else _tint(BATTLE_A, 0.42))
+    d.text((x + aw + gap, base), dash, font=tally_f, fill=RULE, anchor="ls")
+    d.text((x + aw + dw + 2 * gap, base), b_txt, font=tally_f, anchor="ls",
+           fill=BATTLE_B if res["champ"] != "a" else _tint(BATTLE_B, 0.42))
+    cap = "ROUNDS WON" if res["champ"] != "tie" else "DEAD HEAT"
+    cw = _tracked_width(d, cap, mono(13), 2.4)
+    _tracking(d, (W / 2 - cw / 2, 237), cap, mono(13), MUTE, 2.4)
+
+    # The rounds: figure, bar, what was measured, bar, figure.
+    d.line([(64, 268), (W - 64, 268)], fill=RULE, width=1)
+    rows = res["rounds"]
+    top, floor = 278, H - 92 - 8
+    pitch = min(38, (floor - top) / max(1, len(rows)))
+    val_f, lab_f = mono(18, True), mono(13)
+    bar_w, bar_h, mid_w = 232, 10, 208
+    lx1 = W / 2 - mid_w / 2            # the left bar ends here, and grows away from it
+    rx0 = W / 2 + mid_w / 2
+    for i, r in enumerate(rows):
+        cy = top + pitch * i + pitch / 2
+        lw = _tracked_width(d, r["label"].upper(), lab_f, 2)
+        _tracking(d, (W / 2 - lw / 2, cy - 9), r["label"].upper(), lab_f, INK_2, 2)
+
+        for side, x0, x1, colour, share, txt in (
+                ("a", lx1 - bar_w, lx1, BATTLE_A, r["wa"], r["aTxt"]),
+                ("b", rx0, rx0 + bar_w, BATTLE_B, r["wb"], r["bTxt"])):
+            won = r["win"] == side
+            y0, y1 = cy - bar_h / 2, cy + bar_h / 2
+            d.rounded_rectangle([x0, y0, x1, y1], radius=bar_h / 2, fill=PAPER_2)
+            if share:
+                fill_w = max(bar_h, bar_w * share / 100)
+                box = [x1 - fill_w, y0, x1, y1] if side == "a" else [x0, y0, x0 + fill_w, y1]
+                d.rounded_rectangle(box, radius=bar_h / 2,
+                                    fill=colour if won else _tint(colour, 0.4))
+            fill = INK if won else INK_2
+            vw = d.textlength(txt, font=val_f)
+            if side == "a":
+                vx = x0 - 22 - vw
+                d.text((vx, cy), txt, font=val_f, fill=fill, anchor="lm")
+                if won:
+                    _star(d, vx - 16, cy, 8, GOLD)
+            else:
+                vx = x1 + 22
+                d.text((vx, cy), txt, font=val_f, fill=fill, anchor="lm")
+                if won:
+                    _star(d, vx + vw + 16, cy, 8, GOLD)
+
+    day = dt.date.today().strftime("%d %b %Y")
+    _footer(d, f"{day} · {site}" if site else day)
+    buf = io.BytesIO()
+    img.save(buf, "PNG", optimize=True)
+    return buf.getvalue()

@@ -434,8 +434,61 @@
         if (tags && out.length + 2 + tags.length <= LIMIT) out += "\n\n" + tags;
         return out;
       }
+    },
+
+    /* Two stocks head to head (Market > Stock Battle, battle.js). The two
+       symbols are the address, in corner order: A is on the left of the page
+       and of the card. The post is the tally and then the rounds in the
+       page's order, one to a line with both figures, until the next would
+       leave no room for the link on X. Every
+       figure is a score or a ratio the company reports; "wins" is the count
+       of rounds, and nothing here says what to do about either stock. */
+    battle: {
+      png: function (d) { return "/og/battle.png" + qs({ a: clean(d.a), b: clean(d.b) }); },
+      page: function (d) {
+        return "/share/battle/" + encodeURIComponent(clean(d.a)) + "/" + encodeURIComponent(clean(d.b));
+      },
+      file: function (d) {
+        return "altaha-" + clean(d.a).toLowerCase() + "-vs-" + clean(d.b).toLowerCase() + "-battle.png";
+      },
+      title: function (d) { return clean(d.a) + " vs " + clean(d.b) + ": stock battle"; },
+      text: function (d) {
+        var LIMIT = 240;
+        var a = clean(d.a), b = clean(d.b);
+        var wa = tally(d.wins_a), wb = tally(d.wins_b);
+        var head = a + " vs " + b;
+        if (wa != null && wb != null) {
+          head += d.champ === "a" ? ": " + a + " wins " + wa + "\u2013" + wb
+                : d.champ === "b" ? ": " + b + " wins " + wb + "\u2013" + wa
+                : ": level at " + wa + "\u2013" + wb;
+        }
+        head += " in Altaha\u2019s Stock Battle.";
+        var tail = "Put any two NSE stocks head to head.";
+        var rows = [], full = false;
+        (d.rounds || []).forEach(function (r) {
+          if (full || !r || !r.label) return;
+          var line = (BATTLE_SHORT[r.label] || r.label) + ": " + figure(r.a) + " vs " + figure(r.b);
+          var size = head.length + 2 + rows.concat([line]).join("\n").length + 2 + tail.length;
+          if (size <= LIMIT) rows.push(line); else full = true;
+        });
+        return head + (rows.length ? "\n\n" + rows.join("\n") : "") + "\n\n" + tail;
+      }
     }
   };
+
+  /* A round's name as a post writes it, and its figure without the "out of". */
+  var BATTLE_SHORT = {
+    "Momentum Score": "Momentum", "Fundamental Score": "Fundamental",
+    "Valuation (P/E)": "P/E", "Return on Equity": "ROE", "Piotroski F-Score": "Piotroski"
+  };
+  function figure(v) {
+    var t = String(v == null ? "" : v).replace(/\s*\/\s*100$/, "").replace(/\s*\/\s*/g, "/").trim();
+    return t || "\u2014";
+  }
+  function tally(v) {
+    var n = Number(v);
+    return (v == null || v === "" || !isFinite(n)) ? null : Math.round(n);
+  }
 
   function slug(d) {
     return String((d && d.slug) || "").toLowerCase().replace(/[^a-z0-9\-]/g, "").slice(0, 90);
@@ -800,7 +853,9 @@
     wow: "The order as the company filed it, and its size against the company\u2019s " +
          "market cap. Two published numbers and the division between them.",
     research: "The article’s cover photo beside its title. Post the link and X draws " +
-              "this card under it; the full article opens on a tap."
+              "this card under it; the full article opens on a tap.",
+    battle: "Both stocks, round by round: each one’s Altaha Score, the tally and every " +
+            "round with both figures. The link opens this same battle."
   };
 
   function open(d) {

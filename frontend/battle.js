@@ -6,6 +6,13 @@
    6-axis SVG radar comparison and round-by-round Tale of the Tape tug-of-war,
    and crowns a winner with a plain-English CA verdict + 1-click shareable text.
 
+   The showdown is also a card: under the verdict, X, WhatsApp and the other
+   networks post a link that unfurls into it, and Share image hands over the
+   picture itself (share.js, kind "battle"). The card is drawn by the API
+   (backend/og.py, battle_card), which decides the rounds with a copy of
+   extract, buildRounds and buildVerdict below. Change a round here and
+   change it there: tests/fixtures/battle-parity.json is run against both.
+
    Each corner is a dropdown: opened, it lists the stocks of the classic
    match-ups; typed in, it lists the NSE companies whose symbol or name match,
    from the same /universe list the header's search box uses.
@@ -43,6 +50,16 @@
   function cleanSym(s) {
     return String(s || '').trim().toUpperCase().replace(/\.(NS|BO)$/i, '').replace(/[^A-Z0-9&_-]/g, '');
   }
+  /* A shared battle opens as ?go=battle&a=BEL&b=HAL (main.py, share_battle):
+     both corners are filled from the address. */
+  try {
+    var asked = new URLSearchParams(location.search);
+    var askedA = cleanSym(asked.get('a')), askedB = cleanSym(asked.get('b'));
+    if (asked.get('go') === 'battle' && askedA && askedB && askedA !== askedB) {
+      state.a = askedA; state.b = askedB;
+    }
+  } catch (e) {}
+
   function fmtPrice(v, cur) {
     var n = num(v);
     if (n === null) return '—';
@@ -105,7 +122,7 @@
 
     var secStr = String(d.sector || d.industry || '').toLowerCase();
     var isLender = /(bank|finance|nbfc|insurance|lender|financial)/.test(secStr) ||
-      (sc.model && sc.model.key === 'lender');
+      !!(sc.model && sc.model.key === 'lender');
 
     /* 6-axis normalized 0..100 radar coordinates */
     function pVal(k, fallback) {
@@ -147,16 +164,21 @@
 
   /* Build head-to-head rounds */
   function buildRounds(A, B) {
+    var score = function (v) { return v == null ? '—' : Math.round(v) + ' / 100'; };
     var defs = [
-      { label: 'Altaha Score',       a: A.overall, b: B.overall, fmt: function (v) { return v == null ? '—' : Math.round(v) + ' / 100'; }, mode: 'high' },
-      { label: 'Momentum Score',     a: A.tech,    b: B.tech,    fmt: function (v) { return v == null ? '—' : Math.round(v) + ' / 100'; }, mode: 'high' },
-      { label: 'Fundamental Score',  a: A.fund,    b: B.fund,    fmt: function (v) { return v == null ? '—' : Math.round(v) + ' / 100'; }, mode: 'high' },
-      { label: 'Valuation (P/E)',    a: A.pe,      b: B.pe,      fmt: function (v) { return fmtX(v, 1); }, mode: 'low_pos' },
-      { label: 'Return on Equity',   a: A.roe,     b: B.roe,     fmt: function (v) { return fmtPct(v, 1); }, mode: 'high' },
-      { label: 'ROCE',               a: A.roce,    b: B.roce,    fmt: function (v) { return fmtPct(v, 1); }, mode: 'high', skip: A.isLender || B.isLender },
-      { label: 'Piotroski F-Score',  a: A.fscore,  b: B.fscore,  fmt: function (v) { return v == null ? '—' : Math.round(v) + ' / 9'; }, mode: 'high' },
+      { label: 'Altaha Score',       a: A.overall, b: B.overall, fmt: score, dp: 0, mode: 'high' },
+      { label: 'Momentum Score',     a: A.tech,    b: B.tech,    fmt: score, dp: 0, mode: 'high' },
+      { label: 'Fundamental Score',  a: A.fund,    b: B.fund,    fmt: score, dp: 0, mode: 'high' },
+      { label: 'Valuation (P/E)',    a: A.pe,      b: B.pe,      fmt: function (v) { return fmtX(v, 1); }, dp: 1, mode: 'low_pos' },
+      { label: 'Return on Equity',   a: A.roe,     b: B.roe,     fmt: function (v) { return fmtPct(v, 1); }, dp: 1, mode: 'high' },
+      { label: 'ROCE',               a: A.roce,    b: B.roce,    fmt: function (v) { return fmtPct(v, 1); }, dp: 1, mode: 'high', skip: A.isLender || B.isLender },
+      { label: 'Piotroski F-Score',  a: A.fscore,  b: B.fscore,  fmt: function (v) { return v == null ? '—' : Math.round(v) + ' / 9'; }, dp: 0, mode: 'high' },
       { label: 'Market Cap',         a: A.mcap,    b: B.mcap,    fmt: function (v) { return fmtCap(v, 'INR'); }, mode: 'info' }
     ];
+    /* A round is decided on the figures as they are printed. 53.6 against
+       54.4 reads "54 / 100" in both corners, and a star beside one of two
+       identical figures looks like a mistake, on the page and on the card. */
+    function shown(v, dp) { return dp ? Number(v.toFixed(dp)) : Math.round(v); }
 
     var winsA = 0, winsB = 0, ties = 0;
     var rounds = [];
@@ -165,9 +187,11 @@
       if (r.a === null && r.b === null) return;
       var win = 'tie';
       if (r.mode === 'high' && r.a !== null && r.b !== null) {
-        if (Math.abs(r.a - r.b) > 0.05) win = r.a > r.b ? 'a' : 'b';
+        var ha = shown(r.a, r.dp), hb = shown(r.b, r.dp);
+        if (Math.abs(ha - hb) > 0.05) win = ha > hb ? 'a' : 'b';
       } else if (r.mode === 'low_pos' && r.a !== null && r.b !== null && r.a > 0 && r.b > 0) {
-        if (Math.abs(r.a - r.b) > 0.2) win = r.a < r.b ? 'a' : 'b';
+        var la = shown(r.a, r.dp), lb = shown(r.b, r.dp);
+        if (Math.abs(la - lb) > 0.2) win = la < lb ? 'a' : 'b';
       }
       if (r.mode !== 'info') {
         if (win === 'a') winsA++;
@@ -283,6 +307,18 @@
       (lList.length ? ', while ' + L.sym + ' holds the edge on ' + lList.slice(0, 2).join(' & ') + '.' : '.');
   }
 
+  /* What share.js needs to name the card and write the post: the two symbols
+     in corner order, the tally, and each scored round's two figures. */
+  function sharePayload(A, B, res) {
+    return {
+      kind: 'battle', a: A.sym, b: B.sym,
+      wins_a: res.winsA, wins_b: res.winsB, champ: res.champ,
+      rounds: res.rounds.filter(function (r) { return !r.info; }).map(function (r) {
+        return { label: r.label, a: r.aTxt, b: r.bTxt, win: r.win };
+      })
+    };
+  }
+
   function renderArena(A, B) {
     var out = $('sba-arena');
     if (!out) return;
@@ -322,6 +358,10 @@
           '<button type="button" class="sba-copy-btn" id="sba-copy">Copy Scorecard</button>' +
         '</div>' +
         '<p class="sba-v-text">' + esc(verdict) + '</p>' +
+        '<div class="sba-share">' +
+          '<span class="sba-share-l">Share this battle</span>' +
+          '<div class="shlogos" id="sba-share"></div>' +
+        '</div>' +
         '<div class="sba-v-links">' +
           '<a class="sba-open-link" href="stock.html?ticker=' + encodeURIComponent(A.sym) + '">Open ' + esc(A.sym) + ' Dossier →</a>' +
           '<a class="sba-open-link" href="stock.html?ticker=' + encodeURIComponent(B.sym) + '">Open ' + esc(B.sym) + ' Dossier →</a>' +
@@ -345,13 +385,31 @@
         '</section>' +
       '</div>';
 
+    /* The card. share.js draws the row of networks and asks for the payload
+       at each press; it is absent only if its script failed to load, and the
+       block then stays hidden rather than showing a label over nothing. */
+    var payload = sharePayload(A, B, res);
+    var S = window.AltahaShare, shareHost = $('sba-share');
+    if (S && shareHost) {
+      S.bar(shareHost, function () { return payload; });
+      /* Share image must call navigator.share inside the tap, so the picture
+         is fetched ahead of it, once this battle has stayed on the page. */
+      if (navigator.share) {
+        var shownSeq = state.seq;
+        setTimeout(function () { if (shownSeq === state.seq) S.prefetch(payload); }, 1500);
+      }
+    } else if (shareHost) {
+      shareHost.parentNode.hidden = true;
+    }
+
     var copyBtn = $('sba-copy');
     if (copyBtn) {
       copyBtn.addEventListener('click', function () {
         var txt = 'Altaha Stock Battle: ' + A.sym + ' vs ' + B.sym + '\n' +
           verdict + '\n' +
           res.rounds.map(function (r) { return r.label + ': ' + A.sym + ' ' + r.aTxt + ' vs ' + B.sym + ' ' + r.bTxt; }).join('\n') +
-          '\nhttps://altahascreener.in/#discover/battle';
+          '\n' + (S ? S.link(payload) : 'https://altahascreener.in/?go=battle&a=' +
+            encodeURIComponent(A.sym) + '&b=' + encodeURIComponent(B.sym));
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(txt).then(function () {
             copyBtn.textContent = 'Copied!';
@@ -683,7 +741,12 @@
     if (view.style.display !== 'none' && !booted) mount();
   }
 
-  window.AltahaStockBattle = { fight: fight, mount: mount };
+  /* read, rounds and verdict are the three the card repeats (og.py);
+     battle.test.js runs the shared fixture through them. */
+  window.AltahaStockBattle = {
+    fight: fight, mount: mount,
+    read: extract, rounds: buildRounds, verdict: buildVerdict, payload: sharePayload
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch);
   else watch();
 })();
