@@ -607,10 +607,20 @@ add up to each other, and a paragraph of method under most headings.
   in a long one; they land at the top of the new section with the bar still
   stuck. The company's name in the bar fades in at the bar's far end, so the
   tabs never shift, and a section arrives once, as a whole.
-- **The Overview is cards**, each opening the section behind it: key figures
-  with where each sits among peers, the year's price, the score's pillars, and
-  the newest filings and headlines. The lenses are not on this page; they stay
-  on the scanner.
+- **The Overview opens on the company.** "What this company does" is the
+  first card, with the key figures level beside it; then the year's price, the
+  score's pillars, and the newest filings and headlines, each opening the
+  section behind it. The lenses are not on this page; they stay on the scanner.
+- **The company card is three numbered steps:** what it sells, who buys from
+  it, how it makes money (`business_story` from `backend/company_story.py`:
+  hand-written for the companies in `CURATED`, otherwise read out of the
+  filing's description, where a place such as "Europe" is never a product).
+  A term a first-time reader would stumble on (API, CDMO, NBFC, EMS...) is
+  underlined once per card, and it and every product card open one small
+  drawn picture with a plain sentence on hover, focus or tap. The words and
+  pictures live in `frontend/company-terms.js`; a word can mean different
+  things by industry (API is a drug ingredient for a pharma company, a
+  software connection elsewhere).
 - **Labels, figures and directions; no paragraphs.** A method note is a
   tooltip or it is gone.
 - **Financials are drawn** (`/fundamentals?quarters=8`,

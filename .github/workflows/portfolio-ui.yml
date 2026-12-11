@@ -475,6 +475,17 @@ jobs:
         env:
           NODE_PATH: /tmp/portfolio-browser/node_modules
         run: node frontend/tests/stock-page-browser.cjs
+      - name: Verify the stock page opens on the company, with a picture behind each term
+        if: always()
+        # The Overview starts with what the company does, the key figures level
+        # beside it, and neither column leaves a hole. The card is three numbered
+        # steps: what it sells, who buys, how it earns. An underlined word (API,
+        # CDMO) and each product card open one small picture on hover, focus or
+        # tap, and it closes on Escape, scroll or a tap elsewhere. A server with
+        # no story, or a glossary that failed to load, still leaves a page.
+        env:
+          NODE_PATH: /tmp/portfolio-browser/node_modules
+        run: node frontend/tests/stock-about-browser.cjs
       - name: Verify the stock page's price follows the tape while the market trades
         if: always()
         # Between 09:15 and 16:00 IST the header price, the stuck bar's price

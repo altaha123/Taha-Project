@@ -260,10 +260,11 @@ html[data-theme="dark"] .lg img{ background:var(--text-primary) }
 }
 
 /* ── Overview ────────────────────────────────────────────────────────────
-   Two columns of cards on a wide screen. On a narrow one the columns
-   dissolve and the cards take an order of their own: figures, score, price,
-   news, lenses, and the description last, because it is the one thing on the
-   page that does not change from one visit to the next. */
+   Two columns of cards on a wide screen: the company and its year on the
+   left, its figures, score and news on the right. The first row is what the
+   company does beside what it is worth. On a narrow screen the columns
+   dissolve and the cards take an order of their own: the company, its
+   figures, the score, the price, the news. */
 
 .ov{
   display:grid; grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);
@@ -275,11 +276,16 @@ html[data-theme="dark"] .lg img{ background:var(--text-primary) }
 .ov-main > .card:nth-child(3){ animation-delay:160ms }
 .ov-rail > :nth-child(1){ animation-delay:120ms }
 .ov-rail > :nth-child(2){ animation-delay:200ms }
-@media (max-width:980px){
+/* In the rail the figures are two to a row: four would leave a market value
+   no room to be read. */
+.ov-rail .kgrid, .ov-rail .kgrid[data-n]{ grid-template-columns:repeat(2,minmax(0,1fr)) }
+@media (max-width:1080px){
   .ov{ grid-template-columns:minmax(0,1fr) }
   .ov-main, .ov-rail{ display:contents }
-  .stk-key{ order:1 } #ov-score{ order:2 } .ov-price{ order:3 }
-  #ov-latest{ order:4 } .stk-brief{ order:5 }
+  .stk-brief{ order:1 } .stk-key{ order:2 } #ov-forensic{ order:3 } #ov-score{ order:4 }
+  .ov-price{ order:5 } #ov-latest{ order:6 }
+  .ov-rail .kgrid{ grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .ov-rail .kgrid[data-n="6"], .ov-rail .kgrid[data-n="5"], .ov-rail .kgrid[data-n="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)) }
 }
 
 /* ── Key figures ─────────────────────────────────────────────────────────
@@ -340,10 +346,10 @@ html[data-theme="dark"] .lg img{ background:var(--text-primary) }
 @keyframes slideAt{ from{ left:0 } }
 
 @media (max-width:760px){
-  .kgrid, .kgrid[data-n]{ grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .kgrid, .kgrid[data-n], .ov-rail .kgrid, .ov-rail .kgrid[data-n]{ grid-template-columns:repeat(2,minmax(0,1fr)) }
   .ktile{ padding:var(--sp-3) }
 }
-@media (max-width:340px){ .kgrid, .kgrid[data-n]{ grid-template-columns:1fr } }
+@media (max-width:340px){ .kgrid, .kgrid[data-n], .ov-rail .kgrid, .ov-rail .kgrid[data-n]{ grid-template-columns:1fr } }
 
 /* ── Overview: the year's price ──────────────────────────────────────────── */
 
@@ -2184,20 +2190,42 @@ html[data-theme="dark"] .pr-table tbody tr.self th, html[data-theme="dark"] .pr-
 .bs-art-dot{ fill:var(--highlight); stroke:var(--surface); stroke-width:1.5 }
 .bs-art-tick{ fill:none; stroke:var(--on-accent); stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
 
-.bs-subh{
-  margin:0 0 var(--sp-2); font:600 var(--fs-label)/var(--lh-none) var(--font-sans);
+/* The business in three numbered steps. What it sells is a row of cards
+   across the card; who buys and how that becomes money sit side by side
+   under it. */
+.bs-steps{ display:grid; gap:var(--sp-5); margin:0 0 var(--sp-4) }
+.bs-steps-side{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:var(--sp-3); min-width:0 }
+.bs-steps-side > :only-child{ grid-column:1 / -1 }
+.bs-step{ min-width:0 }
+.bs-step h3{
+  display:flex; align-items:center; gap:var(--sp-2); margin:0 0 var(--sp-3);
+  font:600 var(--fs-label)/var(--lh-none) var(--font-sans);
   letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted);
 }
-.bs-products{
-  display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--sp-3); margin:0 0 var(--sp-4);
+.bs-step h3 i{
+  flex:none; width:20px; height:20px; border-radius:50%; display:grid; place-items:center;
+  background:var(--highlight-subtle); color:var(--highlight-text);
+  font:600 var(--fs-label)/var(--lh-none) var(--font-sans); font-style:normal; letter-spacing:normal;
 }
+.bs-step p{ margin:0; font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-secondary) }
+.bs-steps-side .bs-step{
+  padding:var(--sp-4); border-radius:var(--r-control);
+  background:var(--surface-raised); border:1px solid var(--border);
+}
+/* Three products make one row; four make two rows of two, never three and
+   one. */
+.bs-products{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--sp-3) }
+.bs-products[data-n="3"]{ grid-template-columns:repeat(3, minmax(0,1fr)) }
+.bs-products[data-n="1"]{ grid-template-columns:minmax(0,1fr) }
 .bs-prod{
   display:flex; align-items:flex-start; gap:var(--sp-3); padding:var(--sp-3) var(--sp-4);
   border-radius:var(--r-control); background:var(--surface-raised); border:1px solid var(--border);
   min-width:0; transition:transform 160ms ease, border-color 160ms ease;
   animation:bsRise 280ms var(--ease) both; animation-delay:calc(var(--bs-i, 0) * 40ms);
 }
-.bs-prod:hover{ transform:translateY(-1px); border-color:color-mix(in srgb, var(--highlight) 50%, var(--border-strong)) }
+.bs-prod[data-prod]{ cursor:help }
+.bs-prod:hover, .bs-prod.is-open{ transform:translateY(-1px); border-color:color-mix(in srgb, var(--highlight) 50%, var(--border-strong)) }
+.bs-prod:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
 .bs-p-ico{
   flex:none; width:34px; height:34px; border-radius:var(--r-control);
   display:grid; place-items:center; background:var(--highlight-subtle); color:var(--highlight-text);
@@ -2206,25 +2234,84 @@ html[data-theme="dark"] .pr-table tbody tr.self th, html[data-theme="dark"] .pr-
 .bs-p-copy{ min-width:0 }
 .bs-p-copy b{ display:block; font-size:var(--fs-small); font-weight:600; color:var(--text-primary); line-height:var(--lh-h3) }
 .bs-p-copy p{ margin:2px 0 0; font-size:var(--fs-label); line-height:var(--lh-small); color:var(--text-secondary) }
-
-.bs-model{
-  display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:var(--sp-4);
-  padding:var(--sp-3) var(--sp-4); margin:0 0 var(--sp-4); border-radius:var(--r-control);
-  background:var(--surface-raised); border:1px solid var(--border);
-}
-.bs-m-earn > span,
-.bs-m-cust > span{
-  display:block; margin-bottom:4px;
-  font:600 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label);
-  text-transform:uppercase; color:var(--text-muted);
-}
-.bs-m-earn p{ margin:0; font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
-.bs-custs{ display:flex; flex-wrap:wrap; gap:6px; margin-top:4px }
+.bs-custs{ display:flex; flex-wrap:wrap; gap:6px }
 .bs-cust{
-  padding:3px 9px; border-radius:var(--r-pill);
+  padding:5px 10px; border-radius:var(--r-pill);
   background:var(--surface); border:1px solid var(--border);
   font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-secondary);
 }
+.card-x.is-hint{ text-transform:none; letter-spacing:normal }
+
+/* ── A word with a picture (company-terms.js) ─────────────────────────────
+   The word is a button that reads as text: a dotted line under it and
+   nothing else, so a sentence with three of them is still a sentence. */
+.tp-term{
+  display:inline; margin:0; padding:0; border:0; background:none; cursor:help;
+  font:inherit; color:inherit; letter-spacing:inherit; text-align:inherit;
+  text-decoration:underline dotted var(--highlight); text-decoration-thickness:2px; text-underline-offset:4px;
+  border-radius:var(--r-xs);
+}
+.tp-term:hover, .tp-term.is-open{ color:var(--highlight-text); text-decoration-style:solid }
+.tp-term:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+
+/* The card. One for the page, placed by the script; it holds nothing to
+   click, so the pointer passes through it. */
+.tp-pop{
+  position:absolute; z-index:60; top:0; left:0; width:320px; max-width:calc(100vw - 24px);
+  background:var(--surface); border:1px solid var(--border-strong); border-radius:var(--r-card);
+  box-shadow:var(--shadow-raised); overflow:hidden; pointer-events:none;
+  opacity:0; transform:translateY(4px); transition:opacity 140ms ease, transform 140ms ease;
+}
+.tp-pop.is-above{ transform:translateY(-4px) }
+.tp-pop.in{ opacity:1; transform:none }
+.tp-pop[hidden]{ display:none }
+.tp-pic{
+  padding:var(--sp-4); border-bottom:1px solid var(--border);
+  background:linear-gradient(135deg, color-mix(in srgb, var(--highlight) 9%, var(--surface-raised)), var(--surface-raised));
+}
+.tp-flow{ display:flex; align-items:flex-start; justify-content:space-between; gap:var(--sp-1) }
+.tp-flow figure{ flex:1 1 0; min-width:0; margin:0; display:grid; justify-items:center; gap:var(--sp-2); text-align:center }
+.tp-fi{
+  width:44px; height:44px; border-radius:50%; display:grid; place-items:center;
+  background:var(--surface); border:1px solid var(--border-strong); color:var(--highlight-text);
+}
+.tp-fi svg, .tp-scene svg, .tp-arrow{ fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.tp-fi svg{ width:22px; height:22px }
+.tp-flow figcaption{ font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-secondary) }
+.tp-arrow{ flex:none; width:16px; height:16px; margin-top:14px; color:var(--text-muted) }
+.tp-scene{ display:grid; place-items:center; min-height:96px; color:var(--highlight-text) }
+.tp-scene svg{ width:64px; height:64px; stroke-width:1.3 }
+.tp-art svg{ display:block; width:100%; height:auto }
+.tpa-shell{ fill:var(--surface); stroke:var(--border-strong); stroke-width:1.6 }
+.tpa-core{ fill:var(--highlight); stroke:var(--surface); stroke-width:1.5 }
+.tpa-fill{ fill:var(--border-strong) }
+.tpa-lead{ fill:none; stroke:var(--chart-2); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+.tpa-t{ font:600 var(--fs-label)/var(--lh-none) var(--font-sans); fill:var(--text-primary) }
+.tpa-t.is-quiet{ font-weight:400; fill:var(--text-muted) }
+.tp-key{ list-style:none; margin:var(--sp-3) 0 0; padding:0; display:grid; gap:6px }
+.tp-key li{ display:flex; align-items:baseline; gap:var(--sp-2); font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-secondary) }
+.tp-key i{ flex:none; width:9px; height:9px; border-radius:50%; background:var(--border-strong); transform:translateY(1px) }
+.tp-key i.is-core{ background:var(--highlight) }
+.tp-key i.is-lead{ background:var(--chart-2) }
+.tp-body{ padding:var(--sp-4); display:grid; gap:var(--sp-2) }
+.tp-h{ display:grid; gap:2px }
+.tp-h b{ font:600 var(--fs-body)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
+.tp-h span{ font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-muted) }
+.tp-say{ margin:0; font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-secondary) }
+.tp-like{
+  margin:0; padding:var(--sp-2) var(--sp-3); border-radius:var(--r-control); background:var(--surface-raised);
+  font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-primary);
+}
+.tp-like span{
+  display:block; margin-bottom:2px; font:600 var(--fs-label)/var(--lh-label) var(--font-sans);
+  letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--text-muted);
+}
+.tp-also{
+  margin:0; padding-top:var(--sp-2); border-top:1px solid var(--border);
+  font-size:var(--fs-label); line-height:var(--lh-small); color:var(--text-secondary);
+}
+.tp-also b{ display:block; font-weight:600; color:var(--text-primary) }
+
 .brief-body.is-secondary{
   margin-top:var(--sp-3); padding-top:var(--sp-3); border-top:1px solid var(--border);
   font-size:var(--fs-small); color:var(--text-muted);
@@ -2236,13 +2323,16 @@ html[data-theme="dark"] .pr-table tbody tr.self th, html[data-theme="dark"] .pr-
   overflow:visible;
 }
 
-@media (max-width:680px){
+@media (max-width:1280px) and (min-width:1081px), (max-width:700px){
+  .bs-products[data-n="3"]{ grid-template-columns:repeat(2, minmax(0,1fr)) }
+}
+@media (max-width:560px){
   .bs-banner{ grid-template-columns:1fr }
-  .bs-b-art{ justify-content:start }
-  .bs-products{ grid-template-columns:1fr }
-  .bs-model{ grid-template-columns:1fr }
+  .bs-b-art{ display:none }
+  .bs-products, .bs-products[data-n="3"]{ grid-template-columns:1fr }
+  .bs-steps-side{ grid-template-columns:minmax(0,1fr) }
 }
 @media (prefers-reduced-motion:reduce){
-  .bs-prod{ animation:none !important; transition:none !important }
+  .bs-prod, .tp-pop{ animation:none !important; transition:none !important }
 }
-html[data-motion="off"] .bs-prod{ animation:none !important; transition:none !important }
+html[data-motion="off"] .bs-prod, html[data-motion="off"] .tp-pop{ animation:none !important; transition:none !important }
