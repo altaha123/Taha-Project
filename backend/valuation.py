@@ -429,42 +429,53 @@ def _choose_exit_pe(business_model_key, pe_now, median_pe):
     return float(int(round(_clamp(blended, 12.0, 26.0))))
 
 
+def _plain_period(lbl):
+    s = str(lbl or "").lower()
+    if "3y" in s:
+        return "over the last 3 years"
+    if "2y" in s:
+        return "over the last 2 years"
+    if "1y" in s:
+        return "over the last year"
+    return "recently"
+
+
 def _verdict_copy(price, currency, pe_now, implied_g, actual_g, actual_lbl, exit_pe, discount_pct):
     sym_c = "₹" if currency == "INR" else ("$" if currency == "USD" else "")
-    px_txt = f"{sym_c}{price:,.2f}" if price is not None else "today's price"
+    if price is not None:
+        px_txt = f"{sym_c}{price:,.0f}" if price >= 500 else f"{sym_c}{price:,.2f}"
+    else:
+        px_txt = "today's price"
     gap = round(implied_g - actual_g, 1) if (implied_g is not None and actual_g is not None) else None
 
-    if implied_g >= 30.0:
-        tone, badge = "hot", "Priced for perfection"
-    elif implied_g >= 22.0 or (gap is not None and gap >= 8.0 and implied_g >= 15.0):
-        tone, badge = "hot", "Steep growth priced in"
-    elif implied_g <= 6.0:
-        tone, badge = "cool", "Pessimism priced in"
-    elif implied_g <= 11.0 or (gap is not None and gap <= -6.0 and implied_g <= 16.0):
-        tone, badge = "cool", "Modest expectations"
+    if implied_g >= 28.0 or implied_g >= 22.0 or (gap is not None and gap >= 8.0 and implied_g >= 15.0):
+        tone, badge = "hot", "Looks Overpriced"
+    elif implied_g <= 9.0 or (gap is not None and gap <= -6.0 and implied_g <= 15.0):
+        tone, badge = "cool", "Looks Underpriced"
     else:
-        tone, badge = "fair", "Balanced expectations"
+        tone, badge = "fair", "Fairly Priced"
 
-    base = (
-        f"At {px_txt} ({pe_now:.1f}× P/E), the price mathematically implies "
-        f"{implied_g:.1f}% annual profit growth for the next 5 years "
-        f"(assuming a {int(round(discount_pct))}% hurdle rate and {int(round(exit_pe))}× exit P/E)."
-    )
-    if actual_g is not None and actual_lbl:
+    imp_txt = f"{round(abs(implied_g))}%" if abs(implied_g) >= 10 else f"{abs(implied_g):.1f}%"
+    if implied_g < 0:
+        base = f"Even if profits fell ~{imp_txt} a year for 5 years, today's price ({px_txt}) would still hold up"
+    else:
+        only = "only " if tone == "cool" else ""
+        base = f"To justify {px_txt}, profits {only}need to grow ~{imp_txt} every year for 5 years"
+
+    if actual_g is not None:
+        act_txt = f"{round(actual_g)}%/yr" if abs(actual_g) >= 10 else f"{actual_g:.1f}%/yr"
+        per = _plain_period(actual_lbl)
         if implied_g >= 30.0:
-            tail = (
-                f" Even beside its {actual_g:.1f}% {actual_lbl}, sustaining {implied_g:.0f}%+ annual "
-                "compounding for 5 more years leaves minimal margin for a slowdown."
-            )
+            msg = f"{base} — a very tough pace to sustain, even after growing {act_txt} {per}."
         elif gap is not None and gap >= 6.0:
-            tail = f" That is {abs(gap):.1f} pp faster than its {actual_g:.1f}% {actual_lbl} — leaving less room for a slowdown."
+            msg = f"{base} — much faster than the {act_txt} it actually grew {per}."
         elif gap is not None and gap <= -6.0:
-            tail = f" That is {abs(gap):.1f} pp below its {actual_g:.1f}% {actual_lbl} — a lower bar than its recent track record."
+            msg = f"{base} — well below the {act_txt} it actually grew {per}."
         else:
-            tail = f" Broadly in line with its {actual_g:.1f}% {actual_lbl}."
-        return tone, badge, base + tail, gap
+            msg = f"{base} — right in line with the {act_txt} it grew {per}."
+        return tone, badge, msg, gap
 
-    return tone, badge, base, gap
+    return tone, badge, f"{base} (at today's {pe_now:.1f}× P/E).", gap
 
 
 def build_valuation(
@@ -529,8 +540,12 @@ def build_valuation(
         if 1.0 <= cand <= 2000.0:
             xbrl_pe = round(cand, 1)
 
+    # Guard against Yahoo post-split/consolidation corrupted trailingPE (e.g. 2.4x vs audited 12.6x)
     if provider_pe is not None and 1.0 <= provider_pe <= 2000.0:
-        pe_now, pe_source = round(provider_pe, 1), "provider"
+        if xbrl_pe is not None and max(provider_pe / xbrl_pe, xbrl_pe / provider_pe) >= 2.0:
+            pe_now, pe_source = xbrl_pe, "xbrl_ttm"
+        else:
+            pe_now, pe_source = round(provider_pe, 1), "provider"
     elif xbrl_pe is not None:
         pe_now, pe_source = xbrl_pe, "xbrl_ttm"
 

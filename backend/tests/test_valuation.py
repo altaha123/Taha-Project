@@ -116,3 +116,22 @@ def test_extreme_pe_returns_honest_guard():
     out = V.build_valuation("THIN.NS", price=500.0, market_cap=5000e7, pe=420.0)
     assert out["status"] == "extreme_pe"
     assert out["reverse_dcf"] is None
+
+
+def test_corrupted_post_split_provider_pe_falls_back_to_xbrl():
+    # Simulates Yahoo returning a split-mismatched trailingPE (2.4x) while audited
+    # NSE XBRL TTM PAT (325 cr) vs market cap (4110 cr) gives 12.6x.
+    rows = _make_quarters([85, 82, 80, 78])
+    out = V.build_valuation(
+        "CCAVENUE.NS",
+        price=118.3,
+        market_cap=4110e7,
+        pe=2.4,
+        currency="INR",
+        business_model={"key": "compounder", "name": "Asset-light compounder"},
+        xbrl_rows=rows,
+    )
+    assert out["status"] == "ok"
+    assert out["pe_source"] == "xbrl_ttm"
+    assert abs(out["pe_now"] - 12.6) < 0.2
+    assert out["badge"] == "Looks Underpriced"

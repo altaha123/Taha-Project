@@ -1264,7 +1264,7 @@
     $('brief-meta').title = p.source || '';
   }
 
-  /* ── What growth is priced in? (Reverse DCF + Historical P/E Thermometer) ─ */
+  /* ── Is this stock fairly priced? (3-second verdict + optional Reverse DCF) */
   function valPvMultiple(g, exitPe, r, horizon, payout) {
     var ratio = (1 + g) / (1 + r);
     var pvDiv = 0, pPow = 1;
@@ -1290,46 +1290,95 @@
     return Number((0.5 * (lo + hi) * 100).toFixed(1));
   }
 
-  function valArcPath(cx, cy, r, a0Deg, a1Deg) {
-    var rad0 = a0Deg * Math.PI / 180, rad1 = a1Deg * Math.PI / 180;
-    var x0 = cx + r * Math.cos(rad0), y0 = cy - r * Math.sin(rad0);
-    var x1 = cx + r * Math.cos(rad1), y1 = cy - r * Math.sin(rad1);
-    var large = Math.abs(a0Deg - a1Deg) > 180 ? 1 : 0;
-    return 'M' + x0.toFixed(1) + ' ' + y0.toFixed(1) + ' A' + r + ' ' + r + ' 0 ' + large + ' 1 ' + x1.toFixed(1) + ' ' + y1.toFixed(1);
+  function valPlainPeriod(lbl) {
+    var s = String(lbl || '').toLowerCase();
+    if (s.indexOf('3y') !== -1) return 'over the last 3 years';
+    if (s.indexOf('2y') !== -1) return 'over the last 2 years';
+    if (s.indexOf('1y') !== -1) return 'over the last year';
+    return 'recently';
   }
 
-  function valToneInfo(impliedG, actualG, actualLbl, price, currency, peNow, exitPe, rPct) {
-    var gap = (actualG != null && impliedG != null) ? Number((impliedG - actualG).toFixed(1)) : null;
-    var tone = 'fair', badge = 'Balanced expectations';
-    if (impliedG >= 30) { tone = 'hot'; badge = 'Priced for perfection'; }
-    else if (impliedG >= 22 || (gap != null && gap >= 8 && impliedG >= 15)) { tone = 'hot'; badge = 'Steep growth priced in'; }
-    else if (impliedG <= 6) { tone = 'cool'; badge = 'Pessimism priced in'; }
-    else if (impliedG <= 11 || (gap != null && gap <= -6 && impliedG <= 16)) { tone = 'cool'; badge = 'Modest expectations'; }
+  function valPlainCaption(lbl) {
+    var s = String(lbl || '').toLowerCase();
+    if (s.indexOf('3y') !== -1) return 'Delivered over last 3 years';
+    if (s.indexOf('2y') !== -1) return 'Delivered over last 2 years';
+    if (s.indexOf('1y') !== -1) return 'Delivered over last year';
+    return 'Recent yearly profit growth';
+  }
 
-    var pxTxt = price != null ? money(price, currency) : 'today\u2019s price';
-    var base = 'At ' + pxTxt + ' (' + peNow.toFixed(1) + '\u00d7 P/E), the price mathematically implies ' +
-      impliedG.toFixed(1) + '% annual profit growth for the next 5 years (at a ' +
-      Math.round(rPct) + '% hurdle rate and ' + Math.round(exitPe) + '\u00d7 exit P/E).';
-    var tail = '';
-    if (actualG != null && actualLbl) {
+  function valFmtPct(n) {
+    return (Math.abs(n) >= 10 ? Math.round(n) : Number(n).toFixed(1)) + '%';
+  }
+
+  function valToneInfo(impliedG, actualG, actualLbl, price, currency, peNow) {
+    var gap = (actualG != null && impliedG != null) ? Number((impliedG - actualG).toFixed(1)) : null;
+    var tone = 'fair', badge = 'Fairly Priced';
+    if (impliedG >= 22 || (gap != null && gap >= 8 && impliedG >= 15)) {
+      tone = 'hot'; badge = 'Looks Overpriced';
+    } else if (impliedG <= 9 || (gap != null && gap <= -6 && impliedG <= 15)) {
+      tone = 'cool'; badge = 'Looks Underpriced';
+    }
+
+    var pxTxt = 'today\u2019s price';
+    if (price != null) {
+      var sym = currency === 'INR' ? '\u20b9' : (currency === 'USD' ? '$' : '');
+      pxTxt = sym + (price >= 500
+        ? Math.round(price).toLocaleString('en-IN')
+        : Number(price).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    }
+    var base = impliedG < 0
+      ? 'Even if profits fell ~' + valFmtPct(Math.abs(impliedG)) + ' a year for 5 years, today\u2019s price (' + pxTxt + ') would still hold up'
+      : 'To justify ' + pxTxt + ', profits ' + (tone === 'cool' ? 'only ' : '') + 'need to grow ~' + valFmtPct(impliedG) + ' every year for 5 years';
+    var msg = base + ' (at today\u2019s ' + peNow.toFixed(1) + '\u00d7 P/E).';
+    if (actualG != null) {
+      var actTxt = valFmtPct(actualG) + '/yr';
+      var per = valPlainPeriod(actualLbl);
       if (impliedG >= 30) {
-        tail = ' Even beside its ' + actualG.toFixed(1) + '% ' + actualLbl +
-          ', sustaining ' + Math.round(impliedG) + '%+ annual compounding for 5 more years leaves minimal margin for a slowdown.';
+        msg = base + ' \u2014 a very tough pace to sustain, even after growing ' + actTxt + ' ' + per + '.';
       } else if (gap != null && gap >= 6) {
-        tail = ' That is ' + Math.abs(gap).toFixed(1) + ' pp faster than its ' + actualG.toFixed(1) + '% ' + actualLbl + ' \u2014 leaving less room for a slowdown.';
+        msg = base + ' \u2014 much faster than the ' + actTxt + ' it actually grew ' + per + '.';
       } else if (gap != null && gap <= -6) {
-        tail = ' That is ' + Math.abs(gap).toFixed(1) + ' pp below its ' + actualG.toFixed(1) + '% ' + actualLbl + ' \u2014 a lower bar than its recent track record.';
+        msg = base + ' \u2014 well below the ' + actTxt + ' it actually grew ' + per + '.';
       } else {
-        tail = ' Broadly in line with its ' + actualG.toFixed(1) + '% ' + actualLbl + '.';
+        msg = base + ' \u2014 right in line with the ' + actTxt + ' it grew ' + per + '.';
       }
     }
-    return { tone: tone, badge: badge, summary: base + tail, gap: gap };
+    return { tone: tone, badge: badge, summary: msg, gap: gap };
   }
 
-  function valRenderRiver(h, peNow, currency) {
+  function valRenderTherm(h, peNow) {
+    if (!h || h.min_pe == null || h.max_pe == null) return '';
+    var span = Math.max(0.5, h.max_pe - h.min_pe);
+    var curPct = Math.max(2, Math.min(98, ((peNow - h.min_pe) / span) * 100));
+    var p25Pct = Math.max(0, Math.min(100, ((h.p25_pe - h.min_pe) / span) * 100));
+    var p75Pct = Math.max(p25Pct, Math.min(100, ((h.p75_pe - h.min_pe) / span) * 100));
+    var medPct = Math.max(2, Math.min(98, ((h.median_pe - h.min_pe) / span) * 100));
+
+    var posWord = h.zone === 'cool' ? 'Near low' : (h.zone === 'hot' ? 'Near high' : 'Near usual');
+    var spanWord = String(h.span_label || 'past year').replace(/^(\d+)Y\s+P\/E\s+range$/i, 'past $1Y').replace(/^past 1Y$/i, 'past year');
+
+    return '<div class="val-therm-card">' +
+      '<div class="val-h-top">' +
+        '<span class="val-h-ttl">Today\u2019s P/E vs ' + esc(spanWord) + '</span>' +
+        '<span class="val-zone-chip is-' + esc(h.zone) + ' tnum"><b>' + peNow.toFixed(1) + '\u00d7</b> · ' + esc(posWord) + '</span>' +
+      '</div>' +
+      '<div class="val-t-track">' +
+        '<div class="val-t-iqr" style="left:' + p25Pct.toFixed(1) + '%;width:' + Math.max(2, p75Pct - p25Pct).toFixed(1) + '%"></div>' +
+        '<i class="val-t-med" style="left:' + medPct.toFixed(1) + '%" title="Usual ' + h.median_pe.toFixed(1) + '\u00d7"></i>' +
+        '<span class="val-t-dot is-' + esc(h.zone) + '" style="left:' + curPct.toFixed(1) + '%" title="Today ' + peNow.toFixed(1) + '\u00d7"></span>' +
+      '</div>' +
+      '<div class="val-t-axis tnum">' +
+        '<span>Cheap <b>' + h.min_pe.toFixed(1) + '\u00d7</b></span>' +
+        '<span>Usual <b>' + h.median_pe.toFixed(1) + '\u00d7</b></span>' +
+        '<span>Pricey <b>' + h.max_pe.toFixed(1) + '\u00d7</b></span>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function valRenderRiverSvg(h) {
     var pts = (h && h.points) || [];
     if (pts.length < 4) return '';
-    var W = 560, H = 118, L = 40, R = 14, T = 12, B = 24;
+    var W = 560, H = 116, L = 40, R = 14, T = 12, B = 24;
     var pw = W - L - R, ph = H - T - B;
     var minY = Math.max(0, h.min_pe * 0.90), maxY = h.max_pe * 1.06;
     if (maxY - minY < 4) { minY = Math.max(0, h.median_pe - 4); maxY = h.median_pe + 4; }
@@ -1354,37 +1403,13 @@
         esc(c[2].label + ': P/E ' + c[2].pe + '\u00d7') + '"/>';
     }).join('');
 
-    var curPct = Math.max(2, Math.min(98, ((peNow - h.min_pe) / Math.max(0.5, h.max_pe - h.min_pe)) * 100));
-    var p25Pct = Math.max(0, Math.min(100, ((h.p25_pe - h.min_pe) / Math.max(0.5, h.max_pe - h.min_pe)) * 100));
-    var p75Pct = Math.max(p25Pct, Math.min(100, ((h.p75_pe - h.min_pe) / Math.max(0.5, h.max_pe - h.min_pe)) * 100));
-    var medPct = Math.max(2, Math.min(98, ((h.median_pe - h.min_pe) / Math.max(0.5, h.max_pe - h.min_pe)) * 100));
-
-    var spanNice = String(h.span_label || 'historical P/E range').replace(/^(\d+)Y\b/i, '$1-year');
-    var vsSign = h.vs_median_pct > 0 ? '+' : '';
-    var pctSentence = h.percentile >= 55
-      ? 'Pricier than ' + h.percentile + '% of its ' + spanNice + ' (' + vsSign + h.vs_median_pct + '% vs median).'
-      : 'Cheaper than ' + (100 - h.percentile) + '% of its ' + spanNice + ' (' + vsSign + h.vs_median_pct + '% vs median).';
-
-    return '<div class="val-hist">' +
+    return '<div class="val-river-wrap">' +
       '<div class="val-h-top">' +
-        '<div class="val-h-ttl"><b>P/E Valuation Thermometer</b><span>' + esc(h.span_label) + '</span></div>' +
-        '<span class="val-r-read tnum" id="val-r-read">' + esc(h.zone_label) + '</span>' +
-      '</div>' +
-      '<div class="val-therm">' +
-        '<div class="val-t-track">' +
-          '<div class="val-t-iqr" style="left:' + p25Pct.toFixed(1) + '%;width:' + Math.max(2, p75Pct - p25Pct).toFixed(1) + '%"></div>' +
-          '<i class="val-t-med" style="left:' + medPct.toFixed(1) + '%" title="Median ' + h.median_pe + '\u00d7"></i>' +
-          '<span class="val-t-dot is-' + esc(h.zone) + '" style="left:' + curPct.toFixed(1) + '%" title="Today ' + peNow + '\u00d7"></span>' +
-        '</div>' +
-        '<div class="val-t-axis tnum">' +
-          '<span>Low <b>' + h.min_pe.toFixed(1) + '\u00d7</b></span>' +
-          '<span>Median <b>' + h.median_pe.toFixed(1) + '\u00d7</b></span>' +
-          '<span>High <b>' + h.max_pe.toFixed(1) + '\u00d7</b></span>' +
-        '</div>' +
-        '<p class="val-t-note">' + esc(pctSentence) + '</p>' +
+        '<span class="val-c-lbl">P/E history chart</span>' +
+        '<span class="val-r-read tnum" id="val-r-read">Hover chart to inspect</span>' +
       '</div>' +
       '<div class="val-river">' +
-        '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Historical P/E valuation river">' +
+        '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Historical P/E chart">' +
           '<rect class="val-r-band" x="' + L + '" y="' + yP75.toFixed(1) + '" width="' + pw + '" height="' + Math.max(2, yP25 - yP75).toFixed(1) + '" rx="2"/>' +
           '<line class="val-r-med" x1="' + L + '" y1="' + yMed.toFixed(1) + '" x2="' + (L + pw) + '" y2="' + yMed.toFixed(1) + '"/>' +
           '<path class="val-r-area" d="' + areaD + '"/>' +
@@ -1418,16 +1443,15 @@
     // Honest guard state for loss-making or extreme depressed-earnings P/E
     if (v.status !== 'ok' || !v.reverse_dcf) {
       var chips = [];
-      if (v.ttm_pat_cr != null) chips.push('<span>TTM PAT <b>\u20b9' + Number(v.ttm_pat_cr).toLocaleString('en-IN') + ' cr</b></span>');
+      if (v.ttm_pat_cr != null) chips.push('<span>Last 12m profit <b>\u20b9' + Number(v.ttm_pat_cr).toLocaleString('en-IN') + ' cr</b></span>');
       if (v.pe_now != null) chips.push('<span>P/E <b>' + v.pe_now.toFixed(1) + '\u00d7</b></span>');
       if (v.pb_now != null) chips.push('<span>Price / Book <b>' + v.pb_now.toFixed(2) + '\u00d7</b></span>');
-      if (v.actual_rev_cagr_pct != null) chips.push('<span>' + esc(v.actual_rev_label || 'Revenue growth') + ' <b>' + v.actual_rev_cagr_pct.toFixed(1) + '%</b></span>');
+      if (v.actual_rev_cagr_pct != null) chips.push('<span>Sales growth <b>' + v.actual_rev_cagr_pct.toFixed(1) + '%/yr</b></span>');
       body.innerHTML =
         '<div class="val-guard is-' + esc(v.tone || 'warn') + '">' +
-          '<p>' + esc(v.summary || 'Earnings-based valuation is not meaningful for this company right now.') + '</p>' +
+          '<p>' + esc(v.summary || 'Profit-based valuation is not meaningful for this company right now.') + '</p>' +
           (chips.length ? '<div class="val-g-chips tnum">' + chips.join('') + '</div>' : '') +
-        '</div>' +
-        (v.history ? valRenderRiver(v.history, v.pe_now || v.history.median_pe, d.currency || 'INR') : '');
+        '</div>';
       return;
     }
 
@@ -1441,43 +1465,46 @@
     var actualG = v.actual_growth_pct;
     var actualLbl = v.actual_growth_label || 'Recent PAT growth';
 
-    var gaugeSvg =
-      '<svg class="val-gauge" viewBox="0 0 220 132" aria-hidden="true">' +
-        '<path class="val-arc is-cool" d="' + valArcPath(110, 102, 74, 180, 134) + '"/>' +
-        '<path class="val-arc is-fair" d="' + valArcPath(110, 102, 74, 130, 86) + '"/>' +
-        '<path class="val-arc is-hot"  d="' + valArcPath(110, 102, 74, 82, 0) + '"/>' +
-        '<g class="val-needle" id="val-needle">' +
-          '<line x1="110" y1="102" x2="110" y2="36"/>' +
-          '<circle class="val-n-tip" cx="110" cy="36" r="3.2"/>' +
-        '</g>' +
-        '<circle class="val-n-hub" cx="110" cy="102" r="6"/>' +
-        '<text class="val-g-tk" x="36" y="124" text-anchor="middle">0%</text>' +
-        '<text class="val-g-tk" x="44" y="36" text-anchor="middle">12%</text>' +
-        '<text class="val-g-tk" x="114" y="14" text-anchor="middle">24%</text>' +
-        '<text class="val-g-tk" x="184" y="124" text-anchor="middle">45%+</text>' +
-      '</svg>';
+    var thermHtml = v.history ? valRenderTherm(v.history, peNow) : '';
+    var riverHtml = v.history ? valRenderRiverSvg(v.history) : '';
 
-    var riverHtml = v.history ? valRenderRiver(v.history, peNow, cur) : '';
+    var rightKpi = actualG != null
+      ? '<div class="val-kpi">' +
+          '<span class="val-k-lbl">Actual profit growth</span>' +
+          '<div class="val-k-num tnum"><strong>' + valFmtPct(actualG) + '</strong><small>/yr</small></div>' +
+          '<div class="val-k-bar"><i class="val-bar-f is-act" id="val-bar-act" style="width:0%"></i></div>' +
+          '<span class="val-k-sub">' + esc(valPlainCaption(actualLbl)) + '</span>' +
+        '</div>'
+      : '<div class="val-kpi">' +
+          '<span class="val-k-lbl">Current P/E</span>' +
+          '<div class="val-k-num tnum"><strong>' + peNow.toFixed(1) + '\u00d7</strong></div>' +
+          '<span class="val-k-sub">Price paid per \u20b91 of yearly profit</span>' +
+        '</div>';
 
     body.innerHTML =
-      '<div class="val-hero">' +
-        '<div class="val-gauge-box">' +
-          gaugeSvg +
-          '<div class="val-readout">' +
-            '<div class="val-big tnum"><strong id="val-g-num">' + dcf.implied_growth_pct.toFixed(1) + '%</strong><small>/yr</small></div>' +
-            '<span class="val-sub">Implied 5Y profit growth</span>' +
-            '<div class="val-pe-tag tnum">Current P/E <b>' + peNow.toFixed(1) + '\u00d7</b>' +
-              (v.pe_source === 'xbrl_ttm' && v.ttm_through ? ' · TTM ' + esc(v.ttm_through) : '') +
-            '</div>' +
-          '</div>' +
+      '<div class="val-verdict" id="val-verdict" role="status">' +
+        '<div class="val-step" data-st="cool"><i>\u2713</i><span>Underpriced</span></div>' +
+        '<div class="val-step" data-st="fair"><i>\u2248</i><span>Fairly Priced</span></div>' +
+        '<div class="val-step" data-st="hot"><i>!</i><span>Overpriced</span></div>' +
+      '</div>' +
+      '<p class="val-say" id="val-say">' + esc(v.summary) + '</p>' +
+      '<div class="val-duo">' +
+        '<div class="val-kpi">' +
+          '<span class="val-k-lbl">Growth priced in</span>' +
+          '<div class="val-k-num tnum"><strong id="val-g-num">' + valFmtPct(dcf.implied_growth_pct) + '</strong><small>/yr</small></div>' +
+          '<div class="val-k-bar"><i class="val-bar-f" id="val-bar-imp" style="width:0%"></i></div>' +
+          '<span class="val-k-sub">Needed every year for next 5 years</span>' +
         '</div>' +
-        '<div class="val-side">' +
-          '<p class="val-say" id="val-say">' + esc(v.summary) + '</p>' +
-          '<div class="val-cmp" id="val-cmp"></div>' +
+        rightKpi +
+      '</div>' +
+      thermHtml +
+      '<details class="val-more" id="val-more">' +
+        '<summary><span>Adjust assumptions' + (riverHtml ? ' &amp; view P/E chart' : '') + '</span><i aria-hidden="true">\u203a</i></summary>' +
+        '<div class="val-more-in">' +
           '<div class="val-ctrl">' +
             '<div class="val-c-grp">' +
-              '<span class="val-c-lbl">Required return</span>' +
-              '<div class="val-segs" id="val-r-segs" role="group" aria-label="Required annual return">' +
+              '<span class="val-c-lbl">Your target return</span>' +
+              '<div class="val-segs" id="val-r-segs" role="group" aria-label="Target annual return">' +
                 [10, 12, 15].map(function (rv) {
                   return '<button type="button" class="val-seg tnum' + (rv === state.r ? ' on' : '') +
                     '" data-r="' + rv + '" aria-pressed="' + (rv === state.r ? 'true' : 'false') + '">' + rv + '%</button>';
@@ -1486,29 +1513,32 @@
             '</div>' +
             '<div class="val-c-grp val-c-slider">' +
               '<div class="val-c-head">' +
-                '<span class="val-c-lbl">Year-5 exit P/E</span>' +
+                '<span class="val-c-lbl">Expected P/E after 5 years</span>' +
                 '<span class="val-c-val tnum"><b id="val-exit-v">' + state.exitPe + '\u00d7</b>' +
                   '<button type="button" class="val-reset" id="val-reset" hidden>Reset</button></span>' +
               '</div>' +
-              '<input type="range" class="val-range" id="val-exit-sl" min="10" max="40" step="1" value="' + state.exitPe + '" aria-label="Year-5 exit P/E multiple"/>' +
+              '<input type="range" class="val-range" id="val-exit-sl" min="10" max="40" step="1" value="' + state.exitPe + '" aria-label="Expected P/E after 5 years"/>' +
             '</div>' +
           '</div>' +
+          riverHtml +
+          '<p class="val-math-note" id="val-math-note"></p>' +
         '</div>' +
-      '</div>' +
-      riverHtml +
+      '</details>' +
       '<div class="val-foot">' +
         (v.model_note ? '<p class="val-mnote">' + esc(v.model_note) + '</p>' : '') +
-        '<p class="val-disc">Assumes ' + Math.round(payout) + '% payout · ' + horizon + '-year horizon · Pure arithmetic on current price, never a target price or recommendation.</p>' +
+        '<p class="val-disc">Based on profit growth math &amp; P/E history \u2014 to help your own decision, not a buy/sell call.</p>' +
       '</div>';
 
     function syncDcf() {
       var imp = valSolveImplied(peNow, state.exitPe, state.r, horizon, payout);
       if (imp == null) return;
-      var info = valToneInfo(imp, actualG, actualLbl, v.price, cur, peNow, state.exitPe, state.r);
+      var info = valToneInfo(imp, actualG, actualLbl, v.price, cur, peNow);
 
-      var gNum = $('val-g-num'), sayEl = $('val-say'), ndl = $('val-needle'), cmpEl = $('val-cmp');
+      var gNum = $('val-g-num'), sayEl = $('val-say'), verdEl = $('val-verdict');
+      var barImp = $('val-bar-imp'), barAct = $('val-bar-act'), mathNote = $('val-math-note');
+
       if (gNum) {
-        gNum.textContent = imp.toFixed(1) + '%';
+        gNum.textContent = valFmtPct(imp);
         gNum.className = 'is-' + info.tone;
       }
       if (sayEl) sayEl.textContent = info.summary;
@@ -1516,46 +1546,30 @@
         badgeEl.textContent = info.badge;
         badgeEl.className = 'val-pill is-' + info.tone;
       }
-      if (ndl) {
-        var frac = Math.max(0, Math.min(1, imp / 45));
-        var rot = -90 + frac * 180;
-        ndl.style.setProperty('--val-rot', rot.toFixed(1) + 'deg');
-        ndl.setAttribute('data-tone', info.tone);
+      if (verdEl) {
+        verdEl.querySelectorAll('.val-step').forEach(function (el) {
+          el.classList.toggle('on', el.getAttribute('data-st') === info.tone);
+        });
       }
 
-      if (cmpEl) {
-        var cap = Math.max(30, Math.abs(imp), actualG != null ? Math.abs(actualG) : 0) * 1.12;
-        var wImp = Math.max(4, Math.min(100, (Math.max(0, imp) / cap) * 100));
-        var rows =
-          '<div class="val-bar-r">' +
-            '<span class="val-bar-k">Market expects (5Y)</span>' +
-            '<span class="val-bar-trk"><i class="val-bar-f is-' + info.tone + '" style="width:' + wImp.toFixed(1) + '%"></i></span>' +
-            '<b class="tnum">' + imp.toFixed(1) + '%/yr</b>' +
-          '</div>';
-        if (actualG != null) {
-          var wAct = Math.max(4, Math.min(100, (Math.max(0, actualG) / cap) * 100));
-          rows +=
-            '<div class="val-bar-r">' +
-              '<span class="val-bar-k">' + esc(actualLbl) + '</span>' +
-              '<span class="val-bar-trk"><i class="val-bar-f is-act" style="width:' + wAct.toFixed(1) + '%"></i></span>' +
-              '<b class="tnum">' + actualG.toFixed(1) + '%/yr</b>' +
-            '</div>';
-          if (info.gap != null) {
-            var gCls = info.gap >= 6 ? 'is-hot' : (info.gap <= -6 ? 'is-cool' : 'is-fair');
-            var gTxt = info.gap > 0.5
-              ? '+' + info.gap.toFixed(1) + ' pp steeper than track record'
-              : (info.gap < -0.5 ? Math.abs(info.gap).toFixed(1) + ' pp below track record' : 'In line with track record');
-            rows += '<div class="val-gap tnum ' + gCls + '">' + esc(gTxt) + '</div>';
-          }
-        }
-        cmpEl.innerHTML = rows;
+      var cap = Math.max(30, Math.abs(imp), actualG != null ? Math.abs(actualG) : 0) * 1.12;
+      if (barImp) {
+        barImp.className = 'val-bar-f is-' + info.tone;
+        barImp.style.width = Math.max(6, Math.min(100, (Math.max(0, imp) / cap) * 100)).toFixed(1) + '%';
+      }
+      if (barAct && actualG != null) {
+        barAct.style.width = Math.max(6, Math.min(100, (Math.max(0, actualG) / cap) * 100)).toFixed(1) + '%';
+      }
+      if (mathNote) {
+        mathNote.textContent = 'Current P/E: ' + peNow.toFixed(1) + '\u00d7' +
+          (v.ttm_through ? ' (TTM ' + v.ttm_through + ')' : '') +
+          ' · Assumes ' + Math.round(state.r) + '%/yr target return, ' + Math.round(state.exitPe) + '\u00d7 P/E in Year 5, and ' + Math.round(payout) + '% payout.';
       }
 
       var rst = $('val-reset');
       if (rst) rst.hidden = (state.r === defR && state.exitPe === defExit);
     }
 
-    // Wire interactive controls
     var segs = $('val-r-segs');
     if (segs) {
       segs.addEventListener('click', function (ev) {
@@ -1595,17 +1609,17 @@
       });
     }
 
-    // Wire P/E River hover inspection
+    // Wire P/E history hover inspection inside the collapsible drawer
     if (v.history && v.history.points && v.history.points.length >= 4) {
       var readEl = $('val-r-read'), foc = $('val-r-focus');
       var pts = v.history.points;
-      var W = 560, H = 118, L = 40, R = 14, T = 12, B = 24;
+      var W = 560, H = 116, L = 40, R = 14, T = 12, B = 24;
       var pw = W - L - R, ph = H - T - B;
       var minY = Math.max(0, v.history.min_pe * 0.90), maxY = v.history.max_pe * 1.06;
       if (maxY - minY < 4) { minY = Math.max(0, v.history.median_pe - 4); maxY = v.history.median_pe + 4; }
       var riverSvg = body.querySelector('.val-river svg');
       if (riverSvg && readEl) {
-        var defaultRead = v.history.zone_label;
+        var defaultRead = 'Hover chart to inspect';
         var showPt = function (i) {
           var pt = pts[i];
           if (!pt) return;
@@ -1633,7 +1647,6 @@
       }
     }
 
-    // Animate needle smoothly from cool start on first paint (instant if reduced motion)
     if (REDUCED) {
       syncDcf();
     } else {

@@ -7545,8 +7545,9 @@ def analyze(ticker: str, horizon: str = "position"):
             hist=hist,
             xbrl_rows=_xbrl_rows,
         )
-        if (header_ratios.get("pe") is None and valuation
-                and valuation.get("status") == "ok" and valuation.get("pe_now") is not None):
+        if (valuation and valuation.get("status") == "ok"
+                and valuation.get("pe_now") is not None
+                and (header_ratios.get("pe") is None or valuation.get("pe_source") == "xbrl_ttm")):
             header_ratios["pe"] = valuation["pe_now"]
     except Exception:
         valuation = None
