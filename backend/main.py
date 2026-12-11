@@ -7522,6 +7522,34 @@ def analyze(ticker: str, horizon: str = "position"):
         )
     except Exception:
         business_story = None
+    try:
+        import valuation as _val
+        _xbrl_rows = None
+        if fundamentals_source is not None:
+            try:
+                _held = fundamentals_source.series_from_store(sym, quarters=16, allow_stale=True)
+                if _held and _held.get("available"):
+                    _xbrl_rows = _held.get("rows")
+            except Exception:
+                _xbrl_rows = None
+        valuation = _val.build_valuation(
+            sym,
+            price=header_ratios.get("price"),
+            market_cap=header_ratios.get("market_cap"),
+            pe=header_ratios.get("pe"),
+            pb=header_ratios.get("price_to_book"),
+            dividend_yield=header_ratios.get("dividend_yield"),
+            currency=currency,
+            business_model=business,
+            fund_extras=(fund or {}).get("extras") or {},
+            hist=hist,
+            xbrl_rows=_xbrl_rows,
+        )
+        if (header_ratios.get("pe") is None and valuation
+                and valuation.get("status") == "ok" and valuation.get("pe_now") is not None):
+            header_ratios["pe"] = valuation["pe_now"]
+    except Exception:
+        valuation = None
 
     return to_native({
         "ticker": sym,
@@ -7567,6 +7595,7 @@ def analyze(ticker: str, horizon: str = "position"):
             "source": "Business description as published by the data provider",
         },
         "business_story": business_story,
+        "valuation": valuation,
         "business_model": business,
         # The domain the page asks for the company's mark. Its own website
         # where the provider publishes one; nothing is fetched here.
