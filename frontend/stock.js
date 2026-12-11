@@ -1090,27 +1090,20 @@
         esc(money(hi, cur)) + '</span></div>';
   }
 
-  /* ── What this company does: plain-English summary, visual product/sector
-     illustration, and structured Products & Services cards. ────────────── */
-  var BS_ICONS = {
-    pay:    '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 14h4"/>',
-    bill:   '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/><path d="M9 8h6M9 12h6"/>',
-    gov:    '<path d="M3 20h18M5 20V10M9 20V10M15 20V10M19 20V10M2 10l10-6 10 6z"/>',
-    ai:     '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
-    bag:    '<path d="M6 8h12l-1 12H7L6 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
-    store:  '<path d="M4 10h16v10H4zM3 10l2-6h14l2 6M9 20v-6h6v6"/>',
-    cart:   '<circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2l2.5 11h11l2-8H6"/>',
-    spark:  '<path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/>',
-    watch:  '<circle cx="12" cy="12" r="6"/><path d="M12 9v3l2 1.5M9 3h6M9 21h6"/>',
-    radar:  '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><path d="M12 12l6.5-4.5"/>',
-    jet:    '<path d="M12 2l3 8 6 3-6 2-1 6-2-2-2 2-1-6-6-2 6-3z"/>',
-    chip:   '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4"/>',
-    phone:  '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
-    gear:   '<circle cx="12" cy="12" r="3.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
-    auto:   '<path d="M4 15l2-6h12l2 6v4h-2v-2H6v2H4z"/><circle cx="7.5" cy="15" r="1.3"/><circle cx="16.5" cy="15" r="1.3"/>',
-    bank:   '<path d="M3 20h18M4 10h16M6 10v10M12 10v10M18 10v10M2 10l10-6 10 6"/>',
-    energy: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'
-  };
+  /* ── What this company does ───────────────────────────────────────────────
+     The first card on the Overview. In order: the company in one or two
+     plain sentences beside a drawing of its industry; then the business as
+     three numbered steps (what it sells, who buys it, how that turns into
+     money); then the provider's own description, folded.
+
+     A word a reader may not know (API, CDMO, NBFC) is underlined, and that
+     word or any product card opens a picture that explains it. A word is
+     underlined the first time it appears on the card and not again. */
+  /* The icons, the words that can be explained and the card that explains
+     them are company-terms.js. If it has not loaded the card is still drawn,
+     with nothing underlined and no pictures. */
+  var TERMS = window.AltahaTerms || null;
+  var BS_ICONS = TERMS ? TERMS.ICONS : {};
 
   function bsSceneSvg(theme) {
     var art = {
@@ -1175,21 +1168,14 @@
 
     var sym = String(d.ticker || d.symbol || '').toUpperCase().replace(/\.(NS|BO)$/i, '');
     var tag = $('brief-tag');
-    if (tag) tag.textContent = p.industry || p.sector || (st && st.curated ? 'Plain English' : '');
+    if (tag) { tag.textContent = p.industry || p.sector || ''; tag.classList.remove('is-hint'); }
 
     var storyBox = $('brief-story');
     if (storyBox && st) {
-      var prods = (st.products || []).map(function (pr, idx) {
-        var path = BS_ICONS[pr.icon] || BS_ICONS.gear;
-        return '<div class="bs-prod" style="--bs-i:' + idx + '">' +
-          '<span class="bs-p-ico" aria-hidden="true"><svg viewBox="0 0 24 24">' + path + '</svg></span>' +
-          '<div class="bs-p-copy"><b>' + esc(pr.name) + '</b><p>' + esc(pr.desc || '') + '</p></div>' +
-        '</div>';
-      }).join('');
-
-      var custs = (st.customers || []).map(function (c) {
-        return '<span class="bs-cust">' + esc(c) + '</span>';
-      }).join('');
+      var theme = st.visual_theme || 'infra';
+      var seen = {};
+      // Plain text where the glossary did not load.
+      var say = function (text) { return TERMS ? TERMS.mark(text, theme, seen) : esc(text); };
 
       var safeSym = sym.replace(/[^A-Z0-9&_-]/g, '');
       var logoTile = '<span class="bs-logo" aria-hidden="true"><i>' + esc(safeSym.slice(0, 2) || 'EQ') + '</i>' +
@@ -1197,23 +1183,54 @@
           encodeURIComponent(safeSym) + '.png" onerror="this.remove()">' : '') +
         '</span>';
 
+      // In reading order, so a word is underlined where it is first met.
+      var summary = say(st.simple_summary || '');
+      var products = st.products || [];
+      var prods = products.map(function (pr, idx) {
+        var path = BS_ICONS[pr.icon] || BS_ICONS.gear || '';
+        return '<div class="bs-prod" style="--bs-i:' + idx + '"' +
+          (TERMS ? ' data-prod="' + idx + '" tabindex="0" role="button" aria-label="' + esc(pr.name) + ': show a picture"' : '') + '>' +
+          '<span class="bs-p-ico" aria-hidden="true"><svg viewBox="0 0 24 24">' + path + '</svg></span>' +
+          '<div class="bs-p-copy"><b>' + esc(pr.name) + '</b><p>' + esc(pr.desc || '') + '</p></div>' +
+        '</div>';
+      }).join('');
+      var custs = (st.customers || []).map(function (c) {
+        return '<span class="bs-cust">' + esc(c) + '</span>';
+      }).join('');
+      var earns = st.how_it_earns ? say(st.how_it_earns) : '';
+
+      var n = 0;
+      var step = function (cls, title, body) {
+        n++;
+        return '<section class="bs-step ' + cls + '"><h3><i aria-hidden="true">' + n + '</i>' + title + '</h3>' + body + '</section>';
+      };
+      var sell = prods ? step('is-sell', 'What it sells', '<div class="bs-products" data-n="' + products.length + '">' + prods + '</div>') : '';
+      var side = (custs ? step('is-buy', 'Who buys from it', '<div class="bs-custs">' + custs + '</div>') : '') +
+                 (earns ? step('is-earn', 'How it makes money', '<p>' + earns + '</p>') : '');
+
       storyBox.innerHTML =
-        '<div class="bs-banner t-' + esc(st.visual_theme || 'infra') + '">' +
+        '<div class="bs-banner t-' + esc(theme) + '">' +
           '<div class="bs-b-main">' +
             '<div class="bs-b-top">' + logoTile +
               '<span class="bs-badge">In simple words</span>' +
             '</div>' +
-            '<p class="bs-summary">' + esc(st.simple_summary || '') + '</p>' +
+            '<p class="bs-summary">' + summary + '</p>' +
           '</div>' +
-          '<div class="bs-b-art">' + bsSceneSvg(st.visual_theme) + '</div>' +
+          '<div class="bs-b-art">' + bsSceneSvg(theme) + '</div>' +
         '</div>' +
-        (prods ? '<div class="bs-subh">Products &amp; services</div><div class="bs-products">' + prods + '</div>' : '') +
-        (st.how_it_earns || custs
-          ? '<div class="bs-model">' +
-              (st.how_it_earns ? '<div class="bs-m-earn"><span>How it makes money</span><p>' + esc(st.how_it_earns) + '</p></div>' : '') +
-              (custs ? '<div class="bs-m-cust"><span>Who buys from it</span><div class="bs-custs">' + custs + '</div></div>' : '') +
-            '</div>'
+        (sell || side
+          ? '<div class="bs-steps">' + sell +
+              (side ? '<div class="bs-steps-side">' + side + '</div>' : '') + '</div>'
           : '');
+
+      if (TERMS) {
+        TERMS.wire(storyBox, { theme: theme, products: products });
+        // Said once, and only where there is something to open.
+        if (tag && storyBox.querySelector('.tp-term, [data-prod]')) {
+          tag.textContent = 'Underlined words and cards open a picture';
+          tag.classList.add('is-hint');
+        }
+      }
     } else if (storyBox) {
       storyBox.innerHTML = '';
     }

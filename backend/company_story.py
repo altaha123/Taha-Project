@@ -318,6 +318,64 @@ CURATED = {
             {"name": "Frozen & Agency Distribution", "icon": "store", "desc": "Global distribution network supplying ethnic & specialty foods to overseas retailers."},
         ],
     },
+    "PPLPHARMA": {
+        "visual_theme": "pharma",
+        "simple_summary": "Piramal Pharma makes medicines three ways: it develops and manufactures drugs for other pharma companies (a CDMO), sells anaesthesia and other hospital medicines in over 100 countries, and owns everyday Indian brands like Little's and Lacto Calamine.",
+        "how_it_earns": "Fees from drug companies that hire it to develop and make their medicines, sales of hospital generics to hospitals worldwide, and over-the-counter products sold through chemists in India.",
+        "customers": ["Global Drug Companies", "Hospitals", "Indian Families"],
+        "products": [
+            {"name": "Contract Drug Making (CDMO)", "icon": "gear", "desc": "Piramal Pharma Solutions develops and manufactures APIs and formulations for other drug companies."},
+            {"name": "Hospital Generics", "icon": "spark", "desc": "Piramal Critical Care: inhaled anaesthetics such as sevoflurane, plus pain and intensive-care injectables."},
+            {"name": "Consumer Healthcare", "icon": "bag", "desc": "Over-the-counter brands sold at chemists: Little's, Lacto Calamine, Polycrol, Tetmosol and i-pill."},
+        ],
+    },
+    "SUNPHARMA": {
+        "visual_theme": "pharma",
+        "simple_summary": "Sun Pharma is India's largest medicine maker. It sells branded medicines prescribed by Indian doctors, generics in the US, and a growing set of its own specialty medicines for skin and eye conditions.",
+        "how_it_earns": "Sells branded generics through doctors and chemists in India, generics and specialty medicines in the US, and medicines across emerging markets.",
+        "customers": ["Doctors & Chemists in India", "US Pharmacies & Wholesalers", "Emerging Markets"],
+        "products": [
+            {"name": "India Branded Medicines", "icon": "spark", "desc": "Prescription brands across heart, diabetes, stomach and brain-related conditions."},
+            {"name": "US Generics", "icon": "store", "desc": "Lower-cost copies of off-patent medicines, sold to US wholesalers and pharmacy chains."},
+            {"name": "Specialty Medicines", "icon": "ai", "desc": "Its own patented brands such as Ilumya for psoriasis and Cequa for dry eye."},
+            {"name": "APIs", "icon": "gear", "desc": "Active ingredients made for its own medicines and for other drug makers."},
+        ],
+    },
+    "CIPLA": {
+        "visual_theme": "pharma",
+        "simple_summary": "Cipla is best known for inhalers and breathing medicines. It sells branded medicines in India, generics in the US and medicines across South Africa and other emerging markets.",
+        "how_it_earns": "Sells prescription and over-the-counter medicines through doctors and chemists in India, and generics to wholesalers and pharmacies abroad.",
+        "customers": ["Doctors & Chemists in India", "US Pharmacies & Wholesalers", "South Africa & Emerging Markets"],
+        "products": [
+            {"name": "Inhalers & Respiratory", "icon": "spark", "desc": "Asthma and breathing medicines, including the Asthalin, Seroflo and Foracort inhalers."},
+            {"name": "India Branded Medicines", "icon": "store", "desc": "Prescription brands for long-term and short-term illnesses, sold through chemists."},
+            {"name": "US Generics", "icon": "gear", "desc": "Lower-cost copies of off-patent medicines, including hard-to-make inhaled and injectable ones."},
+            {"name": "Consumer Health", "icon": "bag", "desc": "Over-the-counter brands such as Nicotex, Cofsils and Omnigel."},
+        ],
+    },
+    "DRREDDY": {
+        "visual_theme": "pharma",
+        "simple_summary": "Dr. Reddy's makes affordable copies of off-patent medicines and sells them in the US, India, Russia and other countries. It also makes the active ingredients that go into them.",
+        "how_it_earns": "Sells generics to US wholesalers and pharmacies, branded generics through doctors in India and emerging markets, and APIs to other drug makers.",
+        "customers": ["US Pharmacies & Wholesalers", "Doctors & Chemists in India", "Other Drug Makers"],
+        "products": [
+            {"name": "US Generics", "icon": "store", "desc": "Lower-cost copies of medicines whose patents have ended, its largest business."},
+            {"name": "India & Emerging Markets", "icon": "spark", "desc": "Branded generics such as Omez and Nise, sold through doctors and chemists."},
+            {"name": "APIs", "icon": "gear", "desc": "Active ingredients sold to drug makers around the world."},
+            {"name": "Biosimilars", "icon": "ai", "desc": "Near-copies of complex biologic medicines, mainly for cancer care."},
+        ],
+    },
+    "DIVISLAB": {
+        "visual_theme": "pharma",
+        "simple_summary": "Divi's Laboratories does not sell tablets. It makes the active ingredients inside them, in very large quantities, and supplies drug companies around the world.",
+        "how_it_earns": "Sells APIs for off-patent medicines in bulk, and makes ingredients to order for large global drug companies under long contracts.",
+        "customers": ["Global Drug Companies", "Generic Medicine Makers", "Food & Feed Companies"],
+        "products": [
+            {"name": "Generic APIs", "icon": "gear", "desc": "Bulk active ingredients such as naproxen, dextromethorphan and gabapentin."},
+            {"name": "Custom Synthesis", "icon": "ai", "desc": "Ingredients made to order for big drug companies' own patented medicines."},
+            {"name": "Nutraceuticals", "icon": "spark", "desc": "Carotenoids such as beta-carotene, used in food, supplements and animal feed."},
+        ],
+    },
 }
 
 
@@ -407,6 +465,21 @@ _THEME_FALLBACK_PRODUCTS = {
 }
 
 
+# "operates as a pharmaceutical company in the United States, Europe, Japan,
+# India, and internationally" lists where a company sells, not what. Read as
+# products, those became cards named Europe, Japan and Internationally.
+_PLACE = re.compile(
+    r"\b(?:united states|u\.?s\.?a?|america|europe|japan|china|asia|africa|australia|canada|germany|france|"
+    r"united kingdom|u\.?k\.?|russia|brazil|mexico|middle east|latin america|singapore|korea|"
+    r"international(?:ly)?|overseas|abroad|rest of the world|other countries|emerging markets)\b"
+)
+# A phrase that names nothing: "a pharmaceutical company", "its subsidiaries".
+_VAGUE = re.compile(
+    r"^(?:as\s+)?(?:a|an|the)?\s*(?:[a-z-]+\s+){0,3}(?:company|business|group|subsidiar(?:y|ies)|firm|enterprise|"
+    r"operations?|activities|services provider|solutions provider)$|^(?:through|together with|along with)\b"
+)
+
+
 def _extract_products(desc, industry, theme):
     """Pull up to 4 clean product/service chips from a provider summary so even
     non-curated small caps show structured offerings instead of a raw text wall."""
@@ -447,6 +520,8 @@ def _extract_products(desc, industry, theme):
             key = t.lower()
             if key in seen or any(w in key for w in ("india", "worldwide", "globally", "segments", "limited", "company", "export markets", "domestic")):
                 continue
+            if _PLACE.search(key) or _VAGUE.search(key):
+                continue
             seen.add(key)
             label = t[0].upper() + t[1:]
             items.append({"name": label, "icon": ico, "desc": f"Core offering in {industry or 'its operating segment'}."})
@@ -457,15 +532,23 @@ def _extract_products(desc, industry, theme):
     if len(items) < 2:
         m2 = re.search(r"operates\s+(?:through|in)\s+(?:the\s+)?([^.;]{10,200})\s+segments?", raw, re.I)
         if m2:
-            for p in re.split(r",|\band\b", m2.group(1)):
-                t = p.strip(" .,-")
-                if 3 <= len(t) <= 40:
-                    items.append({"name": t[0].upper() + t[1:], "icon": ico, "desc": "Reported business division."})
+            # "A, B and C, and D": the commas separate. A lone "and" only does
+            # where there are no commas, or "Contract Development and
+            # Manufacturing" is cut into two divisions.
+            seg = m2.group(1)
+            for p in (re.split(r",\s*(?:and\s+)?", seg) if "," in seg else re.split(r"\band\b", seg)):
+                t = re.sub(r"^and\s+", "", p.strip(" .,-"))
+                if 3 <= len(t) <= 60:
+                    items.append({"name": t[0].upper() + t[1:], "icon": ico, "desc": "One of the divisions the company reports."})
                 if len(items) == 4:
                     break
 
-    if not items and industry:
-        items.append({"name": industry, "icon": ico, "desc": "Primary business line reported by the exchange."})
+    if len(items) < 2:
+        # One lone phrase is rarely a product list. The industry's usual
+        # lines say more than a single card, or than a card named after the
+        # industry itself.
+        fb = _THEME_FALLBACK_PRODUCTS.get(theme, _THEME_FALLBACK_PRODUCTS["infra"])
+        items = [{"name": n, "icon": ic, "desc": d} for n, ic, d in fb]
     return items[:4]
 
 
