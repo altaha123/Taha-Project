@@ -71,7 +71,10 @@ async function wire(context) {
       const s = u.searchParams;
       const key = [s.get('q'), s.get('sort') || '', s.get('order') || ''].join('|');
       asked.push(key);
-      const hit = fx.queries[key];
+      // After the initial response the screener sends back the default sort
+      // on every tab change. Both requests use the same ordered fixture.
+      const hit = key === 'Debt to equity < 0.5|debt_to_equity|desc'
+        ? fx.queries['Debt to equity < 0.5||'] : fx.queries[key];
       if (!hit) return route.fulfill({ status: 500, json: { detail: 'no fixture for ' + key } });
       if (s.get('changes') && s.get('q') === 'Debt to equity < 0.5') {
         const view = s.get('changes');
