@@ -73,6 +73,7 @@
     pulse:    '<path d="M3 12h3.5l2.2-6 3.4 12 2.6-7.5 1.4 1.5H21"/>',
     concalls: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/><path d="M8.5 11h7M8.5 14h4"/>',
     review:   '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 11l2 2 4-4M9 17h6"/>',
+    chart:    '<path d="M3 3v18h18M6 15l5-6 4 3 6-8"/>',
     watch:    '<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3l-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/>',
     allocate: '<circle cx="12" cy="12" r="9"/><path d="M12 3v9h9M12 12l-6.4 6.4"/>',
     planner:  '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/>',
@@ -392,13 +393,14 @@
           var t = q ? tone(finite(q.change_pct) ? q.change_pct : amt) : '';
           var label = esc(sym) + (has ? ', ' + inr(q.ltp, 2) + ' rupees' +
             (finite(q.change_pct) ? ', ' + pct(q.change_pct) + ' today' : '') : '');
-          return '<a class="dr-wrow" href="stock.html?ticker=' + encodeURIComponent(sym) + '" aria-label="' + label + '">' +
+          return '<div class="dr-watch-item"><a class="dr-wrow" href="stock.html?ticker=' + encodeURIComponent(sym) + '" aria-label="' + label + '">' +
             '<span class="dr-wsym">' + esc(sym) + '</span>' +
             '<span class="dr-wpx">' + (has ? '₹' + inr(q.ltp, 2) : (T.wqBusy ? '<i class="dr-wwait" aria-hidden="true"></i>' : '—')) + '</span>' +
             '<span class="dr-wchg ' + t + '">' +
               (has && finite(q.change_pct) ? '<b>' + pct(q.change_pct) + '</b>' : '') +
               (has && finite(amt) ? '<small>' + (amt > 0 ? '+' : amt < 0 ? '−' : '') + '₹' + inr(Math.abs(amt), 2) + '</small>' : '') +
-            '</span></a>';
+            '</span></a><a class="dr-wchart" target="_blank" rel="noopener" href="./?charts=' + encodeURIComponent(sym) +
+            '" aria-label="Open full chart for ' + esc(sym) + '" title="Full chart">' + svg('chart', 17) + '</a></div>';
         }).join('');
         if (missing.length && !T.wqBusy && Date.now() - T.wqAt > 30000) loadDeskQuotes(missing);
       }

@@ -4,8 +4,8 @@
    The watchlist used to be one list in a dialog: symbols and a Remove button.
    This is the page it grows into — as many named lists as somebody wants, each
    with its own emoji and colour, every name live with today's move, the week,
-   a sparkline and how far it has come since it went on the list. Three ways to
-   look at a list (cards, a race, a heatmap), lists everyone can see and copy,
+   a sparkline and how far it has come since it went on the list. Four ways to
+   look at a list (monitor, cards, a race, a heatmap), lists everyone can see and copy,
    share links, and a daily game: pick the name you think ends the day on top.
 
    WHERE EACH PART LIVES
@@ -47,7 +47,7 @@
   var EMOJI = ['⭐', '🚀', '💎', '🔥', '🌱', '🏦', '⚡', '🛢️', '💊', '🏗️', '🎯', '🧠', '🐘', '🍀', '🎲', '👀'];
 
   var S = {
-    active: 'main', mode: 'cards', sort: 'move', q: {}, featured: [], shared: null,
+    active: 'main', mode: 'monitor', sort: 'move', q: {}, featured: [], shared: null,
     built: false, visible: false, loading: false, renaming: false, confirmDelete: null,
     uni: null, flash: {}, timer: null
   };
@@ -292,12 +292,13 @@
         setLocal(ACCOUNT_KEY, me);
         saveDoc();
         render();
+        if (S.visible) refreshQuotes();
       }).catch(function () {});
       return;
     }
     if (local(UNSENT_KEY) === me) { pushDoc(); return; }
     a.fetch('/me/watchlists').then(function (r) { return r.ok ? r.json() : null; }).then(function (d) {
-      if (d && d.updated_at) { adopt(d); render(); }
+      if (d && d.updated_at) { adopt(d); render(); if (S.visible) refreshQuotes(); }
     }).catch(function () {});
   }
 
@@ -314,51 +315,59 @@
   }
 
   var inflight = {};
+  var monitor = window.AltahaWatchMonitor({ S, $, esc, pct, inr, tone, get, spark, readJSON, writeJSON,
+    who, niceDate, listById, paintStage, toast, isMine, copyMenu, since, refreshQuotes, validSym, inflight });
   function loadQuotes(symbols, tries) {
     symbols = (symbols || []).filter(function (s) { return validSym(s) && !inflight[s]; });
     if (!symbols.length) return Promise.resolve();
     var chunks = [];
     for (var i = 0; i < symbols.length; i += MAX_SYMBOLS) chunks.push(symbols.slice(i, i + MAX_SYMBOLS));
+    // Render the active names immediately even when many other lists are cold.
+    // Each batch still respects the server's 100-symbol limit.
     return Promise.all(chunks.map(function (chunk) {
       chunk.forEach(function (s) { inflight[s] = 1; });
       return get('/watchlist/quotes?symbols=' + encodeURIComponent(chunk.join(',')), 45000).then(function (d) {
         chunk.forEach(function (s) { delete inflight[s]; });
-        if (!d) return;
-        (d.rows || []).forEach(function (r) {
+        if (!d || !Array.isArray(d.rows)) {
+          chunk.forEach(function (s) { S.q[s] = Object.assign({}, S.q[s], { failed: true }); });
+          return;
+        }
+        S.checked = Date.now();
+        d.rows.forEach(function (r) {
           var prev = S.q[r.symbol];
+          if (!d.market_open && r.source === 'Dhan (live)') r.source = 'Dhan (snapshot)';
+          if (prev && !r.ltp && (d.pending || []).includes(r.symbol)) return;
+          if (S.visible && !document.hidden && listById(S.active)?.symbols.includes(r.symbol)) monitor.observe(r, prev);
           if (prev && finite(prev.ltp) && finite(r.ltp) && prev.ltp !== r.ltp) S.flash[r.symbol] = r.ltp > prev.ltp ? 'up' : 'dn';
           S.q[r.symbol] = r;
         });
         S.marketOpen = !!d.market_open;
         S.note = d.note;
         if ((d.pending || []).length && (tries || 0) < 6) {
-          setTimeout(function () { loadQuotes(d.pending, (tries || 0) + 1); }, 1500);
+          setTimeout(function () { if (S.visible && !document.hidden) loadQuotes(d.pending, (tries || 0) + 1); }, 1500);
         }
+      }).then(function () {
+        backfillAdded();
+        resolveGame();
+        var l = listById(S.active);
+        if (!S.renaming && l && l.symbols.some(function (s) { return chunk.includes(s); })) paintStage(true);
+        paintShelf();
+        chunk.forEach(function (s) { delete S.flash[s]; });
       });
-    })).then(function () {
-      backfillAdded();
-      resolveGame();
-      paintStage(true);
-      paintShelf();
-      S.flash = {};
-    });
+    }));
   }
 
-  function refreshQuotes() {
-    var l = listById(S.active), set = {};
-    myLists().forEach(function (x) { x.symbols.forEach(function (s) { set[s] = 1; }); });
-    if (l) l.symbols.forEach(function (s) { set[s] = 1; });
-    // Already-quoted names are asked for again so the prices move; the server
-    // answers them from its cache.
-    Object.keys(set).forEach(function (s) { delete inflight[s]; });
-    return loadQuotes(Object.keys(set));
+  function refreshQuotes(activeOnly) {
+    var l = listById(S.active), set = new Set(l ? l.symbols : []);
+    if (!activeOnly) myLists().forEach(function (x) { x.symbols.forEach(function (s) { set.add(s); }); });
+    return loadQuotes(Array.from(set));
   }
 
   function loadFeatured() {
     return get('/watchlist/featured', 20000).then(function (d) {
       S.featured = ((d && d.lists) || []).map(function (l) { l.featured = true; l.added = {}; return l; });
       paintShelf();
-      if (listById(S.active) && listById(S.active).featured) paintStage(true);
+      if (listById(S.active) && listById(S.active).featured) refreshQuotes(true);
     });
   }
 
@@ -530,9 +539,7 @@
       if (q.change_pct > 0) up++; else if (q.change_pct < 0) dn++;
     });
     var avg = n ? sum / n : null;
-    var face = avg == null ? '🫥' : avg > 1.5 ? '🤩' : avg > 0.3 ? '😊' : avg >= -0.3 ? '😐' : avg >= -1.5 ? '😟' : '😱';
-    var word = avg == null ? 'Waiting for prices' : avg > 1.5 ? 'Flying' : avg > 0.3 ? 'Cheerful' : avg >= -0.3 ? 'Calm' : avg >= -1.5 ? 'Uneasy' : 'Rough day';
-    return { up: up, dn: dn, flat: n - up - dn, n: n, avg: avg, face: face, word: word };
+    return { up: up, dn: dn, flat: n - up - dn, n: n, avg: avg };
   }
 
   function spark(q, w, h) {
@@ -558,6 +565,9 @@
     var rows = l.symbols.map(function (s, i) { return { s: s, i: i, q: S.q[s] || null, since: since(l, s) }; });
     var by = {
       move: function (a, b) { return (finite(b.q && b.q.change_pct) ? b.q.change_pct : -1e9) - (finite(a.q && a.q.change_pct) ? a.q.change_pct : -1e9); },
+      fall: function (a, b) { return (a.q?.change_pct ?? 1e9) - (b.q?.change_pct ?? 1e9); },
+      swing: function (a, b) { return (Math.abs(b.q?.change_pct) || 0) - (Math.abs(a.q?.change_pct) || 0); },
+      volume: function (a, b) { return (b.q?.volume || 0) - (a.q?.volume || 0); },
       since: function (a, b) { return (b.since ? b.since.pct : -1e9) - (a.since ? a.since.pct : -1e9); },
       score: function (a, b) { return (finite(b.q && b.q.score) ? b.q.score : -1) - (finite(a.q && a.q.score) ? a.q.score : -1); },
       az: function (a, b) { return a.s < b.s ? -1 : 1; },
@@ -573,7 +583,7 @@
     return '<button type="button" class="wl-tile c-' + esc(l.color) + (on ? ' on' : '') + (l.featured ? ' feat' : '') +
       '" data-list="' + esc(l.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '" style="--i:' + k + '">' +
       '<span class="wl-tile-e" aria-hidden="true">' + esc(l.emoji || '⭐') + '</span>' +
-      '<span class="wl-tile-t"><b>' + esc(l.name) + '</b><small>' + (l.featured ? 'Featured · ' : l.isShared ? 'Shared · ' : '') +
+      '<span class="wl-tile-t"><b>' + esc(l.name) + '</b><small>' + (l.isShared ? 'Shared · ' : '') +
       l.symbols.length + (l.symbols.length === 1 ? ' stock' : ' stocks') +
       (m.avg != null ? ' · <span class="' + tone(m.avg) + '">' + pct(m.avg) + '</span>' : '') + '</small></span>' +
       bar + '</button>';
@@ -595,15 +605,17 @@
       (S.shared ? shelfCard(S.shared, k++) : '') +
       mine.map(function (l) { return shelfCard(l, k++); }).join('') +
       '<button type="button" class="wl-tile wl-new" id="wl-new" style="--i:' + (k++) + '"><span class="wl-tile-e" aria-hidden="true">＋</span>' +
-      '<span class="wl-tile-t"><b>New list</b><small>name it anything</small></span></button></div></section>';
+      '<span class="wl-tile-t"><b>New list</b><small>Create a watchlist</small></span></button></div></section>';
     if (nFeat) {
-      html += '<section class="wl-group" style="--n:' + nFeat + '"><p class="wl-shelf-h">Featured: open one, race it, or keep a copy</p>' +
+      html += '<section class="wl-group" style="--n:' + nFeat + '"><p class="wl-shelf-h">Featured lists</p>' +
         '<div class="wl-shelf-row" role="group" aria-label="Featured lists">' +
         S.featured.map(function (l) { return shelfCard(l, k++); }).join('') + '</div></section>';
     }
     host.classList.toggle('split', split);
     host.style.gridTemplateColumns = split ? nMine + 'fr ' + nFeat + 'fr' : '';
+    var scroll = Array.from(host.querySelectorAll('.wl-shelf-row'), function (row) { return row.scrollLeft; });
     host.innerHTML = html;
+    host.querySelectorAll('.wl-shelf-row').forEach(function (row, i) { row.scrollLeft = scroll[i] || 0; });
     paintSummary();
   }
 
@@ -652,24 +664,12 @@
           (S.confirmDelete === l.id ? 'Tap again to delete' : 'Delete') + '</button>')
       : '<button type="button" class="wl-act primary" data-act="follow">Keep a copy</button>' +
         '<button type="button" class="wl-act" data-act="share">Share</button>';
-    var gauge = m.n ? Math.max(4, Math.min(96, 50 + (m.avg || 0) * 14)) : 50;
     return '<div class="wl-hero c-' + esc(l.color) + '">' +
-      '<span class="wl-hero-glow" aria-hidden="true"></span>' +
-      '<div class="wl-hero-l">' +
-        '<span class="wl-hero-e" aria-hidden="true">' + esc(l.emoji || '⭐') + '</span>' +
-        '<div class="wl-hero-t">' + name +
-          '<p class="wl-hero-sub">' + (l.featured ? esc(l.blurb || 'A list everyone can see.') : l.isShared ? 'Shared with you. It is not saved until you keep a copy.' :
-            l.main ? 'The list the ☆ Save button on every stock adds to, and the one your daily email reads.' :
-            'Made ' + esc(niceDate(l.created)) + '.') + '</p>' +
-          '<div class="wl-acts">' + acts + '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="wl-mood" aria-label="List mood: ' + esc(m.word) + '">' +
-        '<span class="wl-mood-face" aria-hidden="true">' + m.face + '</span>' +
-        '<b>' + esc(m.word) + '</b>' +
-        '<span class="wl-gauge" aria-hidden="true"><i style="left:' + gauge.toFixed(1) + '%"></i></span>' +
-        '<small>' + (m.n ? '<span class="up">' + m.up + ' up</span> · <span class="dn">' + m.dn + ' down</span> · avg ' + pct(m.avg) : 'Prices are on their way') + '</small>' +
-      '</div>' +
+      '<div class="wl-hero-l">' + name +
+        '<div class="wl-breadth">' + (m.n ? '<span class="up">' + m.up + ' up</span> · <span class="dn">' + m.dn +
+        ' down</span> · ' + m.flat + ' flat · Avg ' + pct(m.avg) : l.symbols.length + ' stocks') + '</div></div>' +
+      '<div class="wl-acts">' + acts + '</div>' +
+      (l.featured || l.isShared ? '<p class="wl-hero-sub">' + (l.featured ? esc(l.blurb || '') : 'Shared with you. Keep a copy to save this list.') + '</p>' : '') +
       '<div class="wl-style" id="wl-style" hidden>' +
         '<div class="wl-emojis" role="group" aria-label="Emoji">' + EMOJI.map(function (e) {
           return '<button type="button" data-emoji="' + esc(e) + '"' + (e === l.emoji ? ' class="on"' : '') + '>' + e + '</button>';
@@ -690,12 +690,12 @@
     }
     return '<div class="wl-tools">' +
       (mine ? '<div class="wl-add"><label class="wl-sr" for="wl-add-in">Add a stock</label>' +
-        '<input id="wl-add-in" type="search" placeholder="Add a stock by name or symbol" autocomplete="off" spellcheck="false" ' +
+        '<input id="wl-add-in" type="search" placeholder="+ Add a stock" autocomplete="off" spellcheck="false" ' +
         'role="combobox" aria-expanded="false" aria-controls="wl-sugg" aria-autocomplete="list">' +
         '<ul class="wl-sugg" id="wl-sugg" role="listbox" hidden></ul></div>' : '') +
-      seg('wl-mode', S.mode, [['cards', 'Cards'], ['race', 'Race'], ['heat', 'Heatmap']]) +
+      seg('wl-mode', S.mode, [['monitor', 'Monitor'], ['cards', 'Cards'], ['race', 'Race'], ['heat', 'Heatmap']]) +
       '<label class="wl-sortl"><span>Sort</span><select id="wl-sort">' +
-        [['move', 'Today’s move'], ['since', 'Since added'], ['score', 'Altaha Score'], ['az', 'A-Z'], ['mine', 'List order']].map(function (o) {
+        [['move', 'Top gainers'], ['fall', 'Top losers'], ['swing', 'Biggest move'], ['volume', 'Volume'], ['since', 'Since added'], ['score', 'Altaha Score'], ['az', 'A-Z'], ['mine', 'List order']].map(function (o) {
           return '<option value="' + o[0] + '"' + (o[0] === S.sort ? ' selected' : '') + '>' + o[1] + '</option>';
         }).join('') + '</select></label>' +
     '</div>';
@@ -720,7 +720,7 @@
           (finite(q.score) ? '<span class="wl-score" title="Altaha Score">' + Math.round(q.score) + '</span>' : '') +
           '<span class="wl-card-pill ' + tone(q.change_pct) + '">' + pct(q.change_pct) + '</span>' +
         '</div>' +
-        '<p class="wl-card-name">' + esc(q.name || ' ') + '</p>' +
+        '<p class="wl-card-name">' + esc(monitor.source(q)) + ' · ' + esc(q.name || s) + '</p>' +
         '<div class="wl-card-px"><b>' + inr(q.ltp) + '</b>' + spark(q, 120, 36) + '</div>' +
         '<div class="wl-card-stats">' +
           '<span><small>Week</small><b class="' + tone(q.week_pct) + '">' + pct(q.week_pct) + '</b></span>' +
@@ -729,6 +729,7 @@
         '</div>' +
         (r.since ? '<p class="wl-card-since">On this list since ' + esc(niceDate(r.since.at)) + ' at ' + inr(r.since.px) + '</p>' : '') +
         '<div class="wl-card-acts">' +
+          '<button type="button" class="wl-act" data-wl-open="' + esc(s) + '">Chart</button>' +
           (pickOpen() && !today ? '<button type="button" class="wl-pick" data-pick="' + esc(s) + '" title="Pick as today’s winner">⚑ Pick</button>' : '') +
           (picked ? '<span class="wl-picked">⚑ Your pick today</span>' : '') +
           (isMine(l) ? copyMenu(l, s) + '<button type="button" class="wl-x" data-remove="' + esc(s) + '" aria-label="Remove ' + esc(s) + ' from ' + esc(l.name) + '">×</button>' : '') +
@@ -744,7 +745,7 @@
     var top = Math.max.apply(null, priced.map(function (r) { return Math.abs(r.q.change_pct); }).concat([0.5]));
     var lead = priced[0];
     return '<div class="wl-race" style="--rows:' + priced.length + '">' +
-      '<p class="wl-race-cap">' + (S.marketOpen ? 'Live race · ' : 'Final standings · ') + 'leader <b>' + esc(lead.s) + '</b> ' +
+      '<p class="wl-race-cap">' + (S.marketOpen ? 'Session · ' : 'Latest standings · ') + 'leader <b>' + esc(lead.s) + '</b> ' +
         '<span class="' + tone(lead.q.change_pct) + '">' + pct(lead.q.change_pct) + '</span></p>' +
       '<div class="wl-race-track">' + priced.map(function (r, k) {
         var w = Math.abs(r.q.change_pct) / top * 50;
@@ -964,6 +965,7 @@
     var host = $('wl-stage');
     if (!host) return;
     var kept = keepPlace ? uiState() : null;
+    var monitorState = monitor.preserve();
     var l = listById(S.active) || listById('main');
     S.active = l.id;
     var today = game().picks[istDate()];
@@ -971,11 +973,17 @@
     var body = !l.symbols.length
       ? '<div class="wl-empty"><span class="wl-empty-e" aria-hidden="true">' + esc(l.emoji || '⭐') + '</span>' +
         '<b>' + esc(l.name) + ' is empty</b><p>Add a stock above, tap ☆ Save on any stock page, or copy names in from a featured list.</p></div>'
-      : S.mode === 'race' ? race(l, rows) : S.mode === 'heat' ? heat(l, rows) : cards(l, rows, today);
-    host.innerHTML = hero(l) + reviewPanel(l) + toolbar(l) +
-      '<div class="wl-body"><div class="wl-main">' + body + '</div>' +
-        '<aside class="wl-side" aria-label="' + esc(l.name) + ' at a glance">' + glance(l, rows) + gamePanel(l) + '</aside></div>' +
-      '<p class="wl-note">' + esc(S.note || 'Prices are delayed daily closes unless the live feed is connected.') + '</p>';
+      : S.mode === 'monitor' ? monitor.board(l, rows) : S.mode === 'race' ? race(l, rows) : S.mode === 'heat' ? heat(l, rows) : cards(l, rows, today);
+    var pro = S.mode === 'monitor';
+    host.classList.toggle('wm-updating', !!keepPlace);
+    host.innerHTML = hero(l) + toolbar(l) +
+      '<div class="wm-summary">' + monitor.status(l) + '<small>' +
+      (l.symbols.length ? 'Select a stock to inspect its chart' : '') + '</small></div>' +
+      (pro ? body : '<div class="wl-body"><div class="wl-main">' + body + '</div>' +
+        '<aside class="wl-side" aria-label="' + esc(l.name) + ' at a glance">' + glance(l, rows) + gamePanel(l) + '</aside></div>') +
+      reviewPanel(l) +
+      '<p class="wl-note">' + esc(S.note || 'Daily prices are delayed. Live quotes require a connected feed.') + '</p>';
+    monitor.mount(monitorState);
     if (kept) restoreUi(kept);
     if (S.renaming) {
       var inp = $('wl-name-in');
@@ -995,8 +1003,8 @@
     var note = $('wl-sync');
     if (note) {
       note.textContent = auth()
-        ? 'Saved to your account. Every list follows you to any device you sign in on.'
-        : 'Saved on this browser. Sign in and your lists follow you everywhere.';
+        ? 'Lists synced to your account.'
+        : 'Saved on this device · Sign in to sync lists.';
     }
     paintShelf();
     paintStage();
@@ -1037,13 +1045,13 @@
         '<div class="wl-head-t">' +
           '<p class="wl-kick">Portfolio · watchlists</p>' +
           '<h2>Watchlists</h2>' +
-          '<p class="wl-lede">Every list you keep, live: today’s move, the week, the month, and how far each name has come since it went on the list. Race them, share them, and pick a winner.</p>' +
           '<p class="wl-sync" id="wl-sync"></p>' +
         '</div>' +
         '<div class="wl-sum" id="wl-sum" aria-label="All your lists today"></div>' +
       '</header>' +
       '<div class="wl-shelf" id="wl-shelf"></div>' +
       '<div class="wl-stage" id="wl-stage"></div>' +
+      '<dialog id="wm-dialog" aria-label="Stock chart and price alert"></dialog>' +
       '<div class="wl-toast" id="wl-toast" role="status" aria-live="polite"></div>' +
     '</div>';
   }
@@ -1062,6 +1070,7 @@
   }
 
   function onClick(e) {
+    if (monitor.click(e)) return;
     var t = e.target;
     if (t.closest('#wl-reviewed')) {
       reviewPanel(listById(S.active), true);
@@ -1200,6 +1209,7 @@
     if (!v || S.built) return;
     v.innerHTML = shell();
     S.built = true;
+    monitor.bind();
     v.addEventListener('click', onClick);
     v.addEventListener('change', onChange);
     v.addEventListener('keydown', onKey);
@@ -1211,9 +1221,14 @@
 
   function poll() {
     clearInterval(S.timer);
+    var tick = 0;
     S.timer = setInterval(function () {
-      if (S.visible && !document.hidden) refreshQuotes();
-    }, 60000);
+      if (!S.visible || document.hidden) return;
+      tick = (tick + 1) % 3;
+      var l = listById(S.active);
+      if (!S.renaming && l && l.symbols.some(function (s) { return monitor.source(S.q[s] || {}) === 'Stale'; })) paintStage(true);
+      if (!tick || S.marketOpen !== false) refreshQuotes(!!tick);
+    }, 20000);
   }
 
   function open() {
@@ -1235,7 +1250,7 @@
 
   var saved = readJSON(VIEW_KEY, null);
   if (saved && typeof saved === 'object') {
-    if (saved.mode) S.mode = saved.mode;
+    if (['monitor', 'cards', 'race', 'heat'].includes(saved.mode)) S.mode = saved.mode;
     if (saved.sort) S.sort = saved.sort;
     if (saved.active) S.active = saved.active;
   }
@@ -1245,13 +1260,14 @@
   window.addEventListener('altaha:navigate', function (e) {
     var tab = e.detail && e.detail.tab;
     S.visible = tab === 'watchlists';
+    if (!S.visible) { clearInterval(S.timer); monitor.close(); }
   });
   window.addEventListener('altaha-auth', function () { if (S.built) { pullDoc(); render(); } });
   window.addEventListener('storage', function (e) {
     if (e.key === SETS_KEY || e.key === MAIN_KEY || e.key === null) { DOC = readDoc(); render(); }
   });
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && S.visible) refreshQuotes();
+    if (!document.hidden && S.visible) { if (!S.renaming) paintStage(true); refreshQuotes(); }
   });
   // A star pressed on this page (an Ideas row, the market board) changes the
   // main list; repaint if the reader is looking at it.
