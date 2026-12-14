@@ -903,6 +903,21 @@ def latest_for(symbols, fresh_after=None):
     return out
 
 
+def latest_cashflows(symbols):
+    """One bounded read for a whole watchlist. Keep basis and period with the value."""
+    if not symbols:
+        return {}
+    rows = _connect().execute(
+        "SELECT symbol, period_end, basis, fcf_cr FROM cash_flow WHERE months=12 "
+        "AND symbol IN (%s) ORDER BY period_end DESC, basis ASC" %
+        ",".join("?" for _ in symbols), list(symbols))
+    out = {}
+    for row in rows:
+        out.setdefault(row["symbol"], {"period": row["period_end"],
+                                      "basis": row["basis"], "fcf": row["fcf_cr"]})
+    return out
+
+
 def profiles_for(symbols):
     """{symbol: stored Yahoo profile} for the companies asked for, and only
     those: a peer table wants a dozen names, not the whole market's."""

@@ -73,6 +73,15 @@ async function open(browser, port, opts) {
     switch (u.pathname) {
       case '/analyze': {
         const a = JSON.parse(JSON.stringify(fx.analyze));
+        if (opts.research) {
+          a.business_model = {key: 'industrial'};
+          a.ratio_sources = {book_value: '2026-03-31', price_date: '2026-11-19'};
+          a.ratios.book_value = 53;
+          a.valuation = {available: true, status: 'ok', price: 100, pe_now: 10,
+            actual_growth_pct: 10, actual_growth_label: '3Y PAT CAGR',
+            reverse_dcf: {implied_growth_pct: 14, exit_pe: 10, discount_rate_pct: 10,
+                          payout_pct: 0, horizon_years: 5, scenarios: []}};
+        }
         if (opts.history) {
           const previous = JSON.parse(JSON.stringify(a.altaha_score_v4.position));
           previous.confidence *= 0.5;
@@ -113,6 +122,25 @@ async function onScreen(page) {
   const port = server.address().port;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
+    for (const width of [390, 1360]) {
+      const { context, page, errors } = await open(browser, port, {
+        research: true, context: {viewport: {width, height: 900}}});
+      await page.locator('#case-spread').waitFor();
+      assert.equal(await page.locator('#case-values strong').count(), 3);
+      const base = page.locator('#case-values strong').nth(1);
+      const initial = await base.innerText();
+      const bear = await page.locator('#case-values strong').first().innerText();
+      await page.locator('#case-spread').press('ArrowRight');
+      assert.equal(await base.innerText(), initial);
+      assert.notEqual(await page.locator('#case-values strong').first().innerText(), bear);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.locator('#kgrid .ktile').last().click();
+      assert.match(await page.locator('#ratio-note').innerText(), /31 Mar 2026/);
+      await page.locator('#case-news').click();
+      assert.ok(await page.locator('#pane-news').isVisible());
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
     // A comparable scan supports one horizon only. Never reuse it on the others.
     {
       const { context, page, errors } = await open(browser, port, { history: true });
@@ -164,6 +192,9 @@ async function onScreen(page) {
       /* ── 2. Hover: the picture, the letters spelt out, the meaning ─────── */
       assert.equal(await shown(page), false);
       const cdmo = page.locator('.tp-term[data-term="cdmo"]');
+      // The ratio clicks can leave the term beneath the sticky header.
+      await cdmo.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+      await page.mouse.move(5, 5);
       await cdmo.hover();
       await pop(page).waitFor();
       assert.equal(await cdmo.getAttribute('aria-describedby'), 'tp-pop');

@@ -308,6 +308,75 @@ def dividend_yield_pct(info, price=None):
     return round(dy, 2)
 
 
+def overview_inputs(info, bs, history, price):
+    """Fill only absent header fields, without changing scoring inputs or cached frames.
+
+    Use common equity and ordinary shares from ONE statement. Reject stale,
+    split-affected and currency-mismatched inputs. A missing distribution is
+    not proof of a zero dividend. No extra network requests on the scan path.
+    """
+    import math
+
+    def number(value):
+        try:
+            n = float(value)
+            return n if math.isfinite(n) else None
+        except (ValueError, TypeError, OverflowError):
+            return None
+
+    data = dict(info or {})
+    sources = {}
+    px = number(price)
+    try:
+        end = pd.Timestamp(history.index[-1]).date()
+        sources["price_date"] = end.isoformat()
+    except (AttributeError, IndexError, TypeError, ValueError):
+        return data, sources
+
+    book = number(data.get("bookValue"))
+    same_currency = not (data.get("currency") and data.get("financialCurrency")
+                         and data["currency"] != data["financialCurrency"])
+    if book is None and same_currency and isinstance(bs, pd.DataFrame) and not bs.empty:
+        try:
+            col = max(bs.columns)
+            date = pd.Timestamp(col).date()
+            equity = number(bs.at["Common Stock Equity", col])
+            shares = number(bs.at["Ordinary Shares Number", col])
+            live = number(data.get("sharesOutstanding"))
+            split = False
+            if "Stock Splits" in history:
+                events = history["Stock Splits"]
+                split = events[events.index.date > date].fillna(0).ne(0).any()
+            if (0 <= (end - date).days <= STORED_ANNUAL_FRESH_DAYS
+                    and equity is not None and shares and shares > 0 and not split
+                    and (live is None or abs(live / shares - 1) <= .05)):
+                book = data["bookValue"] = equity / shares
+                sources["book_value"] = date.isoformat()
+        except (KeyError, TypeError, ValueError, AttributeError):
+            pass
+    if not px or px <= 0:
+        return data, sources
+    if book and book > 0 and (number(data.get("priceToBook")) is None or "book_value" in sources):
+        data["priceToBook"] = px / book
+        sources["price_to_book"] = sources.get("book_value", "profile")
+    if dividend_yield_pct(data, px) is None and "Dividends" in history:
+        try:
+            start = pd.Timestamp(end) - pd.DateOffset(years=1)
+            dividends = history["Dividends"].copy()
+            dividends.index = dividends.index.tz_localize(None).normalize()
+            annual = dividends[dividends.index > start]
+            gaps = annual.index.to_series().diff().dt.days
+            if (len(annual) >= 220 and annual.index.is_monotonic_increasing
+                    and annual.index.is_unique and gaps.max() <= 10
+                    and (annual.index[0] - start).days <= 7 and annual.ge(0).all()
+                    and number(annual.sum()) and annual.sum() > 0):
+                data["trailingAnnualDividendRate"] = float(annual.sum())
+                sources["dividend_yield"] = end.isoformat()
+        except (AttributeError, TypeError, ValueError):
+            pass
+    return data, sources
+
+
 def _pct(val):
     """Normalise a holding figure to a 0-1 fraction, or None."""
     try:

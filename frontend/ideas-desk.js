@@ -1667,7 +1667,9 @@
     loadConfluence();
     loadPillar(S.pillar);
     loadQuotes(S.chosen[S.pillar]);
-    var later = function () { PILLARS.forEach(function (p) { if (p.lists.length) loadPillar(p.id); }); };
+    // Idle prefetch must not retry a failed active list under a reader’s cursor.
+    var firstPillar = S.pillar;
+    var later = function () { PILLARS.forEach(function (p) { if (p.id !== firstPillar && p.lists.length) loadPillar(p.id); }); };
     if ('requestIdleCallback' in window) window.requestIdleCallback(later, { timeout: 2500 }); else setTimeout(later, 1500);
     loadAlerts().then(schedule);
     announce();

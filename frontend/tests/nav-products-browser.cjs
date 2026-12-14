@@ -184,7 +184,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await openMenu('discover');
   assert.deepEqual(await page.locator('#sh-mega-discover .sh-mega-col h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news'], 'Market’s menu groups changed');
-  assert.deepEqual(await menuTabs('discover'), ['ipo', 'options', 'deals', 'flows', 'battle', 'special', 'wow', 'results', 'filings'],
+  assert.deepEqual(await menuTabs('discover'), ['ipo', 'heatmap', 'options', 'deals', 'flows', 'battle', 'special', 'wow', 'results', 'filings'],
                    'Market’s menu does not list every tool behind the door');
   // A tool in a menu is its icon and its name; the hint is its tooltip.
   assert.match(await page.locator('#sh-mega-discover .sh-item[data-tab="options"]').getAttribute('title'), /open interest/i,
@@ -333,7 +333,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   assert.deepEqual(await sheet.locator('.sh-sheet-tab[aria-selected="true"]').allInnerTexts().then(t => t.map(x => x.trim())), ['Market'],
                    'the sheet did not open on the door the reader is in');
   // The same tools, in the same order and groups, as the menu on a wide screen.
-  assert.deepEqual(await sheetTabs('discover'), ['ipo', 'options', 'deals', 'flows', 'battle', 'special', 'wow', 'results', 'filings']);
+  assert.deepEqual(await sheetTabs('discover'), ['ipo', 'heatmap', 'options', 'deals', 'flows', 'battle', 'special', 'wow', 'results', 'filings']);
   assert.deepEqual(await page.locator('#sh-sheet-discover h4').allInnerTexts().then(t => t.map(x => x.trim().toLowerCase())),
                    ['live market', 'money flow', 'company news']);
   assert.match(await page.locator('#sh-sheet-discover .sh-item[data-tab="options"]').getAttribute('title'), /open interest/i,
@@ -448,7 +448,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
     owners[t] = s.id;
   }));
   ['screener', 'charts', 'results', 'investors', 'funds', 'filings', 'concalls',
-   'social', 'vocab', 'calls', 'portfolio', 'planner', 'live', 'deals', 'flows', 'special',
+   'social', 'vocab', 'calls', 'portfolio', 'planner', 'live', 'deals', 'flows', 'heatmap', 'special',
    'wow', 'options', 'ipo', 'battle', 'allocate', 'score', 'query', 'lenses',
    'today', 'ideahub', 'money', 'priceaction'].forEach(t => {
     assert.ok(owners[t], `${t} lost its home in the restructure`);
@@ -572,7 +572,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   await page.locator('#view-today .dr-hero').waitFor({ state: 'visible' });
   assert.match(await page.locator('#view-today .dr-hero').innerText(), /NIFTY 50/);
   assert.match(await page.locator('#drt-level').innerText(), /25,150\.75/);
-  assert.equal(await page.locator('#view-today .dr-tool').count(), 10, 'Market’s tool cards changed');
+  assert.equal(await page.locator('#view-today .dr-tool').count(), 11, 'Market’s tool cards changed');
   assert.equal(await page.locator('#view-today .dr-tool', { hasText: 'Setups' }).count(), 0,
                'the removed Setups tool still has a card on Market');
   // A card is a door to its tool. Market's Alerts card opens the calls,

@@ -474,7 +474,7 @@ def _verdict_copy(price, currency, pe_now, implied_g, actual_g, actual_lbl, exit
         elif gap is not None and gap <= -6.0:
             msg = f"{base} — well below the {act_txt} it actually grew {per}."
         else:
-            msg = f"{base} — right in line with the {act_txt} it grew {per}."
+            msg = f"{base}. Historical profit growth was {act_txt} {per}."
         return tone, badge, msg, gap
 
     return tone, badge, f"{base} (at today's {pe_now:.1f}× P/E).", gap

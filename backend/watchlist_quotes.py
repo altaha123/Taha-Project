@@ -285,6 +285,10 @@ def quotes(symbols, scan_rows=None, now=None, fetch=None) -> dict:
         if base.get("ltp") is None and _num(sr.get("price")):
             base["ltp"] = round(_num(sr.get("price")), 2)
             base["source"] = "Universe scan price"
+        audit = sr.get("altaha_score_v4") or {}
+        base["scan_date"] = audit.get("as_of")
+        base["score_version"] = audit.get("methodology_version")
+        base["scan_pe"] = _num((sr.get("grid_ratios") or {}).get("pe"))
         base.update({"name": sr.get("name") or base.get("name"), "sector": sr.get("sector"),
                      "score": _num(sr.get("composite")), "label": sr.get("label"),
                      "tone": sr.get("tone")})

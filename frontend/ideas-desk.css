@@ -794,7 +794,9 @@
 
   .idk-strats.is-three, .idk-strats.is-five{ grid-template-columns:minmax(0, 1fr) }
   .idk-strats.is-five .idk-strat, .idk-strats.is-five .idk-strat:nth-child(n+4){ grid-column:auto }
-  .idk-strat{ padding:var(--sp-2) var(--sp-3) }
+  .idk-panel, .idk-picks{ gap:var(--sp-2) }
+  .idk-strats{ gap:var(--sp-1) }
+  .idk-strat{ padding:var(--sp-1) var(--sp-3); min-height:44px }
   .idk-strat .idk-sketch, .idk-strat .idk-fsketch{ order:2; width:48px; height:32px }
 
   .idk-picks{ padding:var(--sp-3) var(--sp-3) var(--sp-3) }
