@@ -25,11 +25,12 @@ NO EXTERNAL DEPENDENCIES. Standard library only.
 """
 
 import json
+import math
 import os
 import sqlite3
 import threading
 from contextlib import contextmanager
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta
 
 # Where the point-in-time database lives.
 #
@@ -459,6 +460,58 @@ def score_history(symbol, factors=None, limit=400):
     out = [by_date[d] for d in sorted(by_date)][-limit:]
     present = sorted({k for row in out for k in row if k != "date"})
     return {"rows": out, "factors": present, "observations": len(rows)}
+
+
+def previous_score(symbol, current):
+    """Closest comparable scan to 30 days ago, within the last 37 days.
+
+    Use the audit, never the legacy composite. The actual data date can differ
+    from the storage date on weekends. Only return the small part the stock
+    page needs, not the whole factor ledger.
+    """
+    if not current or current.get("methodology_version") != "v4" or not current.get("as_of"):
+        return None
+    end = date.fromisoformat(str(current["as_of"])[:10])
+    target = end - timedelta(days=30)
+    rows = _connect().execute(
+        "SELECT as_of_date, text_value FROM factor_snapshots "
+        "WHERE symbol=? AND factor='v4_audit' AND as_of_date BETWEEN ? AND ? "
+        "ORDER BY ABS(julianday(as_of_date)-julianday(?)), as_of_date DESC",
+        (symbol, (end - timedelta(days=37)).isoformat(), end.isoformat(), target.isoformat()))
+    for row in rows:
+        try:
+            old = json.loads(row["text_value"])
+            if (not isinstance(old, dict) or old.get("methodology_version") != "v4"
+                    or old.get("business_model") != current.get("business_model")):
+                continue
+            start = date.fromisoformat(str(old.get("as_of"))[:10])
+            if not 1 <= (end - start).days <= 37:
+                continue
+            result = {"as_of": start.isoformat()}
+            for horizon in ("trade", "position", "invest"):
+                prior = old.get(horizon)
+                if isinstance(prior, dict) and prior.get("final_score") is not None:
+                    result[horizon] = {k: prior.get(k) for k in
+                                       ("final_score", "confidence", "contribution")}
+            if len(result) > 1:
+                # Ratios were not recorded by older scans. Never reconstruct
+                # those readings using financial statements released later.
+                saved = _connect().execute(
+                    "SELECT text_value FROM factor_snapshots WHERE symbol=? "
+                    "AND as_of_date=? AND factor='overview_ratios'",
+                    (symbol, row["as_of_date"])).fetchone()
+                if saved:
+                    try:
+                        ratios = json.loads(saved["text_value"])
+                        if isinstance(ratios, dict):
+                            result["ratios"] = {k: v for k, v in ratios.items()
+                                                if isinstance(v, (float, int)) and math.isfinite(v)}
+                    except (ValueError, TypeError):
+                        pass
+                return result
+        except (TypeError, ValueError):
+            continue
+    return None
 
 
 def score_change(symbol, factor="composite"):

@@ -218,11 +218,14 @@ def test_scan_ranks_full_cohort_before_trim_and_banks_v4(monkeypatch):
     captured={}
     monkeypatch.setattr(scan.pit_store,'start_run',lambda **k:1)
     monkeypatch.setattr(scan.pit_store,'snapshot_many',lambda r,**k:captured.update(r))
+    for row in payload["factor_universe"]:
+        row["grid_ratios"] = {"pe": 18.5}
     scan._record_to_pit(payload['factor_universe'],80,80,0,0)
     assert len(captured)==80
     assert 'v4_position_family_acceleration' in captured['S079']
     assert 'v4_raw_earnings_surprise' in captured['S079']
     assert 'v4_audit' in captured['S079']
+    assert captured["S079"]["overview_ratios"] == {"pe": 18.5}
 
 
 def test_version_store_keeps_original_and_revision(tmp_path,monkeypatch):
