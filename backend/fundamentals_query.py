@@ -1084,7 +1084,8 @@ def _readable(row, used, day):
         return False
     if row.get("tech_date") != day and any(f in TECH_FIELDS for f in used):
         return False
-    if row.get("price_date") != day and any(FIELD_BY_ID[f]["group"] == "Valuation" for f in used):
+    if row.get("price_date") != day and any(
+            f == "dividend_yield" or FIELD_BY_ID[f]["group"] == "Valuation" for f in used):
         return False
     return True
 
@@ -1231,8 +1232,6 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None,
         "offset": offset, "limit": limit,
         "results": [{k: r.get(k) for k in keep} for r in page],
     }
-
-
     if comparison:
         result["changes"] = changes
         for item, row in zip(result["results"], page):

@@ -185,9 +185,11 @@
   function refreshBadges() {
     var token = ++badgeRequest;
     if (!saved.some(function (s) { return s.query.trim() === compareQuery; })) {
+      var wasComparing = !!compareQuery;
       compareQuery = '';
       changeView = 'all';
       summary(false);
+      if (wasComparing && ta().value.trim() === state.q) run(false);
     } else {
       summary(compact);
     }
@@ -197,6 +199,8 @@
       body: JSON.stringify({ queries: saved.slice(0, 25).map(function (s) { return s.query; }) })
     }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
       if (token !== badgeRequest) return;
+      if (compact && state.data?.changes && d.day && !state.busy &&
+          d.day !== state.data.changes.day && ta().value.trim() === compareQuery) run(false);
       $('qs-saved').querySelectorAll('[data-saved]').forEach(function (b) {
         var n = (d.counts || [])[+b.dataset.saved];
         var badge = b.querySelector('.qs-badge');
@@ -811,6 +815,7 @@
 
     // The bars in between are asked for one each, once, and drawn as they arrive.
     var gen = ++funnelGen;
+    if (compact) return;
     steps.forEach(function (st) {
       if (!st.q || st.n != null) return;
       countFor(st.q).then(function () { if (gen === funnelGen) paintBoard(); }).catch(function () {});
@@ -1084,6 +1089,7 @@
       (state.sort ? '&sort=' + encodeURIComponent(state.sort) + '&order=' + state.order : '') + changeParams();
     if (window.AltahaTrack && !append) window.AltahaTrack('query_run', { length: q.length });
     getJSON('/fundamentals/query?' + params).then(function (d) {
+      if (state.again || !state.q) return;
       if (d && d.available === false) {
         $('qs-out').innerHTML = '<p class="ln-small">' + esc(d.message || 'Not available yet.') + '</p>';
         return;
@@ -1109,7 +1115,7 @@
       }
       follow = false;
       paintResults();
-      if (!compact) paintBoard();
+      paintBoard();
     }).catch(function (e) {
       if (!append) $('qs-out').innerHTML = '';
       summary(false);
