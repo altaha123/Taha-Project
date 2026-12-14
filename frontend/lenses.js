@@ -144,17 +144,17 @@
   // Decorative landscape, independent of prices and screening results.
   function landscape() {
     return '<svg class="ln-hills" viewBox="0 0 540 240" aria-hidden="true" focusable="false">' +
-      '<defs><linearGradient id="ln-dawn" x2="0" y2="1"><stop stop-color="#ffe5af"/><stop offset="1" stop-color="#df8a52"/></linearGradient>' +
-      '<pattern id="ln-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path stroke="#f9d19c" stroke-opacity=".32" d="M0 0V5"/></pattern></defs>' +
-      '<g fill="none" stroke="#f7cf95" stroke-opacity=".27"><circle cx="343" cy="112" r="86"/><circle cx="343" cy="112" r="110" stroke-dasharray="1 5"/><circle cx="343" cy="112" r="143"/></g>' +
+      '<defs><linearGradient id="ln-dawn" x2="0" y2="1"><stop stop-color="var(--lens-dawn)"/><stop offset="1" stop-color="var(--lens-dusk)"/></linearGradient>' +
+      '<pattern id="ln-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path stroke="var(--lens-hatch)" stroke-opacity=".32" d="M0 0V5"/></pattern></defs>' +
+      '<g fill="none" stroke="var(--lens-halo)" stroke-opacity=".27"><circle cx="343" cy="112" r="86"/><circle cx="343" cy="112" r="110" stroke-dasharray="1 5"/><circle cx="343" cy="112" r="143"/></g>' +
       '<circle class="ln-sun" cx="343" cy="112" r="64" fill="url(#ln-dawn)"/>' +
-      '<path fill="#687686" d="M0 209 118 140 148 150 216 98 233 112 268 88 347 145 450 79 512 119 540 98V240H0Z"/>' +
-      '<path fill="#364e65" d="M0 225 124 160 177 177 266 117 323 154 416 98 446 112 501 67 540 90V240H0Z"/>' +
+      '<path fill="var(--lens-far)" d="M0 209 118 140 148 150 216 98 233 112 268 88 347 145 450 79 512 119 540 98V240H0Z"/>' +
+      '<path fill="var(--lens-mid)" d="M0 225 124 160 177 177 266 117 323 154 416 98 446 112 501 67 540 90V240H0Z"/>' +
       '<path fill="url(#ln-hatch)" d="M177 177 266 117 238 158 259 149 191 201ZM323 154 416 98 394 130 407 125 350 169ZM446 112 501 67 480 106 502 95 437 148Z"/>' +
-      '<path fill="#20364e" d="M0 223 148 169 222 194 266 173 290 177 382 132 424 150 540 98V240H0Z"/>' +
-      '<path fill="#0d1b32" d="M0 240 90 217 200 226 306 191 368 202 472 148 496 153 540 126V240Z"/>' +
-      '<path class="ln-ridge" fill="none" stroke="#f0be84" stroke-width="1.5" pathLength="1" d="M90 217 200 226 306 191 368 202 472 148 496 153 540 126"/>' +
-      '<path stroke="#ffe4b1" fill="none" d="M181 66q7 0 10 6 3-7 11-8m-40 18q5 0 8 4 2-5 8-6m270-42h12m-6-6v12"/></svg>';
+      '<path fill="var(--lens-near)" d="M0 223 148 169 222 194 266 173 290 177 382 132 424 150 540 98V240H0Z"/>' +
+      '<path fill="var(--lens-base)" d="M0 240 90 217 200 226 306 191 368 202 472 148 496 153 540 126V240Z"/>' +
+      '<path class="ln-ridge" fill="none" stroke="var(--lens-ridge)" stroke-width="1.5" pathLength="1" d="M90 217 200 226 306 191 368 202 472 148 496 153 540 126"/>' +
+      '<path stroke="var(--lens-birds)" fill="none" d="M181 66q7 0 10 6 3-7 11-8m-40 18q5 0 8 4 2-5 8-6m270-42h12m-6-6v12"/></svg>';
   }
 
   var filter = 'all', query = '';

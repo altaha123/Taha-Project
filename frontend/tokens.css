@@ -53,6 +53,35 @@
 }
 
 :root{
+  /* Investor Styles artwork keeps the same illustrated night sky in both themes. */
+  --lens-far:#687686;
+  --lens-navy:#101d35;
+  --lens-sky:#1c334b;
+  --lens-cream:#fff6e6;
+  --lens-emphasis:#ffcf92;
+  --lens-caption:#e2e8ef;
+  --lens-button:#ffdda9;
+  --lens-ink:#111e34;
+  --lens-hover:#ffebc9;
+  --lens-mask:#000;
+  --lens-dawn:#ffe5af;
+  --lens-dusk:#df8a52;
+  --lens-hatch:#f9d19c;
+  --lens-halo:#f7cf95;
+  --lens-mid:#364e65;
+  --lens-near:#20364e;
+  --lens-base:#0d1b32;
+  --lens-ridge:#f0be84;
+  --lens-birds:#ffe4b1;
+  --fs-lensbody:15px;
+  --fs-lensicon:20px;
+  --fs-lensarrow:21px;
+  --fs-lensmetric:36px;
+  --fs-lenshero:clamp(38px,4.2vw,64px);
+  --lh-lenshero:1.05;
+  --lh-lenstitle:1.12;
+  --lh-lensdetail:1.45;
+
   color-scheme:light;
 
   /* ── Colour: Ivory and Navy ──────────────────────────────────────────── */
