@@ -37,6 +37,8 @@ import os
 import statistics
 import threading
 
+import listings
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", "").strip() or HERE
 try:
@@ -956,7 +958,7 @@ def _live_alert_row(key, a, fund_idx=None, called_on=None):
     ]
     return {
         "symbol": sym,
-        "name": fund.get("name") or a.get("name") or sym,
+        "name": listings.company_name(sym, fund.get("name"), a.get("name")),
         "sector": fund.get("sector") or a.get("sector"),
         "price": round(price, 2),
         "composite": fund.get("composite"),
@@ -1088,7 +1090,7 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
         band = "High" if score >= 82 else ("Moderate" if score >= 68 else "Speculative")
         chosen.append({
             "symbol": sym,
-            "name": raw.get("name") or fund.get("name") or sym,
+            "name": listings.company_name(sym, raw.get("name"), fund.get("name")),
             "sector": None if sec == "Unknown" else sec,
             "price": raw["price"],
             "price_asof": raw.get("asof"),
@@ -1162,8 +1164,7 @@ def ingest(reads, meta=None, now=None):
         row = dict(r, symbol=s)
         if m.get("sector") and not row.get("sector"):
             row["sector"] = m["sector"]
-        if m.get("name") and not row.get("name"):
-            row["name"] = m["name"]
+        row["name"] = listings.company_name(s, row.get("name"), m.get("name"))
         enriched[s] = row
     kept = _trim_feed(enriched)
     if not kept:

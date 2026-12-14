@@ -354,6 +354,7 @@ def parse_master(lines):
             return 1
 
     bse, nse_isins, nse_lots, seen_codes = [], set(), {}, set()
+    nse_names = {}
     for row in reader:
         if not row or cell(row, i_ins).upper() != "EQUITY":
             continue
@@ -366,6 +367,9 @@ def parse_master(lines):
                 nse_isins.add(isin)
             lot = lot_of(row)
             sym = cell(row, i_sym).upper()
+            name = cell(row, i_name) or cell(row, i_disp)
+            if sym and name and sym != name.upper():
+                nse_names.setdefault(sym, name)
             if sym and lot > 1 and sym not in nse_lots:
                 nse_lots[sym] = lot
         elif ex == "BSE":
@@ -376,13 +380,15 @@ def parse_master(lines):
             if not _BSE_CODE.match(code) or code in seen_codes:
                 continue
             seen_codes.add(code)
-            name = cell(row, i_disp) or cell(row, i_name) or cell(row, i_sym)
+            name = next((n for n in (cell(row, i_disp), cell(row, i_name), cell(row, i_sym))
+                         if n and not n.isdigit()), "")
             bse.append({"code": code, "sym": cell(row, i_sym).upper(), "name": name,
                         "series": cell(row, i_ser).upper(), "isin": cell(row, i_isin).upper(),
                         "lot": lot_of(row)})
     if not bse and not nse_isins:
         return None
-    return {"bse": bse, "nse_isins": sorted(nse_isins), "nse_lots": nse_lots}
+    return {"bse": bse, "nse_isins": sorted(nse_isins), "nse_lots": nse_lots,
+            "nse_names": nse_names}
 
 
 def _read_json(path):
@@ -533,6 +539,29 @@ def info(symbol):
     if m is None:
         m = _build_index()
     return m.get(clean(symbol))
+
+
+def is_company_name(symbol, value):
+    token = clean(value)
+    return token not in ("", clean(symbol), "NAN", "NONE", "N/A", "NULL") and not token.isdigit()
+
+
+def company_name(symbol, *candidates):
+    """Resolve an Ideas label using local data only. Keep the exchange key separate."""
+    key = clean(symbol)
+    for value in candidates:
+        if is_company_name(key, value):
+            return str(value).strip()
+    row = info(key) or {}
+    for value in (row.get("n"), row.get("t")):
+        if is_company_name(key, value):
+            return str(value).strip()
+    if not is_bse_code(key):
+        directory = master(fetch=False) or {}
+        name = (directory.get("nse_names") or {}).get(key)
+        if is_company_name(key, name):
+            return name
+    return key
 
 
 def board(symbol):

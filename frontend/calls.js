@@ -331,6 +331,7 @@
      kept moving. */
   function card(r, i) {
     var o = OUTCOME[r.status === 'open' ? 'live' : (r.outcome || 'dropped')] || OUTCOME.dropped;
+    var label = window.AltahaStockLabel(r);
     var closed = r.status !== 'open';
     var atClose = r.since_basis === 'close';
     var openNow = !!S.open[r.id];
@@ -352,8 +353,8 @@
       '<div class="cl-time"><b>' + esc((r.called || {}).time || '') + '</b><i aria-hidden="true"></i></div>' +
       '<div class="cl-body">' +
         '<div class="cl-row1">' +
-          '<a class="cl-sym" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + '</a>' +
-          '<span class="cl-name">' + esc(r.name || '') + '</span>' +
+          '<a class="cl-sym" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(label.title) + '</a>' +
+          (label.subtitle ? '<span class="cl-name">' + esc(label.subtitle) + '</span>' : '') +
           stanceChip(r.called_stance) +
           '<span class="cl-out ' + o[1] + '">' + esc(o[0]) + '</span>' +
         '</div>' +
@@ -413,7 +414,7 @@
       lines.push('Gross ' + pct(r.move_pct) + ' · observed high ' + pct(r.high_pct) +
         ' · low ' + pct(r.low_pct) + ' · NIFTYBEES ' + pct(r.benchmark_pct));
     }
-    return '<details class="cl-paper"><summary><b>' + esc(r.symbol) + '</b> · ' +
+    return '<details class="cl-paper"><summary><b>' + esc(window.AltahaStockLabel(r).title) + '</b> · ' +
       esc(r.called.date) + ' · ' + esc(labels[r.outcome || r.state]) +
       (finite(value) ? ' <strong class="' + tone(value) + '">' + pct(value) + (closed ? ' net' : ' gross') + '</strong>' : '') +
       '</summary><p>' + lines.map(esc).join('<br>') + '</p></details>';

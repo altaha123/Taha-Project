@@ -98,6 +98,16 @@ async function open(browser, size, mode) {
       const h = u.searchParams.get('horizon');
       state.asked.push(h);
       const fix = FIX[h] || FIX.month;
+      if (state.mode === 'names' && h === 'emerging') {
+        const base = FIX.month.rows[0];
+        const rows = [
+          { ...base, symbol: '512065', name: 'Example Industrial Equipment & Engineering Limited' },
+          { ...base, symbol: '599999', name: '599999.BO' },
+          { ...base, symbol: 'SGRL', name: 'SGRL' },
+          { ...base, symbol: '3MINDIA', name: '3M India Limited' }
+        ];
+        return route.fulfill({ json: { ...fix, rows, count: rows.length }, headers: cors });
+      }
       if (state.mode === 'down') return route.abort();
       if (state.mode === 'legacy') return route.fulfill({ json: FIX.legacy, headers: cors });
       if (state.mode === 'oldrecipe') {
@@ -396,6 +406,20 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   await context.close();
 
   /* ── 6 · A 390px phone ─────────────────────────────────────────────────── */
+
+  ({ context, page, state } = await open(browser, { width: 390, height: 800 }, 'names'));
+  await page.goto(url('#ideas/technicals/emerging'));
+  const namedPick = page.locator('#view-ideahub .idk-row[data-t="512065"]');
+  await namedPick.waitFor();
+  assert.equal(await namedPick.locator('.idk-row-sym').innerText(), 'Example Industrial Equipment & Engineering Limited');
+  assert.doesNotMatch(await namedPick.innerText(), /512065/);
+  assert.equal(await namedPick.getAttribute('href'), 'stock.html?ticker=512065');
+  assert.equal(await page.locator('.idk-row[data-t="599999"] .idk-row-sym').innerText(), 'Name unavailable');
+  assert.equal(await page.locator('.idk-row[data-t="SGRL"] .idk-row-name').count(), 0);
+  assert.equal(await page.locator('.idk-row[data-t="3MINDIA"] .idk-row-sym').innerText(), '3M India Limited');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+  assert.deepEqual(state.errors, []);
+  await context.close();
 
   for (const mode of ['picks', 'studied', 'measuring']) {
     ({ context, page, state } = await open(browser, { width: 390, height: 800 }, mode));

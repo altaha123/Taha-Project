@@ -478,12 +478,14 @@ ASTRAL PRINCEPIPE CERA KAJARIACER CDSL BSE MCX ANGELONE IEX CAMS KFINTECH
 
 
 _LISTED = {}
+_NSE_NAMES = {}
 _IDEA_DATES = {}
 
 
 def fetch_nse_list():
     """Official NSE equity list. Returns (symbols, source_label)."""
     _LISTED.clear()
+    _NSE_NAMES.clear()
     text = _nse_list_text()
     if text:
         try:
@@ -493,6 +495,10 @@ def fetch_nse_list():
                 df = df[df["SERIES"].astype(str).str.strip() == "EQ"]
             syms = sorted({str(s).strip().upper() for s in df["SYMBOL"] if str(s).strip()})
             if len(syms) > 500:
+                name_col = next((c for c in df.columns if "NAME" in c.upper()), None)
+                if name_col:
+                    _NSE_NAMES.update({str(s).strip().upper(): str(n).strip()
+                                       for s, n in zip(df["SYMBOL"], df[name_col]) if pd.notna(n)})
                 if "DATE OF LISTING" in df:
                     dates = pd.to_datetime(df["DATE OF LISTING"].str.strip(), format="%d-%b-%Y", errors="coerce")
                     _LISTED.update({str(s).strip().upper(): d.date().isoformat()
@@ -1907,12 +1913,12 @@ def run_scan(progress=None, names=None, checkpoint=None):
         try:
             main_tape = {sym: r for sym, r in _TAPE_READS.items() if not listings.is_sme(sym)}
             sec_m = sector_map()
-            names_m = {str(r.get("symbol") or "").upper(): r.get("name")
-                       for r in (_names_cache.get("rows") or []) if isinstance(r, dict)}
+            names_m = _idea_directory()
             meta_t = {
                 sym: {
                     "sector": (blocks.get(sym) or {}).get("sector") or sec_m.get(sym),
-                    "name": (blocks.get(sym) or {}).get("name") or names_m.get(sym) or sym,
+                    "name": listings.company_name(sym, (blocks.get(sym) or {}).get("name"),
+                                                  names_m.get(sym)),
                 }
                 for sym in main_tape
             }
@@ -1924,7 +1930,7 @@ def run_scan(progress=None, names=None, checkpoint=None):
                 for sym, r in main_tape.items():
                     m = meta_t.get(sym) or {}
                     _TAPE_IDEAS[sym] = dict(r, sector=r.get("sector") or m.get("sector"),
-                                            name=r.get("name") or m.get("name") or sym)
+                                            name=listings.company_name(sym, r.get("name"), m.get("name")))
         except Exception:
             pass
         _TAPE_READS.clear()
@@ -2074,6 +2080,28 @@ if __name__ == "__main__":
 # ---------------------------------------------------------------------------
 
 _names_cache = {"at": 0.0, "rows": []}
+
+
+def _idea_directory():
+    # The search directory uses compact keys. During a cold scan the NSE
+    # equity file may already be available even if nobody has opened search.
+    names = {r["s"]: r.get("n") for r in _names_cache.get("rows") or [] if r.get("s")}
+    names.update(_NSE_NAMES)
+    return names
+
+
+def named_ideas(rows):
+    """Repair placeholder names on cached scans without overwriting their data."""
+    directory = None
+    out = []
+    for row in rows:
+        symbol = listings.clean(row.get("symbol"))
+        if symbol and not listings.is_company_name(symbol, row.get("name")):
+            if directory is None:
+                directory = _idea_directory()
+            row = dict(row, name=listings.company_name(symbol, directory.get(symbol)))
+        out.append(row)
+    return out
 
 
 def universe_with_names():

@@ -411,3 +411,32 @@ def test_shareholding_documents_on_nses_new_archive_host_are_accepted():
     for bad in ("https://evil.nseindia.in/a.xml", "https://nseindia.in.evil.com/a.xml",
                 "http://nsearchives.nseindia.in/a.xml"):
         assert sf._safe_doc_url(bad) is None, bad
+
+
+def test_idea_names_use_exchange_directory_without_changing_stock_keys(loaded, monkeypatch):
+    import scan
+
+    monkeypatch.setattr(scan, "_NSE_NAMES", {})
+    monkeypatch.setattr(scan, "_names_cache", {"rows": [{"s": "SGRL", "n": "Sample Growth Limited"}]})
+    raw = [{"symbol": "500012", "name": "500012"},
+           {"symbol": "534708.BO", "name": "534708.BO"},
+           {"symbol": "SGRL", "name": "SGRL"},
+           {"symbol": "RELIANCE", "name": "RELIANCE"},
+           {"symbol": "500012", "name": "Already resolved"}]
+    resolved = scan.named_ideas(raw)
+    assert [r["name"] for r in resolved] == ["Andhra Petrochemicals", "Shanti Guru Industries",
+                                              "Sample Growth Limited", "RELIANCE INDUSTRIES LTD",
+                                              "Already resolved"]
+    assert [r["symbol"] for r in resolved] == [r["symbol"] for r in raw]
+    assert raw[0]["name"] == "500012"
+
+
+def test_tape_replaces_a_symbol_placeholder_with_company_metadata(loaded, monkeypatch, tmp_path):
+    import tape_ideas
+
+    monkeypatch.setattr(tape_ideas, "FEED_FILE", str(tmp_path / "feed.json"))
+    monkeypatch.setattr(tape_ideas, "_mem", {"feed": None})
+    feed = tape_ideas.ingest({"SGRL": {"name": "SGRL"}, "500012": {"name": "500012"}},
+                             meta={"SGRL": {"name": "Sample Growth Limited"}})
+    assert feed["stocks"]["SGRL"]["name"] == "Sample Growth Limited"
+    assert feed["stocks"]["500012"]["name"] == "Andhra Petrochemicals"
