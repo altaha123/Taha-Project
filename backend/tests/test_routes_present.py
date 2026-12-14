@@ -186,6 +186,7 @@ POST    /jobs/weekly-brief
 POST    /jobs/wow-backfill
 GET     /leaderboard
 GET     /market
+GET     /market/heatmap
 GET     /market/week
 GET     /me/broker
 POST    /me/broker/complete
