@@ -251,7 +251,17 @@
     // watchlists.js edits this same list from its own page, then asks this
     // file to repaint the stars and send the account copy.
     reload: () => { saved = read(); sync(); push(); },
-    symbols: () => saved.slice()
+    symbols: () => saved.slice(),
+    // The query results are replaced as a unit, so bind each new star once.
+    mountButton: (slot, sym) => {
+      const b = saveButton(sym);
+      const on = saved.includes(b.dataset.saveStock);
+      b.textContent = on ? '★ Saved' : '☆ Watchlist';
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', (on ? 'Remove ' : 'Save ') + sym + (on ? ' from' : ' to') + ' watchlist');
+      b.classList.toggle('on', on);
+      slot.replaceChildren(b);
+    }
   };
   if (!document.getElementById('view-watchlists')) {
     const all = node('a', 'ux-note', 'Open all your watchlists ›');

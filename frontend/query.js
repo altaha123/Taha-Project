@@ -164,17 +164,124 @@
       .catch(function () { saved = localScreens(); paintSaved(); return saved; });
   }
 
+  // Only the two latest completed market sessions are compared. Never
+  // infer membership from a page of results or the date of a user's visit.
+  var compareQuery = '', changeView = 'all', compact = false, badgeRequest = 0;
+  var changeNames = { all: 'All', new: 'New', still: 'Still matching',
+                      dropped: 'Dropped out', unverified: 'No comparison' };
+
+  function summary(open) {
+    compact = open;
+    $('query-body').classList.toggle('qs-compact', open);
+    $('qs-rulebar').hidden = !open;
+    $('qs-rules').textContent = open ? compareQuery.split('\n').join(' · ') : '';
+    $('qs-saved').querySelectorAll('[data-saved]').forEach(function (b) {
+      var sc = saved[+b.dataset.saved];
+      b.setAttribute('aria-pressed', String(!!compareQuery && sc && sc.query.trim() === compareQuery));
+    });
+    paintFloat();
+  }
+
+  function refreshBadges() {
+    var token = ++badgeRequest;
+    if (!saved.some(function (s) { return s.query.trim() === compareQuery; })) {
+      compareQuery = '';
+      changeView = 'all';
+      summary(false);
+    } else {
+      summary(compact);
+    }
+    if (!saved.length) return;
+    fetch(API + '/fundamentals/query/changes', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ queries: saved.slice(0, 25).map(function (s) { return s.query; }) })
+    }).then(function (r) { return r.ok ? r.json() : {}; }).then(function (d) {
+      if (token !== badgeRequest) return;
+      $('qs-saved').querySelectorAll('[data-saved]').forEach(function (b) {
+        var n = (d.counts || [])[+b.dataset.saved];
+        var badge = b.querySelector('.qs-badge');
+        badge.textContent = n > 0 ? nf(n) + ' new' : '';
+        badge.hidden = !(n > 0);
+      });
+    }).catch(function () {}); // badges are optional, saved queries always work
+  }
+
+  function openScreen(sc) {
+    clearTimeout(runTimer);
+    compareQuery = sc.query.trim();
+    changeView = 'all';
+    ta().value = compareQuery;
+    state.sort = '';
+    follow = true;
+    summary(true);
+    run(false);
+  }
+
+  function changeParams() {
+    return compareQuery && compareQuery === state.q ? '&changes=' + changeView : '';
+  }
+
+  function changesHTML(d) {
+    var c = d.changes;
+    if (!c) return changeParams() ? '<p class="ln-small">Showing current matches. Changes need two completed scans on different market dates.</p>' : '';
+    function date(s) {
+      return new Date(s + 'T00:00:00').toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric'});
+    }
+    return '<div class="qs-dates">Completed scans · ' + esc(date(c.day)) + ' vs ' + esc(date(c.prior)) + '</div>' +
+      '<div class="qs-filters" role="group" aria-label="Changes since the previous scan">' +
+      Object.keys(changeNames).map(function (key) {
+        if (key === 'unverified' && !c[key] && c.view !== key) return '';
+        return '<button type="button" data-change-view="' + key + '" aria-pressed="' + (key === c.view) + '">' +
+          changeNames[key] + ' <b>' + nf(c[key]) + '</b></button>';
+      }).join('') + '</div>' +
+      (c.unverified ? '<p class="ln-small">No comparison includes current matches without a reliable reading on both dates. Missing data never counts as a new or dropped match.</p>' : '') +
+      (c.view === 'dropped' ? '<p class="ln-small">These companies matched the previous scan. The figures below show why they no longer qualify.</p>' : '');
+  }
+
+  function changeToggle(r, i) {
+    var c = r.change;
+    if (!c) return '';
+    var explain = c.status === 'new' || c.status === 'dropped';
+    return explain ? '<button type="button" class="qs-why is-' + c.status + '" data-why="' + i +
+      '" aria-expanded="false" aria-controls="qs-reason-' + i + '">' + changeNames[c.status] + ' · Why?</button>'
+      : '<span class="qs-status">' + changeNames[c.status] + '</span>';
+  }
+
+  function changeDetail(r, i, cols) {
+    var c = r.change;
+    if (!c || !c.rules) return '';
+    function verdict(v) { return v == null ? 'Unknown' : (v ? 'Pass' : 'Fail'); }
+    var url = 'stock.html?ticker=' + encodeURIComponent(r.symbol);
+    return '<tr class="qs-reason" id="qs-reason-' + i + '" hidden><td colspan="' + (cols.length + 2) + '">' +
+      '<div><strong>' + (c.status === 'new' ? 'Why it qualified' : 'Why it dropped out') + '</strong>' +
+      c.rules.map(function (rule) {
+        return '<p>' + esc(rule.rule) + ' · ' + verdict(rule.was) + ' → ' + verdict(rule.is) + '</p>';
+      }).join('') + cols.map(function (f) {
+        if (!Object.prototype.hasOwnProperty.call(c.before, f.id) || c.before[f.id] === r[f.id]) return '';
+        return '<p>' + esc(f.label) + ' ' + fmt(c.before[f.id], f.unit) + ' → ' + fmt(r[f.id], f.unit) + '</p>';
+      }).join('') + '<div class="qs-links"><a href="' + url + '">View company ↗</a>' +
+      '<span data-qs-watch="' + esc(r.symbol) + '"></span></div></div></td></tr>';
+  }
+
+  function changeCell(r, col) {
+    var old = r.change && r.change.before;
+    var value = r[col.id];
+    var delta = old && col.unit !== 'text' && old[col.id] != null && value != null && old[col.id] !== value;
+    return (delta ? '<span class="qs-was">' + fmt(old[col.id], col.unit) + ' → </span>' : '') + fmt(value, col.unit);
+  }
+
   function paintSaved() {
     var box = $('qs-saved');
     if (!box) return;
-    if (!saved.length) { box.hidden = true; box.innerHTML = ''; return; }
+    if (!saved.length) { box.hidden = true; box.innerHTML = ''; refreshBadges(); return; }
     box.hidden = false;
     box.innerHTML = '<span class="qs-exlab">Your screens</span>' + saved.map(function (sc, i) {
       return '<span class="qs-schip"><button type="button" class="qs-chip" data-saved="' + i + '" title="' +
-        esc(String(sc.query).replace(/\n/g, ' AND ')) + '">' + esc(sc.name) + '</button>' +
+        esc(String(sc.query).replace(/\n/g, ' AND ')) + '">' + esc(sc.name) + '<span class="qs-badge" hidden></span></button>' +
         '<button type="button" class="qs-sdel" data-delsaved="' + i + '" aria-label="Delete saved screen ' +
         esc(sc.name) + '">×</button></span>';
     }).join('') + (signedIn() ? '' : '<a class="qs-ssign" href="signin.html">Sign in to keep them on every device</a>');
+    refreshBadges();
   }
 
   function saveScreen(name, query) {
@@ -229,6 +336,7 @@
           '<span class="qs-mode-t"><b>Make your own query</b><span>Write the exact rules and numbers.</span></span></button>' +
       '</div>' +
       '<div class="qs-saved" id="qs-saved" aria-label="Your saved screens" hidden></div>' +
+      '<div id="qs-rulebar" hidden><span id="qs-rules"></span><button type="button" id="qs-edit-rules" class="qs-btn qs-btn-ghost">Edit rules</button></div>' +
       '<section class="qz" id="qz" role="tabpanel" aria-labelledby="qs-mode-pick">' +
         '<div class="qz-step">' +
           '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">1</span>Start with a ready-made idea' +
@@ -662,6 +770,7 @@
       return;
     }
     var d = state.data;
+    if (d && d.changes) d = Object.assign({}, d, { count: d.changes.all });
     if (!d || mode === 'counting') {
       board.className = 'qz-board is-counting';
       board.innerHTML = '<p class="qz-wait">Counting the companies that fit…</p>';
@@ -715,15 +824,17 @@
     var f = $('qz-float'), res = $('qz-result');
     if (!f || !res) return;
     var d = state.data, any = pick.length || custom.length;
+    if (d && d.changes) d = Object.assign({}, d, { count: d.changes.all });
     var below = res.getBoundingClientRect().top > (window.innerHeight || 0) - 90;
     var view = $('view-query');
-    var show = !!(mode === 'pick' && any && d && below && view && view.style.display !== 'none');
+    var show = !!(!compact && mode === 'pick' && any && d && below && view && view.style.display !== 'none');
     f.hidden = !show;
     if (show) f.innerHTML = '<b>' + nf(d.count) + '</b> ' + (d.count === 1 ? 'company fits' : 'companies fit') +
       '<span aria-hidden="true">See the list ↓</span>';
   }
 
   function clearAll() {
+    compareQuery = ''; changeView = 'all'; summary(false);
     clearTimeout(runTimer);
     pick = []; custom = [];
     var t = ta();
@@ -954,7 +1065,10 @@
        left the list showing the first tap's companies. */
     if (state.busy) { if (!append) state.again = true; return; }
     closeAc();
-    if (!append) { state.q = q; state.results = []; }
+    if (!append) {
+      if (compareQuery && q !== compareQuery) { compareQuery = ''; changeView = 'all'; summary(false); }
+      state.q = q; state.results = [];
+    }
     state.busy = true;
     $('qs-err').hidden = true;
     var btn = $('qs-run');
@@ -967,18 +1081,22 @@
     }
     var params = 'q=' + encodeURIComponent(state.q) + '&limit=' + PAGE +
       '&offset=' + (append ? state.results.length : 0) +
-      (state.sort ? '&sort=' + encodeURIComponent(state.sort) + '&order=' + state.order : '');
+      (state.sort ? '&sort=' + encodeURIComponent(state.sort) + '&order=' + state.order : '') + changeParams();
     if (window.AltahaTrack && !append) window.AltahaTrack('query_run', { length: q.length });
     getJSON('/fundamentals/query?' + params).then(function (d) {
       if (d && d.available === false) {
         $('qs-out').innerHTML = '<p class="ln-small">' + esc(d.message || 'Not available yet.') + '</p>';
         return;
       }
+      if (append && (d.computed_utc !== state.data.computed_utc || d.changes?.view !== state.data.changes?.view)) {
+        state.again = true;
+        return;
+      }
       state.data = d;
       state.err = '';
       state.sort = d.sort; state.order = d.order;
       state.results = append ? state.results.concat(d.results) : d.results;
-      counts[state.q] = { count: d.count, screened: d.screened };
+      counts[state.q] = { count: d.changes ? d.changes.all : d.count, screened: d.screened };
       writeHash(state.q);
       remember(state.q);
       /* The cards follow the query that ran, whoever wrote it: a line typed
@@ -991,9 +1109,10 @@
       }
       follow = false;
       paintResults();
-      paintBoard();
+      if (!compact) paintBoard();
     }).catch(function (e) {
       if (!append) $('qs-out').innerHTML = '';
+      summary(false);
       showError(e, state.q);
       state.data = null;
       if (e && e.body && e.body.error) {
@@ -1117,15 +1236,21 @@
     var n = function (x) { return Number(x || 0).toLocaleString('en-IN'); };
     /* How many of how many, and who was left out for want of a figure, is
        said once, in step 3 above. This heading only names the table. */
-    var head = '<div class="qs-sum"><p><b>' + n(d.count) + '</b> ' +
-      (d.count === 1 ? 'company matches' : 'companies match') + '</p>' +
+    var total = d.changes ? d.changes.all : d.count;
+    var head = '<div class="qs-sum"><p><b>' + n(total) + '</b> ' +
+      (total === 1 ? 'company matches' : 'companies match') + '</p>' +
       (d.count ? '<button type="button" class="qs-btn qs-btn-ghost qs-csv" id="qs-csv">Download CSV</button>' : '') +
       // The server hands out at most CSV_MAX rows at a time, so a longer list
       // is cut short in the file; say so rather than let it pass as whole.
       (d.count > CSV_MAX ? '<p class="qs-csvnote" id="qs-csvnote">The download holds the first ' + n(CSV_MAX) +
         ' of ' + n(d.count) + ' rows</p>' : '') +
       '</div>';
+    head += changesHTML(d);
     $('qs-copy').hidden = false;
+    if (!d.count && d.changes && d.changes.view !== 'all') {
+      out.innerHTML = head + '<p class="ln-small">No companies in this group.</p>';
+      return;
+    }
     if (!d.count) {
       out.innerHTML = head + '<p class="ln-small">No company meets all of that. ' +
         'Turn one choice off, or ease one, and the list comes back.</p>' + chartNote(d);
@@ -1143,9 +1268,9 @@
       return '<tr><td class="qs-n">' + (i + 1) + '</td><th scope="row"><a href="stock.html?ticker=' +
         encodeURIComponent(r.symbol) + '"><b>' + esc(r.symbol) + '</b><span>' +
         esc(r.name || '') + '</span>' + (r.industry ? '<em>' + esc(r.industry) + '</em>' : '') +
-        '</a></th>' + cols.map(function (c) {
-          return '<td class="qs-num' + (c.unit === 'text' ? ' qs-txt' : '') + '">' + fmt(r[c.id], c.unit) + '</td>';
-        }).join('') + '</tr>';
+        '</a>' + changeToggle(r, i) + '</th>' + cols.map(function (c) {
+          return '<td class="qs-num' + (c.unit === 'text' ? ' qs-txt' : '') + '">' + changeCell(r, c) + '</td>';
+        }).join('') + '</tr>' + changeDetail(r, i, cols);
     }).join('');
     var more = state.results.length < d.count
       ? '<button type="button" class="qs-btn qs-btn-ghost qs-more" id="qs-more">Show ' +
@@ -1158,9 +1283,9 @@
         return '<dt>' + esc(c.label) + '</dt><dd>' + esc(c.description || '') + '</dd>';
       }).join('') + '</dl></details>';
     out.innerHTML = head + '<p class="qs-tip">Tap a company to see everything about it. Tap a column to sort by it.</p>' +
-      chartNote(d) + '<div class="ln-tablewrap"><table class="ln-table qs-table">' +
+      (d.changes ? '' : chartNote(d)) + '<div class="ln-tablewrap"><table class="ln-table qs-table">' +
       '<thead><tr><th scope="col" class="qs-n">#</th>' + th + '</tr></thead><tbody>' + rows +
-      '</tbody></table></div>' + more + legend +
+      '</tbody></table></div>' + more + legend + (d.changes ? chartNote(d) : '') +
       '<p class="ln-small">Figures are the latest filed, in ₹ crore where money; — means not ' +
       'available. ' + (d.computed_utc ? 'Computed ' +
         esc(new Date(d.computed_utc).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })) + '.' : '') + '</p>';
@@ -1178,7 +1303,7 @@
     var d = state.data;
     if (!d) return;
     var params = 'q=' + encodeURIComponent(state.q) + '&limit=' + CSV_MAX + '&offset=0' +
-      '&sort=' + encodeURIComponent(state.sort) + '&order=' + state.order;
+      '&sort=' + encodeURIComponent(state.sort) + '&order=' + state.order + changeParams();
     getJSON('/fundamentals/query?' + params).then(function (all) {
       var cols = all.columns;
       var cell = function (v) {
@@ -1487,13 +1612,20 @@
       var first = host.querySelector('.qz-recipe');
       if (first) first.focus();
     });
+    $('qs-edit-rules').addEventListener('click', function () {
+      summary(false);
+      if (mode === 'pick') paintBoard();
+      else t.focus();
+    });
     $('qs-modes').addEventListener('click', function (e) {
+      if (compact) { summary(false); paintBoard(); }
       var b = e.target.closest('.qs-mode');
       if (b) setMode(b.getAttribute('data-mode'));
     });
     $('qs-modes').addEventListener('keydown', function (e) {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
       e.preventDefault();
+      if (compact) { summary(false); paintBoard(); }
       setMode(e.key === 'Home' ? 'pick' : e.key === 'End' ? 'write' : mode === 'pick' ? 'write' : 'pick', true);
     });
     /* The cards have already written their lines into the editor, so this
@@ -1528,7 +1660,20 @@
     host.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b) return;
-      if (b.hasAttribute('data-level')) {
+      if (b.hasAttribute('data-change-view')) {
+        if (state.busy) return;
+        changeView = b.dataset.changeView;
+        t.value = state.q;
+        run(false);
+      } else if (b.hasAttribute('data-why')) {
+        var detail = $('qs-reason-' + b.dataset.why);
+        detail.hidden = !detail.hidden;
+        b.setAttribute('aria-expanded', String(!detail.hidden));
+        var slot = detail.querySelector('[data-qs-watch]');
+        if (!detail.hidden && slot && !slot.firstChild && window.AltahaWatchlist?.mountButton) {
+          window.AltahaWatchlist.mountButton(slot, slot.dataset.qsWatch);
+        }
+      } else if (b.hasAttribute('data-level')) {
         setLevel(b.getAttribute('data-wish'), +b.getAttribute('data-level'));
         refocus('.qz-level[data-wish="' + b.getAttribute('data-wish') + '"][data-level="' + b.getAttribute('data-level') + '"]');
       } else if (b.hasAttribute('data-wish')) {
@@ -1558,7 +1703,7 @@
         downloadCsv();
       } else if (b.hasAttribute('data-saved')) {
         var sc = saved[+b.getAttribute('data-saved')];
-        if (sc) { t.value = sc.query; state.sort = ''; follow = true; run(false); }
+        if (sc) openScreen(sc);
       } else if (b.hasAttribute('data-delsaved')) {
         deleteSaved(+b.getAttribute('data-delsaved'));
       } else if (b.hasAttribute('data-aiask')) {
@@ -1626,6 +1771,8 @@
       skeleton(host);
       wire(host);
       loadSaved();
+    } else if (saved.length) {
+      refreshBadges();
     }
     var fromHash = queryFromHash();
     if (meta) { start(fromHash); return; }

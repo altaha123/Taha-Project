@@ -3627,9 +3627,20 @@ def fundamentals_query_fields():
     return to_native(fundamentals_query.meta())
 
 
+@app.post("/fundamentals/query/changes")
+def screener_change_counts(body: dict = Body(...)):
+    queries = body.get("queries")
+    if (not isinstance(queries, list) or len(queries) > 25 or
+            any(not isinstance(q, str) or len(q) > 2000 for q in queries)):
+        raise HTTPException(400, "Provide up to 25 queries of at most 2000 characters.")
+    if not queries or fundamentals_query is None:
+        return {"counts": []}
+    return fundamentals_query.change_counts(queries)
+
+
 @app.get("/fundamentals/query")
 def fundamentals_query_run(q: str = "", sort: str = "", order: str = "desc",
-                           limit: int = 50, offset: int = 0, columns: str = ""):
+                           limit: int = 50, offset: int = 0, columns: str = "", changes: str = ""):
     """
     Every company whose stored figures meet a typed condition, for example
     `ROE > 15 AND Debt to equity < 0.5`. A query that cannot be read comes
@@ -3641,7 +3652,7 @@ def fundamentals_query_run(q: str = "", sort: str = "", order: str = "desc",
     cols = [c for c in (columns or "").split(",") if c.strip()]
     try:
         out = fundamentals_query.run(q, sort=sort or None, order=order, limit=limit,
-                                     offset=offset, columns=cols or None)
+                                     offset=offset, columns=cols or None, changes=changes)
     except fundamentals_query.QueryError as e:
         return JSONResponse(status_code=400, content={"error": e.as_dict()})
     except Exception as e:

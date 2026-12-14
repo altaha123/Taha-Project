@@ -492,3 +492,38 @@ html[data-motion="off"] .qz-more, html[data-motion="off"] .qz-float{ animation:n
 .qs-held{ color:var(--gain); font-weight:600 }
 .qs-contrary{ color:var(--loss); font-weight:600 }
 .qs-nothold{ color:var(--text-muted) }
+
+/* Saved screens keep the editor a click away, with the changes above the table. */
+.qs-compact #qz, .qs-compact #qs-adv, .qs-compact #qz-float,
+#qs-rulebar[hidden], .qs-reason[hidden], .qs-badge[hidden]{ display:none }
+.qs-schip .qs-chip[aria-pressed="true"]{ background:var(--accent); color:var(--on-accent) }
+.qs-badge{ background:var(--gain-bg); color:var(--gain); border-radius:var(--r-control);
+  padding:2px 6px; font-size:var(--fs-label); margin-left:6px; white-space:nowrap }
+.qs-chip[aria-pressed="true"] .qs-badge{ background:var(--bg) }
+#qs-rulebar{ display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between;
+  gap:var(--sp-2); margin-top:var(--sp-3); font-size:var(--fs-small); color:var(--text-secondary) }
+#qs-rules{ overflow-wrap:anywhere }
+.qs-dates{ font-size:var(--fs-small); color:var(--text-secondary); margin:var(--sp-2) 0 }
+.qs-filters{ display:flex; flex-wrap:wrap; column-gap:var(--sp-5); border-bottom:1px solid var(--border);
+  margin-bottom:var(--sp-3) }
+.qs-filters button, .qs-why{ font:600 var(--fs-small)/var(--lh-body) var(--font-sans);
+  color:var(--text-secondary); background:transparent; cursor:pointer; border:0; padding:10px 0 }
+.qs-filters button{ border-bottom:2px solid transparent }
+.qs-filters button[aria-pressed="true"]{ color:var(--gain); border-color:currentColor }
+.qs-filters button:hover, .qs-why:hover{ text-decoration:underline }
+.qs-filters button:focus-visible, .qs-why:focus-visible{ outline:2px solid var(--focus-ring) }
+.qs-table .qs-why, .qs-table .qs-status{ display:block; font-size:var(--fs-label); margin-top:4px }
+.qs-table .qs-why{ color:var(--gain); background:var(--gain-bg); padding:5px 8px; border-radius:var(--r-control) }
+.qs-table .qs-why.is-dropped{ color:var(--loss); background:var(--loss-bg) }
+.qs-table .qs-was, .qs-table .qs-status{ color:var(--text-secondary) }
+.qs-table tr.qs-reason td{ text-align:left; white-space:normal; background:var(--surface-raised);
+  color:var(--text-primary); font:400 var(--fs-small)/var(--lh-body) var(--font-sans) }
+.qs-reason td > div{ max-width:min(68ch, 72vw); position:sticky; left:12px; overflow-wrap:anywhere }
+.qs-reason p{ margin:4px 0 }
+.qs-reason .qs-links{ display:flex; flex-wrap:wrap; gap:16px; align-items:center; margin-top:8px }
+.qs-reason .qs-links a{ color:var(--highlight-text); font-weight:600 }
+@media(max-width:560px){
+  .qs-filters{ column-gap:12px }
+  .qs-filters button{ font-size:var(--fs-label) }
+  .qs-table .qs-was{ display:block }
+}

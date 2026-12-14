@@ -66,6 +66,7 @@ except Exception:                                   # pragma: no cover
     store = None
 
 import lens_metrics as LM
+import screen_history
 
 try:
     import technicals
@@ -1065,16 +1066,134 @@ def evaluate(node, row):
 # Running a query
 # ---------------------------------------------------------------------------
 
-def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None):
+def capture_scan():
+    """Called only by a finished universe scan, never by a page request."""
+    if technicals is None or store is None:
+        return
+    version = technicals.version()
+    day = technicals.load().get("as_of")
+    if not day or version is None:
+        return
+    rows, built = snapshot()
+    if technicals.version() == version and any(r.get("tech_date") == day for r in rows):
+        screen_history.record(day, built, rows, FIELD_BY_ID)
+
+
+def _readable(row, used, day):
+    if not row:
+        return False
+    if row.get("tech_date") != day and any(f in TECH_FIELDS for f in used):
+        return False
+    if row.get("price_date") != day and any(FIELD_BY_ID[f]["group"] == "Valuation" for f in used):
+        return False
+    return True
+
+
+def _classification(tree, used, current, previous, day, prior, matches):
+    if not (_readable(previous, used, prior) and _readable(current, used, day)):
+        return "unverified"
+    before = evaluate(tree, previous)
+    if matches is True and before is not None:
+        return "still" if before else "new"
+    if matches is False and before is True:
+        return "dropped"
+    return "unverified"
+
+
+def _expression(node):
+    kind = node[0]
+    if kind == "field":
+        return FIELD_BY_ID[node[1]]["label"]
+    if kind == "num":
+        return str(node[1]).removesuffix(".0")
+    if kind == "str":
+        return repr(node[1])
+    if kind == "neg":
+        return "-" + _expression(node[1])
+    return f"({_expression(node[2])} {node[1]} {_expression(node[3])})"
+
+
+def _reasons(tree, before, now):
+    """Only follow branches whose truth value changed. Preserve NOT and
+    field-to-field or arithmetic comparisons instead of guessing a cause."""
+    if evaluate(tree, before) == evaluate(tree, now):
+        return []
+    kind = tree[0]
+    if kind in ("and", "or"):
+        return _reasons(tree[1], before, now) + _reasons(tree[2], before, now)
+    if kind == "not":
+        return _reasons(tree[1], before, now)
+    return [{"rule": _expression(tree)[1:-1], "was": evaluate(tree, before),
+             "is": evaluate(tree, now)}]
+
+
+def _change_result(row, previous, status, tree, used):
+    item = {"status": status}
+    if status != "unverified":
+        item["before"] = {f: previous.get(f) for f in used if f != "name"}
+        if status in ("new", "dropped"):
+            item["rules"] = _reasons(tree, previous, row)
+    return item
+
+
+def change_counts(queries):
+    """One projection and one pair of dates for all saved-screen badges."""
+    parsed, fields = [], set()
+    for q in queries:
+        try:
+            tree, used = parse(q)
+            fields.update(used)
+            parsed.append((tree, used))
+        except QueryError:
+            parsed.append(None)
+    history = screen_history.pair(fields)
+    if not history:
+        return {"counts": []}
+    day, prior, _, rows, old = history
+    prev = {r["symbol"]: r for r in old}
+    counts = []
+    for query in parsed:
+        if query is None:
+            counts.append(None)
+            continue
+        tree, used = query
+        counts.append(sum(1 for row in rows if evaluate(tree, row) is True and
+                          _classification(tree, used, row, prev.get(row["symbol"]),
+                                          day, prior, True) == "new"))
+    return {"counts": counts, "day": day, "prior": prior}
+
+
+def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None,
+             comparison=None):
     """Apply a query to rows already built. Raises QueryError."""
     tree, used = parse(q)
     matched, unknown = [], 0
+    if comparison:
+        day, prior, old, view = comparison
+        previous = {r["symbol"]: r for r in old}
+        changes = dict(day=day, prior=prior, view=view, all=0, new=0, still=0,
+                       dropped=0, unverified=0)
+        labels = {}
     for r in rows:
         v = evaluate(tree, r)
-        if v is True:
-            matched.append(r)
-        elif v is None:
+        if v is None:
             unknown += 1
+        if comparison:
+            sym = r["symbol"]
+            label = _classification(tree, used, r, previous.get(sym), day, prior, v)
+            if v is True:
+                changes["all"] += 1
+                changes[label] += 1
+            elif label == "dropped":
+                changes["dropped"] += 1
+            else:
+                continue
+            if (view == "all" and v is not True) or (view != "all" and label != view):
+                continue
+            labels[sym] = label
+        elif v is not True:
+            continue
+        matched.append(r)
 
     sort_id = resolve(sort) if sort else None
     if sort and sort_id is None:
@@ -1103,7 +1222,7 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None)
     offset = max(0, int(offset or 0))
     page = matched[offset:offset + limit]
     keep = ["symbol", "name", "industry", "fy", "quarter", "price_date", "tech_date"] + cols
-    return {
+    result = {
         "query": q,
         "fields_used": used,
         "columns": [FIELD_BY_ID[c] for c in cols],
@@ -1114,16 +1233,39 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None)
     }
 
 
-def run(q, sort=None, order="desc", limit=50, offset=0, columns=None):
+    if comparison:
+        result["changes"] = changes
+        for item, row in zip(result["results"], page):
+            sym = row["symbol"]
+            item["change"] = _change_result(row, previous.get(sym), labels[sym], tree, used)
+    return result
+
+
+def run(q, sort=None, order="desc", limit=50, offset=0, columns=None, changes=""):
     """The endpoint: parse, apply to every company, sort, page."""
     if store is None:
         return {"available": False, "message": "The fundamentals tables are not available."}
-    parse(q)                    # a bad query fails before the snapshot is built
-    rows, built = snapshot()
-    out = run_rows(rows, q, sort, order, limit, offset, columns)
+    _, used = parse(q)          # validate before touching either data source
+    history = None
+    if changes in ("all", "new", "still", "dropped", "unverified"):
+        wanted = set(used + TECH_COLUMNS + DEFAULT_COLUMNS + ["name", "industry", "fy", "quarter"])
+        wanted.update(filter(None, (resolve(k) for k in [sort, *(columns or [])] if k)))
+        try:
+            history = screen_history.pair(wanted)
+        except Exception as exc:
+            print(f"[screener] Comparison unavailable: {exc}", flush=True)
+    if history:
+        day, prior, built, rows, old = history
+        comparison = (day, prior, old, changes)
+    else:
+        rows, built = snapshot()
+        comparison = None
+    out = run_rows(rows, q, sort, order, limit, offset, columns, comparison)
     out.update(available=True, computed_utc=built, notice=NOTICE)
     chart = chart_note(out.get("fields_used") or [])
     if chart:
+        if history:
+            chart.update(as_of=day, scanned=sum(r.get("tech_date") == day for r in rows))
         out["chart"] = chart
     return out
 
