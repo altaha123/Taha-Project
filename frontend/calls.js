@@ -129,9 +129,21 @@
       '<header class="cl-head">' +
         '<p class="cl-kick">Ideas · our record</p>' +
         '<h2>Track record</h2>' +
-        '<p class="cl-lede">Every idea, recorded the day it was generated (the date, the time and the price), ' +
-          'and what it has returned since, with nothing done after.</p>' +
+        '<p class="cl-lede">Follow an idea from publication to exit. Each strategy keeps its own results.</p>' +
       '</header>' +
+      '<section id="cl-forward" hidden aria-label="Forward results">' +
+        '<div class="cl-fwd-head"><h3>Strategy results</h3>' +
+          '<select id="cl-window" aria-label="Published in" class="cl-csv">' +
+            '<option value="30">Last 30 days</option><option value="90">Last 90 days</option>' +
+            '<option value="365">Last year</option><option value="0" selected>All time</option></select>' +
+          '<a class="cl-csv" href="' + esc(API + '/calls/export.csv') + '" download>Full history CSV</a></div>' +
+        '<p class="cl-fwd-copy">Default daily picks · paper entries at the next NSE open. Results update after the close.</p>' +
+        '<div id="cl-groups" aria-live="polite"></div>' +
+        '<details class="cl-rules"><summary>How we count results</summary><p id="cl-rules"></p></details>' +
+        '<details id="cl-alert-record" class="cl-rules"><summary>Live alert results · all time</summary>' +
+          '<p id="cl-alert-results"></p></details>' +
+        '<h3 class="cl-old">Earlier scan history</h3><p class="cl-fwd-copy">These returns follow the price since the scan, even after the idea closed. They are excluded from strategy results.</p>' +
+      '</section>' +
       '<div class="cl-stats" id="cl-stats" aria-live="polite"></div>' +
       '<div class="cl-strip" id="cl-strip" role="group" aria-label="Ideas per day, last two weeks"></div>' +
       '<div class="cl-tools">' +
@@ -178,6 +190,21 @@
     var v = $('view-calls');
     if (!v || S.built) return;
     v.innerHTML = shell();
+    $('cl-window').addEventListener('change', forward);
+    $('cl-alert-record').addEventListener('toggle', function () {
+      var host = $('cl-alert-results');
+      if (!this.open || host.dataset.ready) return;
+      host.textContent = 'Loading the separate alert log…';
+      get('/intraday/stats').then(function (data) {
+        var lanes = data.engines || {};
+        host.textContent = ['classic', 'select', 'swing'].map(function (k) {
+          var a = lanes[k] && lanes[k].overall;
+          return k[0].toUpperCase() + k.slice(1) + ' · ' + (a ? a.trades + ' closed, ' + a.win_rate +
+            '% positive, ' + a.expectancy_R + 'R average' : 'No closed alerts');
+        }).join('  /  ') + '. One R is the initial distance to the stop. These alerts follow their own exit rules.';
+        host.dataset.ready = '1';
+      }).catch(function () { host.textContent = 'The alert log is temporarily unavailable.'; });
+    });
     S.built = true;
     [['cl-hz', 'horizon'], ['cl-st', 'status']].forEach(function (pair) {
       $(pair[0]).addEventListener('click', function (e) {
@@ -366,6 +393,64 @@
     });
   }
 
+  function paperRow(r) {
+    var labels = { pending: 'Awaiting first open data', active: 'Active', unresolved: 'Unresolved',
+      target: 'Target', stop: 'Stop', expiry_gain: 'Expired up', expiry_loss: 'Expired down', expiry_flat: 'Expired flat' };
+    var closed = r.state === 'closed', value = closed ? r.net_pct : r.state === 'active' ? r.move_pct : null;
+    var lines = ['Published ' + r.called.day + ' at ' + r.called.time + ' · rank ' + r.rank +
+      ' · reference ' + inr(r.called_price) + ' on ' + r.asof];
+    if (r.entry_date) {
+      lines.push('Entry ' + inr(r.entry) + ' on ' + r.entry_date + ' · ' +
+        (r.target ? 'stop ' + inr(r.stop) + ' · target ' + inr(r.target) : 'close below ' + inr(r.stop)));
+    } else {
+      lines.push('Stop ' + r.risk + '% below entry' + (r.reward ? ' · target ' + r.reward + '% above entry' : ' at close'));
+    }
+    if (r.reason) lines.push(r.reason + ' on ' + r.blocked_on);
+    if (r.mark_date) {
+      lines.push((closed ? 'Exit ' : 'Last mark ') + inr(r.mark) + ' on ' + r.mark_date +
+        (r.minute ? ' at ' + r.minute + ' IST' : '') + (r.source ? ' · ' + r.source : '') +
+        ' · session ' + r.held + ' of ' + r.sessions);
+      lines.push('Gross ' + pct(r.move_pct) + ' · observed high ' + pct(r.high_pct) +
+        ' · low ' + pct(r.low_pct) + ' · NIFTYBEES ' + pct(r.benchmark_pct));
+    }
+    return '<details class="cl-paper"><summary><b>' + esc(r.symbol) + '</b> · ' +
+      esc(r.called.date) + ' · ' + esc(labels[r.outcome || r.state]) +
+      (finite(value) ? ' <strong class="' + tone(value) + '">' + pct(value) + (closed ? ' net' : ' gross') + '</strong>' : '') +
+      '</summary><p>' + lines.map(esc).join('<br>') + '</p></details>';
+  }
+
+  function forward() {
+    var data = S.data && S.data.forward;
+    $('cl-forward').hidden = !data;
+    if (!data) return;
+    var range = data.windows[$('cl-window').value];
+    if (!range) return;
+    $('cl-rules').textContent = 'The window uses publication dates. An active pick stays open if it leaves the top five. ' +
+      'Technical trades exit at the first stop or target, including opening gaps. A day touching both needs minute evidence. ' +
+      'Fundamental picks exit on a close below the stop. All remaining positions exit at their final session close. ' +
+      'Wins are closed trades above zero after an assumed ' + data.cost + '% round trip. ' +
+      'Pending, active and unresolved ideas stay out of the win rate. Observed ranges exclude trading after an exit ' +
+      'and can understate intraday swings. Gross excess compares with ' + data.benchmark + ' from entry open to exit-day close. ' +
+      'The CSV includes all rows and original plans.';
+    $('cl-groups').innerHTML = range.groups.map(function (g) {
+      var rows = data.rows.filter(function (r) {
+        return r.horizon === g.horizon && r.recipe === g.recipe && r.rules === g.rules && r.called.date >= range.from;
+      });
+      var wins = g.closed ? g.win_pct + '% won · ' + g.wins + '/' + g.closed : 'No closed trades';
+      return '<details class="cl-strategy"><summary><span><b>' + esc(g.label) + '</b><small>' +
+        g.sessions + ' sessions · ' + count(g.calls, 'idea', 'ideas') + '</small></span><span>' +
+        esc(wins) + '<small>' + g.open + ' active · ' + g.pending + ' pending · ' + g.unresolved +
+        ' unresolved</small></span><span><b class="' + tone(g.avg_net) + '">' + pct(g.avg_net) +
+        '</b><small>Avg net</small></span></summary>' +
+        '<p>' + esc(g.recipe) + ' · ' + esc(g.rules) + '<br>' +
+        g.targets + ' targets · ' + g.stops + ' stops · ' + g.expiries + ' expired<br>' +
+        'Average gross ' + pct(g.closed_avg_pct) + ' · median net ' + pct(g.median_net) +
+        ' · average gross excess ' + pct(g.avg_excess) + ' (' + g.benchmark_count + ' matched)</p>' +
+        rows.map(paperRow).join('') + (rows.length < g.calls ? '<p>Older entries are in the full history CSV.</p>' : '') +
+        '</details>';
+    }).join('') || '<p class="cl-fwd-copy">No forward ideas published in this period. Tracking starts with the first complete, current scan.</p>';
+  }
+
   function render() {
     if (!S.built) return;
     var feed = $('cl-feed');
@@ -375,6 +460,7 @@
     }
     var d = S.data;
     if (!d) return;
+    forward();
     $('cl-stats').innerHTML = stats(d);
     horizonButtons(d);
     /* The share card posts these same figures, so its text is filled from

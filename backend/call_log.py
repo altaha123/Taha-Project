@@ -194,6 +194,32 @@ CREATE TABLE IF NOT EXISTS list_recipes (
   since    TEXT NOT NULL,
   PRIMARY KEY (horizon, recipe)
 );
+
+-- Forward publications are separate from the scan-price history. Only the
+-- associated evaluation changes when a new exchange file becomes available.
+CREATE TABLE IF NOT EXISTS idea_runs (
+  horizon TEXT, scan TEXT, recipe TEXT, published TEXT,
+  PRIMARY KEY(horizon, scan)
+);
+CREATE TABLE IF NOT EXISTS idea_plans (
+  id INTEGER PRIMARY KEY, horizon TEXT NOT NULL, symbol TEXT NOT NULL,
+  recipe TEXT NOT NULL, rules TEXT NOT NULL, published TEXT NOT NULL,
+  scan TEXT NOT NULL, asof TEXT NOT NULL, rank INTEGER NOT NULL,
+  sessions INTEGER NOT NULL, risk REAL NOT NULL, reward REAL, snapshot TEXT NOT NULL,
+  UNIQUE(horizon, scan, symbol)
+);
+CREATE INDEX IF NOT EXISTS ix_idea_symbol ON idea_plans(horizon, symbol, recipe);
+CREATE TABLE IF NOT EXISTS idea_marks (
+  plan_id INTEGER PRIMARY KEY, state TEXT NOT NULL, result TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS idea_prices (
+  day TEXT, symbol TEXT, o REAL, h REAL, l REAL, c REAL, isin TEXT,
+  PRIMARY KEY(day, symbol)
+);
+CREATE TABLE IF NOT EXISTS idea_attempts (day TEXT PRIMARY KEY, tried TEXT);
+CREATE TABLE IF NOT EXISTS recovered_closes (
+  call_id INTEGER PRIMARY KEY, day TEXT NOT NULL, price REAL NOT NULL
+);
 """
 
 _write_lock = threading.Lock()
@@ -623,7 +649,7 @@ def _by_day(rows, now, days=14):
 
 def listing(horizon: str = "", status: str = "", symbol: str = "", limit: int = 300,
             prices: dict | None = None, now: dt.datetime | None = None,
-            index=None, index_name: str = "", since: str = "") -> dict:
+            index=None, index_name: str = "", since: str = "", export=False) -> dict:
     """
     Ideas newest first, each with its timeline, plus a summary of all of them.
 
@@ -652,7 +678,7 @@ def listing(horizon: str = "", status: str = "", symbol: str = "", limit: int = 
     rows = [_shape(c, prices, events.get(c["id"], []), now, series) for c in calls]
     last = conn.execute("SELECT scan, at FROM recorded_scans ORDER BY at DESC LIMIT 1").fetchone()
     return {
-        "rows": rows[:max(1, min(int(limit or 300), 1000))],
+        "rows": rows if export else rows[:max(1, min(int(limit or 300), 1000))],
         "total": len(rows),
         "summary": _summary(rows, now),
         "by_day": _by_day(rows, now),
@@ -727,17 +753,30 @@ def retire(horizons, scanned_at: str, prices: dict | None = None, note: str = ""
 
 
 def export_csv(prices: dict | None = None, index=None) -> str:
-    data = listing(limit=1000, prices=prices, index=index)["rows"]
+    import idea_outcomes
+
+    data = listing(prices=prices, index=index, export=True)["rows"]
+    recovered = dict(_connect().execute("SELECT call_id, day FROM recovered_closes"))
     cols = ["called_date", "called_weekday", "called_time", "symbol", "name", "horizon",
             "setup", "called_stance", "called_price", "since_price", "since_pct",
             "since_basis", "since_days", "index_pct", "vs_index_pct",
             "stance", "entry", "stop", "target",
-            "status", "outcome", "closed_date", "price_now", "move_pct", "days", "scans_seen"]
+            "status", "outcome", "closed_date", "price_now", "move_pct", "days", "scans_seen",
+            "record", "id", "recipe", "rules", "published", "scan", "asof", "rank", "sessions",
+            "risk", "reward", "state", "entry_date", "held", "mark_date", "minute", "source",
+            "high_pct", "low_pct", "net_pct", "benchmark_pct", "excess_pct", "reason",
+            "blocked_on", "recovered_close_day", "snapshot"]
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore")
     w.writeheader()
+    for r in idea_outcomes.records(full=True):
+        closed = r["state"] == "closed"
+        w.writerow({**r, "record": "forward", "called_date": r["called"]["date"],
+                    "called_weekday": r["called"]["weekday"], "called_time": r["called"]["time"],
+                    "status": "closed" if closed else "open", "price_now": r.get("mark"),
+                    "closed_date": r.get("mark_date") if closed else None})
     for r in data:
-        w.writerow({**r,
+        w.writerow({**r, "record": "legacy", "recovered_close_day": recovered.get(r["id"]),
                     "called_date": (r["called"] or {}).get("date"),
                     "called_weekday": (r["called"] or {}).get("weekday"),
                     "called_time": (r["called"] or {}).get("time"),
