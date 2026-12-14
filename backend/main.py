@@ -1414,6 +1414,13 @@ def scan_status():
 HORIZONS = ideas_engine.HORIZONS
 
 
+def _idea_names(data, *keys):
+    """Add display names to response rows, preserving the keys used for prices and links."""
+    if not isinstance(data, dict):
+        return data
+    return {**data, **{k: scanner.named_ideas(data[k]) for k in keys if isinstance(data.get(k), list)}}
+
+
 @app.get("/ideas")
 def ideas(horizon: str = "short", limit: int = 5,
           min_tier: str = "moderate", include_thin: bool = False,
@@ -1448,6 +1455,7 @@ def ideas(horizon: str = "short", limit: int = 5,
                                      min_conviction=min_conviction,
                                      tape=use_tape,
                                      live_alerts=live)
+        result = _idea_names(result, "rows", "watch")
         log_as = result.get("list") or horizon
         if p.get("scanned_at_ist") and log_as in getattr(call_log, "PICK_HORIZONS", ()):
             result["live"] = None
@@ -1701,7 +1709,7 @@ def _log_scan_calls(p):
                 try:
                     if recorded(h):
                         continue
-                    sel = ideas_engine.select(p, horizon=h, limit=5, tape=True)
+                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=5, tape=True), "rows")
                     if forward:
                         if sel.get("recipe") == _forward_recipe(h):
                             idea_outcomes.publish(h, sel["recipe"], to_native(sel.get("rows") or []), p)
@@ -1730,7 +1738,8 @@ def calls(horizon: str = "", status: str = "", symbol: str = "", limit: int = 30
         out = call_log.listing(horizon=horizon, status=status, symbol=symbol,
                                limit=limit, prices=_scan_prices(p),
                                index=_index_closes(), index_name=tracker.BENCHMARK)
-        out["forward"] = idea_outcomes.report(horizon, symbol, status, limit=limit)
+        out = _idea_names(out, "rows")
+        out["forward"] = _idea_names(idea_outcomes.report(horizon, symbol, status, limit=limit), "rows")
     except Exception as e:
         raise HTTPException(503, f"The track record could not be read: {str(e)[:120]}")
     out["latest_scan"] = (p or {}).get("scanned_at")
@@ -1838,6 +1847,7 @@ def ideas_confluence(limit: int = 8):
         except Exception:
             live = []
         out = ideas_engine.confluence(p, live_alerts=live, limit=max(1, min(int(limit), 20)))
+        out = _idea_names(out, "rows")
         return to_native({**out, "disclaimer": DISCLAIMER})
     except Exception as e:
         return to_native({"available": False, "rows": [], "pulse": None,
@@ -7868,7 +7878,7 @@ def intraday_stop(key: str = ""):
 
 @app.get("/intraday/status")
 def intraday_status():
-    return intraday.status()
+    return _idea_names(intraday.status(), "alerts_today", "open_swing")
 
 
 @app.post("/intraday/scan")
@@ -7927,7 +7937,7 @@ def breakouts_status():
     rules, and whether Telegram is reachable. Public: it holds nothing the
     pick lists do not already show.
     """
-    return to_native(breakouts.status())
+    return to_native(_idea_names(breakouts.status(), "near", "waiting"))
 
 
 # ---------------------------------------------------------------------------

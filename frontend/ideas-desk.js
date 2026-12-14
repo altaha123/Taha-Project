@@ -573,6 +573,7 @@
         var q = S.quotes[sym] || null;
         var price = q && finite(q.ltp) ? q.ltp : r.price;
         var chg = q && finite(q.change_pct) ? q.change_pct : null;
+        var label = window.AltahaStockLabel(r, q);
         var tags = (r.lists || []).slice(0, 3).map(function (l) {
           return '<span class="idk-spot-tag' + (l.pillar === 'fundamentals' ? ' is-fund' : '') + '">' +
             esc(l.label) + ' <i>#' + l.rank + '</i></span>';
@@ -588,9 +589,9 @@
           : '';
         return '<a class="idk-spot-card" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
           '<div class="idk-spot-top">' +
-            '<span class="idk-spot-id"><span class="idk-spot-sym">' + esc(r.symbol) + '</span>' +
+            '<span class="idk-spot-id"><span class="idk-spot-sym">' + esc(label.title) + '</span>' +
               (owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') +
-              '<span class="idk-spot-name">' + esc(r.name || r.symbol) + '</span></span>' +
+              (label.subtitle ? '<span class="idk-spot-name">' + esc(label.subtitle) + '</span>' : '') + '</span>' +
             '<span class="idk-spot-px"><b>' + px(price) + '</b>' +
               (chg !== null ? '<small class="' + tone(chg) + '">' + arrowed(chg) + '</small>' : '') + '</span>' +
           '</div>' +
@@ -944,6 +945,7 @@
   function rowHTML(r, i, owned) {
     var sym = String(r.symbol || '').toUpperCase();
     var q = S.quotes[sym] || null;
+    var label = window.AltahaStockLabel(r, q);
     var plan = r.plan || {}, held = plan.style === 'hold';
     var price = q && finite(q.ltp) ? q.ltp : r.price;
     var chg = q && finite(q.change_pct) ? q.change_pct : null;
@@ -975,9 +977,9 @@
         '<a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
           '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
           '<span class="idk-row-id">' +
-            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' + livePill + callAgeHTML(r) +
+            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(label.title) + '</span>' + livePill + callAgeHTML(r) +
               (owned && owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') + '</span>' +
-            '<span class="idk-row-name">' + esc(r.name || r.symbol) + '</span>' +
+            (label.subtitle ? '<span class="idk-row-name">' + esc(label.subtitle) + '</span>' : '') +
           '</span>' +
           '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
             (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
@@ -1018,7 +1020,7 @@
       bits.push(l.closed_up + '/' + l.closed + ' closed up' + (finite(l.closed_avg_pct) ? ' (' + signed(l.closed_avg_pct) + ' avg)' : ''));
     }
     if (l.best_open && l.best_open.symbol && finite(l.best_open.move_pct)) {
-      bits.push('top active: ' + l.best_open.symbol + ' ' + signed(l.best_open.move_pct));
+      bits.push('top active: ' + window.AltahaStockLabel(l.best_open).title + ' ' + signed(l.best_open.move_pct));
     }
     if (!bits.length) return '';
     return '<p class="idk-live-strip"><span class="idk-live-tag">Live record</span>' +
@@ -1035,7 +1037,7 @@
       '<span class="idk-note">' + plural(rows.length, 'tight base', 'tight bases') + ' within 3% of breaking out</span></div>' +
       '<div class="idk-watch-grid">' + rows.slice(0, 6).map(function (w) {
         return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
-          '<span class="idk-watch-top"><b>' + esc(w.symbol) + '</b>' +
+          '<span class="idk-watch-top"><b>' + esc(window.AltahaStockLabel(w).title) + '</b>' +
             (finite(w.to_top_pct) ? '<span class="idk-watch-away">' + Number(w.to_top_pct).toFixed(1) + '% away</span>' : '') + '</span>' +
           '<span class="idk-watch-sub">' + (w.pattern ? esc(w.pattern) + ' · ' : '') + 'Top ' + px(w.top) +
             (finite(w.width_pct) ? ' · ' + Number(w.width_pct).toFixed(0) + '% box' : '') + '</span>' +
@@ -1167,7 +1169,7 @@
     var stStyle = typeof idx === 'number' ? ' style="--i:' + Math.min(idx, 6) + '"' : '';
     return '<article class="idk-call' + (sel || swg ? ' is-select' : '') + (L.isStopped(a) ? ' is-stopped' : '') + '"' + stStyle + '>' +
       '<header class="idk-call-h">' +
-        '<a class="idk-call-sym" href="stock.html?ticker=' + encodeURIComponent(a.symbol) + '">' + esc(a.symbol) + '</a>' +
+        '<a class="idk-call-sym" href="stock.html?ticker=' + encodeURIComponent(a.symbol) + '">' + esc(window.AltahaStockLabel(a).title) + '</a>' +
         '<span class="idk-side ' + (sell ? 'is-sell' : 'is-buy') + '">' + (sell ? 'SELL' : 'BUY') + '</span>' +
         laneTag +
         badge(st) +
@@ -1272,7 +1274,7 @@
         '<div class="idk-watch-grid">' + waiting.slice(0, 6).map(function (w) {
           var dn = w.dir === 'DOWN';
           return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
-            '<span class="idk-watch-top"><b>' + esc(w.symbol) + '</b>' +
+            '<span class="idk-watch-top"><b>' + esc(window.AltahaStockLabel(w).title) + '</b>' +
               '<span class="idk-watch-away ' + (dn ? 'dn' : 'up') + '">' + (dn ? '▼ ' : '▲ ') + px(w.price) + '</span></span>' +
             '<span class="idk-watch-sub">' + esc(w.setup || 'Level') + ' ' + px(w.level) + '</span>' +
             (w.why ? '<span class="idk-watch-cat">' + esc(w.why) + '</span>' : '') +
@@ -1287,7 +1289,7 @@
         '<div class="idk-watch-grid">' + near.slice(0, 6).map(function (w) {
           var dn = w.dir === 'DOWN';
           return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
-            '<span class="idk-watch-top"><b>' + esc(w.symbol) + '</b>' +
+            '<span class="idk-watch-top"><b>' + esc(window.AltahaStockLabel(w).title) + '</b>' +
               (finite(w.away_pct) ? '<span class="idk-watch-away">' + Number(w.away_pct).toFixed(1) + '% away</span>' : '') + '</span>' +
             '<span class="idk-watch-sub">' + (dn ? '▼ ' : '▲ ') + esc(w.label || w.kind || 'Level') + ' ' + px(w.level) + '</span>' +
           '</a>';
