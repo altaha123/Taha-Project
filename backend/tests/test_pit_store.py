@@ -101,3 +101,21 @@ def test_unknown_symbol_returns_an_empty_series(monkeypatch, tmp_path):
     ps = _fresh(monkeypatch, tmp_path, data_dir=disk)
     ps.init_db()
     assert ps.score_history("NOSUCH")["rows"] == []
+
+
+def test_previous_score_uses_real_dates_and_matching_audits(monkeypatch, tmp_path):
+    ps = _fresh(monkeypatch, tmp_path, data_dir=tmp_path)
+    ps.init_db()
+    current = {"as_of": "2026-10-31", "methodology_version": "v4", "business_model": "general"}
+    for day, overrides in [("2026-10-01", {"business_model": "lender"}),
+                           ("2026-10-02", {"methodology_version": "v3"}),
+                           ("2026-10-31", {}), ("2026-09-01", {})]:
+        ps.snapshot("ACME", {"v4_audit": dict(current, as_of=day, **overrides)}, as_of=day)
+    assert ps.previous_score("ACME", current) is None
+    prior = {"final_score": 58.3, "confidence": 0.7, "contribution": [{"pillar": "quality"}]}
+    for day in ["2026-10-03", "2026-10-25"]:
+        ps.snapshot("ACME", {"v4_audit": dict(current, as_of=day, position=prior,
+                                               factor_ledger=["not needed"])}, as_of=day)
+    assert ps.previous_score("ACME", current) == {"as_of": "2026-10-03", "position": prior}
+    ps.snapshot("ACME", {"overview_ratios": {"de": 0.0, "pe": None}}, as_of="2026-10-03")
+    assert ps.previous_score("ACME", current)["ratios"] == {"de": 0.0}

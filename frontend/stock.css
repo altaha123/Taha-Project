@@ -9,7 +9,7 @@
    and it now has a URL of its own.
 
    THE ORDER OF THE PAGE
-   A name, a price and a score; then one bar of eight sections directly under
+   The name and price, then one bar of nine sections directly under
    them. The first section is an overview built of cards, each of which opens
    the section behind it. Before this the page ran name, score, a strip of ten
    lens badges, nine figures and a paragraph before it reached its own menu,
@@ -260,32 +260,23 @@ html[data-theme="dark"] .lg img{ background:var(--text-primary) }
 }
 
 /* ── Overview ────────────────────────────────────────────────────────────
-   Two columns of cards on a wide screen: the company and its year on the
-   left, its figures, score and news on the right. The first row is what the
-   company does beside what it is worth. On a narrow screen the columns
-   dissolve and the cards take an order of their own: the company, its
-   figures, the score, the price, the news. */
-
+   The business and ratios span the page, then score and price share a row. */
 .ov{
-  display:grid; grid-template-columns:minmax(0,1.62fr) minmax(0,1fr);
-  gap:var(--sp-6); padding-top:var(--sp-8); align-items:start;
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.34fr);
+  gap:var(--sp-5); padding-top:var(--sp-6);
 }
-.ov-main, .ov-rail{ display:grid; gap:var(--sp-6); min-width:0 }
+.ov > *{ min-width:0; grid-column:1 / -1 }
 .ov .card{ animation:rise 560ms var(--ease-out) both }
-.ov-main > .card:nth-child(2){ animation-delay:80ms }
-.ov-main > .card:nth-child(3){ animation-delay:160ms }
-.ov-rail > :nth-child(1){ animation-delay:120ms }
-.ov-rail > :nth-child(2){ animation-delay:200ms }
-/* In the rail the figures are two to a row: four would leave a market value
-   no room to be read. */
-.ov-rail .kgrid, .ov-rail .kgrid[data-n]{ grid-template-columns:repeat(2,minmax(0,1fr)) }
-@media (max-width:1080px){
+.ov > [hidden], .stk-head-acts:has(.stk-battle-btn[hidden]){ display:none }
+@media (min-width:901px){
+  .ov:has(#ov-price:not([hidden])) #ov-score{ grid-column:1 }
+  .ov:has(#ov-score:not([hidden])) #ov-price{ grid-column:2 }
+}
+@media (max-width:900px){
   .ov{ grid-template-columns:minmax(0,1fr) }
-  .ov-main, .ov-rail{ display:contents }
-  .stk-brief{ order:1 } .stk-key{ order:2 } #ov-forensic{ order:3 } #ov-score{ order:4 }
-  .ov-price{ order:5 } #ov-latest{ order:6 }
-  .ov-rail .kgrid{ grid-template-columns:repeat(4,minmax(0,1fr)) }
-  .ov-rail .kgrid[data-n="6"], .ov-rail .kgrid[data-n="5"], .ov-rail .kgrid[data-n="3"]{ grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #ov-changes{ order:1 }
+  #ov-price{ order:2 }
+  #ov-val, #ov-forensic, #ov-tm, #ov-latest{ order:3 }
 }
 
 /* ── Key figures ─────────────────────────────────────────────────────────
@@ -346,10 +337,10 @@ html[data-theme="dark"] .lg img{ background:var(--text-primary) }
 @keyframes slideAt{ from{ left:0 } }
 
 @media (max-width:760px){
-  .kgrid, .kgrid[data-n], .ov-rail .kgrid, .ov-rail .kgrid[data-n]{ grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .kgrid, .kgrid[data-n]{ grid-template-columns:repeat(2,minmax(0,1fr)) }
   .ktile{ padding:var(--sp-3) }
 }
-@media (max-width:340px){ .kgrid, .kgrid[data-n], .ov-rail .kgrid, .ov-rail .kgrid[data-n]{ grid-template-columns:1fr } }
+@media (max-width:340px){ .kgrid, .kgrid[data-n]{ grid-template-columns:1fr } }
 
 /* ── Overview: the year's price ──────────────────────────────────────────── */
 
@@ -2671,3 +2662,74 @@ html[data-motion="off"] .val-more summary i{ animation:none !important; transiti
 }
 html[data-motion="off"] .tm-fill,
 html[data-motion="off"] .stk-battle-btn{ transition:none !important }
+
+/* Stock Overview. Keep the short explanation and all the existing product
+   illustrations before any figures. */
+.ov .card-h h2{ font:500 var(--fs-h2)/var(--lh-h2) var(--font-display) }
+@media(min-width:960px){
+  .ov .bs-steps{ grid-template-columns:1.25fr 1fr 1.15fr; gap:var(--sp-5) }
+  .ov .bs-steps-side{ display:contents }
+  .ov .bs-steps-side .bs-step{ background:none; border:0; border-left:1px solid var(--border); border-radius:0; padding:0 0 0 var(--sp-5) }
+  .ov .bs-products[data-n]{ grid-template-columns:1fr; gap:var(--sp-2) }
+  .ov .bs-prod{ padding:var(--sp-2) }
+  .ov .bs-step:only-child, .ov .bs-steps-side:only-child .bs-step{ grid-column:1/-1 }
+  .ov .brief-body{ max-width:none }
+}
+.ktile{ text-align:left; cursor:pointer; font:inherit; color:inherit; border:0; border-radius:0; display:flex; flex-direction:column; align-items:stretch }
+.ktile:hover, .ktile[aria-expanded=true]{ background:var(--highlight-subtle) }
+.ktile:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:-3px }
+.ktile .k{ text-decoration:underline dotted; text-underline-offset:4px }
+.ktile .kmeter .track, .ktile .kmeter .cap{ display:block }
+.k-med{ font-size:var(--fs-small); color:var(--text-secondary); margin-top:var(--sp-1) }
+.ratio-note, .move-note, .perf-dates{ color:var(--text-secondary); font-size:var(--fs-small); line-height:var(--lh-body); margin:var(--sp-3) 0 0 }
+.ratio-note{ padding:var(--sp-3); border-radius:var(--r-control); background:var(--surface-raised) }
+@media(min-width:1120px){
+  .kgrid[data-n="8"]{ grid-template-columns:repeat(8,minmax(0,1fr)) }
+  .kgrid[data-n="6"]{ grid-template-columns:repeat(6,minmax(0,1fr)) }
+  .ktile{ padding:var(--sp-3) }
+  .kgrid[data-n="8"] .ktile:first-child .v{ font-size:var(--fs-h3) }
+  .ktile .k{ min-height:2.6em }
+}
+#ov-score{
+  --surface:var(--accent); --text-primary:var(--on-accent);
+  --text-secondary:color-mix(in srgb,var(--on-accent) 85%,var(--accent));
+  --text-muted:var(--text-secondary); --border:color-mix(in srgb,var(--on-accent) 25%,var(--accent));
+  --highlight-text:var(--on-accent); --highlight:var(--on-accent);
+  background:var(--surface); color:var(--text-primary);
+}
+html[data-theme="dark"] #ov-score{ --surface:var(--surface-raised); --text-primary:inherit; --text-secondary:inherit; --text-muted:inherit; --border:inherit; --highlight:var(--chart-4); --highlight-text:var(--chart-4); color:inherit }
+#ov-score .card-go, #ov-score a{ color:var(--text-primary) }
+#ov-score .stk-scorechip{ width:100%; border:none; border-radius:var(--r-control); padding:0; margin:var(--sp-3) 0; gap:var(--sp-4) }
+#ov-score .stk-scorechip-ring{ width:100px; height:100px }
+#ov-score .stk-scorechip-ring .a, #ov-score .ovs-b .fill{ stroke:var(--chart-3); background:var(--chart-3) }
+#ov-score .stk-scorechip-n{ font:500 var(--fs-display)/var(--lh-none) var(--font-display) }
+#ov-score .stk-scorechip-t b{ font:500 var(--fs-h2)/var(--lh-h2) var(--font-display) }
+#ov-score .stk-scorechip-go{ margin-left:auto }
+#ov-score .ovs-d i{ color:var(--text-secondary) }
+#ov-period select{ font:500 var(--fs-small) var(--font-sans); max-width:100%; padding:var(--sp-2); border:1px solid var(--border); border-radius:var(--r-control); color:var(--text-primary); background:var(--surface); cursor:pointer }
+#ov-context{ display:grid; gap:var(--sp-2); font-size:var(--fs-small); color:var(--text-secondary); margin-bottom:var(--sp-4) }
+#ov-context a{ font-weight:600; text-underline-offset:4px }
+#ov-score .ovs-r{ grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto }
+#ov-price{ display:flex; flex-direction:column }
+#ov-price[hidden]{ display:none }
+.perf-head, #perf-range, #perf-legend{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2) }
+.perf-head{ justify-content:space-between; margin-bottom:var(--sp-4) }
+#perf-range button{ background:none; font:600 var(--fs-small) var(--font-sans); border-radius:var(--r-control); color:var(--text-secondary); cursor:pointer; padding:var(--sp-2); border:0 }
+#perf-range button[aria-pressed=true]{ color:var(--text-primary); background:var(--highlight-subtle) }
+#perf-legend{ font-size:var(--fs-small); font-weight:600 }
+#perf-legend span:before{ content:""; display:inline-block; width:16px; border-top:2px solid var(--series); margin-right:5px; vertical-align:middle }
+#perf-legend span+span:before{ border-top-style:dashed }
+#ov-spark{ flex:1 0 150px; background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/100% 25% }
+#ov-spark svg{ position:absolute; inset:0 }
+#ov-changes{ scroll-margin-top:160px }
+.move-total{ font:500 var(--fs-h2)/var(--lh-h2) var(--font-display) }
+.move-grid{ display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:var(--sp-3) }
+.move-grid details{ background:var(--surface-raised); padding:var(--sp-4); border-radius:var(--r-control); margin-top:var(--sp-3) }
+.move-grid summary{ cursor:pointer }
+.move-grid summary span{ float:right; font-weight:600 }
+.move-grid small,.move-grid details div{ display:block; margin-top:var(--sp-2); color:var(--text-secondary); font-size:var(--fs-small) }
+.move-grid .up{ color:var(--gain) }
+.move-grid .dn{ color:var(--loss) }
+.move-grid summary:after{ display:block; content:"Show evidence +"; color:var(--highlight-text); margin-top:var(--sp-2); font-size:var(--fs-small) }
+.move-grid details[open] summary:after{ content:"Hide evidence −" }
+#ov-tm{ margin-top:0 }

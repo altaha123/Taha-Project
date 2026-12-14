@@ -2,10 +2,8 @@
    Run from the repository root: node frontend/tests/stock-about-browser.cjs
 
    What this is guarding:
-     · THE COMPANY COMES FIRST, WITH ITS FIGURES BESIDE IT. "What this company
-       does" is the first card, Key figures starts on the same line to its
-       right, and neither column ends far short of the other. The card used
-       to sit under the figures and the chart with an empty column beside it.
+     · The company description leads, followed by the ratios, then the
+       interactive score and performance chart.
      · THE BUSINESS IS THREE NUMBERED STEPS: what it sells, who buys from it,
        how it makes money, in that order.
      · A WORD A READER MAY NOT KNOW OPENS A PICTURE: on hover, on keyboard
@@ -75,11 +73,22 @@ async function open(browser, port, opts) {
     switch (u.pathname) {
       case '/analyze': {
         const a = JSON.parse(JSON.stringify(fx.analyze));
+        if (opts.history) {
+          const previous = JSON.parse(JSON.stringify(a.altaha_score_v4.position));
+          previous.confidence *= 0.5;
+          previous.final_score = 50 + (previous.final_score - 50) * 0.5;
+          a.previous_score = {as_of: '2026-10-19', position: previous, ratios: {pe: 10.8}};
+          a.peers.pe.median = 13.7;
+        }
         a.profile = Object.assign({}, a.profile || {}, profile);
         if (opts.story !== null) a.business_story = opts.story || story;
         return route.fulfill({ json: a });
       }
-      case '/chart': return route.fulfill({ json: { currency: 'INR', day_change_pct: 0.84, candles: year } });
+      case '/chart': {
+        const ticker = u.searchParams.get('ticker');
+        const candles = ticker === '^NSEI' ? year.map(r => [r[0], 0, 0, 0, 18000]) : year;
+        return route.fulfill({ json: { ticker, currency: 'INR', day_change_pct: 0.84, candles } });
+      }
       case '/stock/news': return route.fulfill({ json: fx.news });
       case '/stock/filings': return route.fulfill({ json: Object.assign({}, fx.filings, { rows: fx.filings.rows.slice(0, 3), count: 3 }) });
     }
@@ -104,24 +113,40 @@ async function onScreen(page) {
   const port = server.address().port;
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
-    /* ── 1. The company first, its figures beside it ─────────────────────── */
+    // A comparable scan supports one horizon only. Never reuse it on the others.
+    {
+      const { context, page, errors } = await open(browser, port, { history: true });
+      await page.locator('#ov-changes').waitFor();
+      await page.locator('#ov-changes summary').first().click();
+      assert.match(await page.locator('#ov-changes details[open]').innerText(), /confidence/);
+      await page.locator('#ov-period select').selectOption('invest');
+      assert.equal(await page.locator('#ov-changes').isVisible(), false);
+      assert.equal(await page.locator('#hz [data-hz="invest"]').getAttribute('aria-pressed'), 'true');
+      await page.locator('#kgrid .ktile').nth(1).click();
+      assert.match(await page.locator('#ratio-note').innerText(), /10.8×/);
+      assert.match(await page.locator('#kgrid').innerText(), /13.7×/);
+      await page.locator('#perf-legend span').nth(1).waitFor();
+      await page.locator('#perf-range button').first().click();
+      assert.match(await page.locator('#perf-legend').innerText(), /Nifty 50 0%/);
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
+
+    /* ── 1. The company first, its figures below it ─────────────────────── */
     {
       const { context, page, errors } = await open(browser, port);
-      const first = sel => page.locator(sel).evaluateAll(els => els.filter(e => !e.hidden).map(e => e.id || e.className));
-      assert.equal((await first('.ov-main > *'))[0], 'brief', 'the company is not the first card');
-      assert.match((await first('.ov-rail > *'))[0], /stk-key/, 'the figures are not at the top of the rail');
-      // The cards rise into place one after another; measure once they have.
-      await page.waitForTimeout(900);
-      const about = await page.locator('#brief').boundingBox(), key = await page.locator('.stk-key').boundingBox();
-      assert.ok(Math.abs(about.y - key.y) <= 2, 'the company and its figures do not start on one line');
-      assert.ok(about.x + about.width < key.x, 'the figures are not beside the company');
-      // Neither column ends far short of the other: that was the empty gap.
       await page.locator('#ov-spark svg').waitFor();
-      const h = await page.evaluate(() => [document.querySelector('.ov-main').offsetHeight, document.querySelector('.ov-rail').offsetHeight]);
-      assert.ok(Math.abs(h[0] - h[1]) < 420, 'one column ends far short of the other: ' + h);
-      // In the rail the figures are two to a row.
-      const xs = await page.locator('#kgrid .ktile').evaluateAll(t => [...new Set(t.map(e => Math.round(e.getBoundingClientRect().x)))]);
-      assert.equal(xs.length, 2);
+      await page.waitForTimeout(900);
+      const bounds = sel => page.locator(sel).boundingBox();
+      const about = await bounds('#brief'), key = await bounds('.stk-key');
+      const score = await bounds('#ov-score'), price = await bounds('#ov-price');
+      assert.ok(about.y + about.height <= key.y, 'ratios must follow the business');
+      assert.ok(key.y + key.height <= score.y, 'score must follow ratios');
+      assert.ok(Math.abs(score.y - price.y) < 2 && score.x < price.x, 'desktop score and price should share a row');
+      await page.locator('#kgrid .ktile').nth(2).click();
+      assert.match(await page.locator('#ratio-note').innerText(), /book value per share/);
+      await page.locator('#kgrid .ktile').nth(2).click();
+      assert.match(await page.locator('#ratio-note').innerText(), /Select a figure/);
 
       // Three numbered steps, in order.
       assert.deepEqual(await page.locator('.bs-step h3').allInnerTexts().then(a => a.map(t => t.replace(/\s+/g, ' ').trim().toUpperCase())),
@@ -258,7 +283,7 @@ async function onScreen(page) {
       await context.close();
     }
 
-    console.log('stock About: the company is first with its figures beside it; words and products open a picture by hover, key and tap');
+    console.log('stock About: the company is first with its figures below it; words and products open a picture by hover, key and tap');
   } finally {
     await browser.close(); server.close();
   }

@@ -55,6 +55,7 @@ def test_a_higher_is_better_figure_counts_the_peers_it_beats(main_mod):
     assert out["roce"]["percentile"] == round(100 * 10 / 12)
     assert out["roce"]["phrase"].startswith("higher than")
     assert out["roce"]["peers"] == 12
+    assert out["roce"]["median"] == 11.5
     assert out["roce"]["group"] == "Specialty Chemicals peers"
 
 
@@ -130,9 +131,17 @@ def test_unusable_peer_values_are_dropped_not_counted(main_mod):
     _install(main_mod, rows)
     out = main_mod._peer_context("TEST.NS", "Specialty Chemicals", {"roce": 14.8})
     assert out["roce"]["peers"] == 12
+    assert out["roce"]["median"] == 6.5
 
 
 def test_a_missing_figure_on_this_stock_is_simply_absent(main_mod):
     _install(main_mod, _universe([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "roce"))
     out = main_mod._peer_context("TEST.NS", "Specialty Chemicals", {"roce": None, "pe": None})
     assert out == {}
+
+
+def test_book_multiple_has_its_own_peer_median(main_mod):
+    _install(main_mod, _universe(list(range(1, 13)), "price_to_book"))
+    result = main_mod._peer_context("TEST.NS", "Specialty Chemicals", {"price_to_book": 3})
+    assert result["price_to_book"]["median"] == 6.5
+    assert result["price_to_book"]["peers"] == 12

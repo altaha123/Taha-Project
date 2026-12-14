@@ -830,8 +830,7 @@
       ? cov.present + ' of ' + cov.total + ' measured' : '';
   }
 
-  /* The score, under the name. It is the one number this site exists to
-     give. The chip states it, says where it ranks, and opens its section;
+  /* The score follows the key figures. The chip shows the rank and opens the full breakdown;
      nothing is worked out here. A stock without a score shows no chip. */
   function paintScoreChip(d, score, band) {
     var chip = $('stk-scorechip');
@@ -862,12 +861,106 @@
     });
   }
 
-  /* The score's card on the Overview: the pillars at a glance and the single
-     strongest and weakest factor. The number itself is in the chip above, and
-     the same number printed twice on one screen reads as two numbers. */
+  // The engine pulls the weighted mean toward 50. Subtracting 50 from
+  // each pillar first gives additive contributions even if coverage shifts.
+  function scoreParts(audit) {
+    if (!audit || !Number.isFinite(audit.final_score) || !Number.isFinite(audit.confidence) ||
+        !Array.isArray(audit.contribution) || !audit.contribution.length) return null;
+    var result = new Map(), total = 50;
+    for (var row of audit.contribution) {
+      if (!row || !Number.isFinite(row.pillar_score) || !Number.isFinite(row.weight) ||
+          !row.pillar || result.has(row.pillar)) return null;
+      var impact = (row.pillar_score - 50) * row.weight * audit.confidence;
+      result.set(row.pillar, { rank: row.pillar_score, weight: row.weight, impact: impact });
+      total += impact;
+    }
+    return Math.abs(total - audit.final_score) < 0.01 ? result : null;
+  }
+
+  function scoreMoves(old, current) {
+    var before = scoreParts(old), after = scoreParts(current);
+    if (!before || !after) return [];
+    var keys = new Set([...before.keys(), ...after.keys()]);
+    return Array.from(keys, function (key) {
+      var a = before.get(key), b = after.get(key);
+      return { name: pillarName(key), a: a, b: b, delta: (b ? b.impact : 0) - (a ? a.impact : 0) };
+    }).sort(function (a, b) { return Math.abs(b.delta) - Math.abs(a.delta); });
+  }
+
+  function signedPoints(n) {
+    return (n >= 0.05 ? '+' : '') + (Math.abs(n) < 0.05 ? '0.0' : n.toFixed(1)) + ' pts';
+  }
+
+  function paintChanges(d, score) {
+    var panel = $('ov-changes'), prior = d.previous_score, v4 = d.altaha_score_v4 || {};
+    var prev = prior && prior[HZ], now = v4[HZ];
+    panel.hidden = true;
+    if (!prev || !now || score == null || Math.abs(now.final_score - score) > 0.01 ||
+        !niceDate(prior.as_of) || !niceDate(v4.as_of) || prior.as_of >= v4.as_of) return '';
+    var moves = scoreMoves(prev, now);
+    if (!moves.length) return '';
+    // Show the change in the displayed scores. Keep full precision for attribution.
+    var delta = Number(now.final_score.toFixed(1)) - Number(prev.final_score.toFixed(1));
+    var dates = niceDate(prior.as_of) + ' – ' + niceDate(v4.as_of);
+    $('changes-dates').textContent = dates;
+    function terms(part, confidence) {
+      return part ? '(' + part.rank.toFixed(1) + ' − 50) × ' + (part.weight * 100).toFixed(1) + '%' +
+        ' weight × ' + (confidence * 100).toFixed(1) + '%' + ' confidence = ' + signedPoints(part.impact)
+        : 'No active weight or reading. Contribution 0 pts.';
+    }
+    function rank(part) { return part ? part.rank.toFixed(1) : '—'; }
+    var active = moves.filter(function (m) { return Math.abs(m.delta) >= 0.05; });
+    var headline = prev.final_score.toFixed(1) + ' → ' + now.final_score.toFixed(1) + ' (' + signedPoints(delta) + ')';
+    var gain = active.find(function (m) { return m.delta > 0; });
+    var loss = active.find(function (m) { return m.delta < 0; });
+    var reason = gain && loss ? gain.name + ' helped, while ' + loss.name.toLowerCase() + ' held the score back.'
+      : gain ? gain.name + ' added the most points.'
+      : loss ? loss.name + ' took away the most points.'
+      : 'No individual contribution changed by 0.05 points or more.';
+    $('changes-body').innerHTML = '<strong class="move-total tnum">' + esc(headline) + '</strong>' +
+      '<p class="move-note">' + esc(reason) + ' Each contribution reflects peer rank, weight and confidence. Figures are rounded.</p>' +
+      '<div class="move-grid">' + active.map(function (m) {
+        return '<details><summary><b>' + esc(m.name) + '</b><span class="tnum ' +
+          (m.delta > 0 ? 'up' : 'dn') + '">' + signedPoints(m.delta) + '</span>' +
+          '<small>Peer score ' + rank(m.a) + ' → ' + rank(m.b) + '</small></summary>' +
+          '<div>Earlier · ' + esc(terms(m.a, prev.confidence)) + '</div>' +
+          '<div>Now · ' + esc(terms(m.b, now.confidence)) + '</div></details>';
+      }).join('') + '</div>';
+    panel.hidden = false;
+    return '<a href="#ov-changes">What changed · ' + signedPoints(delta) + ' ↓</a>';
+  }
+
+  function overviewContext(d, sc, score) {
+    var link = paintChanges(d, score), context = $('ov-context'), host = $('ov-period');
+    host.innerHTML = context.innerHTML = '';
+    if (score == null) return;
+    var choices = Array.from($('hz').querySelectorAll('[data-hz]'));
+    if (choices.length > 1) {
+      var select = document.createElement('select');
+      select.setAttribute('aria-label', 'Score holding period');
+      choices.forEach(function (btn) { select.add(new Option(btn.textContent, btn.dataset.hz)); });
+      select.value = HZ;
+      select.onchange = function () {
+        HZ = select.value;
+        track('stock_section_clicked', { section: 'horizon_' + HZ });
+        paintScore(DATA);
+        $('ov-period').querySelector('select').focus({ preventScroll: true });
+      };
+      host.appendChild(select);
+    }
+    var meta = [], sector = (d.sector_ranks || {})[HZ];
+    if (sector) meta.push('Rank ' + sector.rank + ' of ' + sector.total + ' in ' + sector.sector);
+    if (sc.coverage && sc.coverage.total) meta.push(sc.coverage.present + ' of ' + sc.coverage.total + ' factors measured');
+    var date = niceDate((d.altaha_score_v4 || {}).as_of);
+    if (date) meta.push(date);
+    context.innerHTML = '<span>' + esc(meta.join(' · ')) + '</span>' +
+      (link || (date ? '<span>No comparable earlier scan in the past 37 days.</span>' : ''));
+  }
+
   function paintOverviewScore(d, sc, score, band) {
     var card = $('ov-score'), body = $('ov-score-body');
     if (!card || !body) return;
+    overviewContext(d, sc, score);
     if (score == null) {
       // Being scored right now is worth a line; "no cohort for this market"
       // is said once, in the Score section.
@@ -890,7 +983,8 @@
         return ((w[b] || 0) - (w[a] || 0)) || (PILLAR_ORDER.indexOf(a) - PILLAR_ORDER.indexOf(b));
       }).slice(0, 6);
     var v4 = d.altaha_score_v4 || {};
-    var up = (v4.what_helped || [])[0], dn = (v4.what_hurt || [])[0];
+    function activeFactor(e) { return !sc.weights || w[e.family] > 0; }
+    var up = (v4.what_helped || []).find(activeFactor), dn = (v4.what_hurt || []).find(activeFactor);
     body.innerHTML =
       (keys.length ? '<div class="ovs-p">' + keys.map(function (k) {
         return '<div class="ovs-r"><span>' + esc(pillarName(k)) + '</span>' +
@@ -1009,7 +1103,7 @@
     var tiles = [
       { label: 'Market cap',     value: compactMoney(r.market_cap, cur) },
       { label: 'P/E',            value: withUnit(r.pe, '', 1),             key: 'pe' },
-      { label: 'Price / book',   value: withUnit(r.price_to_book, '', 2) },
+      { label: 'Price / book',   value: withUnit(r.price_to_book, '', 2), key: 'price_to_book' },
       { label: 'Dividend yield', value: withUnit(r.dividend_yield, '%', 2), key: 'dividend_yield' },
       { label: 'ROE',            value: withUnit(r.roe, '%', 1),           key: 'roe' }
     ];
@@ -1019,15 +1113,51 @@
     }
     tiles.push({ label: 'Book value', value: r.book_value == null ? '—' : money(r.book_value, cur) });
 
+    var formulas = {
+      'Market cap': 'Share price × shares outstanding. This is the market value of the company’s equity.',
+      'P/E': 'Share price ÷ trailing earnings per share. A higher multiple means paying more for each unit of profit.',
+      'Price / book': 'Share price ÷ book value per share.',
+      'Dividend yield': 'Annual dividend per share ÷ share price × 100.',
+      'ROE': 'Return on equity measures net profit as a percentage of shareholders’ equity.',
+      'ROCE': 'Return on capital employed measures operating profit as a percentage of capital employed.',
+      'Debt / equity': 'Total debt ÷ shareholders’ equity. A ratio of 0.5 means half a unit of debt per unit of equity.',
+      'Book value': 'Equity attributable to ordinary shareholders ÷ shares outstanding.'
+    };
     var grid = $('kgrid');
     grid.dataset.n = tiles.length;
     grid.innerHTML = tiles.map(function (t, i) {
-      return '<div class="ktile" style="--i:' + i + '">' +
-        '<div class="k">' + esc(t.label) + '</div>' +
-        '<div class="v">' + esc(t.value) + '</div>' +
-        meter(t.key ? peers[t.key] : null) +
-      '</div>';
+      var peer = t.key && peers[t.key];
+      var unit = t.value.endsWith('%') ? '%' : '×';
+      var median = peer && peer.median != null ? 'Median ' + withUnit(peer.median, unit, 2) : '';
+      return '<button type="button" class="ktile" aria-expanded="false" aria-controls="ratio-note" data-ratio="' + i + '">' +
+        '<span class="k">' + esc(t.label) + '</span><span class="v">' + esc(t.value) + '</span>' +
+        (median ? '<span class="k-med">' + esc(median) + '</span>' : '') +
+        meter(peer) + '</button>';
     }).join('');
+    var note = $('ratio-note'), hint = 'Select a figure to see how it is calculated.';
+    grid.onclick = function (e) {
+      var button = e.target.closest('[data-ratio]');
+      if (!button) return;
+      var t = tiles[Number(button.dataset.ratio)], peer = t.key && peers[t.key];
+      var open = button.getAttribute('aria-expanded') !== 'true';
+      grid.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-expanded', String(open && b === button)); });
+      var detail = formulas[t.label];
+      if (t.label === 'Price / book' && r.price > 0 && r.book_value > 0 && r.price_to_book != null &&
+          Math.abs(r.price / r.book_value - r.price_to_book) < 0.01) {
+        detail += ' ' + money(r.price, cur) + ' ÷ ' + money(r.book_value, cur) + ' ≈ ' + t.value + '×.';
+      }
+      var prior = d.previous_score;
+      var priorKey = t.key === 'debt_to_equity' ? 'de' : t.key;
+      var old = prior && prior.ratios && prior.ratios[priorKey];
+      if (Number.isFinite(old) && t.value !== '—' &&
+          !(t.key === 'pe' && d.valuation && d.valuation.pe_source === 'xbrl_ttm')) {
+        var unit = t.value.endsWith('%') ? '%' : '×';
+        detail += ' Scan on ' + niceDate(prior.as_of) + ' · ' + withUnit(old, unit, 2) + '.';
+      }
+      if (t.value === '—') detail += ' The data needed for this figure is unavailable.';
+      if (peer && peer.peers) detail += ' Compared with ' + peer.peers + ' ' + peer.group + '.';
+      note.textContent = open ? t.label + ' · ' + detail : hint;
+    };
 
     // Whom the meters compare against, said once for the whole card.
     var first = Object.keys(peers).map(function (k) { return peers[k]; })
@@ -1058,17 +1188,17 @@
      ("cheaper than 81%") is written by the backend so the words and the
      direction of the measurement can never disagree. */
   function meter(p) {
-    if (!p || p.percentile == null) return '<div class="kmeter empty"></div>';
+    if (!p || p.percentile == null) return '<span class="kmeter empty"></span>';
     var pc = clamp(p.percentile, 0, 100);
     var phrase = String(p.phrase || '');
     var full = phrase + ' of ' + p.peers + ' ' + p.group;
-    return '<div class="kmeter" title="' + esc(full) + '">' +
-      '<div class="track" role="img" aria-label="' + esc(full) + '">' +
+    return '<span class="kmeter" title="' + esc(full) + '">' +
+      '<span class="track" role="img" aria-label="' + esc(full) + '">' +
         '<span class="fill" data-w="' + pc + '"></span>' +
         '<span class="mid" aria-hidden="true"></span>' +
-      '</div>' +
-      '<div class="cap">' + esc(phrase.charAt(0).toUpperCase() + phrase.slice(1)) + ' of peers</div>' +
-    '</div>';
+      '</span>' +
+      '<span class="cap">' + esc(phrase.charAt(0).toUpperCase() + phrase.slice(1)) + ' of peers</span>' +
+    '</span>';
   }
 
   /* The 52-week range as a line the price sits on, not two numbers and a
@@ -1840,37 +1970,102 @@
     };
   }
 
+  function tradingDate(stamp, currency) {
+    if (typeof stamp === 'string' && /^\d{4}-\d\d-\d\d$/.test(stamp)) return stamp;
+    if (!Number.isFinite(stamp) || stamp <= 0 || stamp > 1e11) return '';
+    return new Date(stamp * 1000 + (currency === 'INR' ? 19800000 : 0)).toISOString().slice(0, 10);
+  }
+
+  function matchedPrices(rows, index, currency) {
+    // Only compare identical trading dates. Never substitute a neighbouring
+    // close for a holiday, trading halt or delayed index feed.
+    var prices = rows.map(function (r) { return r[4]; });
+    var dates = rows.map(function (r) { return tradingDate(r[0], currency); });
+    if (currency !== 'INR' || !index || !dates[0] || !dates[dates.length - 1]) return [prices];
+    var other = dates.map(function (day) { return index.get(day); });
+    return other.every(function (v) { return Number.isFinite(v) && v > 0; }) ? [prices, other] : [prices];
+  }
+
+  function performanceChart(rows, currency, plan) {
+    var options = $('perf-range'), legend = $('perf-legend'), box = $('ov-spark');
+    var benchmark = null, selected = 0;
+    var dates = rows.map(function (r) { return tradingDate(r[0], currency); });
+    var periods = [];
+    var end = new Date(dates[dates.length - 1] + 'T00:00:00Z');
+    if (Number.isFinite(end.getTime()) && dates.every(Boolean)) {
+      [1, 3].forEach(function (months) {
+        var y = end.getUTCFullYear(), m = end.getUTCMonth() - months;
+        var due = Date.UTC(y, m, Math.min(end.getUTCDate(), new Date(Date.UTC(y, m + 1, 0)).getUTCDate()));
+        var i = dates.findIndex(function (d) { return Date.parse(d) >= due; });
+        if (i > 0 && i < rows.length - 1 && Date.parse(dates[i]) - due <= 7 * 86400000) {
+          periods.push({ label: months + 'M', start: i });
+        }
+      });
+    }
+    periods.push({ label: plan ? '1Y' : 'All', start: 0 });
+    options.innerHTML = periods.length > 1 ? periods.map(function (p) {
+      return '<button type="button" data-start="' + p.start + '">' + p.label + '</button>';
+    }).join('') : '';
+    function plot() {
+      var series = matchedPrices(rows.slice(selected), benchmark, currency).map(function (values) {
+        return values.map(function (v) { return 100 * (v / values[0] - 1); });
+      });
+      var values = series.flat(), low = Math.min.apply(null, values), high = Math.max.apply(null, values);
+      var span = high - low || 1;
+      var y = function (value) { return 140 - (value - low) * 130 / span; };
+      var stock = series[0], last = stock.length - 1;
+      var colour = stock[last] >= 0 ? 'var(--gain)' : 'var(--loss)';
+      var labels = [BASE, 'Nifty 50'];
+      var names = series.map(function (s, i) { return labels[i] + ' ' + pct(s[last], 1); });
+      legend.innerHTML = names.map(function (name, i) {
+        return '<span style="--series:' + (i ? 'var(--chart-1)' : colour) + '">' + esc(name) + '</span>';
+      }).join('');
+      var paths = series.map(function (s, i) {
+        var line = s.map(function (v, j) {
+          return (j ? 'L' : 'M') + (1000 * j / last).toFixed(2) + ' ' + y(v).toFixed(2);
+        }).join(' ');
+        var shade = i ? '' : '<path class="ov-area" d="' + line + ' L1000 150 L0 150Z" style="fill:' + colour + '"/>';
+        return shade + '<path class="ov-line" d="' + line + '" ' +
+          (i ? 'stroke-dasharray="5 4" ' : '') + 'style="stroke:' + (i ? 'var(--chart-1)' : colour) + '"/>';
+      }).join('');
+      box.innerHTML = '<svg viewBox="0 0 1000 150" preserveAspectRatio="none" role="img" aria-label="' +
+        esc('Price returns · ' + names.join(', ')) + '">' + paths + '</svg>' +
+        '<span class="ov-dot" style="top:' + (100 * y(stock[last]) / 150) + '%;color:' + colour + '"></span>';
+      var gap = series.length > 1 ? stock[last] - series[1][last] : null;
+      $('perf-dates').textContent = [niceDate(dates[selected]), niceDate(dates[dates.length - 1])].filter(Boolean).join(' – ') +
+        (gap == null ? '' : ' · ' + (gap > 0 ? '+' : '') + gap.toFixed(1) + ' pp vs Nifty 50');
+      options.querySelectorAll('button').forEach(function (btn) {
+        btn.setAttribute('aria-pressed', String(+btn.dataset.start === selected));
+      });
+    }
+    options.onclick = function (e) {
+      var btn = e.target.closest('button[data-start]');
+      if (btn) { selected = +btn.dataset.start; plot(); }
+    };
+    plot();
+    if (currency === 'INR' && BASE !== '^NSEI') {
+      getJSON('/chart?ticker=%5ENSEI&range=1Y').then(function (result) {
+        if (result.ticker !== '^NSEI' || !Array.isArray(result.candles)) return;
+        benchmark = new Map(result.candles.map(function (r) { return [tradingDate(r[0], currency), r[4]]; }));
+        plot();
+      }).catch(function () { /* Keep the stock chart when the index is offline. */ });
+    }
+  }
+
   function drawYear(d, d0) {
-    var card = $('ov-price'), box = $('ov-spark');
+    var card = $('ov-price');
     var rows = ((d && d.candles) || []).filter(function (r) {
-      return r && typeof r[4] === 'number' && isFinite(r[4]);
+      return r && typeof r[4] === 'number' && isFinite(r[4]) && r[4] > 0;
     });
     if (rows.length < 2) { card.hidden = true; return; }
     var currency = d.currency || d0.currency || 'INR';
     var plan = yearPlan(rows, currency);
     if (plan) rows = rows.slice(plan.purchases[0].index);
     var period = plan ? '1 year' : rows.length + ' sessions';
-    $('ovp-h').textContent = 'Price, ' + period;
+    $('ovp-h').textContent = 'Price performance';
     var closes = rows.map(function (r) { return r[4]; });
-    var n = closes.length, lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
-    var pad = (hi - lo) * 0.1 || 1;
-    lo -= pad; hi += pad;
-    var W = 1000, H = 150;
-    function x(i) { return (i / (n - 1)) * W; }
-    function y(v) { return H - ((v - lo) / (hi - lo)) * H; }
-    var line = 'M' + closes.map(function (v, i) { return x(i).toFixed(1) + ',' + y(v).toFixed(1); }).join(' L');
-    var rising = closes[n - 1] >= closes[0];
-    var stroke = rising ? 'var(--gain)' : 'var(--loss)';
-    box.innerHTML =
-      '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' +
-        'Closing price over ' + period + ', from ' + esc(money(closes[0], d.currency)) + ' to ' +
-        esc(money(closes[n - 1], d.currency)) + '">' +
-        '<path class="ov-area" d="' + line + ' L' + W + ',' + H + ' L0,' + H + ' Z" style="fill:' + stroke + '"/>' +
-        '<path class="ov-line' + (REDUCED ? '' : ' draw') + '" d="' + line + '" style="stroke:' + stroke + '"/>' +
-      '</svg>' +
-      '<span class="ov-dot" style="top:' + (100 * y(closes[n - 1]) / H).toFixed(1) + '%;color:' + stroke + '"></span>';
-    var path = box.querySelector('.ov-line.draw');
-    if (path && path.getTotalLength) path.style.setProperty('--len', path.getTotalLength());
+    var n = closes.length;
+    performanceChart(rows, currency, plan);
 
     // The year from the closes just drawn; the shorter windows from the
     // engine, which measured them on the same series it scored.
@@ -2323,7 +2518,7 @@
      close off any day, and drag across a stretch to read the move between
      its ends — what Google Finance does, measured on the same closes. */
   function drawChart(d, box) {
-    var rows = ((d && d.candles) || []).filter(function (r) { return r && typeof r[4] === 'number' && isFinite(r[4]); });
+    var rows = ((d && d.candles) || []).filter(function (r) { return r && typeof r[4] === 'number' && isFinite(r[4]) && r[4] > 0; });
     if (rows.length < 2) {
       box.innerHTML = '<div style="padding:60px 0;text-align:center;color:var(--text-muted);' +
         'font-size:var(--fs-small)">Not enough history to draw this range.</div>';

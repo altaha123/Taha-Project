@@ -911,6 +911,7 @@ def deep_score(cand, selection="ranked"):
         "roce": fx.get("roce"), "roe": fx.get("roe"), "de": fx.get("de"),
         "pe": fx.get("pe") or info.get("trailingPE"),
         "book_value": info.get("bookValue"), "dividend_yield": dy,
+        "price_to_book": info.get("priceToBook"),
     }
 
     return {
@@ -1595,6 +1596,8 @@ def _record_to_pit(rows, universe_all, n_candidates, ill, nod, regime=None):
             v4 = r.get("altaha_score_v4")
             if v4:
                 records[r["symbol"]]["v4_audit"] = v4
+                if r.get("grid_ratios"):
+                    records[r["symbol"]]["overview_ratios"] = r["grid_ratios"]
                 records[r["symbol"]]["methodology_version"] = "v4"
                 for hz in PR.V4_WEIGHTS:
                     for metric in ("raw_score", "final_score", "confidence"):

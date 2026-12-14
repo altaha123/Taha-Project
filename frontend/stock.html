@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="altaha-polish.css">
 <link rel="stylesheet" href="altaha-skin.css">
 <link rel="stylesheet" href="shell.css?v=20261202-menu">
-<link rel="stylesheet" href="stock.css?v=20261214-trust">
+<link rel="stylesheet" href="stock.css?v=20261214-overview">
 <link rel="stylesheet" href="ownership.css">
 <link rel="stylesheet" href="experience.css?v=20261015-doors">
 <link rel="stylesheet" href="type.css">
@@ -60,21 +60,7 @@
         <div class="px-live" id="px-live" title="The price updates as the stock trades" hidden><i aria-hidden="true"></i>Live</div>
       </div>
     </div>
-    <!-- The answer people came for, at the top: the score, its word and where
-         it ranks. Opens the Score section. Filled by stock.js and hidden
-         until there is a score. -->
     <div class="stk-head-acts">
-      <button type="button" class="stk-scorechip" id="stk-scorechip" hidden>
-        <span class="stk-scorechip-ring" aria-hidden="true">
-          <svg viewBox="0 0 44 44"><circle class="t" cx="22" cy="22" r="19"/><circle class="a" id="stk-scorechip-arc" cx="22" cy="22" r="19"/></svg>
-          <span class="stk-scorechip-n tnum" id="stk-scorechip-n">—</span>
-        </span>
-        <span class="stk-scorechip-t">
-          <b>Altaha Score <span id="stk-scorechip-lb"></span></b>
-          <small id="stk-scorechip-sub">out of 100</small>
-        </span>
-        <span class="stk-scorechip-go" aria-hidden="true">›</span>
-      </button>
       <a class="stk-battle-btn" id="stk-battle" hidden></a>
     </div>
   </header>
@@ -120,69 +106,81 @@
          page out from under the reader. -->
     <div class="stk-stage" id="stage">
 
-    <!-- ══ Overview ════════════════════════════════════════════════════════
-         What the company does and what it is worth, side by side; then how
-         it has moved, how it scores and what is being said about it. Every
-         card opens the section behind it. -->
+    <!-- Keep reading and keyboard order aligned with the research flow. -->
     <div class="stk-pane" id="pane-info" role="tabpanel" aria-labelledby="pane-btn-info">
       <div class="ov">
-        <div class="ov-main">
-          <!-- The company first: what it is, in plain words, before any
-               number about it. Words a reader may not know are underlined
-               and open a picture (company-terms.js). -->
-          <section class="card stk-brief" id="brief" aria-labelledby="brief-h">
-            <header class="card-h"><h2 id="brief-h">What this company does</h2><span class="card-x" id="brief-tag"></span></header>
-            <div id="brief-story"></div>
-            <div class="brief-body" id="brief-body"></div>
-            <button type="button" class="brief-more" id="brief-more" hidden>Read more</button>
-            <div class="brief-meta" id="brief-meta"></div>
-          </section>
+        <section class="card stk-brief" id="brief" aria-labelledby="brief-h">
+          <header class="card-h"><h2 id="brief-h">What this company does</h2><span class="card-x" id="brief-tag"></span></header>
+          <div id="brief-story"></div>
+          <div class="brief-body" id="brief-body"></div>
+          <button type="button" class="brief-more" id="brief-more" hidden>Read more</button>
+          <div class="brief-meta" id="brief-meta"></div>
+        </section>
 
-          <section class="ov-forensic" id="ov-forensic" aria-label="Forensic Trap Check" hidden></section>
+        <section class="card stk-key" aria-labelledby="key-h">
+          <header class="card-h"><h2 id="key-h">Key ratios &amp; figures</h2><span class="card-x" id="key-vs"></span></header>
+          <div class="kgrid" id="kgrid"></div>
+          <div id="ratio-note" class="ratio-note" aria-live="polite">Select a figure to see how it is calculated.</div>
+          <div class="krange" id="krange"></div>
+          <!-- The company's sector on Money Flow. Context beside the
+               figures, never part of the score; empty until the server
+               sends one. -->
+          <p class="ktail" id="key-tail" hidden></p>
+        </section>
 
-          <section class="card ov-val" id="ov-val" aria-labelledby="ovv-h" hidden>
-            <header class="card-h">
-              <h2 id="ovv-h">Is this stock fairly priced?</h2>
-              <span class="val-pill" id="ovv-badge"></span>
-            </header>
-            <div id="ovv-body"></div>
-          </section>
+        <section class="card ov-score" id="ov-score" aria-labelledby="ovs-h" hidden>
+          <header class="card-h"><h2 id="ovs-h">Altaha Score</h2>
+            <button type="button" class="card-go" data-go="scores">How it adds up ›</button></header>
+          <div id="ov-period"></div>
+          <button type="button" class="stk-scorechip" id="stk-scorechip" hidden>
+            <span class="stk-scorechip-ring" aria-hidden="true">
+              <svg viewBox="0 0 44 44"><circle class="t" cx="22" cy="22" r="19"/><circle class="a" id="stk-scorechip-arc" cx="22" cy="22" r="19"/></svg>
+              <span class="stk-scorechip-n tnum" id="stk-scorechip-n">—</span>
+            </span>
+            <span class="stk-scorechip-t">
+              <b>Altaha Score <span id="stk-scorechip-lb"></span></b>
+              <small id="stk-scorechip-sub">out of 100</small>
+            </span>
+            <span class="stk-scorechip-go" aria-hidden="true">›</span>
+          </button>
+          <div id="ov-context"></div>
+          <div id="ov-score-body"></div>
+        </section>
 
-          <section class="card ov-price" id="ov-price" aria-labelledby="ovp-h">
-            <header class="card-h"><h2 id="ovp-h">Price history</h2>
-              <button type="button" class="card-go" data-go="chart">Full chart ›</button></header>
-            <div class="ov-spark" id="ov-spark"><div class="skel" style="height:120px"></div></div>
-            <div class="ov-rets" id="ov-rets"></div>
-            <div class="tm-box" id="ov-tm" hidden></div>
-          </section>
-        </div>
+        <section class="card ov-price" id="ov-price" aria-labelledby="ovp-h">
+          <header class="card-h"><h2 id="ovp-h">Price history</h2>
+            <button type="button" class="card-go" data-go="chart">Full chart ›</button></header>
+          <div class="perf-head">
+            <div id="perf-legend" aria-live="polite"></div>
+            <div id="perf-range" role="group" aria-label="Price chart period"></div>
+          </div>
+          <div class="ov-spark" id="ov-spark"><div class="skel" style="height:120px"></div></div>
+          <div id="perf-dates" class="perf-dates"></div>
+          <div class="ov-rets" id="ov-rets"></div>
+        </section>
 
-        <aside class="ov-rail">
-          <!-- The figures sit beside the company, at the top of the rail,
-               so the first screen answers both "what is it" and "what is it
-               worth". -->
-          <section class="card stk-key" aria-labelledby="key-h">
-            <header class="card-h"><h2 id="key-h">Key figures</h2><span class="card-x" id="key-vs"></span></header>
-            <div class="kgrid" id="kgrid"></div>
-            <div class="krange" id="krange"></div>
-            <!-- The company's sector on Money Flow. Context beside the
-                 figures, never part of the score; empty until the server
-                 sends one. -->
-            <p class="ktail" id="key-tail" hidden></p>
-          </section>
+        <section id="ov-changes" class="card" aria-labelledby="changes-title" hidden>
+          <header class="card-h"><h2 id="changes-title">What changed</h2><span id="changes-dates" class="card-x"></span></header>
+          <div id="changes-body"></div>
+        </section>
 
-          <section class="card ov-score" id="ov-score" aria-labelledby="ovs-h" hidden>
-            <header class="card-h"><h2 id="ovs-h">Altaha Score</h2>
-              <button type="button" class="card-go" data-go="scores">How it adds up ›</button></header>
-            <div id="ov-score-body"></div>
-          </section>
+        <section class="card ov-val" id="ov-val" aria-labelledby="ovv-h" hidden>
+          <header class="card-h">
+            <h2 id="ovv-h">Is this stock fairly priced?</h2>
+            <span class="val-pill" id="ovv-badge"></span>
+          </header>
+          <div id="ovv-body"></div>
+        </section>
 
-          <section class="card ov-latest" id="ov-latest" aria-labelledby="ovl-h" hidden>
-            <header class="card-h"><h2 id="ovl-h">Latest</h2>
-              <button type="button" class="card-go" data-go="news">All news &amp; filings ›</button></header>
-            <div id="ov-latest-body"></div>
-          </section>
-        </aside>
+        <section class="ov-forensic" id="ov-forensic" aria-label="Forensic Trap Check" hidden></section>
+
+        <div class="card tm-box" id="ov-tm" hidden></div>
+
+        <section class="card ov-latest" id="ov-latest" aria-labelledby="ovl-h" hidden>
+          <header class="card-h"><h2 id="ovl-h">Latest</h2>
+            <button type="button" class="card-go" data-go="news">All news &amp; filings ›</button></header>
+          <div id="ov-latest-body"></div>
+        </section>
       </div>
     </div>
 
@@ -404,7 +402,7 @@
 <script src="broker.js?v=20261123-broker" defer></script>
 <script src="forensic-widget.js?v=20261210-fg" defer></script>
 <script src="company-terms.js?v=20261211-about" defer></script>
-<script src="stock.js?v=20261214-trust" defer></script>
+<script src="stock.js?v=20261214-overview" defer></script>
 <script src="experience.js?v=20261202-desk" defer></script>
 </body>
 </html>

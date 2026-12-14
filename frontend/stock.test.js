@@ -6,8 +6,8 @@ const source = fs.readFileSync(__dirname + '/stock.js', 'utf8');
 const box = {querySelectorAll: () => []};
 const sandbox = {window: {}, document: {getElementById: () => box}};
 vm.runInNewContext(source.replace("if (document.readyState === 'loading') {",
-  "window.test = {yearPlan, paintTimeMachine, valSolveImplied}; return; if (false) {"), sandbox);
-const {yearPlan, paintTimeMachine, valSolveImplied} = sandbox.window.test;
+  "window.test = {yearPlan, paintTimeMachine, valSolveImplied, scoreMoves, matchedPrices}; return; if (false) {"), sandbox);
+const {yearPlan, paintTimeMachine, valSolveImplied, scoreMoves, matchedPrices} = sandbox.window.test;
 
 // A zero dividend must not silently become a 20% payout when JS takes over.
 assert.equal(valSolveImplied(20, 20, 12, 5, 0), 12);
@@ -39,3 +39,23 @@ for (const invalid of [rows.slice(-20), rows.slice(-150), rows.slice().reverse()
 paintTimeMachine(closes, 'INR', null);
 assert.equal(box.hidden, true);
 console.log('Stock valuation and Time Machine checks passed');
+
+// Confidence and changing pillar weights must both enter the point bridge.
+const old = {final_score: 60, confidence: .5, contribution: [
+  {pillar: 'quality', weight: .75, pillar_score: 80},
+  {pillar: 'growth', weight: .25, pillar_score: 40}
+]};
+const now = {final_score: 54, confidence: .8, contribution: [
+  {pillar: 'quality', weight: .5, pillar_score: 70},
+  {pillar: 'momentum', weight: .5, pillar_score: 40}
+]};
+const moves = scoreMoves(old, now);
+assert.equal(moves.length, 3);
+assert.equal(moves.reduce((sum, m) => sum + m.delta, 0), -6);
+assert.equal(moves.find(m => m.name === 'Growth').delta, 1.25);
+assert.equal(scoreMoves(old, {...now, final_score: 59}).length, 0);
+assert.equal(scoreMoves(null, now).length, 0);
+const index = new Map([['2023-01-25', 18000], ['2023-01-26', 18100]]);
+assert.equal(matchedPrices(rows.slice(0, 2), index, 'INR').length, 2);
+assert.equal(matchedPrices(rows.slice(0, 3), index, 'INR').length, 1);
+assert.equal(matchedPrices(rows.slice(0, 2), index, 'USD').length, 1);

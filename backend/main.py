@@ -4,6 +4,7 @@ Start command on Render:  uvicorn main:app --host 0.0.0.0 --port $PORT
 """
 
 import datetime as _dt_mod
+from statistics import median
 import hmac
 import json
 import os
@@ -7215,6 +7216,7 @@ def _v4_for(sym, t, hist, info, wait=None):
 _PEER_METRICS = {
     "roce":           {"higher": True,  "above": "higher than", "below": "lower than"},
     "roe":            {"higher": True,  "above": "higher than", "below": "lower than"},
+    "price_to_book":  {"higher": False, "above": "cheaper than", "below": "dearer than"},
     "book_value":     None,   # a rupee amount, not comparable across companies
     "dividend_yield": {"higher": True,  "above": "higher than", "below": "lower than"},
     "pe":             {"higher": False, "above": "cheaper than", "below": "dearer than"},
@@ -7284,6 +7286,7 @@ def _peer_context(sym, sector, ratios):
         pct = round(100 * beaten / len(vals))
         out[key] = {
             "percentile": pct,
+            "median": median(vals),
             "peers": len(vals),
             "group": group,
             # Written here rather than in the browser so the sentence and the
@@ -7515,6 +7518,14 @@ def analyze(ticker: str, horizon: str = "position"):
     # Worked out for every horizon, because the page switches between them
     # without asking again and a rank that stayed put while the score moved
     # would be the rank of a different number.
+    previous = None
+    if pit_store is not None and sym.endswith((".NS", ".BO")):
+        try:
+            previous = pit_store.previous_score(base, v4)
+        except Exception:
+            # Optional history must never block today's analysis.
+            previous = None
+    sector_ranks = {}
     pct, ranks, cohort_size = None, {}, None
     try:
         rows = (_state.get("payload") or {}).get("factor_universe") or []
@@ -7528,6 +7539,12 @@ def analyze(ticker: str, horizon: str = "position"):
                 comps = [r[field] for r in rows if r.get(field) is not None]
                 ranks[h] = round(sum(1 for c in comps if c < mine) / len(comps) * 100)
                 cohort_size = len(comps)
+                sector = info.get("sector")
+                peers = [r[field] for r in rows if sector and r.get("sector") == sector
+                         and r.get("symbol") != base and r.get(field) is not None]
+                if len(peers) >= multifactor.MIN_PEERS and sym.endswith((".NS", ".BO")):
+                    sector_ranks[h] = {"rank": 1 + sum(c > mine for c in peers),
+                                       "total": len(peers) + 1, "sector": sector}
         pct = ranks.get(hz)
     except Exception:
         pct, ranks, cohort_size = None, {}, None
@@ -7641,6 +7658,8 @@ def analyze(ticker: str, horizon: str = "position"):
         # reading the old field breaks; `scoring` is the number to show.
         "scoring": scoring,
         "altaha_score_v4": v4,
+        "previous_score": previous,
+        "sector_ranks": sector_ranks,
         "legacy_scoring": legacy_scoring,
         "horizons": horizons,
         # What the business actually does. The score answers "is this good";
