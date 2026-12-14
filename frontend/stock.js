@@ -1141,7 +1141,23 @@
       var t = tiles[Number(button.dataset.ratio)], peer = t.key && peers[t.key];
       var open = button.getAttribute('aria-expanded') !== 'true';
       grid.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-expanded', String(open && b === button)); });
-      var detail = formulas[t.label];
+      var detail = formulas[t.label], src = d.ratio_sources || {};
+      if (t.value !== '—') {
+        var date = niceDate(src.price_date);
+        if ((t.label === 'Book value' || (t.key === 'price_to_book' && src.price_to_book)) && src.book_value) {
+          detail += ' Yahoo Finance annual statement, ' + niceDate(src.book_value) + '. Common equity divided by ordinary shares.';
+        } else if (t.key === 'dividend_yield' && src.dividend_yield) {
+          detail += ' Yahoo Finance dividends over the year ending ' + niceDate(src.dividend_yield) + '.';
+        } else if (t.key === 'pe' && d.valuation && d.valuation.pe_source === 'xbrl_ttm') {
+          detail += ' Exchange filings, four quarters' + (d.valuation.ttm_through ? ' through ' + d.valuation.ttm_through : '') + '.';
+        } else if (['roe', 'roce', 'debt_to_equity'].indexOf(t.key) !== -1) {
+          detail += ' Altaha fundamentals from financial statements and provider data.';
+        } else {
+          detail += ' Yahoo Finance company profile.';
+        }
+        if (date && ['pe', 'price_to_book', 'dividend_yield'].indexOf(t.key) !== -1)
+          detail += ' Price session ' + date + '.';
+      }
       if (t.label === 'Price / book' && r.price > 0 && r.book_value > 0 && r.price_to_book != null &&
           Math.abs(r.price / r.book_value - r.price_to_book) < 0.01) {
         detail += ' ' + money(r.price, cur) + ' ÷ ' + money(r.book_value, cur) + ' ≈ ' + t.value + '×.';
@@ -1397,6 +1413,101 @@
   }
 
   /* ── Is this stock fairly priced? (3-second verdict + optional Reverse DCF) */
+  // Each observation carries its own comparison. Never infer a corporate
+  // event from a stock's price, or treat an absent measurement as zero.
+  function investmentCase(d) {
+    var v = d.valuation || {}, r = d.ratios || {}, peers = d.peers || {};
+    var good = [], risks = [], watch = [];
+    var lender = isLender(d) || v.is_financial;
+    function add(up, fact, question) {
+      (up ? good : risks).push(fact);
+      if (question) watch.push(question);
+    }
+    var growth = v.actual_growth_pct;
+    var period = /^([123])Y PAT /.exec(v.actual_growth_label || '');
+    if (Number.isFinite(growth) && period && growth !== 0) {
+      add(growth > 0, 'Net profit ' + (growth > 0 ? 'grew ' : 'fell ') +
+        Math.abs(growth).toFixed(1) + '% ' + (period[1] === '1' ? 'over one year.' :
+          'a year over ' + period[1] + ' years.'), 'Compare the next four-quarter profit total with a year earlier.');
+    }
+    var model = v.reverse_dcf || {};
+    var gap = model.implied_growth_pct;
+    if (!lender && period && Number.isFinite(growth) && Number.isFinite(gap) &&
+        Number.isInteger(model.horizon_years) && Math.abs(gap - growth) >= 1) {
+      add(gap < growth, 'At this price the model implies ' + gap.toFixed(1) + '% annual growth over ' +
+        model.horizon_years + ' years, ' + Math.abs(gap - growth).toFixed(1) +
+        ' percentage points ' + (gap > growth ? 'above' : 'below') + ' past profit growth.',
+        'Check whether earnings per share are keeping pace with total profit.');
+    }
+    function compare(k, label, unit, more, question) {
+      var p = peers[k], value = r[k];
+      if (!p || !p.peers || !Number.isFinite(value) || !Number.isFinite(p.median) ||
+          value.toFixed(2) === p.median.toFixed(2) || (k === 'debt_to_equity' && value < 0)) return;
+      var higher = value > p.median;
+      add(higher === more, label + ' is ' + withUnit(value, unit, 2) + ', ' +
+        (higher ? 'above' : 'below') + ' the median of ' + withUnit(p.median, unit, 2) +
+        ' across ' + p.peers + ' ' + p.group + '.', question);
+    }
+    compare(lender ? 'roe' : 'roce', lender ? 'Return on equity' : 'Return on capital', '%', true,
+      lender ? 'Track loan losses and return on equity in the next results.' :
+      'Check whether operating profit is growing faster than capital employed.');
+    if (!lender) compare('debt_to_equity', 'Debt to equity', '×', false,
+      'Compare borrowing with operating cash flow in the next filing.');
+    if (!good.length && !risks.length) return null;
+    return { good: good, risks: risks, watch: watch };
+  }
+
+  function caseScenarios(v, spread) {
+    var m = v.reverse_dcf, g = v.actual_growth_pct;
+    if (!m || v.status !== 'ok' || v.is_financial || !/^[23]Y PAT CAGR$/.test(v.actual_growth_label) ||
+        ![v.price, v.pe_now, g, m.exit_pe, m.payout_pct, m.discount_rate_pct, spread].every(Number.isFinite) ||
+        !(v.price > 0 && v.pe_now > 0 && m.exit_pe > 0 && m.discount_rate_pct > 0) ||
+        m.payout_pct < 0 || m.payout_pct > 100 || !Number.isInteger(m.horizon_years) ||
+        m.horizon_years < 1 || m.horizon_years > 10 || g < -25 || g > 35 || spread < 1 || spread > 10) return [];
+    return [g - spread, g, g + spread].map(function (rate) {
+      var multiple = valPvMultiple(rate / 100, m.exit_pe, m.discount_rate_pct / 100,
+                                  m.horizon_years, m.payout_pct / 100);
+      return { rate: rate, value: v.price * multiple / v.pe_now, gap: (multiple / v.pe_now - 1) * 100 };
+    });
+  }
+
+  function paintCase(d) {
+    var host = $('ov-case'), story = investmentCase(d), v = d.valuation || {};
+    if (!host || !story) return;
+    function column(title, values, kind) {
+      return '<div class="case-col ' + kind + '"><h3>' + title + '</h3>' +
+        (values.length ? '<ul>' + values.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>' :
+          '<p>No clear signal in the available comparisons.</p>') + '</div>';
+    }
+    host.hidden = false;
+    $('case-body').innerHTML = column('What supports the case', story.good, 'case-good') +
+      column('What could go wrong', story.risks, 'case-risk') +
+      column('What to watch next', story.watch.slice(0, 3), 'case-next');
+    $('case-source').textContent = ['Altaha peer comparisons and valuation model',
+      v.ttm_through ? 'Trailing results through ' + v.ttm_through : '',
+      d.ratio_sources && niceDate(d.ratio_sources.price_date)].filter(Boolean).join(' · ');
+    $('case-results').onclick = function () { showPane('funda'); };
+    $('case-news').onclick = function () { showPane('news'); };
+    var m = v.reverse_dcf, slider = $('case-spread');
+    if (isLender(d) || !caseScenarios(v, 5).length) return;
+    $('case-model').hidden = false;
+    $('case-assumptions').textContent = 'Base growth follows the ' + v.actual_growth_label.replace('Y PAT CAGR', '-year annualised net profit growth rate') +
+      ', assuming a constant share count. Each case discounts dividends and exit value over ' + m.horizon_years +
+      ' years at ' + m.discount_rate_pct + '% with an exit P/E of ' + m.exit_pe + '× and a payout of ' + m.payout_pct +
+      '%. Starting earnings per share equal ' + money(v.price, d.currency) + ' divided by ' + v.pe_now + '×. These starting assumptions stay fixed when you edit the reverse DCF below.';
+    function update() {
+      var spread = Number(slider.value);
+      $('case-range').textContent = '±' + spread + ' percentage points';
+      $('case-values').innerHTML = caseScenarios(v, spread).map(function (s, i) {
+        return '<div><small>' + ['Bear', 'Base', 'Bull'][i] + ' · ' + s.rate.toFixed(1) +
+          '% growth</small><strong>' + esc(money(s.value, d.currency)) +
+          '</strong><span>' + (s.gap > 0 ? '+' : '') + s.gap.toFixed(1) + '% vs ' + esc(money(v.price, d.currency)) + '</span></div>';
+      }).join('');
+    }
+    slider.oninput = update;
+    update();
+  }
+
   function valPvMultiple(g, exitPe, r, horizon, payout) {
     var ratio = (1 + g) / (1 + r);
     var pvDiv = 0, pPow = 1;
@@ -1472,7 +1583,7 @@
       } else if (gap != null && gap <= -6) {
         msg = base + ' \u2014 well below the ' + actTxt + ' it actually grew ' + per + '.';
       } else {
-        msg = base + ' \u2014 right in line with the ' + actTxt + ' it grew ' + per + '.';
+        msg = base + '. Historical profit growth was ' + actTxt + ' ' + per + '.';
       }
     }
     return { tone: tone, badge: badge, summary: msg, gap: gap };
@@ -4916,6 +5027,7 @@
     paintHead(d);
     paintKey(d);
     paintValuation(d);
+    paintCase(d);
     paintAbout(d);
     paintScore(d);
     paintNumbers(d);

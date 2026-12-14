@@ -2751,3 +2751,35 @@ html[data-theme="dark"] #ov-score{ --surface:var(--surface-raised); --text-prima
 .move-grid summary:after{ display:block; content:"Show evidence +"; color:var(--highlight-text); margin-top:var(--sp-2); font-size:var(--fs-small) }
 .move-grid details[open] summary:after{ content:"Hide evidence −" }
 #ov-tm{ margin-top:0 }
+
+/* Research notes and discounted earnings sensitivity */
+#case-body,#case-values{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:var(--sp-4) }
+#ov-case h3{ margin:0; font:600 var(--fs-body)/var(--lh-body) var(--font-sans) }
+.case-col{ border-top:2px solid var(--highlight); padding-top:var(--sp-3) }
+.case-good{ border-color:var(--gain) }
+.case-risk{ border-color:var(--loss) }
+.case-col ul{ padding-left:var(--sp-4); margin:0 }
+.case-col li,#ov-case p,#ov-case footer,#case-model{ font-size:var(--fs-small); line-height:var(--lh-body); color:var(--text-secondary) }
+.case-col li,#ov-case p{ margin:var(--sp-2) 0 0 }
+#case-model{ background:var(--surface-raised); border-radius:var(--r-control); margin-top:var(--sp-5); padding:var(--sp-4) }
+#case-values{ gap:var(--sp-2); margin:var(--sp-3) 0 }
+#case-values div{ display:grid; padding:var(--sp-3); background:var(--surface); border:1px solid var(--border); border-radius:var(--r-control); overflow-wrap:anywhere }
+#case-values div:nth-child(2){ border-color:var(--highlight) }
+#case-values strong{ font-size:var(--fs-h3); color:var(--text-primary) }
+#case-values small{ font-size:var(--fs-small) }
+#case-range{ font-weight:600 }
+#case-spread{ width:min(100%,320px); margin:0 var(--sp-3); vertical-align:middle; accent-color:var(--highlight); cursor:pointer }
+#case-model summary,#ov-case footer button{ color:var(--highlight-text); cursor:pointer; padding:var(--sp-2) 0 }
+#ov-case footer{ display:flex; flex-wrap:wrap; gap:var(--sp-3); align-items:center; margin-top:var(--sp-3) }
+#case-source{ margin-right:auto }
+#ov-case footer button{ border:none; background:none; font:inherit; font-weight:600 }
+@media(max-width:900px){
+  #ov-case{ order:1 }
+  #case-body{ grid-template-columns:1fr }
+}
+@media(max-width:640px){
+  #case-values{ grid-template-columns:1fr }
+  #case-values div{ grid-template-columns:1fr auto; align-items:center }
+  #case-values span{ grid-column:1/-1 }
+  #case-spread{ display:block; margin:var(--sp-2) 0; min-height:32px }
+}

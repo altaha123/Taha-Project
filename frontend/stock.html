@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="altaha-polish.css">
 <link rel="stylesheet" href="altaha-skin.css">
 <link rel="stylesheet" href="shell.css?v=20261202-menu">
-<link rel="stylesheet" href="stock.css?v=20261214-company">
+<link rel="stylesheet" href="stock.css?v=20261214-case">
 <link rel="stylesheet" href="ownership.css">
 <link rel="stylesheet" href="experience.css?v=20261015-doors">
 <link rel="stylesheet" href="type.css">
@@ -162,6 +162,20 @@
         <section id="ov-changes" class="card" aria-labelledby="changes-title" hidden>
           <header class="card-h"><h2 id="changes-title">What changed</h2><span id="changes-dates" class="card-x"></span></header>
           <div id="changes-body"></div>
+        </section>
+
+        <section class="card" id="ov-case" aria-labelledby="case-title" hidden>
+          <header class="card-h"><h2 id="case-title">The investment case</h2></header>
+          <div id="case-body"></div>
+          <div id="case-model" hidden>
+            <h3>Valuation scenarios</h3>
+            <p>Illustrative present values per share under three growth assumptions. These estimates illustrate the assumptions below.</p>
+            <div id="case-values" class="tnum" aria-live="polite"></div>
+            <label for="case-spread">Growth range <output id="case-range" for="case-spread"></output></label>
+            <input id="case-spread" type="range" min="1" max="10" value="5" step="1">
+            <details><summary>How these values are calculated</summary><p id="case-assumptions"></p></details>
+          </div>
+          <footer><span id="case-source"></span><button type="button" id="case-results">Financials ↗</button><button type="button" id="case-news">Filings ↗</button></footer>
         </section>
 
         <section class="card ov-val" id="ov-val" aria-labelledby="ovv-h" hidden>
@@ -402,7 +416,7 @@
 <script src="broker.js?v=20261123-broker" defer></script>
 <script src="forensic-widget.js?v=20261210-fg" defer></script>
 <script src="company-terms.js?v=20261211-about" defer></script>
-<script src="stock.js?v=20261214-company" defer></script>
+<script src="stock.js?v=20261214-case" defer></script>
 <script src="experience.js?v=20261202-desk" defer></script>
 </body>
 </html>

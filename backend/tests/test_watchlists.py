@@ -213,3 +213,27 @@ def test_featured_lists_always_include_the_giants(WQ):
     assert ids == ["f-calls", "f-top", "f-giants"]
     assert out["lists"][0]["symbols"] == ["ABB", "TCS"]
     assert out["lists"][1]["symbols"] == ["ABB", "TCS"]
+
+
+def test_watchlist_returns_dated_scan_inputs(WQ):
+    scan = [{"symbol": "ABB", "composite": 75.2, "grid_ratios": {"pe": 18.4},
+             "altaha_score_v4": {"methodology_version": "v4", "as_of": "2026-12-10"}}]
+    rows = WQ.quotes(["ABB", "TCS"], scan_rows=scan, fetch=lambda batch: {})["rows"]
+    assert (rows[0]["scan_date"], rows[0]["score_version"], rows[0]["scan_pe"]) == ("2026-12-10", "v4", 18.4)
+    assert rows[1]["scan_date"] is None and rows[1]["scan_pe"] is None
+
+
+def test_watchlist_uses_latest_full_year_and_keeps_basis(monkeypatch):
+    import sqlite3
+    import fundamentals_store as store
+    db = sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    db.execute("CREATE TABLE cash_flow(symbol, period_end, months, basis, fcf_cr)")
+    db.executemany("INSERT INTO cash_flow VALUES (?,?,?,?,?)", [
+        ("ABB", "2025-03-31", 12, "consolidated", 95),
+        ("ABB", "2026-03-31", 12, "consolidated", 0),
+        ("ABB", "2026-09-30", 6, "consolidated", 12)])
+    monkeypatch.setattr(store, "_connect", lambda: db)
+    assert store.latest_cashflows(["ABB"]) == {
+        "ABB": {"period": "2026-03-31", "basis": "consolidated", "fcf": 0}}
+    db.close()

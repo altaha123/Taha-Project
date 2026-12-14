@@ -882,6 +882,84 @@
     }
   }
 
+  // Keep the last reviewed readings on this device. A refresh, background
+  // poll, or visit to somebody else's shared list cannot mark them as read.
+  function reviewKey(list) {
+    return 'altaha-review-v1:' + encodeURIComponent(who()) + ':' + list.id;
+  }
+
+  function reviewReading(q) {
+    return { price: q.ltp, score: q.score, version: q.score_version, date: q.scan_date,
+      pe: q.scan_pe, cash: q.cashflow, seen: Date.now(), source: q.source };
+  }
+
+  function changesSince(prev, q) {
+    var facts = [], current = reviewReading(q);
+    var comparable = prev.date && current.date && current.date >= prev.date &&
+      prev.version && prev.version === current.version;
+    if (comparable && finite(prev.score) && finite(current.score) &&
+        Math.abs(prev.score - current.score) >= 1) {
+      facts.push('Altaha Score ' + Number(prev.score).toFixed(1) + ' → ' + Number(current.score).toFixed(1) +
+        ' · scan ' + niceDate(current.date));
+    }
+    if (comparable && prev.pe > 0 && current.pe > 0 && Math.round(Math.abs(current.pe / prev.pe - 1) * 10000) >= 1000) {
+      facts.push('Scan P/E ' + Number(prev.pe).toFixed(1) + '× → ' + Number(current.pe).toFixed(1) + '×');
+    }
+    var before = prev.cash, now = current.cash;
+    if (before && now && before.basis && now.basis === before.basis &&
+        before.period && now.period > before.period && finite(before.fcf) && finite(now.fcf) &&
+        before.fcf !== now.fcf) {
+      facts.push('Annual free cash flow ' + inr(before.fcf) + ' Cr (' + before.period + ') → ' +
+        inr(now.fcf) + ' Cr (' + now.period + ') · ' + now.basis);
+    }
+    if (prev.price > 0 && current.price > 0 && prev.source === current.source) {
+      var move = 100 * (current.price / prev.price - 1);
+      if (Math.abs(move) >= 3) facts.push('Price ' + pct(move) + ' since review');
+    }
+    var filings = (q.filings || []).filter(function (f) {
+      return f && f.headline && Date.parse(f.at) > prev.seen && Date.parse(f.at) <= current.seen;
+    }).sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); });
+    return { facts: facts, filings: filings };
+  }
+
+  function reviewPanel(list, mark) {
+    if (!isMine(list) || !list.symbols.length || !S.visible || document.hidden) return '';
+    var key = reviewKey(list), saved = readJSON(key, {}) || {};
+    var next = {}, updates = [], counts = { names: 0, filings: 0 }, covered = 0, dirty = false;
+    list.symbols.forEach(function (sym) {
+      var q = S.q[sym], prev = saved[sym];
+      if (prev && prev.seen) next[sym] = prev;
+      if (!q || !(q.ltp > 0 || finite(q.score) || q.cashflow || (q.filings || []).length)) return;
+      covered++;
+      if (mark || !prev || !prev.seen) {
+        next[sym] = reviewReading(q);
+        dirty = true;
+        return;
+      }
+      var diff = changesSince(prev, q);
+      if (!diff.facts.length && !diff.filings.length) return;
+      counts.names++;
+      counts.filings += diff.filings.length;
+      var href = 'stock.html?ticker=' + encodeURIComponent(sym);
+      var filing = diff.filings[0];
+      updates.push('<li><a href="' + href + '">' + esc(sym) + '</a><div>' +
+        diff.facts.map(function (f) { return '<span>' + esc(f) + '</span>'; }).join('') +
+        (filing ? '<a href="' + href + '&amp;pane=news">' + esc(niceDate(filing.at.slice(0, 10))) +
+          ' · ' + esc(filing.headline) + (diff.filings.length > 1 ? ' (+' + (diff.filings.length - 1) + ' more)' : '') + ' ↗</a>' : '') +
+        '<small>Since ' + esc(new Date(prev.seen).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' })) +
+        ' IST</small></div></li>');
+    });
+    if (!covered) return '';
+    if ((dirty || Object.keys(saved).length !== Object.keys(next).length) && !writeJSON(key, next)) return '';
+    if (mark) return '';
+    return '<section class="wl-review" aria-label="Watchlist changes">' +
+      (updates.length ? '<header><h3>While you were away</h3><button type="button" id="wl-reviewed">Mark reviewed</button></header>' +
+        '<p>' + counts.names + ' of ' + list.symbols.length + ' stocks with updates · ' + counts.filings + (counts.filings === 1 ? ' new exchange filing' : ' new exchange filings') + '</p>' +
+        '<ul>' + updates.join('') + '</ul>' :
+        '<b>Watching for changes</b> · ' + covered + ' of ' + list.symbols.length + ' stocks checked on this browser') +
+      '<small>Compared with your last review on this device. Moves of 1 score point, 10% in scan P/E or 3% in price, new annual cash flows and available filings from the last 7 days. Coverage varies by stock.</small></section>';
+  }
+
   function paintStage(keepPlace) {
     var host = $('wl-stage');
     if (!host) return;
@@ -894,7 +972,7 @@
       ? '<div class="wl-empty"><span class="wl-empty-e" aria-hidden="true">' + esc(l.emoji || '⭐') + '</span>' +
         '<b>' + esc(l.name) + ' is empty</b><p>Add a stock above, tap ☆ Save on any stock page, or copy names in from a featured list.</p></div>'
       : S.mode === 'race' ? race(l, rows) : S.mode === 'heat' ? heat(l, rows) : cards(l, rows, today);
-    host.innerHTML = hero(l) + toolbar(l) +
+    host.innerHTML = hero(l) + reviewPanel(l) + toolbar(l) +
       '<div class="wl-body"><div class="wl-main">' + body + '</div>' +
         '<aside class="wl-side" aria-label="' + esc(l.name) + ' at a glance">' + glance(l, rows) + gamePanel(l) + '</aside></div>' +
       '<p class="wl-note">' + esc(S.note || 'Prices are delayed daily closes unless the live feed is connected.') + '</p>';
@@ -985,6 +1063,11 @@
 
   function onClick(e) {
     var t = e.target;
+    if (t.closest('#wl-reviewed')) {
+      reviewPanel(listById(S.active), true);
+      paintStage(true);
+      return;
+    }
     var tile = t.closest('[data-list]');
     if (tile) {
       S.active = tile.dataset.list; S.renaming = false; S.confirmDelete = null;

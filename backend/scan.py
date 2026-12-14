@@ -831,9 +831,11 @@ def deep_score(cand, selection="ranked"):
         held = None
     try:
         fin, bs, cf = held if held is not None else (t.financials, t.balance_sheet, t.cashflow)
-        info = dict(t.info or {})
     except Exception:
         fin = bs = cf = None
+    try:
+        info = dict(t.info or {})
+    except Exception:
         info = {}
     # A refused live read used to bank the company with no sector, no
     # industry and its ticker for a name. See with_stored_profile.
@@ -902,16 +904,18 @@ def deep_score(cand, selection="ranked"):
     fx = fund.get("extras") or {}
     # The stock page reads the same helper, so a name's yield and the peer
     # percentile printed under it are measured the same way.
+    grid_info = info
     try:
-        from data_source import dividend_yield_pct
-        dy = dividend_yield_pct(info, tech.get("price"))
+        from data_source import dividend_yield_pct, overview_inputs
+        grid_info, _ = overview_inputs(info, bs, df, tech.get("price"))
+        dy = dividend_yield_pct(grid_info, tech.get("price"))
     except Exception:
         dy = None
     grid_ratios = {
         "roce": fx.get("roce"), "roe": fx.get("roe"), "de": fx.get("de"),
         "pe": fx.get("pe") or info.get("trailingPE"),
-        "book_value": info.get("bookValue"), "dividend_yield": dy,
-        "price_to_book": info.get("priceToBook"),
+        "book_value": grid_info.get("bookValue"), "dividend_yield": dy,
+        "price_to_book": grid_info.get("priceToBook"),
     }
 
     return {

@@ -5904,7 +5904,21 @@ def watchlist_quotes(symbols: str = ""):
     if not syms:
         raise HTTPException(400, "Send symbols=RELIANCE,TCS,...")
     p = _state["payload"] or {}
-    return to_native(WQ.quotes(syms, scan_rows=p.get("factor_universe") or p.get("rankings")))
+    result = WQ.quotes(syms, scan_rows=p.get("factor_universe") or p.get("rankings"))
+    # Optional context only from local stores. Never fan out to per-stock APIs.
+    try:
+        cash = fundamentals_store.latest_cashflows([r["symbol"] for r in result["rows"]])
+    except Exception:
+        cash = {}
+    for row in result["rows"]:
+        row["cashflow"] = cash.get(row["symbol"])
+        try:
+            filings = ann.recent_for(row["symbol"], minutes=7 * 24 * 60)
+            row["filings"] = [{"at": f["at"], "headline": f["headline"]}
+                              for f in filings if f.get("at") and f.get("headline")][:12]
+        except Exception:
+            row["filings"] = []
+    return to_native(result)
 
 
 @app.get("/watchlist/featured")
@@ -7582,7 +7596,9 @@ def analyze(ticker: str, horizon: str = "position"):
     except Exception:
         plain = None
     currency = info.get("currency") or ("INR" if sym.endswith((".NS", ".BO")) else "USD")
-    header_ratios = _header_ratios(info, tech, fund)
+    from data_source import overview_inputs
+    grid_info, ratio_sources = overview_inputs(info, bs, hist, tech.get("price"))
+    header_ratios = _header_ratios(grid_info, tech, fund)
     # Which kind of business this is, stated once for the whole page: a bank
     # has no meaningful ROCE or debt/equity, and the header should not print
     # either beside a peer percentile as though it had.
@@ -7702,6 +7718,7 @@ def analyze(ticker: str, horizon: str = "position"):
         # else. Assembled here rather than in the browser so there is one
         # definition of "book value" and the page cannot invent a tenth.
         "ratios": header_ratios,
+        "ratio_sources": ratio_sources,
         # Where each of those figures sits against its sector. Empty until a
         # universe scan has run, and the page renders the figures plainly when
         # it is — the context is an addition, never a dependency.

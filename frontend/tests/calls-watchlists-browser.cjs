@@ -101,7 +101,10 @@ function quote(sym) {
            month_pct: Math.round((spark[29] / spark[8] - 1) * 1e4) / 100,
            spark, spark_dates: dates, last_date: dates[29], source: 'fixture',
            name: sym === 'TCS' ? 'Tata Consultancy Services' : sym.charAt(0) + sym.slice(1).toLowerCase(),
-           score: 40 + seed % 50, label: 'Moderate' };
+           score: 40 + seed % 50, label: 'Moderate', scan_date: '2026-10-29', score_version: 'v4', scan_pe: 16,
+           cashflow: {basis: 'C', period: '2026-03-31', fcf: 0},
+           filings: [{at: '2026-10-29T04:00:00Z', headline: 'Quarterly results <b>published</b>'},
+                     {at: '2026-10-27T04:00:00Z', headline: 'Old filing'}] };
 }
 const UNIVERSE = [['RELIANCE', 'Reliance Industries'], ['TATAMOTORS', 'Tata Motors'], ['TATASTEEL', 'Tata Steel'],
   ['TCS', 'Tata Consultancy Services'], ['INFY', 'Infosys'], ['HDFCBANK', 'HDFC Bank'], ['ICICIBANK', 'ICICI Bank'], ['ABB', 'ABB India']]
@@ -278,6 +281,12 @@ const PULSE_REPORT = {
 
   /* ── 2 · Watchlists ───────────────────────────────────────────────── */
 
+  await page.evaluate(() => {
+    localStorage.setItem('altaha-review-v1::main', JSON.stringify({
+      TCS: {price: 100, source: 'fixture', score: 29, version: 'v4', date: '2026-10-27',
+        pe: 20, cash: {basis: 'C', period: '2025-03-31', fcf: 50}, seen: Date.parse('2026-10-28T05:00:00Z')}
+    }));
+  });
   await page.goto(base + '?go=watchlists', { waitUntil: 'domcontentloaded' });
   await page.locator('#view-watchlists .wl-card').nth(3).waitFor();
   assert.equal(await page.locator('.wl-card').count(), 4, 'the main list is the star list');
@@ -286,6 +295,16 @@ const PULSE_REPORT = {
   assert.equal((await page.locator('.wl-card .wl-card-sym').first().innerText()).trim(), 'TCS');
   await page.waitForTimeout(1400);
   await page.screenshot({ path: path.join(output, 'watchlists-desktop.png'), fullPage: true });
+
+  const brief = page.locator('.wl-review');
+  assert.match(await brief.innerText(), /While you were away/);
+  assert.match(await brief.innerText(), /Altaha Score 29/);
+  assert.match(await brief.innerText(), /Scan P.E 20.0× → 16.0×/);
+  assert.match(await brief.innerText(), /Annual free cash flow/);
+  assert.match(await brief.innerText(), /Quarterly results <b>published<.b>/);
+  assert.doesNotMatch(await brief.innerText(), /Old filing/);
+  await page.locator('#wl-reviewed').click();
+  assert.match(await brief.innerText(), /Watching for changes/);
 
   /* The width is used: every list's summary beside the title, your lists and
      the featured ones on one row, and the glance and the game beside the

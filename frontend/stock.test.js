@@ -6,8 +6,8 @@ const source = fs.readFileSync(__dirname + '/stock.js', 'utf8');
 const box = {querySelectorAll: () => []};
 const sandbox = {window: {}, document: {getElementById: () => box}};
 vm.runInNewContext(source.replace("if (document.readyState === 'loading') {",
-  "window.test = {yearPlan, paintTimeMachine, valSolveImplied, scoreMoves, matchedPrices}; return; if (false) {"), sandbox);
-const {yearPlan, paintTimeMachine, valSolveImplied, scoreMoves, matchedPrices} = sandbox.window.test;
+  "window.test = {yearPlan, paintTimeMachine, valSolveImplied, scoreMoves, matchedPrices, caseScenarios, investmentCase}; return; if (false) {"), sandbox);
+const {yearPlan, paintTimeMachine, valSolveImplied, scoreMoves, matchedPrices, caseScenarios, investmentCase} = sandbox.window.test;
 
 // A zero dividend must not silently become a 20% payout when JS takes over.
 assert.equal(valSolveImplied(20, 20, 12, 5, 0), 12);
@@ -62,4 +62,19 @@ index.set('2023-01-27', 18300);
 index.delete('2023-01-26');
 const comparison = matchedPrices(rows.slice(0, 3), index, 'INR');
 assert.deepEqual(Array.from(comparison[1]), [18000, null, 18300]);
+const valuation = {status: 'ok', price: 100, pe_now: 10, actual_growth_pct: 10,
+  actual_growth_label: '3Y PAT CAGR', reverse_dcf: {implied_growth_pct: 14, exit_pe: 10,
+    discount_rate_pct: 10, payout_pct: 0, horizon_years: 5}};
+const cases = caseScenarios(valuation, 5);
+assert.equal(cases[1].value, 100);
+assert.ok(cases[0].value < 100 && cases[2].value > 100);
+assert.equal(caseScenarios({...valuation, is_financial: true}, 5).length, 0);
+assert.equal(caseScenarios({...valuation, actual_growth_pct: null}, 5).length, 0);
+assert.equal(caseScenarios({...valuation, pe_now: -1}, 5).length, 0);
+assert.equal(investmentCase({}), null);
+const thesis = investmentCase({valuation});
+assert.match(thesis.good[0], /grew 10/);
+assert.match(thesis.risks[0], /4.0 percentage points above/);
+assert.equal(investmentCase({business_model: {key: 'lender'}, ratios: {roce: 12},
+  peers: {roce: {median: 2, peers: 50}}}), null);
 console.log('Stock overview checks passed');

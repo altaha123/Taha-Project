@@ -313,3 +313,15 @@ a.wl-sum-c:focus-visible { outline: 2px solid var(--focus-ring); outline-offset:
 :root[data-motion="off"] .wl-spark-line { stroke-dashoffset: 0; }
 .wl-still *, .wl-still *::before { animation: none !important; }
 .wl-still .wl-spark-line { stroke-dashoffset: 0; }
+
+.wl-review{ padding:var(--sp-4); margin:var(--sp-4) 0; background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card); font-size:var(--fs-small); overflow-wrap:anywhere }
+.wl-review header{ display:flex; align-items:center; justify-content:space-between; gap:var(--sp-2); flex-wrap:wrap }
+.wl-review h3,.wl-review p,.wl-review ul{ padding:0; margin:0 }
+.wl-review h3{ font:600 var(--fs-h3)/var(--lh-body) var(--font-sans) }
+.wl-review li{ display:grid; grid-template-columns:minmax(0,1fr) minmax(0,5fr); gap:var(--sp-3); border-top:1px solid var(--border); padding:var(--sp-3) 0 }
+.wl-review ul{ margin-top:var(--sp-3); max-height:360px; overflow:auto }
+.wl-review li div{ display:grid; gap:var(--sp-1) }
+.wl-review small{ display:block; font-size:var(--fs-label); color:var(--text-secondary); margin-top:var(--sp-1) }
+.wl-review a,.wl-review button{ color:var(--highlight-text); font-weight:600 }
+.wl-review button{ cursor:pointer; padding:var(--sp-2) var(--sp-3); background:var(--surface-raised); border:1px solid var(--border); border-radius:var(--r-control) }
+@media(max-width:600px){ .wl-review li{ grid-template-columns:1fr; gap:var(--sp-1) } }
