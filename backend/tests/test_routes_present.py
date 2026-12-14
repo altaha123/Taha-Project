@@ -147,6 +147,7 @@ GET     /fundamentals/coverage
 GET     /fundamentals/peers
 GET     /fundamentals/position
 GET     /fundamentals/query
+POST    /fundamentals/query/changes
 GET     /fundamentals/query/fields
 GET     /fundamentals/screens
 GET     /fundamentals/screens/{screen_id}
