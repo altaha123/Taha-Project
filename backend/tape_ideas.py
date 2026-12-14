@@ -281,6 +281,7 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     OHLCV history. Returns a dict if the stock clears minimal liquidity and
     price sanity, else None.
     """
+    today = today or _now_ist().date().isoformat()
     parsed = _extract_ohlcv(data, drop_partial=drop_partial, today=today)
     if parsed is None:
         return None
@@ -288,6 +289,8 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     n = len(c)
     px = c[-1]
     prev_c = c[-2]
+    if any(not _finite(x) or x <= 0 for x in v[-MIN_BARS:]):
+        return None
     if px < MIN_PRICE or prev_c <= 0:
         return None
 
@@ -306,18 +309,6 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     vol_prev = v[-2]
     vol_med20 = _median(v[max(0, n - 21):n - 1], default=0.0)
     vol_quiet = _median(v[max(0, n - 30):max(1, n - 6)], default=vol_med20) if n >= 16 else vol_med20
-    if vol_med20 <= 0 and vol_quiet <= 0:
-        # Bars without volume (e.g. price-action fallback bars) can still be
-        # enriched via meta avg_vol / last_vol.
-        mv_avg = _finite((meta or {}).get("avg_vol")) or 0.0
-        mv_last = _finite((meta or {}).get("last_vol")) or 0.0
-        if mv_avg > 0:
-            vol_med20 = mv_avg
-            vol_quiet = mv_avg
-            vol_today = mv_last or mv_avg
-            t_today = px * vol_today / 1e7
-            t_20d = px * vol_med20 / 1e7
-
     rvol = round(vol_today / vol_med20, 2) if vol_med20 > 0 else 1.0
     rvol_quiet = round(vol_today / vol_quiet, 2) if vol_quiet > 0 else rvol
     vol_vs_prev = round(vol_today / vol_prev, 2) if vol_prev > 0 else 1.0
@@ -595,14 +586,25 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     emerging_rocket = None
     # A truncated fallback slice (e.g. 45-bar price_action feed) does NOT know
     # the real listing age — never mislabel established stocks as young listings.
-    known_age = not bool((meta or {}).get("truncated_history"))
-    is_young = known_age and sessions <= 380
+    listed = (meta or {}).get("listed")
+    age = None
+    if listed and not (meta or {}).get("truncated_history") and sessions <= 380:
+        try:
+            import market_calendar
+            start = dt.date.fromisoformat(listed)
+            span = (dt.date.fromisoformat(asof) - start).days
+            if 0 <= span <= 640:
+                age = sum(market_calendar.trading_day(start + dt.timedelta(days=i))
+                          for i in range(span + 1))
+        except (TypeError, ValueError):
+            pass
+    is_young = age is not None and MIN_BARS <= age <= 380
     is_awakening = (t_20d <= 25.0 and t_today >= 5.0 and t_mult >= 3.0 and chg1d >= 2.5)
     if ((is_young and from_high_pct <= 14.0 and (ret20d >= 6.0 or vol_shock >= 2.0) and chg1d >= -2.5 and t_today >= 2.5)
             or (is_awakening and from_high_pct <= 18.0)):
         emerging_rocket = {
             "label": "Awakening Small/Mid Rocket" if is_awakening else "Young Listing Breakout",
-            "sessions": sessions,
+            "sessions": age if is_young else sessions,
             "awakening": bool(is_awakening),
             "from_high_pct": round(from_high_pct, 1),
             "turnover_mult": round(t_mult, 1),
@@ -619,6 +621,7 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
         "name": m.get("name") or symbol or "",
         "sector": m.get("sector") or None,
         "asof": asof,
+        "listed": listed,
         "sessions": sessions,
         "price": round(px, 2),
         "open": round(o[-1], 2),
@@ -928,13 +931,15 @@ def _live_alert_row(key, a, fund_idx=None, called_on=None):
     sym = str(a.get("symbol") or "").strip().upper()
     if not sym:
         return None
-    entry = _finite(a.get("live_price")) or _finite(a.get("entry")) or _finite(a.get("price"))
-    if not entry:
+    entry = _finite(a.get("entry")) or _finite(a.get("price"))
+    price = _finite(a.get("live_price"))
+    price = entry if price is None else price
+    stop, target = _finite(a.get("stop")), _finite(a.get("target"))
+    if (not entry or not stop or not target or not 0 < stop < entry < target
+            or not stop < price < target or a.get("outcome") or a.get("live_outcome")):
         return None
-    stop = _finite(a.get("stop")) or round(entry * 0.96, 2)
-    target = _finite(a.get("target")) or round(entry * 1.08, 2)
-    risk_pct = round(max(1.0, (entry - stop) / entry * 100.0), 1)
-    aim_pct = round(max(2.0, (target - entry) / entry * 100.0), 1)
+    risk_pct = round((entry - stop) / entry * 100.0, 1)
+    aim_pct = round((target - entry) / entry * 100.0, 1)
     lane = str(a.get("engine") or a.get("lane") or "").lower()
     if not lane:
         lane = "swing" if (a.get("hold_days") or str(a.get("kind") or "").startswith("SW_")) else (
@@ -953,7 +958,7 @@ def _live_alert_row(key, a, fund_idx=None, called_on=None):
         "symbol": sym,
         "name": fund.get("name") or a.get("name") or sym,
         "sector": fund.get("sector") or a.get("sector"),
-        "price": round(entry, 2),
+        "price": round(price, 2),
         "composite": fund.get("composite"),
         "list": key,
         "setup": spec["setup"],
@@ -1086,6 +1091,8 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
             "name": raw.get("name") or fund.get("name") or sym,
             "sector": None if sec == "Unknown" else sec,
             "price": raw["price"],
+            "price_asof": raw.get("asof"),
+            "listed": raw.get("listed"),
             "composite": fund.get("composite"),
             "avg_turnover_cr": raw.get("turnover_today_cr"),
             "list": key,
@@ -1216,22 +1223,13 @@ def from_price_action_feed(pa_feed):
         bars = rec.get("bars")
         if not bars or len(bars) < MIN_BARS:
             continue
-        # price_action stores [o, h, l, c] without per-bar volume, plus avg_vol
-        # and last_vol. Synthesize a flat baseline volume history with real
-        # last_vol on the final bar so volume-shock & coil detectors still work.
-        avg_v = _finite(rec.get("avg_vol")) or 0.0
-        last_v = _finite(rec.get("last_vol")) or avg_v
-        ohlcv = []
-        for idx, b in enumerate(bars):
-            if len(b) < 4:
-                continue
-            vol = last_v if idx == len(bars) - 1 else avg_v
-            ohlcv.append([b[0], b[1], b[2], b[3], vol])
+        volumes = rec.get("volumes") or []
+        if not asof or len(volumes) != len(bars) or any(len(b) < 4 for b in bars):
+            continue
+        ohlcv = [[*b[:4], v] for b, v in zip(bars, volumes)]
         snap = read_daily(ohlcv, today=asof, symbol=sym, meta={
             "sector": rec.get("sector"),
             "name": rec.get("name"),
-            "avg_vol": avg_v,
-            "last_vol": last_v,
             "truncated_history": True,
         })
         if snap:

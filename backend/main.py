@@ -238,8 +238,9 @@ import tracker
 # database must cost the Call log tab, never the Ideas tab it describes.
 try:
     import call_log
+    import idea_outcomes
 except Exception:
-    call_log = None
+    call_log = idea_outcomes = None
 from results import quarterly_results, filed_results
 from levels import compute_levels
 from tradeplan import build_plan
@@ -863,6 +864,8 @@ def _worker():
         # The call log, by contrast, always records: it describes what the
         # Ideas tab told everyone, not a personal list.
         _log_scan_calls(payload)
+        if idea_outcomes is not None:
+            idea_outcomes.schedule()
         # Send the daily Top Tape Setups (5-12% Swing) WhatsApp/Telegram alert
         # once the fresh universe scan completes.
         threading.Thread(target=_notify_ideas_digest, args=(payload,),
@@ -1446,11 +1449,29 @@ def ideas(horizon: str = "short", limit: int = 5,
                                      tape=use_tape,
                                      live_alerts=live)
         log_as = result.get("list") or horizon
-        if (limit in (5, 15) and min_tier == "moderate" and not include_thin
-                and min_conviction is None):
-            _log_calls(log_as, result.get("rows") or [], p, result.get("recipe"))
-        _attach_calls(log_as, result.get("rows") or [], p)
-        result["live"] = _live_record(log_as)
+        if p.get("scanned_at_ist") and log_as in getattr(call_log, "PICK_HORIZONS", ()):
+            result["live"] = None
+            recipe = result.get("recipe")
+            rows = result.get("rows") or []
+            if not idea_outcomes.eligible(p):
+                result["staleness"] = {"warn": True, "text": "Preview only. Waiting for a complete scan."}
+            elif recipe == _forward_recipe(log_as):
+                try:
+                    # Requests with different limits, filters or live alerts must
+                    # never decide which names enter the daily record.
+                    _log_scan_calls(p)
+                    result["live"] = idea_outcomes.attach(log_as, recipe, rows, p["scanned_at_ist"])
+                    if not rows and idea_outcomes.latest(call_log._parse(p["scanned_at_ist"])) < idea_outcomes.latest(market_calendar.now()):
+                        result["empty_text"] = "Waiting for a scan with the latest completed session."
+                except Exception:
+                    import traceback
+                    traceback.print_exc()
+        else:
+            if (limit in (5, 15) and min_tier == "moderate" and not include_thin
+                    and min_conviction is None):
+                _log_calls(log_as, result.get("rows") or [], p, result.get("recipe"))
+            _attach_calls(log_as, result.get("rows") or [], p)
+            result["live"] = _live_record(log_as)
         return to_native({**result, "disclaimer": DISCLAIMER})
     except ValueError as e:
         raise HTTPException(400, str(e))
@@ -1643,6 +1664,10 @@ def _attach_calls(horizon, rows, p):
             r["plan"] = plan
 
 
+def _forward_recipe(key):
+    return "tape-v1" if key in idea_outcomes.TAPE else _running_recipe()
+
+
 def _log_scan_calls(p):
     """Record both horizons of a scan nobody has opened yet, off the request
     thread: select() reaches the news, sector and regime feeds."""
@@ -1652,8 +1677,18 @@ def _log_scan_calls(p):
     # so there is nothing to start a thread for.
     if ideas_engine.has_picks(p) and ideas_engine.scan_recipe(p) != _running_recipe():
         return False
+    forward = bool(p.get("scanned_at_ist"))
+    if forward and (not idea_outcomes.eligible(p) or not ideas_engine.has_picks(p)
+                    or idea_outcomes.latest(call_log._parse(p["scanned_at_ist"])) != idea_outcomes.latest(market_calendar.now())):
+        return False
+
+    def recorded(h):
+        if forward:
+            return idea_outcomes.recorded(h, p["scanned_at_ist"])
+        return call_log.recorded(h, p.get("scanned_at"))
+
     try:
-        if all(call_log.recorded(h, p.get("scanned_at")) for h in _call_horizons(p)):
+        if all(recorded(h) for h in _call_horizons(p)):
             return False
     except Exception:
         return False
@@ -1663,13 +1698,18 @@ def _log_scan_calls(p):
     def run():
         try:
             for h in _call_horizons(p):
-                if call_log.recorded(h, p.get("scanned_at")):
-                    continue
                 try:
+                    if recorded(h):
+                        continue
                     sel = ideas_engine.select(p, horizon=h, limit=5, tape=True)
+                    if forward:
+                        if sel.get("recipe") == _forward_recipe(h):
+                            idea_outcomes.publish(h, sel["recipe"], to_native(sel.get("rows") or []), p)
+                    else:
+                        _log_calls(h, sel.get("rows") or [], p, sel.get("recipe"))
                 except Exception:
-                    continue
-                _log_calls(h, sel.get("rows") or [], p, sel.get("recipe"))
+                    import traceback
+                    traceback.print_exc()
         finally:
             _call_log_busy.release()
 
@@ -1690,6 +1730,7 @@ def calls(horizon: str = "", status: str = "", symbol: str = "", limit: int = 30
         out = call_log.listing(horizon=horizon, status=status, symbol=symbol,
                                limit=limit, prices=_scan_prices(p),
                                index=_index_closes(), index_name=tracker.BENCHMARK)
+        out["forward"] = idea_outcomes.report(horizon, symbol, status, limit=limit)
     except Exception as e:
         raise HTTPException(503, f"The track record could not be read: {str(e)[:120]}")
     out["latest_scan"] = (p or {}).get("scanned_at")
@@ -7982,6 +8023,10 @@ def cron_tick():
     except Exception:
         pass
     _purge_accounts_daily()
+    if idea_outcomes is not None:
+        idea_outcomes.schedule()
+        if (_state.get("payload") or {}).get("idea_dates"):
+            _log_scan_calls(_state["payload"])
 
     # Attach forward returns to anything whose horizon has now elapsed. This
     # has to be unattended: a label can only be written days or months after

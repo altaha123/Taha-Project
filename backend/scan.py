@@ -477,8 +477,13 @@ ASTRAL PRINCEPIPE CERA KAJARIACER CDSL BSE MCX ANGELONE IEX CAMS KFINTECH
 """
 
 
+_LISTED = {}
+_IDEA_DATES = {}
+
+
 def fetch_nse_list():
     """Official NSE equity list. Returns (symbols, source_label)."""
+    _LISTED.clear()
     text = _nse_list_text()
     if text:
         try:
@@ -488,6 +493,10 @@ def fetch_nse_list():
                 df = df[df["SERIES"].astype(str).str.strip() == "EQ"]
             syms = sorted({str(s).strip().upper() for s in df["SYMBOL"] if str(s).strip()})
             if len(syms) > 500:
+                if "DATE OF LISTING" in df:
+                    dates = pd.to_datetime(df["DATE OF LISTING"].str.strip(), format="%d-%b-%Y", errors="coerce")
+                    _LISTED.update({str(s).strip().upper(): d.date().isoformat()
+                                    for s, d in zip(df["SYMBOL"], dates) if pd.notna(d)})
                 return syms, f"NSE official list ({len(syms)} EQ-series symbols)"
         except Exception:
             pass
@@ -642,6 +651,8 @@ def phase1(symbols, progress, state, chunk_size=None):
     """
     candidates, skipped_illiquid, skipped_nodata = [], 0, 0
     _TAPE_READS.clear()
+    _IDEA_DATES.clear()
+    today_ist = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date().isoformat()
     stopped = None
     size = int(chunk_size or CHUNK)
     # A scan run during the session must not read today's forming candle as
@@ -698,12 +709,18 @@ def phase1(symbols, progress, state, chunk_size=None):
                         df = df.dropna(subset=["Close"])
                 else:
                     df = data[t].dropna(subset=["Close"]) if data is not None else None
+                if df is not None and len(df):
+                    asof = str(df.index[-1])[:10]
+                    if bo_partial and asof == today_ist and len(df) > 1:
+                        asof = str(df.index[-2])[:10]
+                    _IDEA_DATES[str(s).strip().upper()] = asof
                 # Pure-tape momentum/swing read runs BEFORE MIN_ROWS=120 and
                 # HARD_FLOOR so young listings (25+ sessions) and dormant stocks
                 # waking up on a sudden volume shock (like IVALUE) are captured.
                 if tape_ideas is not None and df is not None and len(df) >= tape_ideas.MIN_BARS:
                     try:
-                        tp = tape_ideas.read_daily(df, drop_partial=bo_partial, symbol=s)
+                        tp = tape_ideas.read_daily(df, drop_partial=bo_partial, today=today_ist,
+                                                   symbol=s, meta={"listed": _LISTED.get(s)})
                         if tp:
                             _TAPE_READS[str(s).strip().upper()] = tp
                     except Exception:
@@ -1683,6 +1700,8 @@ def _build_payload(rows, source, universe_all, prefiltered, n_candidates,
         "breakout_watch": list(_WATCH),
         "short_watch": list(_SHORT_WATCH),
         "tape_ideas": dict(_TAPE_IDEAS),
+        "idea_dates": {str(r["symbol"]).upper(): _IDEA_DATES.get(str(r["symbol"]).upper())
+                       for r in main_rows},
         "rankings": main_rows[:STORE_TOP],
         "sme_rankings": sme_rows[:SME_TOP],
         "scored_by_board": boards,

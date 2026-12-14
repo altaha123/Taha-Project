@@ -269,7 +269,7 @@ def read_daily(df, drop_partial=None, today=None, min_turnover_cr=None):
     bars = np.round(np.column_stack([o, h, low, c])[-TAIL:], 2).astype(np.float32)
     return {"asof": _date(frame.index[-1]), "close": round(px, 2), "atr": round(atr, 2),
             "sma50": round(float(c[-50:].mean()), 2), "trend": trend, "trend_note": trend_note,
-            "zones": zones, "bars": bars, "turnover_cr": round(turnover_cr, 1),
+            "zones": zones, "bars": bars, "volumes": v[-TAIL:].tolist(), "turnover_cr": round(turnover_cr, 1),
             "avg_vol": round(avg_vol20, 0), "last_vol": round(last_vol, 0)}
 
 
@@ -328,6 +328,8 @@ def ingest(reads, meta=None, now=None, force=False):
         if r.get("last_vol"):
             row["last_vol"] = round(float(r["last_vol"]), 0)
         row["bars"] = [[round(float(x), 2) for x in b] for b in np.asarray(r["bars"]).tolist()]
+        if r.get("volumes"):
+            row["volumes"] = r["volumes"]
         m = meta.get(sym) or {}
         if m.get("sector"):
             row["sector"] = m["sector"]

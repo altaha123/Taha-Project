@@ -2013,10 +2013,20 @@ def _watch_with_catalysts(rows, news_idx):
     return out
 
 
+def _price_day(payload):
+    if "idea_dates" in (payload or {}):
+        import idea_outcomes
+        return idea_outcomes.latest(idea_outcomes.market.now()).isoformat()
+    return None
+
+
 def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
     """One of the tested lists, from a scan that carries leader ranks."""
     spec = leaders.LISTS[key]
     rows_all = payload.get("factor_universe") or payload.get("rankings") or []
+    day = _price_day(payload)
+    if day:
+        rows_all = [r for r in rows_all if payload["idea_dates"].get(str(r.get("symbol")).upper()) == day]
     regime, _ok = _soft("regime", market_regime, None)
     outlook, _ok = _soft("sector_outlook", sector_outlook, {})
     hours = max(72, spec["hold_days"] * 24)
@@ -2087,6 +2097,7 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
             "pattern": breakout_pattern(block) if key == "breakout" else None,
             "evidence": _pick_evidence(key, block),
             "plan": leaders.plan(key, row.get("price"), called_on),
+            "price_asof": day,
             "catalyst": filing, "filing": filing, "adverse_filing": adverse,
             # The result this stock was last priced on (ranked on, for the
             # results list; a dated fact on every other).
@@ -2304,12 +2315,17 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
     """
     spec = tape_ideas.TAPE_SPECS[key]
     snaps = tape_ideas.available_snaps(payload)
+    day = _price_day(payload)
+    if day:
+        snaps = {s: r for s, r in snaps.items() if r.get("asof") == day}
     if not snaps and not (live_alerts and key in ("breakout", "flow")):
-        return select_picks(payload, key, limit=limit) if has_picks(payload) else {
+        return {
+            "recipe": "tape-v1",
             "available": True, "degraded": [], "method_key": "tested_lists", "engine": "tape",
             "list": key, "horizon": key, "label": spec["label"], "idea": spec["idea"],
             "hold_text": spec["hold_text"], "exit_pct": spec["exit_pct"], "rows": [], "count": 0,
-            "empty_text": spec["empty"], "method": spec["method"],
+            "empty_text": ("No eligible setups with complete prices and volume for " + day + "."
+                           if day else spec["empty"]), "method": spec["method"],
         }
 
     regime, _ok = _soft("regime", market_regime, None)
