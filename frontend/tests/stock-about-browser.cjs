@@ -192,6 +192,9 @@ async function onScreen(page) {
       /* ── 2. Hover: the picture, the letters spelt out, the meaning ─────── */
       assert.equal(await shown(page), false);
       const cdmo = page.locator('.tp-term[data-term="cdmo"]');
+      // The ratio clicks can leave the term beneath the sticky header.
+      await cdmo.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+      await page.mouse.move(5, 5);
       await cdmo.hover();
       await pop(page).waitFor();
       assert.equal(await cdmo.getAttribute('aria-describedby'), 'tp-pop');
