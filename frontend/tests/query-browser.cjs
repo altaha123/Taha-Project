@@ -64,12 +64,32 @@ async function wire(context) {
       return route.fulfill({ body: '', contentType: type === 'script' ? 'text/javascript' : 'text/css' });
     }
     if (u.pathname === '/fundamentals/query/fields') return route.fulfill({ json: fx.fields });
+    if (u.pathname === '/fundamentals/query/changes') {
+      return route.fulfill({ json: { counts: [1], day: '2026-12-14', prior: '2026-12-11' } });
+    }
     if (u.pathname === '/fundamentals/query') {
       const s = u.searchParams;
       const key = [s.get('q'), s.get('sort') || '', s.get('order') || ''].join('|');
       asked.push(key);
-      const hit = fx.queries[key];
+      // After the initial response the screener sends back the default sort
+      // on every tab change. Both requests use the same ordered fixture.
+      const hit = key === 'Debt to equity < 0.5|debt_to_equity|desc'
+        ? fx.queries['Debt to equity < 0.5||'] : fx.queries[key];
       if (!hit) return route.fulfill({ status: 500, json: { detail: 'no fixture for ' + key } });
+      if (s.get('changes') && s.get('q') === 'Debt to equity < 0.5') {
+        const view = s.get('changes');
+        const [beta, acme] = hit.body.results;
+        const changed = (status, before) => ({ status, before: { debt_to_equity: before },
+          rules: [{ rule: 'Debt to equity < 0.5', was: status === 'dropped', is: status === 'new' }] });
+        const rows = [
+          { ...beta, change: changed('new', 0.6) },
+          { ...acme, change: { status:'still', before: { debt_to_equity: 0.14 } } },
+          { ...beta, symbol:'EXIT', name:'Former match', debt_to_equity:0.8, change:changed('dropped', 0.3) }
+        ];
+        const results = rows.filter(r => view === 'all' ? r.symbol !== 'EXIT' : r.change.status === view);
+        return route.fulfill({ json: { ...hit.body, count: results.length, results,
+          changes: { view, day:'2026-12-14', prior:'2026-12-11', all:2, new:1, still:1, dropped:1, unverified:0 } } });
+      }
       return route.fulfill({ status: hit.status, json: hit.body });
     }
     if (u.pathname === '/admin/query/ai') {
@@ -178,6 +198,22 @@ async function wire(context) {
       await page.locator('#qs-saved .qs-chip', { hasText: 'Little debt' }).click();
       await count(2);
       assert.deepEqual(await lit(), ['debt:Little'], 'a saved list did not come back with its card lit');
+      await page.locator('.qs-badge', { hasText:'1 new' }).waitFor();
+      assert.equal(await page.locator('#qz').isVisible(), false);
+      await act('[data-change-view="new"]');
+      await page.waitForSelector('[data-change-view="new"][aria-pressed="true"]');
+      assert.deepEqual(await syms0(), ['BETA']);
+      await act('.qs-why');
+      assert.match(await page.locator('.qs-reason').innerText(), /Fail → Pass/);
+      assert.equal(await page.locator('.qs-links a').getAttribute('href'), 'stock.html?ticker=BETA');
+      await page.screenshot({ path: path.join(output, 'changes-' + width + '.png') });
+      await act('[data-change-view="dropped"]');
+      await page.waitForSelector('[data-change-view="dropped"][aria-pressed="true"]');
+      assert.deepEqual(await syms0(), ['EXIT']);
+      await act('.qs-why');
+      assert.match(await page.locator('.qs-reason').innerText(), /Pass → Fail/);
+      await act('#qs-edit-rules');
+      assert.equal(await page.locator('#qz').isVisible(), true);
       await page.locator('#qs-saved .qs-sdel').click();
       await page.waitForFunction(() => document.getElementById('qs-saved').hidden);
       await act('#qz-reset');

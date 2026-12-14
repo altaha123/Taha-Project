@@ -1912,9 +1912,10 @@ def run_scan(progress=None, names=None, checkpoint=None):
     # The screener's chart side: every stock the pass read, SME included (a
     # query can leave them out; a missing row cannot be put back). A pass that
     # stopped early adds to the last one instead of replacing it.
+    chart_count = 0
     if technicals is not None and names is None:
         try:
-            technicals.bank({str(c["symbol"]).upper(): c.get("chart") for c in cands},
+            chart_count = technicals.bank({str(c["symbol"]).upper(): c.get("chart") for c in cands},
                             merge=bool(stopped))
         except Exception:
             pass
@@ -2015,7 +2016,16 @@ def run_scan(progress=None, names=None, checkpoint=None):
             "The scan ran out of memory part-way through; what had been scored "
             "was kept.")
 
-    return _checkpoint(final=True)
+    result = _checkpoint(final=True)
+    if chart_count and not stopped and names is None:
+        # technicals.bank can also merge a partial pass. Only advance the
+        # screener history after both phases of a full scan succeeded.
+        try:
+            import fundamentals_query
+            fundamentals_query.capture_scan()
+        except Exception as exc:
+            print(f"[screener] Could not store comparison figures: {exc}", flush=True)
+    return result
 
 
 def main():
