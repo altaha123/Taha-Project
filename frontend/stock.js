@@ -1279,7 +1279,7 @@
 
   function valSolveImplied(pe, exitPe, rPct, horizon, payoutPct) {
     var r = Math.max(0.04, Math.min(0.30, (Number(rPct) || 12) / 100));
-    var p = Math.max(0, Math.min(0.85, (Number(payoutPct) || 20) / 100));
+    var p = Math.max(0, Math.min(0.85, (payoutPct == null ? 20 : Number(payoutPct)) / 100));
     var n = Math.max(1, Math.min(15, Number(horizon) || 5));
     if (!(pe > 0) || !(exitPe > 0)) return null;
     var lo = -0.50, hi = 2.50;
@@ -1357,8 +1357,11 @@
     var medPct = Math.max(2, Math.min(98, ((h.median_pe - h.min_pe) / span) * 100));
 
     var posWord = h.zone === 'cool' ? 'Near low' : (h.zone === 'hot' ? 'Near high' : 'Near usual');
-    var spanWord = String(h.span_label || 'past year').replace(/^(\d+)Y\s+P\/E\s+range$/i, 'past $1Y').replace(/^past 1Y$/i, 'past year');
+    var spanWord = h.span_label || 'history';
 
+    if (h.points && h.points.length) {
+      spanWord = dateText(h.points[0].date) + ' to ' + dateText(h.points[h.points.length - 1].date);
+    }
     return '<div class="val-therm-card">' +
       '<div class="val-h-top">' +
         '<span class="val-h-ttl">Today\u2019s P/E vs ' + esc(spanWord) + '</span>' +
@@ -1370,10 +1373,11 @@
         '<span class="val-t-dot is-' + esc(h.zone) + '" style="left:' + curPct.toFixed(1) + '%" title="Today ' + peNow.toFixed(1) + '\u00d7"></span>' +
       '</div>' +
       '<div class="val-t-axis tnum">' +
-        '<span>Cheap <b>' + h.min_pe.toFixed(1) + '\u00d7</b></span>' +
-        '<span>Usual <b>' + h.median_pe.toFixed(1) + '\u00d7</b></span>' +
-        '<span>Pricey <b>' + h.max_pe.toFixed(1) + '\u00d7</b></span>' +
+        '<span>Low <b>' + h.min_pe.toFixed(1) + '\u00d7</b></span>' +
+        '<span>Median <b>' + h.median_pe.toFixed(1) + '\u00d7</b></span>' +
+        '<span>High <b>' + h.max_pe.toFixed(1) + '\u00d7</b></span>' +
       '</div>' +
+      '<p class="val-disc">This range compares past prices with reported earnings. The model above asks how fast future profits would need to grow.</p>' +
     '</div>';
   }
 
@@ -1402,16 +1406,16 @@
       var hw = Math.min(L + pw - hx, sliceW);
       return '<rect class="val-r-hit" x="' + hx.toFixed(1) + '" y="' + T + '" width="' + Math.max(8, hw).toFixed(1) +
         '" height="' + ph + '" tabindex="0" data-ri="' + i + '" aria-label="' +
-        esc(c[2].label + ': P/E ' + c[2].pe + '\u00d7') + '"/>';
+        esc((c[2].date || c[2].label) + ': P/E ' + c[2].pe + '\u00d7') + '"/>';
     }).join('');
 
     return '<div class="val-river-wrap">' +
       '<div class="val-h-top">' +
         '<span class="val-c-lbl">P/E history chart</span>' +
-        '<span class="val-r-read tnum" id="val-r-read">Hover chart to inspect</span>' +
+        '<span class="val-r-read tnum" id="val-r-read">Select a point</span>' +
       '</div>' +
       '<div class="val-river">' +
-        '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Historical P/E chart">' +
+        '<svg viewBox="0 0 ' + W + ' ' + H + '" role="group" aria-label="Historical P/E chart">' +
           '<rect class="val-r-band" x="' + L + '" y="' + yP75.toFixed(1) + '" width="' + pw + '" height="' + Math.max(2, yP25 - yP75).toFixed(1) + '" rx="2"/>' +
           '<line class="val-r-med" x1="' + L + '" y1="' + yMed.toFixed(1) + '" x2="' + (L + pw) + '" y2="' + yMed.toFixed(1) + '"/>' +
           '<path class="val-r-area" d="' + areaD + '"/>' +
@@ -1484,6 +1488,7 @@
         '</div>';
 
     body.innerHTML =
+      '<p class="val-disc" id="val-assumptions"></p>' +
       '<div class="val-verdict" id="val-verdict" role="status">' +
         '<div class="val-step" data-st="cool"><i>\u2713</i><span>Underpriced</span></div>' +
         '<div class="val-step" data-st="fair"><i>\u2248</i><span>Fairly Priced</span></div>' +
@@ -1499,6 +1504,9 @@
         '</div>' +
         rightKpi +
       '</div>' +
+      '<p class="val-disc">' + esc(v.pe_source === 'xbrl_ttm'
+        ? 'P/E from market cap and four quarters of NSE filings through ' + v.ttm_through + '.'
+        : 'P/E from the stock data feed.') + '</p>' +
       thermHtml +
       '<details class="val-more" id="val-more">' +
         '<summary><span>Adjust assumptions' + (riverHtml ? ' &amp; view P/E chart' : '') + '</span><i aria-hidden="true">\u203a</i></summary>' +
@@ -1523,6 +1531,7 @@
             '</div>' +
           '</div>' +
           riverHtml +
+          (riverHtml ? '<p class="val-disc">Historical estimates use today’s share count and four quarters of earnings filed before each close. Revisions can shorten the series.</p>' : '') +
           '<p class="val-math-note" id="val-math-note"></p>' +
         '</div>' +
       '</details>' +
@@ -1539,6 +1548,8 @@
       var gNum = $('val-g-num'), sayEl = $('val-say'), verdEl = $('val-verdict');
       var barImp = $('val-bar-imp'), barAct = $('val-bar-act'), mathNote = $('val-math-note');
 
+      $('val-assumptions').textContent = '5-year model · ' + state.r + '% annual return · ' +
+        state.exitPe + '× exit P/E · ' + payout + '% payout';
       if (gNum) {
         gNum.textContent = valFmtPct(imp);
         gNum.className = 'is-' + info.tone;
@@ -1564,7 +1575,7 @@
       }
       if (mathNote) {
         mathNote.textContent = 'Current P/E: ' + peNow.toFixed(1) + '\u00d7' +
-          (v.ttm_through ? ' (TTM ' + v.ttm_through + ')' : '') +
+          (v.pe_source === 'xbrl_ttm' && v.ttm_through ? ' (TTM ' + v.ttm_through + ')' : '') +
           ' · Assumes ' + Math.round(state.r) + '%/yr target return, ' + Math.round(state.exitPe) + '\u00d7 P/E in Year 5, and ' + Math.round(payout) + '% payout.';
       }
 
@@ -1621,30 +1632,30 @@
       if (maxY - minY < 4) { minY = Math.max(0, v.history.median_pe - 4); maxY = v.history.median_pe + 4; }
       var riverSvg = body.querySelector('.val-river svg');
       if (riverSvg && readEl) {
-        var defaultRead = 'Hover chart to inspect';
+        var defaultRead = 'Select a point';
         var showPt = function (i) {
           var pt = pts[i];
           if (!pt) return;
-          readEl.textContent = pt.label + ' · P/E ' + pt.pe.toFixed(1) + '\u00d7 · ' + money(pt.price, cur);
+          readEl.textContent = (pt.date || pt.label) + ' · P/E ' + pt.pe.toFixed(1) + '\u00d7 · ' + money(pt.price, cur);
+          if (pt.filed_at) readEl.textContent += ' · Filed ' + pt.filed_at;
           if (foc) {
             var cx = L + (pts.length > 1 ? (i / (pts.length - 1)) * pw : pw / 2);
             var cy = T + ph - ((pt.pe - minY) / (maxY - minY)) * ph;
             foc.setAttribute('cx', cx.toFixed(1));
             foc.setAttribute('cy', cy.toFixed(1));
-            foc.hidden = false;
+            foc.removeAttribute('hidden');
           }
         };
-        riverSvg.addEventListener('mouseover', function (ev) {
+        function inspectPoint(ev) {
           var hRect = ev.target.closest('[data-ri]');
           if (hRect) showPt(Number(hRect.getAttribute('data-ri')));
-        });
-        riverSvg.addEventListener('focusin', function (ev) {
-          var hRect = ev.target.closest('[data-ri]');
-          if (hRect) showPt(Number(hRect.getAttribute('data-ri')));
-        });
+        }
+        riverSvg.addEventListener('mouseover', inspectPoint);
+        riverSvg.addEventListener('focusin', inspectPoint);
+        riverSvg.addEventListener('click', inspectPoint);
         riverSvg.addEventListener('mouseleave', function () {
           readEl.textContent = defaultRead;
-          if (foc) foc.hidden = true;
+          if (foc) foc.setAttribute('hidden', '');
         });
       }
     }
@@ -1795,12 +1806,51 @@
     streamStart();
   }
 
+  // /chart uses Unix seconds. Anchor purchases to calendar months in the
+  // exchange day, including month ends and leap years. Use the next traded
+  // close within a week of each anniversary, never a price from before it.
+  function yearPlan(rows, cur) {
+    if (!rows.length) return null;
+    var day = 86400000;
+    var dates = rows.map(function (r) {
+      if (!Number.isFinite(r[0]) || r[0] <= 0 || r[0] >= 1e11 || !(r[4] > 0)) return NaN;
+      return Math.floor((r[0] * 1000 + (cur === 'INR' ? 19800000 : 0)) / day) * day;
+    });
+    if (dates.some(function (d, i) {
+      return !isFinite(d) || (i && (d <= dates[i - 1] || d - dates[i - 1] > 7 * day));
+    })) return null;
+    var end = new Date(dates[dates.length - 1]);
+    var purchases = [], index = 0;
+    for (var m = 0; m < 12; m++) {
+      var year = end.getUTCFullYear() - 1, month = end.getUTCMonth() + m;
+      var lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+      var due = Date.UTC(year, month, Math.min(lastDay, end.getUTCDate()));
+      while (index < dates.length && dates[index] < due) index++;
+      if (index >= dates.length || dates[index] - due > 7 * day) return null;
+      purchases.push({
+        index: index,
+        close: rows[index][4],
+        factor: Math.pow(1.07, (end.getTime() - dates[index]) / (365 * day))
+      });
+    }
+    return {
+      start: new Date(dates[purchases[0].index]).toISOString().slice(0, 10),
+      end: end.toISOString().slice(0, 10),
+      purchases: purchases
+    };
+  }
+
   function drawYear(d, d0) {
     var card = $('ov-price'), box = $('ov-spark');
     var rows = ((d && d.candles) || []).filter(function (r) {
       return r && typeof r[4] === 'number' && isFinite(r[4]);
     });
     if (rows.length < 2) { card.hidden = true; return; }
+    var currency = d.currency || d0.currency || 'INR';
+    var plan = yearPlan(rows, currency);
+    if (plan) rows = rows.slice(plan.purchases[0].index);
+    var period = plan ? '1 year' : rows.length + ' sessions';
+    $('ovp-h').textContent = 'Price, ' + period;
     var closes = rows.map(function (r) { return r[4]; });
     var n = closes.length, lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
     var pad = (hi - lo) * 0.1 || 1;
@@ -1813,7 +1863,7 @@
     var stroke = rising ? 'var(--gain)' : 'var(--loss)';
     box.innerHTML =
       '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="' +
-        'Closing price over the last year, from ' + esc(money(closes[0], d.currency)) + ' to ' +
+        'Closing price over ' + period + ', from ' + esc(money(closes[0], d.currency)) + ' to ' +
         esc(money(closes[n - 1], d.currency)) + '">' +
         '<path class="ov-area" d="' + line + ' L' + W + ',' + H + ' L0,' + H + ' Z" style="fill:' + stroke + '"/>' +
         '<path class="ov-line' + (REDUCED ? '' : ' draw') + '" d="' + line + '" style="stroke:' + stroke + '"/>' +
@@ -1826,12 +1876,12 @@
     // engine, which measured them on the same series it scored.
     var tx = (d0.technical && d0.technical.extras) || {};
     var rets = [['1 month', tx.ret_1m], ['3 months', tx.ret_3m], ['6 months', tx.ret_6m],
-                ['1 year', closes[0] ? 100 * (closes[n - 1] / closes[0] - 1) : null]];
+                [period, closes[0] ? 100 * (closes[n - 1] / closes[0] - 1) : null]];
     $('ov-rets').innerHTML = rets.filter(function (r) { return r[1] != null; }).map(function (r) {
       return '<div class="ov-ret"><span>' + r[0] + '</span><b class="tnum ' + tone(r[1]) + '">' +
         pct(r[1], 1) + '</b></div>';
     }).join('');
-    paintTimeMachine(closes, d.currency || (d0 && d0.currency) || 'INR');
+    paintTimeMachine(closes, currency, plan);
   }
 
   /* ── 1-Click "Battle Top Rival" button in the stock header ─────────────── */
@@ -1878,10 +1928,10 @@
     btn.hidden = false;
   }
 
-  /* ── ₹1 Lakh Time Machine (1Y Lump Sum & Monthly SIP vs 7% FD) ────────── */
-  function paintTimeMachine(closes, cur) {
+  /* ── Time Machine (lump sum and monthly SIP vs 7% p.a.) ────────── */
+  function paintTimeMachine(closes, cur, plan) {
     var box = $('ov-tm');
-    if (!box || !closes || closes.length < 20) {
+    if (!box || !plan || (cur !== 'INR' && cur !== 'USD')) {
       if (box) box.hidden = true;
       return;
     }
@@ -1901,19 +1951,16 @@
       if (dd < maxDd) maxDd = dd;
     }
 
-    // Lump sum (1Y ago -> today) vs 7% Bank FD
+    // Identical cash flows, compounded at a hypothetical 7% effective
+    // annual rate using actual elapsed days on a 365-day basis.
     var lumpVal = lumpAmt * (last / closes[0]);
-    var lumpFd = lumpAmt * 1.07;
-
-    // 12-month SIP (12 evenly spaced monthly dates -> today) vs 7% RD
-    var units = 0, sipMonths = 12;
-    for (var m = 0; m < sipMonths; m++) {
-      var idx = Math.min(n - 1, Math.round((m / sipMonths) * (n - 1)));
-      if (closes[idx] > 0) units += sipMo / closes[idx];
-    }
-    var sipInv = sipMo * sipMonths;
-    var sipVal = units * last;
-    var sipFd = sipInv * 1.0385; // ~7% p.a. recurring deposit over 12 monthly installments
+    var lumpFd = lumpAmt * plan.purchases[0].factor;
+    var sipInv = sipMo * plan.purchases.length;
+    var sipVal = 0, sipFd = 0;
+    plan.purchases.forEach(function (buy) {
+      sipVal += sipMo * last / buy.close;
+      sipFd += sipMo * buy.factor;
+    });
 
     function fmtAmt(v) {
       return sym + Math.round(v).toLocaleString(isInr ? 'en-IN' : 'en-US');
@@ -1936,14 +1983,14 @@
 
       box.innerHTML =
         '<div class="tm-head">' +
-          '<div class="tm-ttl"><b>' + (isInr ? '\u20b91 Lakh' : '$10k') + ' Time Machine</b><span>1-year check</span></div>' +
+          '<div class="tm-ttl"><b>Time Machine</b><span>' + dateText(plan.start) + ' – ' + dateText(plan.end) + '</span></div>' +
           '<div class="tm-segs" role="group" aria-label="Investment mode">' +
             '<button type="button" class="tm-seg' + (mode === 'lump' ? ' on' : '') + '" data-tm="lump" aria-pressed="' + (mode === 'lump') + '">Lump sum</button>' +
             '<button type="button" class="tm-seg' + (mode === 'sip' ? ' on' : '') + '" data-tm="sip" aria-pressed="' + (mode === 'sip') + '">' + (isInr ? '\u20b910k/mo SIP' : '$1k/mo SIP') + '</button>' +
           '</div>' +
         '</div>' +
         '<div class="tm-say">' +
-          '<span class="tnum">' + esc(fmtAmt(inv)) + (mode === 'sip' ? ' via 12m SIP' : ' invested 1 yr ago') + ' \u2192 </span>' +
+          '<span class="tnum">' + esc(fmtAmt(inv)) + (mode === 'sip' ? ' via 12m SIP' : ' invested') + ' \u2192 </span>' +
           '<strong class="tnum ' + (isGain ? 'is-up' : 'is-dn') + '">' + esc(fmtAmt(val)) + '</strong>' +
           '<em class="tnum ' + (isGain ? 'is-up' : 'is-dn') + '">(' + (retPct >= 0 ? '+' : '') + retPct.toFixed(1) + '%)</em>' +
         '</div>' +
@@ -1954,22 +2001,24 @@
             '<b class="tnum">' + esc(fmtAmt(val)) + '</b>' +
           '</div>' +
           '<div class="tm-r">' +
-            '<span class="tm-k">7% Bank FD</span>' +
+            '<span class="tm-k">7% p.a.</span>' +
             '<span class="tm-trk"><i class="tm-fill is-fd" style="width:' + wFd.toFixed(1) + '%"></i></span>' +
             '<b class="tnum">' + esc(fmtAmt(fd)) + '</b>' +
           '</div>' +
         '</div>' +
         '<div class="tm-chips tnum">' +
           '<span class="tm-chip ' + (beatFd ? 'is-up' : 'is-dn') + '">' +
-            (beatFd ? '+' + esc(fmtAmt(diffFd)) + ' ahead of FD' : esc(fmtAmt(Math.abs(diffFd))) + ' behind FD') +
+            (beatFd ? '+' + esc(fmtAmt(diffFd)) + ' ahead of 7%' : esc(fmtAmt(Math.abs(diffFd))) + ' behind 7%') +
           '</span>' +
-          '<span class="tm-chip">Biggest dip along the way: <b>' + maxDd.toFixed(1) + '%</b></span>' +
-        '</div>';
+          '<span class="tm-chip">Stock drawdown: <b>' + maxDd.toFixed(1) + '%</b></span>' +
+        '</div>' +
+        '<p class="val-disc">Price change only, before fees and taxes. The 7% example compounds each payment from the same date, using a 365-day year.</p>';
 
       box.querySelectorAll('button[data-tm]').forEach(function (b) {
         b.addEventListener('click', function () {
           mode = b.getAttribute('data-tm') || 'lump';
           renderTm();
+          box.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
         });
       });
     }

@@ -2426,6 +2426,9 @@ html[data-motion="off"] .bs-prod, html[data-motion="off"] .tp-pop{ animation:non
 .val-bar-f.is-act{ background:var(--chart-2) }
 .val-k-sub{ font:400 var(--fs-label)/var(--lh-label) var(--font-sans); color:var(--text-secondary) }
 
+#val-assumptions{ margin-bottom:var(--sp-2) }
+.val-t-axis + .val-disc{ margin-top:var(--sp-2) }
+.val-duo + .val-disc{ margin-top:var(--sp-2) }
 .val-therm-card{
   margin-top:var(--sp-3); padding:var(--sp-3) var(--sp-4);
   border-radius:var(--r-control); background:var(--surface-raised); border:1px solid var(--border);

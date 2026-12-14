@@ -22,7 +22,7 @@ and P/E into plain-English expectations using two transparent, SEBI-safe lenses:
      Uses the company's own filed XBRL quarterly PAT (strictly consecutive
      4-quarter TTM windows — never 3 quarters or a gapped window) combined with
      split-adjusted daily closing prices already loaded in `/analyze` to trace
-     where today's P/E sits against its own 3-year cheap / median / frothy range.
+     where today's P/E sits against the available historical range.
 
 ZERO EXTRA NETWORK CALLS
 Everything runs in <3 ms on in-memory price history and the local fundamentals
@@ -147,8 +147,7 @@ def solve_implied_growth(pe, exit_pe, discount_rate=0.12, horizon=5, payout=0.20
 
 def _consecutive_ttm_windows(xbrl_rows):
     """Build rolling 4-quarter TTM PAT & Revenue windows from filed quarterly
-    rows. Enforces the same no-gap discipline as fundamentals_store.trailing_year:
-    4 consecutive quarters must span 240..400 calendar days."""
+    rows. Keep period ends for growth and filing dates for historical prices."""
     if not xbrl_rows:
         return []
 
@@ -162,10 +161,9 @@ def _consecutive_ttm_windows(xbrl_rows):
         vals = r.get("values") if isinstance(r.get("values"), dict) else r
         pat = _f(vals.get("pat"))
         rev = _f(vals.get("revenue"))
-        if pat is None and rev is None:
-            continue
         by_end[d] = {
             "date": d,
+            "filed": _parse_date(r.get("filed_at")),
             "period_end": d.isoformat(),
             "label": r.get("label") or d.isoformat(),
             "pat": pat,
@@ -177,20 +175,30 @@ def _consecutive_ttm_windows(xbrl_rows):
     for i in range(0, len(ordered) - 3):
         sl = ordered[i:i + 4]
         span = (sl[0]["date"] - sl[3]["date"]).days
-        if not (240 <= span <= 400):
+        # Match fundamentals_store.trailing_year and check each interval.
+        if not (265 <= span <= 285) or any(
+            not 80 <= (a["date"] - b["date"]).days <= 100
+            for a, b in zip(sl, sl[1:])
+        ):
             continue
         pats = [x["pat"] for x in sl]
         if any(p is None for p in pats):
             continue
         revs = [x["revenue"] for x in sl]
         ttm_rev = sum(revs) if all(v is not None for v in revs) else None
+        # A revision can be later than the newest quarter's original filing.
+        dated = all(x["filed"] and x["filed"] >= x["date"] for x in sl)
         windows.append({
+            "filed": max(x["filed"] for x in sl) if dated else None,
             "date": sl[0]["date"],
             "period_end": sl[0]["period_end"],
             "label": sl[0]["label"],
             "pat": sum(pats),
             "revenue": ttm_rev,
         })
+    # Never substitute a prior complete year for a broken latest window.
+    if windows and windows[0]["date"] != ordered[0]["date"]:
+        return []
     return windows
 
 
@@ -268,22 +276,24 @@ def _compute_actual_growth(windows, fund_extras):
     if windows:
         now_pat = windows[0]["pat"]
         now_rev = windows[0]["revenue"]
-        for step, yrs, lbl_p, lbl_r in (
-            (12, 3, "3Y PAT CAGR", "3Y Revenue CAGR"),
-            (8,  2, "2Y PAT CAGR", "2Y Revenue CAGR"),
-            (4,  1, "1Y PAT growth", "1Y Revenue growth"),
-        ):
-            if len(windows) > step:
-                if pat_g is None:
-                    g = _cagr(now_pat, windows[step]["pat"], yrs)
-                    if g is not None:
-                        pat_g, pat_lbl = g, lbl_p
-                if rev_g is None and now_rev is not None and windows[step]["revenue"] is not None:
-                    rg = _cagr(now_rev, windows[step]["revenue"], yrs)
-                    if rg is not None:
-                        rev_g, rev_lbl = rg, lbl_r
-        if len(windows) > 4:
-            recent_yoy = _cagr(now_pat, windows[4]["pat"], 1)
+        # Missing quarters remove multiple rolling windows. List offsets
+        # therefore cannot tell us how many years separate two observations.
+        prior = {(w["date"].year, w["date"].month): w for w in windows}
+        end = windows[0]["date"]
+        for yrs in (3, 2, 1):
+            old = prior.get((end.year - yrs, end.month))
+            if old is None:
+                continue
+            g = _cagr(now_pat, old["pat"], yrs)
+            if yrs == 1:
+                recent_yoy = g
+            if pat_g is None and g is not None:
+                pat_g = g
+                pat_lbl = f"{yrs}Y PAT CAGR" if yrs > 1 else "1Y PAT growth"
+            if rev_g is None:
+                rev_g = _cagr(now_rev, old["revenue"], yrs)
+                if rev_g is not None:
+                    rev_lbl = f"{yrs}Y Revenue CAGR" if yrs > 1 else "1Y Revenue growth"
 
     fx = fund_extras or {}
     if pat_g is None:
@@ -317,16 +327,14 @@ def _build_pe_history(windows, dates, closes, price, market_cap, pe_now):
     """Build split-adjusted historical rolling TTM P/E river and thermometer stats.
 
     Samples chronological price points (~18-24 steps across the full price window)
-    and pairs each date with the latest filed 4-quarter TTM PAT known on or before
-    that date so even a 13-month price history yields a smooth valuation river.
+    and pairs each close with a complete TTM available before that session.
+    Filing-day closes are excluded because results can arrive after market hours.
     """
     if not windows or not dates or not price or price <= 0 or not market_cap or market_cap <= 0:
         return None
 
-    # Sort TTM windows oldest -> newest for bisect lookup
-    w_chron = sorted(windows, key=lambda w: w["date"])
-    w_dates = [w["date"] for w in w_chron]
-
+    # Windows are newest period first, not necessarily in filing order.
+    # At most 13 windows per symbol, including any revised filings.
     # Pick ~18 evenly-spaced dates across `dates` (plus the latest session)
     n = len(dates)
     if n < 20:
@@ -343,25 +351,24 @@ def _build_pe_history(windows, dates, closes, price, market_cap, pe_now):
         c = closes[idx]
         if c is None or c <= 0:
             continue
-        # Latest TTM window whose period_end <= d (allow up to 95d lookahead only at the oldest edge)
-        pos = bisect.bisect_right(w_dates, d) - 1
-        if pos < 0:
-            if (w_dates[0] - d).days <= 95:
-                pos = 0
-            else:
-                continue
-        ttm_pat = w_chron[pos]["pat"]
+        known = next((w for w in windows if w["filed"] and w["filed"] < d), None)
+        if known is None:
+            continue
+        ttm_pat = known["pat"]
         if ttm_pat is None or ttm_pat <= 0:
             continue
         pe_t = (c / price) * (market_cap / ttm_pat)
         if 2.0 <= pe_t <= 250.0:
-            is_last = (idx == n - 1)
+            # A current provider multiple may use newer earnings. Keep it
+            # separate from every historical close, including the final one.
             pts.append({
-                "label": "Now" if is_last else _month_label(d),
+                "label": _month_label(d),
                 "date": d.isoformat(),
-                "pe": round(pe_now if (is_last and pe_now is not None and 2.0 <= pe_now <= 250.0) else pe_t, 1),
-                "price": round(price if is_last else c, 2),
-                "is_now": is_last,
+                "pe": round(pe_t, 1),
+                "price": round(c, 2),
+                "is_now": False,
+                "ttm_through": known["period_end"],
+                "filed_at": known["filed"].isoformat(),
             })
 
     if len(pts) < 4:
@@ -381,21 +388,16 @@ def _build_pe_history(windows, dates, closes, price, market_cap, pe_now):
     pct = max(0, min(100, pct))
     vs_med = round(((cur / med_pe) - 1.0) * 100.0, 1) if med_pe > 0 else 0.0
 
-    if cur <= p25_pe or vs_med <= -15.0:
+    if (cur < med_pe and cur <= p25_pe) or vs_med <= -15.0:
         zone, zone_label = "cool", "Below usual range"
-    elif cur >= p75_pe or vs_med >= 18.0:
+    elif (cur > med_pe and cur >= p75_pe) or vs_med >= 18.0:
         zone, zone_label = "hot", "Above usual range"
     else:
         zone, zone_label = "fair", "Near historical median"
 
     d0, d1 = _parse_date(pts[0]["date"]), _parse_date(pts[-1]["date"])
     span_days = (d1 - d0).days if (d0 and d1) else 365
-    if span_days >= 1000:
-        span_label = f"{round(span_days / 365.0)}Y P/E range"
-    elif span_days >= 540:
-        span_label = "2Y P/E range"
-    else:
-        span_label = "1Y P/E range"
+    span_label = f"{span_days} day" + ("" if span_days == 1 else "s")
 
     return {
         "points": pts,
