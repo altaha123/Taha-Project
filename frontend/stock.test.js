@@ -38,7 +38,6 @@ for (const invalid of [rows.slice(-20), rows.slice(-150), rows.slice().reverse()
 }
 paintTimeMachine(closes, 'INR', null);
 assert.equal(box.hidden, true);
-console.log('Stock valuation and Time Machine checks passed');
 
 // Confidence and changing pillar weights must both enter the point bridge.
 const old = {final_score: 60, confidence: .5, contribution: [
@@ -59,3 +58,8 @@ const index = new Map([['2023-01-25', 18000], ['2023-01-26', 18100]]);
 assert.equal(matchedPrices(rows.slice(0, 2), index, 'INR').length, 2);
 assert.equal(matchedPrices(rows.slice(0, 3), index, 'INR').length, 1);
 assert.equal(matchedPrices(rows.slice(0, 2), index, 'USD').length, 1);
+index.set('2023-01-27', 18300);
+index.delete('2023-01-26');
+const comparison = matchedPrices(rows.slice(0, 3), index, 'INR');
+assert.deepEqual(Array.from(comparison[1]), [18000, null, 18300]);
+console.log('Stock overview checks passed');

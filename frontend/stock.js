@@ -1982,8 +1982,11 @@
     var prices = rows.map(function (r) { return r[4]; });
     var dates = rows.map(function (r) { return tradingDate(r[0], currency); });
     if (currency !== 'INR' || !index || !dates[0] || !dates[dates.length - 1]) return [prices];
-    var other = dates.map(function (day) { return index.get(day); });
-    return other.every(function (v) { return Number.isFinite(v) && v > 0; }) ? [prices, other] : [prices];
+    var other = dates.map(function (day) {
+      var close = day && index.get(day);
+      return Number.isFinite(close) && close > 0 ? close : null;
+    });
+    return other[0] && other[other.length - 1] ? [prices, other] : [prices];
   }
 
   function performanceChart(rows, currency, plan) {
@@ -2008,9 +2011,9 @@
     }).join('') : '';
     function plot() {
       var series = matchedPrices(rows.slice(selected), benchmark, currency).map(function (values) {
-        return values.map(function (v) { return 100 * (v / values[0] - 1); });
+        return values.map(function (v) { return v == null ? null : 100 * (v / values[0] - 1); });
       });
-      var values = series.flat(), low = Math.min.apply(null, values), high = Math.max.apply(null, values);
+      var values = series.flat().filter(Number.isFinite), low = Math.min.apply(null, values), high = Math.max.apply(null, values);
       var span = high - low || 1;
       var y = function (value) { return 140 - (value - low) * 130 / span; };
       var stock = series[0], last = stock.length - 1;
@@ -2022,7 +2025,8 @@
       }).join('');
       var paths = series.map(function (s, i) {
         var line = s.map(function (v, j) {
-          return (j ? 'L' : 'M') + (1000 * j / last).toFixed(2) + ' ' + y(v).toFixed(2);
+          if (v == null) return '';
+          return (j && s[j - 1] != null ? 'L' : 'M') + (1000 * j / last).toFixed(2) + ' ' + y(v).toFixed(2);
         }).join(' ');
         var shade = i ? '' : '<path class="ov-area" d="' + line + ' L1000 150 L0 150Z" style="fill:' + colour + '"/>';
         return shade + '<path class="ov-line" d="' + line + '" ' +
@@ -2033,7 +2037,8 @@
         '<span class="ov-dot" style="top:' + (100 * y(stock[last]) / 150) + '%;color:' + colour + '"></span>';
       var gap = series.length > 1 ? stock[last] - series[1][last] : null;
       $('perf-dates').textContent = [niceDate(dates[selected]), niceDate(dates[dates.length - 1])].filter(Boolean).join(' – ') +
-        (gap == null ? '' : ' · ' + (gap > 0 ? '+' : '') + gap.toFixed(1) + ' pp vs Nifty 50');
+        (gap == null ? '' : ' · ' + (gap > 0 ? '+' : '') + gap.toFixed(1) + ' pp vs Nifty 50') +
+        (series[1] && series[1].includes(null) ? ' · Gaps mark missing index closes.' : '');
       options.querySelectorAll('button').forEach(function (btn) {
         btn.setAttribute('aria-pressed', String(+btn.dataset.start === selected));
       });
