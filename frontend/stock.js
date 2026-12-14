@@ -392,6 +392,8 @@
     $('mini-sym').textContent = base;
     $('mini-px').textContent = money(d.price, d.currency);
 
+    paintBattleBtn(d, base);
+
     /* Which company this is, for scripts that add to the page (broker.js
        puts its Trade button beside the price). The stock and its price,
        nothing from the score. */
@@ -1829,6 +1831,149 @@
       return '<div class="ov-ret"><span>' + r[0] + '</span><b class="tnum ' + tone(r[1]) + '">' +
         pct(r[1], 1) + '</b></div>';
     }).join('');
+    paintTimeMachine(closes, d.currency || (d0 && d0.currency) || 'INR');
+  }
+
+  /* ── 1-Click "Battle Top Rival" button in the stock header ─────────────── */
+  var TOP_RIVALS = {
+    HDFCBANK: 'ICICIBANK', ICICIBANK: 'HDFCBANK', SBIN: 'HDFCBANK', KOTAKBANK: 'AXISBANK', AXISBANK: 'ICICIBANK',
+    TCS: 'INFY', INFY: 'TCS', WIPRO: 'HCLTECH', HCLTECH: 'TECHM', TECHM: 'WIPRO',
+    SUNPHARMA: 'CIPLA', CIPLA: 'DRREDDY', DRREDDY: 'SUNPHARMA', DIVISLAB: 'SUNPHARMA',
+    TRENT: 'TITAN', TITAN: 'TRENT', DMART: 'TRENT',
+    BEL: 'HAL', HAL: 'BEL', MAZDOCK: 'BEL',
+    TATAMOTORS: 'M&M', 'M&M': 'MARUTI', MARUTI: 'TATAMOTORS', BAJAJ_AUTO: 'EICHERMOT',
+    RELIANCE: 'ONGC', ONGC: 'RELIANCE', NTPC: 'POWERGRID', POWERGRID: 'NTPC', SUZLON: 'TATAPOWER', TATAPOWER: 'NTPC',
+    CCAVENUE: 'PAYTM', INFIBEAM: 'PAYTM', PAYTM: 'CCAVENUE',
+    BAJFINANCE: 'JIOFIN', JIOFIN: 'BAJFINANCE', CDSL: 'BSE', BSE: 'CDSL',
+    ETERNAL: 'SWIGGY', ZOMATO: 'SWIGGY', SWIGGY: 'ETERNAL',
+    ITC: 'HINDUNILVR', HINDUNILVR: 'ITC', NESTLEIND: 'BRITANNIA',
+    LT: 'SIEMENS', SIEMENS: 'ABB', DIXON: 'KAYNES', KAYNES: 'DIXON',
+    POLYCAB: 'KEI', KEI: 'POLYCAB', IRCTC: 'INDIGO', INDIGO: 'IRCTC',
+    TATASTEEL: 'JSWSTEEL', JSWSTEEL: 'TATASTEEL', HINDALCO: 'VEDL',
+    DLF: 'GODREJPROP', GODREJPROP: 'DLF', BHARTIARTL: 'RELIANCE',
+    ADANIPORTS: 'ADANIENT', ADANIENT: 'RELIANCE'
+  };
+  var SECTOR_LEADERS = {
+    'Financial Services': 'HDFCBANK', Technology: 'TCS', Healthcare: 'SUNPHARMA',
+    'Consumer Cyclical': 'TITAN', 'Consumer Defensive': 'ITC', Industrials: 'BEL',
+    Energy: 'RELIANCE', 'Basic Materials': 'TATASTEEL', 'Real Estate': 'DLF',
+    Utilities: 'NTPC', 'Communication Services': 'BHARTIARTL'
+  };
+
+  function paintBattleBtn(d, base) {
+    var btn = $('stk-battle');
+    if (!btn) return;
+    var indian = d.exchange === 'NSE' || d.exchange === 'BSE';
+    if (!indian || !base) { btn.hidden = true; return; }
+    var sym = String(base).toUpperCase();
+    var sec = (d.profile && d.profile.sector) || '';
+    var rival = TOP_RIVALS[sym] || SECTOR_LEADERS[sec] || 'RELIANCE';
+    if (rival === sym) rival = sym === 'RELIANCE' ? 'TCS' : 'RELIANCE';
+    btn.href = './?go=battle&a=' + encodeURIComponent(sym) + '&b=' + encodeURIComponent(rival) + '#discover/battle';
+    btn.innerHTML =
+      '<span class="stk-btl-ico" aria-hidden="true"><svg viewBox="0 0 24 24">' +
+        '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M9.5 6.5 21 18v3h-3L6.5 9.5M11 5 5 11M8 8 4 4"/>' +
+      '</svg></span>' +
+      '<span>Battle <b>' + esc(rival) + '</b></span>';
+    btn.hidden = false;
+  }
+
+  /* ── ₹1 Lakh Time Machine (1Y Lump Sum & Monthly SIP vs 7% FD) ────────── */
+  function paintTimeMachine(closes, cur) {
+    var box = $('ov-tm');
+    if (!box || !closes || closes.length < 20) {
+      if (box) box.hidden = true;
+      return;
+    }
+    var isInr = !cur || cur === 'INR';
+    var sym = isInr ? '\u20b9' : '$';
+    var lumpAmt = isInr ? 100000 : 10000;
+    var sipMo = isInr ? 10000 : 1000;
+    var n = closes.length;
+    var last = closes[n - 1];
+    if (!(closes[0] > 0) || !(last > 0)) { box.hidden = true; return; }
+
+    // Peak-to-trough max drawdown over the 1Y window
+    var peak = closes[0], maxDd = 0;
+    for (var i = 1; i < n; i++) {
+      if (closes[i] > peak) peak = closes[i];
+      var dd = ((closes[i] - peak) / peak) * 100;
+      if (dd < maxDd) maxDd = dd;
+    }
+
+    // Lump sum (1Y ago -> today) vs 7% Bank FD
+    var lumpVal = lumpAmt * (last / closes[0]);
+    var lumpFd = lumpAmt * 1.07;
+
+    // 12-month SIP (12 evenly spaced monthly dates -> today) vs 7% RD
+    var units = 0, sipMonths = 12;
+    for (var m = 0; m < sipMonths; m++) {
+      var idx = Math.min(n - 1, Math.round((m / sipMonths) * (n - 1)));
+      if (closes[idx] > 0) units += sipMo / closes[idx];
+    }
+    var sipInv = sipMo * sipMonths;
+    var sipVal = units * last;
+    var sipFd = sipInv * 1.0385; // ~7% p.a. recurring deposit over 12 monthly installments
+
+    function fmtAmt(v) {
+      return sym + Math.round(v).toLocaleString(isInr ? 'en-IN' : 'en-US');
+    }
+
+    var mode = 'lump';
+    box.hidden = false;
+
+    function renderTm() {
+      var inv = mode === 'sip' ? sipInv : lumpAmt;
+      var val = mode === 'sip' ? sipVal : lumpVal;
+      var fd  = mode === 'sip' ? sipFd  : lumpFd;
+      var retPct = ((val - inv) / inv) * 100;
+      var diffFd = val - fd;
+      var isGain = val >= inv;
+      var beatFd = diffFd >= 0;
+      var maxBar = Math.max(val, fd, inv) * 1.06;
+      var wSt = Math.max(10, Math.min(100, (val / maxBar) * 100));
+      var wFd = Math.max(10, Math.min(100, (fd / maxBar) * 100));
+
+      box.innerHTML =
+        '<div class="tm-head">' +
+          '<div class="tm-ttl"><b>' + (isInr ? '\u20b91 Lakh' : '$10k') + ' Time Machine</b><span>1-year check</span></div>' +
+          '<div class="tm-segs" role="group" aria-label="Investment mode">' +
+            '<button type="button" class="tm-seg' + (mode === 'lump' ? ' on' : '') + '" data-tm="lump" aria-pressed="' + (mode === 'lump') + '">Lump sum</button>' +
+            '<button type="button" class="tm-seg' + (mode === 'sip' ? ' on' : '') + '" data-tm="sip" aria-pressed="' + (mode === 'sip') + '">' + (isInr ? '\u20b910k/mo SIP' : '$1k/mo SIP') + '</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="tm-say">' +
+          '<span class="tnum">' + esc(fmtAmt(inv)) + (mode === 'sip' ? ' via 12m SIP' : ' invested 1 yr ago') + ' \u2192 </span>' +
+          '<strong class="tnum ' + (isGain ? 'is-up' : 'is-dn') + '">' + esc(fmtAmt(val)) + '</strong>' +
+          '<em class="tnum ' + (isGain ? 'is-up' : 'is-dn') + '">(' + (retPct >= 0 ? '+' : '') + retPct.toFixed(1) + '%)</em>' +
+        '</div>' +
+        '<div class="tm-bars">' +
+          '<div class="tm-r">' +
+            '<span class="tm-k">This stock</span>' +
+            '<span class="tm-trk"><i class="tm-fill ' + (isGain ? 'is-up' : 'is-dn') + '" style="width:' + wSt.toFixed(1) + '%"></i></span>' +
+            '<b class="tnum">' + esc(fmtAmt(val)) + '</b>' +
+          '</div>' +
+          '<div class="tm-r">' +
+            '<span class="tm-k">7% Bank FD</span>' +
+            '<span class="tm-trk"><i class="tm-fill is-fd" style="width:' + wFd.toFixed(1) + '%"></i></span>' +
+            '<b class="tnum">' + esc(fmtAmt(fd)) + '</b>' +
+          '</div>' +
+        '</div>' +
+        '<div class="tm-chips tnum">' +
+          '<span class="tm-chip ' + (beatFd ? 'is-up' : 'is-dn') + '">' +
+            (beatFd ? '+' + esc(fmtAmt(diffFd)) + ' ahead of FD' : esc(fmtAmt(Math.abs(diffFd))) + ' behind FD') +
+          '</span>' +
+          '<span class="tm-chip">Biggest dip along the way: <b>' + maxDd.toFixed(1) + '%</b></span>' +
+        '</div>';
+
+      box.querySelectorAll('button[data-tm]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          mode = b.getAttribute('data-tm') || 'lump';
+          renderTm();
+        });
+      });
+    }
+    renderTm();
   }
 
   /* ── Technical snapshot ──────────────────────────────────────────────────

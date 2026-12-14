@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="altaha-polish.css">
 <link rel="stylesheet" href="altaha-skin.css">
 <link rel="stylesheet" href="shell.css?v=20261202-menu">
-<link rel="stylesheet" href="stock.css?v=20261211-val2">
+<link rel="stylesheet" href="stock.css?v=20261214-tm">
 <link rel="stylesheet" href="ownership.css">
 <link rel="stylesheet" href="experience.css?v=20261015-doors">
 <link rel="stylesheet" href="type.css">
@@ -63,17 +63,20 @@
     <!-- The answer people came for, at the top: the score, its word and where
          it ranks. Opens the Score section. Filled by stock.js and hidden
          until there is a score. -->
-    <button type="button" class="stk-scorechip" id="stk-scorechip" hidden>
-      <span class="stk-scorechip-ring" aria-hidden="true">
-        <svg viewBox="0 0 44 44"><circle class="t" cx="22" cy="22" r="19"/><circle class="a" id="stk-scorechip-arc" cx="22" cy="22" r="19"/></svg>
-        <span class="stk-scorechip-n tnum" id="stk-scorechip-n">—</span>
-      </span>
-      <span class="stk-scorechip-t">
-        <b>Altaha Score <span id="stk-scorechip-lb"></span></b>
-        <small id="stk-scorechip-sub">out of 100</small>
-      </span>
-      <span class="stk-scorechip-go" aria-hidden="true">›</span>
-    </button>
+    <div class="stk-head-acts">
+      <button type="button" class="stk-scorechip" id="stk-scorechip" hidden>
+        <span class="stk-scorechip-ring" aria-hidden="true">
+          <svg viewBox="0 0 44 44"><circle class="t" cx="22" cy="22" r="19"/><circle class="a" id="stk-scorechip-arc" cx="22" cy="22" r="19"/></svg>
+          <span class="stk-scorechip-n tnum" id="stk-scorechip-n">—</span>
+        </span>
+        <span class="stk-scorechip-t">
+          <b>Altaha Score <span id="stk-scorechip-lb"></span></b>
+          <small id="stk-scorechip-sub">out of 100</small>
+        </span>
+        <span class="stk-scorechip-go" aria-hidden="true">›</span>
+      </button>
+      <a class="stk-battle-btn" id="stk-battle" hidden></a>
+    </div>
   </header>
 
   <div id="state"></div>
@@ -150,6 +153,7 @@
               <button type="button" class="card-go" data-go="chart">Full chart ›</button></header>
             <div class="ov-spark" id="ov-spark"><div class="skel" style="height:120px"></div></div>
             <div class="ov-rets" id="ov-rets"></div>
+            <div class="tm-box" id="ov-tm" hidden></div>
           </section>
         </div>
 
@@ -393,14 +397,14 @@
   </button>
 </div>
 
-<script src="shell.js?v=20261202-menu" defer></script>
+<script src="shell.js?v=20261214-hm" defer></script>
 <script src="ownership-snapshot.js" defer></script>
 <script src="ownership.js" defer></script>
 <script src="delivery-ui.js?v=20261121-type" defer></script>
 <script src="broker.js?v=20261123-broker" defer></script>
 <script src="forensic-widget.js?v=20261210-fg" defer></script>
 <script src="company-terms.js?v=20261211-about" defer></script>
-<script src="stock.js?v=20261211-val2" defer></script>
+<script src="stock.js?v=20261214-tm" defer></script>
 <script src="experience.js?v=20261202-desk" defer></script>
 </body>
 </html>

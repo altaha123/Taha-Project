@@ -2579,3 +2579,92 @@ html[data-motion="off"] .val-step,
 html[data-motion="off"] .val-bar-f,
 html[data-motion="off"] .val-t-dot,
 html[data-motion="off"] .val-more summary i{ animation:none !important; transition:none !important }
+
+/* ── Header Battle Top Rival CTA & ₹1 Lakh Time Machine ──────────────────── */
+.stk-head-acts{
+  display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:20px;
+}
+.stk-head-acts .stk-scorechip{ margin-top:0 }
+.stk-battle-btn{
+  display:inline-flex; align-items:center; gap:8px; min-height:44px;
+  padding:8px 16px; border-radius:var(--r-pill); text-decoration:none;
+  background:var(--surface); border:1px solid var(--border); color:var(--text-primary);
+  font:500 var(--fs-small)/var(--lh-none) var(--font-sans);
+  transition:border-color 180ms var(--ease), background 180ms var(--ease), box-shadow 220ms var(--ease);
+}
+.stk-battle-btn[hidden]{ display:none }
+.stk-battle-btn:hover{
+  border-color:var(--highlight); background:var(--highlight-subtle); box-shadow:var(--shadow-raised);
+}
+.stk-battle-btn:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:3px }
+.stk-battle-btn b{ font-weight:600; color:var(--highlight-text) }
+.stk-btl-ico{
+  display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%;
+  background:var(--highlight-subtle); color:var(--highlight-text);
+}
+.stk-btl-ico svg{ width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round }
+
+.tm-box{
+  margin-top:var(--sp-4); padding-top:var(--sp-4); border-top:1px solid var(--border);
+  display:grid; gap:10px;
+}
+.tm-box[hidden]{ display:none }
+.tm-head{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
+.tm-ttl{ display:flex; align-items:baseline; gap:8px; flex-wrap:wrap }
+.tm-ttl b{ font:600 var(--fs-small)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
+.tm-ttl span{ font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-muted) }
+.tm-segs{
+  display:inline-flex; padding:2px; border-radius:var(--r-control);
+  background:var(--surface-raised); border:1px solid var(--border); gap:2px;
+}
+.tm-seg{
+  padding:5px 10px; border:0; border-radius:var(--r-xs); background:transparent; cursor:pointer;
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-secondary);
+  transition:background 160ms var(--ease), color 160ms var(--ease);
+}
+.tm-seg:hover{ color:var(--text-primary) }
+.tm-seg.on{ background:var(--accent); color:var(--on-accent); font-weight:600 }
+.tm-seg:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
+
+.tm-say{
+  display:flex; flex-wrap:wrap; align-items:baseline; gap:6px;
+  font:400 var(--fs-small)/var(--lh-small) var(--font-sans); color:var(--text-secondary);
+}
+.tm-say strong{ font:600 var(--fs-h3)/var(--lh-none) var(--font-display); color:var(--text-primary) }
+.tm-say strong.is-up, .tm-say em.is-up{ color:var(--gain) }
+.tm-say strong.is-dn, .tm-say em.is-dn{ color:var(--loss) }
+.tm-say em{ font-style:normal; font:600 var(--fs-small)/var(--lh-none) var(--font-sans) }
+
+.tm-bars{ display:grid; gap:8px }
+.tm-r{
+  display:grid; grid-template-columns:84px minmax(0,1fr) 86px; gap:10px; align-items:center;
+}
+.tm-k{ font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-secondary) }
+.tm-r b{ text-align:right; font:600 var(--fs-small)/var(--lh-none) var(--font-sans); color:var(--text-primary); white-space:nowrap }
+.tm-trk{
+  display:block; height:8px; border-radius:var(--r-pill);
+  background:var(--surface-raised); border:1px solid var(--border); overflow:hidden;
+}
+.tm-fill{ display:block; height:100%; border-radius:var(--r-pill); transition:width 420ms var(--ease-out) }
+.tm-fill.is-up{ background:var(--gain) }
+.tm-fill.is-dn{ background:var(--loss) }
+.tm-fill.is-fd{ background:var(--chart-5) }
+
+.tm-chips{ display:flex; flex-wrap:wrap; gap:8px; margin-top:2px }
+.tm-chip{
+  padding:4px 10px; border-radius:var(--r-pill);
+  background:var(--surface-raised); border:1px solid var(--border);
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-secondary);
+}
+.tm-chip b{ color:var(--text-primary); font-weight:600 }
+.tm-chip.is-up{ background:var(--gain-bg); border-color:transparent; color:var(--gain); font-weight:600 }
+.tm-chip.is-dn{ background:var(--loss-bg); border-color:transparent; color:var(--loss); font-weight:600 }
+
+@media (max-width:480px){
+  .tm-r{ grid-template-columns:76px minmax(0,1fr) 76px; gap:8px }
+}
+@media (prefers-reduced-motion:reduce){
+  .tm-fill, .stk-battle-btn{ transition:none !important }
+}
+html[data-motion="off"] .tm-fill,
+html[data-motion="off"] .stk-battle-btn{ transition:none !important }

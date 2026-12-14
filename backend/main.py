@@ -5297,6 +5297,23 @@ def sector_story(sector: str, window: str = "1D"):
         raise HTTPException(503, f"Sector story unavailable: {str(e)[:120]}")
 
 
+@app.get("/market/heatmap")
+def market_heatmap(force: bool = False):
+    """Live Finviz-style NSE Market Heatmap: 11 sectors & flagship stocks sized by
+    market cap and enriched with live 1D move, Altaha Score v4, and 12M trend."""
+    try:
+        import heatmap as HM
+        p = _state.get("payload") or {}
+        scan_rows = p.get("factor_universe") or p.get("rankings") or []
+        return to_native(HM.cached_heatmap(
+            lambda: SS.overview("1D", with_stocks=True),
+            scan_rows=scan_rows,
+            force=bool(force),
+        ))
+    except Exception as e:
+        raise HTTPException(503, f"Heatmap unavailable: {str(e)[:120]}")
+
+
 @app.get("/sectors")
 def sector_momentum(force: bool = False):
     """

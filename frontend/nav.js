@@ -115,6 +115,7 @@
         { id: 'deals',    label: 'Big trades',        hint: 'Bulk and block deals, and who made them' },
         { id: 'wow',      label: 'Order wins',        hint: 'New orders measured against company size' },
         { id: 'flows',    label: 'Money flow',        hint: 'Where FPI, FII and DII money is moving, sector by sector' },
+        { id: 'heatmap',  label: 'Market Heatmap',    hint: 'Live Finviz-style NSE sector treemap — see the whole market in 3 seconds' },
         { id: 'battle',   label: 'Stock Battle',      hint: '1v1 head-to-head showdown between any two NSE stocks' },
         { id: 'special',  label: 'Delivery trends',   hint: 'Where delivery is running above normal' },
         { id: 'results',  label: 'Results calendar',  hint: 'Who reports yesterday, today and this week' },
