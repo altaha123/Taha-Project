@@ -61,6 +61,7 @@ import time
 import money_flow_config as C
 import money_flow_sources as src
 import money_flow_store as store
+import flow_insights
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SECTORS_FILE = os.path.join(_HERE, "nse_industries.csv")
@@ -845,7 +846,7 @@ def build_snapshot(today=None, panel="load"):
             "Not enough of the three measurements are available yet.")
 
     # --- accumulation --------------------------------------------------------
-    stocks = []
+    stocks, graded = [], []
     names = _company_names()
     for c in cards:
         rows = []
@@ -857,6 +858,7 @@ def build_snapshot(today=None, panel="load"):
                 continue
             rows.append(dict(r, score=score, reasons=reasons, name=names.get(r["symbol"])))
         rows.sort(key=lambda r: (-r["score"], -(r.get("turnover_cr") or 0), r["symbol"]))
+        graded.extend(rows)
         top = rows[:C.ACC_TOP]
         for n, r in enumerate(top, 1):
             r["rank"] = n
@@ -943,6 +945,22 @@ def build_snapshot(today=None, panel="load"):
         "gaps": gaps,
         "disclaimer": DISCLAIMER,
     }
+    for r in graded:
+        if r["score"] < 60:
+            continue
+        prices = [_round(x) for x in P["close"][r["symbol"]].tail(20)]
+        if len(prices) >= 10 and all(v and v > 0 for v in prices[-10:]):
+            r["closes"] = prices
+            r["range10"] = round(100 * (max(prices[-10:]) / min(prices[-10:]) - 1), 2)
+            if len(prices) == 20 and all(v and v > 0 for v in prices):
+                r["near_high"] = round(100 * (prices[-1] / max(prices) - 1), 2)
+    daily, reports = store.study_inputs()
+    series_all = store.index_series([C.BENCHMARK] + [s["index"] for s in C.SECTORS if s["index"]])
+    payload["insights"] = flow_insights.build(payload, table, cards, panel_last, graded, daily, reports, series_all)
+    previous, prior_scores = store.previous_signals(payload["as_of"])
+    payload["insights"]["previous"] = {c["slug"]: c.get("quadrant") for c in previous.values()}
+    for row in payload["insights"]["leaders"]:
+        row["previous"] = prior_scores.get(row["symbol"])
     return payload, cards, stocks
 
 
@@ -1013,12 +1031,14 @@ def _gaps(flows, bench, P, periods, table):
     return out
 
 
-def recompute(today=None, panel="load"):
+def recompute(today=None, panel="load", daily_brief=False):
     """Work the session out and store it. Returns a short summary."""
     payload, cards, stocks = build_snapshot(today=today, panel=panel)
     if not payload["available"]:
         return {"ok": False, "stored": False, "reason": "nothing to compute from yet"}
     payload["built_utc"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
+    if daily_brief:
+        payload["insights"]["brief"] = flow_insights.commentary(payload, cards, use_ai=True)
     store.save_snapshot(payload["as_of"], payload, cards, stocks)
     _cache.update(at=0.0, payload=None)
     _cards.update(at=0.0)
@@ -1050,6 +1070,8 @@ def overview():
                 "disclaimer": DISCLAIMER}
     payload = dict(snap["payload"])
     payload.setdefault("built_utc", snap["built_utc"])
+    if payload.get("insights"):
+        payload["insights"]["trend"] = store.sentiment_history(payload["as_of"])
     _cache.update(at=now, payload=payload)
     return payload
 
@@ -1494,7 +1516,7 @@ def _run(job, steps):
 
 
 def _compute_and_alert(today):
-    res = recompute(today=today)
+    res = recompute(today=today, daily_brief=True)
     if res.get("stored"):
         try:
             res["alerts"] = send_alerts(res["as_of"])

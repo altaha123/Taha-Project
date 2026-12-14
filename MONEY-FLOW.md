@@ -243,3 +243,73 @@ node frontend/tests/money-flow-browser.cjs
 The parser tests read trimmed copies of the real NSDL and NSE files
 (`backend/tests/fixtures/moneyflow/`). Everything else runs on an invented
 market whose answers can be worked out by hand.
+
+## Reading the institutional dashboard
+
+The Money River groups small inflows and outflows separately. Expand either
+group to inspect all nonzero reported sectors. Ribbon widths are proportional
+within the selected fortnight. The figures exclude NSDL's non-sector rows.
+The separate NSDL total includes those rows. Changing the cash window has no
+effect on the reporting period. Daily NSE cash activity is provisional and
+market-wide. No sector allocation for DIIs is inferred.
+
+The rotation chart replays price data. Dot size and colour describe the latest
+published fortnight throughout replay. The radar compares that report with
+one-month relative performance. Different measurement windows can disagree.
+Heatmap sorting uses the selected shading metric. A sector's percentile is the
+fraction of its earlier visible observations at or below the last value.
+
+The experimental sentiment index measures participation. Each cash pressure
+input maps net flow divided by the sum of absolute daily flows onto 0–100.
+An all-zero window scores 50. The change component is 50 plus half of the
+difference between five-session and twenty-session pressure. The remaining
+components are the percentages of reporting sectors with inflows, measured
+sectors outperforming Nifty and eligible stocks scoring at least 60 on
+accumulation. Weights are 25, 20, 15, 20, 10 and 10 in that order. Both
+five-session pressure inputs and 70% coverage are required. Only available
+weights enter the denominator. The daily snapshots supply the history. This
+research indicator has no validated predictive accuracy.
+
+The detector uses the existing accumulation rules and lists up to 100
+qualifying stocks. Delivery, volume and tight ranges are evidence of market
+activity. They do not reveal who bought. Exposure uses the current portfolio
+in the browser and prices from the delivery panel. Unpriced holdings stay
+visible and outside the denominator. No holdings are sent to an AI service.
+
+## Running the new features
+
+The existing daily job populates the insights in /moneyflow. A recompute
+populates them from stored data without waiting for new market files. No new
+database schema is required. An older cached snapshot has no insights until
+the next compute. The daily job can use the existing GROQ_API_KEY and
+EXPLAIN_MODEL to select three verified facts from the daily brief. It accepts
+only three distinct valid indices. Without a model response the calculated
+brief remains. No provider call runs as part of a public page request.
+
+Alert choices are stored on the current device. The page evaluates them when
+opened and refreshes data about every 15 minutes while visible. Browser
+notifications are opt-in and use only an aggregate count. This does not
+subscribe a visitor to email, Telegram or background delivery. The existing
+private Telegram job remains separate. A score crossing needs a record on the
+previous snapshot. The stock alerts cover the displayed universe.
+
+The historical study finds a positive flow after three consecutive negative
+observations. Cash signals are measured against the Nifty 50 itself. FPI
+signals use only sectors with a clean index match. Each event starts at the
+first available market close strictly after all four inputs were stored or
+last updated in India time. A cash observation over three days late or a
+sector observation over fifteen days late disqualifies the event. Late
+backfills may leave no eligible observations. An index must have all closes
+through a horizon to contribute. The study shows arithmetic mean returns,
+benchmark means, positive frequencies and worst peak-to-trough declines over
+5, 20 and 60 sessions. Overlapping events are possible. No costs or dividends
+are included. This tests the reversal rule, not the composite sentiment index.
+
+## Verification
+
+Run from the repository root with the project test dependencies installed.
+
+- python -m pytest backend/tests/test_money_flow*.py backend/tests/test_flow_insights.py
+- node frontend/flow-desk.test.js
+- node frontend/money-flow.test.js
+- node frontend/tests/money-flow-browser.cjs

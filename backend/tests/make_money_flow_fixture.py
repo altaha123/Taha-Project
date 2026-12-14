@@ -180,6 +180,10 @@ def main():
         mem, panel = build()
         M._members["map"] = mem
         M._names["map"] = {s: "%s %s Ltd" % (s[:3], s[3:]) for s in mem}
+        # Deterministic observation times for the simulated event study.
+        with store._tx() as conn:
+            conn.execute("UPDATE inst_flow_daily SET updated_utc=date||'T14:00:00+00:00'")
+            conn.execute("UPDATE fpi_sector_fortnight SET updated_utc=date(period_end,'+7 days')||'T14:00:00+00:00'")
         M.recompute(today=TODAY, panel=panel)
         page = M.overview()
         page["built_utc"] = "2026-11-20T14:40:00+00:00"

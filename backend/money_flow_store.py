@@ -518,3 +518,25 @@ def coverage():
         "db_path": DB_PATH,
         "persistent": bool(os.environ.get("DATA_DIR", "").strip()),
     }
+
+
+def study_inputs():
+    """Include observation timestamps only for point-in-time analysis."""
+    conn = _connect()
+    daily = conn.execute("SELECT * FROM inst_flow_daily ORDER BY date DESC LIMIT 520").fetchall()
+    filings = conn.execute("SELECT sector, period_start, period_end, updated_utc, equity_net_inr_cr "
+                           "FROM fpi_sector_fortnight ORDER BY period_end")
+    return [dict(r) for r in reversed(daily)], [dict(r) for r in filings]
+
+
+def sentiment_history(before, limit=60):
+    rows = _connect().execute(
+        "SELECT date, json_extract(payload, '$.insights.sentiment.score') AS score "
+        "FROM snapshots WHERE date < ? ORDER BY date DESC LIMIT ?", (before, limit)).fetchall()
+    return [dict(r) for r in reversed(rows) if r["score"] is not None]
+
+
+def previous_signals(before):
+    day, cards = sector_cards(before=before)
+    scores = _connect().execute("SELECT symbol, score FROM stock_accumulation_daily WHERE date=?", (day,))
+    return cards, dict(scores)

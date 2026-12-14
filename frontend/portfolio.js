@@ -2922,6 +2922,7 @@
                    buy: h.avg_price == null ? '' : String(h.avg_price), date: h.buy_date || '' };
         });
         markSynced(theirs);
+        window.dispatchEvent(new CustomEvent('altaha-portfolio-ready'));
         renderRows();
         saveDraft();
         // "Do you already hold stocks?" was asked of an empty table. It is
@@ -3057,7 +3058,11 @@
     init();
   }
 
-  window.AltahaPortfolio = { parseCSV: parseCSV, findHeader: findHeader, init: init, collect: collect,
+  function flowHoldings() {
+    if (unconfirmed() || whyStale() || (readSynced().who && !me())) return [];
+    return collect();
+  }
+  window.AltahaPortfolio = { flowHoldings: flowHoldings, parseCSV: parseCSV, findHeader: findHeader, init: init, collect: collect,
     rowsFromMap: rowsFromMap, normName: normName, indexUniverse: indexUniverse,
     resolveOne: resolveOne, resolveRows: resolveRows, istToday: istToday, dayOpenPrice: dayOpenPrice,
     cleanDate: cleanDate, sourceLine: sourceLine, readJson: readJson };
