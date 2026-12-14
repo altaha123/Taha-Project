@@ -223,3 +223,20 @@ def test_whatsapp_callmebot_twilio_and_ideas_digest(monkeypatch):
     assert alerts.send_whatsapp({"symbol": "IVALUE", "entry": 305.0, "stop": 292.0, "target": 335.0,
                                  "rvol": 4.9, "risk_pct": 4.3, "setup": "Flag Break", "engine": "swing"}) is True
     assert sent_calls[-1][0] == "post" and "api.twilio.com" in sent_calls[-1][1]
+
+
+def test_truncated_fallback_never_mislabels_young_listing_and_blocks_dead_vol_pullback():
+    # A 45-bar truncated price_action fallback must never tag a stock as Young Listing.
+    bars = []
+    px = 500.0
+    for _ in range(44):
+        px *= 1.003
+        bars.append([px * 0.995, px * 1.006, px * 0.992, px, 500000])
+    # Final bar dips slightly to EMA and bounces green on dead 0.15x volume
+    px *= 1.012
+    bars.append([px * 0.99, px * 1.005, px * 0.985, px, 75000])
+    snap = tape_ideas.read_daily(bars, symbol="OLDCO", meta={"truncated_history": True})
+    if snap:
+        assert not (snap.get("emerging_rocket") and not snap["emerging_rocket"].get("awakening"))
+        assert snap.get("ema_pullback") is None
+

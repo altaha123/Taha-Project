@@ -543,6 +543,7 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
             and -1.0 <= dist_ema20 <= 6.5
             and chg1d >= 0.8
             and close_pos >= 0.55
+            and (rvol >= 0.75 or vol_vs_prev >= 1.15)
             and t_today >= 3.0):
         ema_pullback = {
             "label": "EMA-20 Turn-Up Pullback" if abs(dist_ema20) <= abs(dist_ema10) + 1.5 else "EMA-10 Fast Pullback",
@@ -592,7 +593,10 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
 
     # ── 6. Emerging Rocket (Young Listing OR Dormant-to-Awake Small/Mid-Cap) ──
     emerging_rocket = None
-    is_young = sessions <= 380
+    # A truncated fallback slice (e.g. 45-bar price_action feed) does NOT know
+    # the real listing age — never mislabel established stocks as young listings.
+    known_age = not bool((meta or {}).get("truncated_history"))
+    is_young = known_age and sessions <= 380
     is_awakening = (t_20d <= 25.0 and t_today >= 5.0 and t_mult >= 3.0 and chg1d >= 2.5)
     if ((is_young and from_high_pct <= 14.0 and (ret20d >= 6.0 or vol_shock >= 2.0) and chg1d >= -2.5 and t_today >= 2.5)
             or (is_awakening and from_high_pct <= 18.0)):
@@ -1228,6 +1232,7 @@ def from_price_action_feed(pa_feed):
             "name": rec.get("name"),
             "avg_vol": avg_v,
             "last_vol": last_v,
+            "truncated_history": True,
         })
         if snap:
             out[str(sym).strip().upper()] = snap
