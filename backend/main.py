@@ -7596,8 +7596,9 @@ def analyze(ticker: str, horizon: str = "position"):
     except Exception:
         plain = None
     currency = info.get("currency") or ("INR" if sym.endswith((".NS", ".BO")) else "USD")
-    from data_source import overview_inputs
-    grid_info, ratio_sources = overview_inputs(info, bs, hist, tech.get("price"))
+    from data_source import overview_history, overview_inputs
+    actions = overview_history(sym, t, hist, info, tech.get("price"))
+    grid_info, ratio_sources = overview_inputs(info, bs, actions, tech.get("price"))
     header_ratios = _header_ratios(grid_info, tech, fund)
     # Which kind of business this is, stated once for the whole page: a bank
     # has no meaningful ROCE or debt/equity, and the header should not print

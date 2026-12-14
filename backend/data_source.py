@@ -308,6 +308,40 @@ def dividend_yield_pct(info, price=None):
     return round(dy, 2)
 
 
+def overview_history(symbol, ticker, history, info, price):
+    """Recover distributions on Dhan-backed stock pages only.
+
+    The Dhan candles have no corporate actions. Use the same Yahoo ticker that
+    resolve() selected. Keep price, volume and score inputs on the original
+    feed. Cache a miss too, and never issue this request in the bulk scanner.
+    """
+    if (ticker is None or not isinstance(history, pd.DataFrame) or history.empty
+            or history.attrs.get("price_source") != "Dhan" or "Dividends" in history
+            or dividend_yield_pct(info, price) is not None):
+        return history
+    try:
+        end = pd.Timestamp(history.index[-1]).date()
+        key = f"distributions::{symbol}::{end}"
+        events = _cget(key)
+        if events is None:
+            try:
+                daily = ticker.history(period="2y", interval="1d", auto_adjust=False,
+                                       actions=True, timeout=3)
+                # Require the same final session. A missing or later close
+                # could cross a split or distribution boundary.
+                if (daily is None or daily.empty or pd.Timestamp(daily.index[-1]).date() != end
+                        or not .95 <= float(daily["Close"].iloc[-1]) / float(price) <= 1.05):
+                    raise ValueError("Unmatched daily close")
+                events = daily[["Dividends", "Stock Splits"]].copy()
+                _cput(key, events, ttl=6 * 3600)
+            except Exception:
+                _cput(key, False, ttl=300)
+                return history
+        return history if events is False else events
+    except (TypeError, ValueError, IndexError, AttributeError):
+        return history
+
+
 def overview_inputs(info, bs, history, price):
     """Fill only absent header fields, without changing scoring inputs or cached frames.
 
