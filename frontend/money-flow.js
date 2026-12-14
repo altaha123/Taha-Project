@@ -34,6 +34,8 @@
 })(typeof window !== 'undefined' ? window : this, function () {
   'use strict';
 
+  var desk = typeof module === 'object' && module.exports
+    ? require('./flow-desk.js') : window.AltahaFlowDesk;
   /* ── small readers ────────────────────────────────────────────────────── */
   function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
@@ -265,12 +267,22 @@
     return '<div class="mf-figs">' + one('fii', 'FII') + one('dii', 'DII') + '</div>';
   }
 
+  // Rebase cumulative values to the displayed window. A gap is unknown.
+  function cashWindow(raw, range) {
+    var f = 0, d = 0;
+    return raw.slice(-range).map(function(row) {
+      f = f === null || num(row.fii) === null ? null : f + row.fii;
+      d = d === null || num(row.dii) === null ? null : d + row.dii;
+      return Object.assign({}, row, {fii_cum:f, dii_cum:d});
+    });
+  }
+
   function hero(m, range) {
     if (!m || !m.available) {
       return '<section class="mf-sec mf-hero"><div class="mf-head"><h3>FII and DII, cash market</h3></div>' +
         '<p class="mf-empty">' + esc((m && m.message) || 'No session has been recorded yet.') + '</p></section>';
     }
-    var all = m.days || [], days = all.slice(-range), few = all.length < 5;
+    var all = m.days || [], days = cashWindow(all,range), few = all.length < 5;
     var ranges = [20, 60].filter(function (r) { return all.length > 20 || r === 20; });
     return '<section class="mf-sec mf-hero"><div class="mf-head"><div><h3>FII and DII, cash market</h3>' +
       '<p>' + esc(m.note || '') + '</p></div>' +
@@ -303,13 +315,33 @@
     return k === 0 ? 'z' : (n > 0 ? 'in' : 'out') + k;
   }
 
-  function heatmap(h, mode, latest) {
+  function heatmap(h, mode, latest, sort) {
     var rows = (h && h.rows) || [], periods = (h && h.periods) || [];
     if (!rows.length || !periods.length) {
       return '<section class="mf-sec mf-heat"><div class="mf-head"><h3>FPI flow by sector</h3></div>' +
         '<p class="mf-empty">No NSDL fortnight is stored yet. The backfill reads two years of them.</p></section>';
     }
     var key = mode === 'cr' ? 'net_cr' : 'pct', max = heatScale(rows, key);
+    var sorts = {rank:'Sector rank',inflow:'Largest inflows',outflow:'Largest outflows',change:'Biggest changes',reversal:'Reversals first',streak:'Longest selling streak',percentile:'Historical percentile'};
+    function sortKey(row) {
+      var values=row.cells.map(function(c){return num(c[key]);}), last=values.pop(), prev=values[values.length-1];
+      if(last===null)return -Infinity;
+      if(sort==='change'||sort==='reversal')return prev==null?-Infinity:(sort==='change'?Math.abs(last-prev):Number(last*prev<0));
+      if(sort==='streak'){
+        var n=0; values.push(last);
+        while(values.length && values.pop()<0)n++;
+        return n;
+      }
+      if(sort==='percentile'){
+        var known=values.filter(function(v){return v!==null;});
+        return known.length?known.filter(function(v){return v<=last;}).length/known.length:-Infinity;
+      }
+      return sort==='outflow'?-last:last;
+    }
+    if(sort && sort!=='rank') rows=rows.slice().sort(function(a,b){return sortKey(b)-sortKey(a);});
+    var picker = '<select aria-label="Sort sector heatmap" data-flow-sort>'+Object.keys(sorts).map(function(k){
+      return '<option value="'+k+'" '+(sort===k?'selected':'')+'>'+sorts[k]+'</option>';
+    }).join('')+'</select>';
     var head = periods.map(function (p) {
       var b = parts(p.end), a = parts(p.start);
       return '<th scope="col" title="' + esc(period(p.start, p.end, true)) + '"><span>' + (a ? a.d : '') + '–' + (b ? b.d : '') + '</span><small>' + (b ? MON[b.m - 1] : '') + '</small></th>';
@@ -331,13 +363,13 @@
     var scale = ['out4', 'out3', 'out2', 'out1', 'z', 'in1', 'in2', 'in3', 'in4'].map(function (s) { return '<i class="mf-cell ' + s + '"></i>'; }).join('');
     return '<section class="mf-sec mf-heat"><div class="mf-head"><div><h3>FPI flow by sector, last ' + periods.length + ' fortnights</h3>' +
       '<p>Equity, net, in ₹ crore. Each cell is one sector in one fortnight' + (latest ? '; the newest is ' + esc(period(latest.start, latest.end, true)) : '') + '. NSDL publishes about a week after a fortnight ends.</p></div>' +
-      '<div class="mf-tools"><div class="mf-seg" role="group" aria-label="What the shading measures">' +
+      '<div class="mf-tools">'+picker+'<div class="mf-seg" role="group" aria-label="What the shading measures">' +
         '<button type="button" data-heat="pct"' + (mode !== 'cr' ? ' class="active" aria-pressed="true"' : ' aria-pressed="false"') + ' title="Flow as a share of what FPIs hold in the sector">Share of holdings</button>' +
         '<button type="button" data-heat="cr"' + (mode === 'cr' ? ' class="active" aria-pressed="true"' : ' aria-pressed="false"') + '>Rupees</button></div></div></div>' +
       '<div class="mf-scroll"><table class="mf-heat-t"><thead><tr><th scope="col">Sector</th>' + head +
       '<th scope="col" class="mf-sum">Last 3</th><th scope="col">Trend</th></tr></thead><tbody>' + body + foot + '</tbody></table></div>' +
       '<div class="mf-scale"><span>Sold</span><span class="mf-ramp" aria-hidden="true">' + scale + '</span><span>Bought</span>' +
-      '<em>Shaded by ' + (mode === 'cr' ? 'rupees' : 'flow as a share of what FPIs hold in that sector, so a small sector is not drowned by Financials') + '. The figure in the cell is always ₹ crore.</em></div></section>';
+      '<em>Shaded by ' + (mode === 'cr' ? 'rupees' : 'flow as a share of what FPIs hold in that sector, so a small sector is not drowned by Financials') + '. Figures are ₹ crore. The total includes NSDL’s other rows. Percentile ranks compare each sector with its own earlier visible periods.</em></div></section>';
   }
 
   /* ════════════════════════════════════════════════════════════════════════
@@ -424,7 +456,7 @@
   function headShape(s) {
     var dir = s.kind === 'theme' ? 'theme' : (s.direction || 'flat');
     if (dir === 'theme') return '<path class="mf-dot theme" d="M0-6 6 0 0 6-6 0Z"/>';
-    return '<circle class="mf-dot ' + (dir === 'inflow' ? 'in' : dir === 'outflow' ? 'out' : 'flat') + '" r="6"/>';
+    return '<circle class="mf-dot ' + (dir === 'inflow' ? 'in' : dir === 'outflow' ? 'out' : 'flat') + '" r="' + (s.radius || 6).toFixed(1) + '"/>';
   }
 
   function rrgSvg(rrg, opts) {
@@ -476,13 +508,17 @@
 
   /* Each series, with the FPI direction its dot is drawn in. */
   function rrgWithFlow(d) {
-    var dir = {};
-    (d.sectors || []).concat(d.unscored || []).forEach(function (c) { dir[c.slug] = c.fpi ? c.fpi.direction : null; });
+    var dir = {}, sizes = {}, max = 1;
+    (d.sectors || []).concat(d.unscored || []).forEach(function (c) { var fresh=c.fpi && c.fpi.period_end === ((d.fpi || {}).latest_period || {}).end;
+      dir[c.slug] = fresh ? c.fpi.direction : null;
+      sizes[c.slug] = fresh ? Math.abs(c.fpi.latest_cr || 0) : 0;
+      max = Math.max(max, sizes[c.slug]); });
     var rrg = d.rrg || {};
     return {
       benchmark: rrg.benchmark, weeks: rrg.weeks || [], week_dates: rrg.week_dates || rrg.weeks || [],
       series: (rrg.series || []).map(function (s) {
         var c = {}; for (var k in s) c[k] = s[k];
+        c.radius = 4 + 6 * Math.sqrt((sizes[s.key] || 0) / max);
         c.direction = s.kind === 'theme' ? null : (dir[s.key] || 'flat');
         return c;
       })
@@ -515,11 +551,15 @@
         '<p class="mf-empty">The rotation chart needs about three months of index closes. The backfill reads them.</p></section>';
     }
     var hasThemes = rrg.series.some(function (s) { return s.kind === 'theme'; });
+    var select = '<select data-isolate aria-label="Isolate sector"><option value="">All sectors</option>' +
+      rrg.series.filter(function(row){return row.kind==='sector';}).map(function(row){
+        return '<option value="'+esc(row.key)+'">'+esc(row.name)+'</option>';
+      }).join('')+'</select>';
     return '<section class="mf-sec mf-rot"><div class="mf-head"><div><h3>Sector rotation against the ' + esc(rrg.benchmark || 'Nifty 50') + '</h3>' +
-      '<p>Each sector’s last ' + n + ' weeks. Right of centre is stronger than the index; above centre is gaining on it. Sectors usually travel clockwise.</p></div>' +
-      '<div class="mf-tools">' + (hasThemes ? '<label class="mf-check"><input type="checkbox" data-themes' + (state.themes ? ' checked' : '') + '><span>Bank, PSU and energy themes</span></label>' : '') + '</div></div>' +
+      '<p>Each sector’s last ' + n + ' weeks. Right of centre is stronger than the index; above centre is gaining on it. Larger dots show larger absolute FPI flows. Size and colour stay on the latest report during price replay.</p></div>' +
+      '<div class="mf-tools">' + select + (hasThemes ? '<label class="mf-check"><input type="checkbox" data-themes' + (state.themes ? ' checked' : '') + '><span>Bank, PSU and energy themes</span></label>' : '') + '</div></div>' +
       '<div class="mf-rot-grid"><div><div class="mf-plot" data-plot="rrg">' + rrgSvg(rrg, state) + '</div>' +
-      '<div class="mf-play"><button type="button" class="mf-playbtn" data-play aria-label="Play the last ' + n + ' weeks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Play</span></button>' +
+      '<div class="mf-play"><select aria-label="Playback speed" data-speed><option value="1">1×</option><option value="2">2×</option><option value="0.5">0.5×</option></select><button type="button" class="mf-playbtn" data-play aria-label="Play the last ' + n + ' weeks"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg><span>Play</span></button>' +
       '<input type="range" class="mf-scrub" min="0" max="' + (n - 1) + '" step="0.01" value="' + (n - 1) + '" aria-label="Week">' +
       '<output class="mf-week">Week to ' + esc(day(rrg.week_dates[n - 1])) + '</output></div>' +
       '<div class="mf-legend mf-rrg-legend"><span><svg viewBox="-8 -8 16 16" aria-hidden="true"><circle class="mf-dot in" r="6"/></svg>FPIs bought in the latest fortnight</span>' +
@@ -603,8 +643,8 @@
         (m.sessions_in_20d > m.sessions_in_5d ? ' · ' + esc(cr(m[k + '_20d'], true)) + ' over ' + m.sessions_in_20d : ''));
     };
     return '<div class="mf-tiles">' + who('fii', 'FII') + who('dii', 'DII') +
-      tile('FPI equity, ' + esc(period(lp.start, lp.end) || 'latest fortnight'), esc(cr(f.total_cr, true)),
-        (f.inflow_sectors || 0) + ' sectors bought · ' + (f.outflow_sectors || 0) + ' sold') +
+      tile('NSDL total¹, ' + esc(period(lp.start, lp.end) || 'latest fortnight'), esc(cr(f.total_cr, true)),
+        (f.inflow_sectors || 0) + ' sectors bought · ' + (f.outflow_sectors || 0) + ' sold · ¹ Includes non-sector rows') +
       tile('Turned to buying', String(flips.length), flips.length ? esc(flips.slice(0, 6).join(', ')) + (flips.length > 6 ? ' and ' + (flips.length - 6) + ' more' : '') : 'No sector flipped from selling this fortnight') +
       '</div>';
   }
@@ -626,13 +666,7 @@
     return '<div class="mf-state"><b>' + esc(title) + '</b><span>' + esc(text) + '</span>' + (extra || '') + '</div>';
   }
 
-  /* ════════════════════════════════════════════════════════════════════════
-     EARLY ROTATION & POSITIONING RADAR
-     Fixes the rearview-mirror problem of fortnightly FPI data by combining:
-       1. FII vs DII daily regime, 5d vs 20d momentum & consecutive streak
-       2. Large vs Next 50 vs Mid vs Small vs Micro cap daily relative flow
-       3. Sector action buckets: Early Turn, Confirmed Leaders, Crowded, Pressure
-     ════════════════════════════════════════════════════════════════════════ */
+  // The cash market and the index comparison have separate horizons.
   function flowStreak(days, key) {
     if (!days || !days.length) return { count: 0, dir: 'flat' };
     var last = num(days[days.length - 1][key]);
@@ -646,46 +680,14 @@
     return { count: count, dir: sign > 0 ? 'in' : 'out' };
   }
 
-  function regimeBlock(m) {
+  function streaks(m) {
     if (!m || !m.available) return '';
-    var f5 = num(m.fii_5d), d5 = num(m.dii_5d), f20 = num(m.fii_20d), d20 = num(m.dii_20d);
-    if (f5 === null && d5 === null) return '';
-    var fBuy = (f5 || 0) > 0, dBuy = (d5 || 0) > 0;
-    var badge, tone, verdict;
-    if (fBuy && dBuy) {
-      badge = 'FII + DII Both Buying'; tone = 'in';
-      verdict = 'Broad institutional tailwind: FIIs lift liquid Large-cap Financials & IT while DIIs sustain Mid/Small & domestic cyclicals.';
-    } else if (!fBuy && dBuy) {
-      badge = 'DII Absorbing FII Selling'; tone = 'mid';
-      verdict = 'Domestic-led tape: FII-heavy index stocks face supply, while DII-backed Mid/Small caps, Autos, Capital Goods & Consumer themes tend to hold up better.';
-    } else if (fBuy && !dBuy) {
-      badge = 'FII Leading · DII Pausing'; tone = 'in';
-      verdict = 'Foreign flows are driving the tape: index heavyweights (Private Banks, IT, Telecom, Financials) typically lead first before broader caps follow.';
-    } else {
-      badge = 'Both Selling · Risk-Off'; tone = 'out';
-      verdict = 'Both institutional pools are net sellers over the last 5 sessions — stay selective in sectors holding strong relative strength and delivery breadth.';
-    }
-    /* Early-turn pace note: compare 5-session daily run-rate vs 20-session run-rate */
-    var pace = '';
-    if (f5 !== null && f20 !== null && m.sessions_in_5d && m.sessions_in_20d) {
-      var r5 = f5 / m.sessions_in_5d, r20 = f20 / m.sessions_in_20d;
-      if (r20 < -150 && r5 > r20 * 0.45) pace = 'FII selling pace is easing vs its 20-session average — early turn watch.';
-      else if (r20 > 150 && r5 > r20 * 1.25) pace = 'FII buying is accelerating vs its 20-session pace.';
-      else if (r20 < -150 && r5 < r20 * 1.25) pace = 'FII selling has intensified over the last 5 sessions.';
-    }
-    var fs = flowStreak(m.days, 'fii'), ds = flowStreak(m.days, 'dii');
-    function streakPill(who, cls, st, v5) {
-      var txt = st.count ? st.count + 'd ' + (st.dir === 'in' ? 'buying' : 'selling') : 'flat';
-      return '<span class="mf-st-pill ' + st.dir + '"><i class="mf-key ' + cls + '" aria-hidden="true"></i><b>' + who + '</b> ' +
-        esc(txt) + ' · 5d ' + esc(cr(v5, true)) + '</span>';
-    }
-    return '<div class="mf-regime tone-' + tone + '">' +
-      '<div class="mf-regime-head">' +
-        '<span class="mf-regime-badge ' + tone + '">' + esc(badge) + '</span>' +
-        '<div class="mf-streaks">' + streakPill('FII', 'fii', fs, f5) + streakPill('DII', 'dii', ds, d5) + '</div>' +
-      '</div>' +
-      '<p class="mf-regime-copy">' + esc(verdict) + (pace ? ' <b>' + esc(pace) + '</b>' : '') + '</p>' +
-    '</div>';
+    return '<div class="mf-streaks">' + ['fii','dii'].map(function (key) {
+      var st = flowStreak(m.days, key);
+      return '<span class="mf-st-pill ' + st.dir + '">' + key.toUpperCase() + ' · ' +
+        (st.count ? st.count + ' sessions ' + (st.dir === 'in' ? 'buying' : 'selling') :
+          (num((m.latest || {})[key]) === 0 ? 'Flat' : 'Unavailable')) + '</span>';
+    }).join('') + '</div>';
   }
 
   function capSpark(vals, cls) {
@@ -725,79 +727,12 @@
     }).join('');
     return '<div class="mf-caps-wrap">' +
       '<div class="mf-subhead"><div><h4>Large vs Mid vs Small Cap Rotation</h4>' +
-        (rot && rot.summary ? '<p>' + esc(rot.summary) + '</p>' : '<p>Daily excess return over Nifty 50 — shows where money is moving before fortnightly filings.</p>') +
+        '<p>Daily relative performance is a price signal. It does not identify institutional purchases.</p>' +
       '</div>' +
       (rot && rot.regime ? '<span class="mf-cap-verdict">' + esc(rot.regime) + '</span>' : '') +
       '</div>' +
       '<div class="mf-caps">' + cards + '</div>' +
     '</div>';
-  }
-
-  function playbookBlock(d) {
-    var secs = d.sectors || [];
-    if (!secs.length) return '';
-    var early = [], leaders = [], cooling = [], pressure = [];
-    secs.forEach(function (c) {
-      var q = c.quadrant || '', f = c.fpi || {}, rs = c.rs || {}, br = c.breadth || {};
-      var isFlip = !!f.flipped_to_inflow;
-      var isIn = f.direction === 'inflow', isOut = f.direction === 'outflow';
-      var rs1 = num(rs.rs_1m) || 0, brPct = num(br.pct) || 0;
-      if (q === 'Improving' || isFlip || (!isIn && rs1 > 1.5 && brPct >= 55)) {
-        early.push(c);
-      } else if (q === 'Leading' && (isIn || (num(c.score) || 0) >= 65)) {
-        leaders.push(c);
-      } else if (q === 'Weakening' || (isIn && f.trend === 'decelerating')) {
-        cooling.push(c);
-      } else if (q === 'Lagging' || isOut) {
-        pressure.push(c);
-      } else {
-        early.push(c);
-      }
-    });
-    var byScore = function (a, b) { return (num(b.score) || 0) - (num(a.score) || 0); };
-    early.sort(byScore); leaders.sort(byScore); cooling.sort(byScore); pressure.sort(byScore);
-
-    function bucket(cls, title, sub, list) {
-      var items = list.slice(0, 5).map(function (c) {
-        var rs1 = num((c.rs || {}).rs_1m), br = c.breadth ? num(c.breadth.pct) : null;
-        var meta = [];
-        if (rs1 !== null) meta.push('1m RS ' + signed(rs1, 1, '%'));
-        if (br !== null) meta.push(Math.round(br) + '% >50DMA');
-        if (c.accumulating > 0) meta.push(c.accumulating + ' acc');
-        return '<button type="button" class="mf-pb-item" data-sector="' + esc(c.slug) + '">' +
-          '<span class="mf-pb-l"><b>' + esc(c.short) + '</b><small>' + esc(meta.join(' · ') || trendWord(c.fpi)) + '</small></span>' +
-          '<span class="mf-pb-sc">' + (num(c.score) === null ? DASH : Math.round(c.score)) + '</span>' +
-        '</button>';
-      }).join('');
-      return '<div class="mf-bucket b-' + cls + '">' +
-        '<div class="mf-bucket-h"><b>' + esc(title) + '</b><span>' + list.length + '</span></div>' +
-        '<p class="mf-bucket-s">' + esc(sub) + '</p>' +
-        (items ? '<div class="mf-pb-list">' + items + '</div>' : '<p class="mf-pb-empty">None right now.</p>') +
-      '</div>';
-    }
-
-    return '<div class="mf-pb-wrap">' +
-      '<div class="mf-subhead"><div><h4>Early Sector Action Radar</h4>' +
-        '<p>Combines daily relative strength, 50-DMA breadth &amp; delivery accumulation with FPI trends — click any sector to inspect stocks being accumulated.</p>' +
-      '</div></div>' +
-      '<div class="mf-playbook">' +
-        bucket('early', 'Early Turn · Catch Early', 'Improving RS, rising breadth, or freshly turned to buying before FPI peaks.', early) +
-        bucket('lead', 'Confirmed Leaders', 'Leading vs Nifty 50 with institutional inflow tailwind.', leaders) +
-        bucket('cool', 'Crowded · Cooling Off', 'Still above benchmark or fading inflow — avoid chasing late.', cooling) +
-        bucket('out', 'Under Pressure', 'Lagging Nifty 50 with institutional outflow.', pressure) +
-      '</div>' +
-    '</div>';
-  }
-
-  function earlyRadar(d) {
-    var reg = regimeBlock(d.market), caps = capTiersBlock(d), pb = playbookBlock(d);
-    if (!reg && !caps && !pb) return '';
-    return '<section class="mf-sec mf-radar">' +
-      '<div class="mf-head"><div><h3>Where money is moving now</h3>' +
-        '<p>Real-time cap-tier rotation, FII vs DII regime, and early sector turns — so you see rotation while it builds, not two weeks after NSDL prints it.</p>' +
-      '</div></div>' +
-      reg + caps + pb +
-    '</section>';
   }
 
   function render(d, state) {
@@ -812,9 +747,16 @@
     var lp = (d.fpi || {}).latest_period;
     if ((d.market || {}).days && d.market.days.length <= 20) s.range = 20;
     if (state) state.range = s.range;
+    var stateDesk = (state && state.desk) || desk.create(d);
+    if (state) state.desk = stateDesk;
+    var sections = desk.layout(d, stateDesk, {
+      tiles: tiles(d), market: streaks(d.market) + hero(d.market, s.range),
+      heat: heatmap(d.heatmap, s.heat, lp, state && state.sort),
+      rotation: rotation(d, s), caps: capTiersBlock(d), ranking: ranking(d)
+    });
     return '<div class="mf-stage">' + top +
       '<p class="mf-asof">Session of ' + esc(day(d.as_of, true)) + (lp ? ' · FPI data to ' + esc(period(lp.start, lp.end, true)) : '') + '</p></header>' +
-      tiles(d) + earlyRadar(d) + hero(d.market, s.range) + heatmap(d.heatmap, s.heat, lp) + rotation(d, s) + ranking(d) +
+      sections +
       ((d.gaps || []).length ? '<div class="mf-gaps"><b>What is missing</b><ul>' + d.gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></div>' : '') +
       method(d) + '<p class="mf-disc">' + esc(d.disclaimer || '') + '</p></div>';
   }
@@ -914,6 +856,7 @@
     var API = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE
             : (window.API_BASE || 'https://taha-project.onrender.com');
     var state = { range: 60, heat: 'pct', themes: false, narrow: false, ranged: false }, data = null, asked = false, seq = 0;
+    var liveDesk, lastRead=0;
     var anim = { raf: 0, t: 0, played: false }, geo = null, opened = null, lastFocus = null, tipEl = null, io = null;
 
     function host() { return document.getElementById('mf-root'); }
@@ -975,7 +918,7 @@
       stop();
       var n = geo.weeks.length - 1, b = host().querySelector('.mf-playbtn');
       if (still() || n < 1) { rrgFrame(n); return stop(); }
-      var from = anim.t >= n ? 0 : anim.t, start = null, dur = 900 * (n - from);
+      var from = anim.t >= n ? 0 : anim.t, start = null, dur = 900 * (n - from) / Number(host().querySelector('[data-speed]').value);
       if (b) { b.classList.add('on'); b.querySelector('span').textContent = 'Pause'; }
       function step(ts) {
         if (start === null) start = ts;
@@ -1019,7 +962,9 @@
       stop(); hideTip();
       state.narrow = isNarrow();
       var y = window.scrollY;
+      if(liveDesk) liveDesk.destroy();
       h.innerHTML = render(data, state);
+      liveDesk = h.querySelector('#fd-river') ? desk.wire(h,data,state.desk,still) : null;
       tipEl = null;
       initRrg();
       if (keep) {
@@ -1033,18 +978,23 @@
       }
     }
 
-    function load() {
+    function load(background) {
       var h = host();
       if (!h) return;
       asked = true;
       var mine = ++seq;
       if (!data) h.innerHTML = '<div class="mf-stage">' + state_('Reading the flows…', 'FPI fortnights, FII and DII, and every sector against the Nifty 50.') + '</div>';
-      fetch(API + '/moneyflow').then(function (r) { return r.json(); }).then(function (d) {
+      fetch(API + '/moneyflow').then(function (r) { if(!r.ok) throw Error('Flow data unavailable'); return r.json(); }).then(function (d) {
         if (mine !== seq) return;
+        lastRead=Date.now();
+        if(background && data && (!d.available || (d.built_utc && d.built_utc===data.built_utc))) return;
+        if(state.desk) state.desk.period=(d.heatmap?.periods?.length||0)-1;
+        if(opened)closeDrawer();
         data = d;
-        paint(false);
+        paint(!!background);
       }).catch(function () {
         if (mine !== seq) return;
+        if(background && data)return;
         asked = false;
         h.innerHTML = '<div class="mf-stage">' + state_('The engine is unreachable', 'If it has been idle it takes about thirty seconds to wake.',
           '<button type="button" class="mf-btn" data-retry>Try again</button>') + '</div>';
@@ -1111,13 +1061,13 @@
 
     /* ── pointer: tooltips and the crosshair ─────────────────────────────── */
     function heroHover(svg, e) {
-      var days = (data.market.days || []).slice(-state.range), G = heroGeometry(days), box = svg.getBoundingClientRect();
+      var days = cashWindow(data.market.days || [],state.range), G = heroGeometry(days), box = svg.getBoundingClientRect();
       var x = (e.clientX - box.left) / box.width * HERO.W;
       var i = Math.max(0, Math.min(days.length - 1, Math.round((x - HERO.L - G.slot / 2) / G.slot)));
       heroAt(svg, i, e.clientX, e.clientY);
     }
     function heroAt(svg, i, cx, cy) {
-      var days = (data.market.days || []).slice(-state.range), G = heroGeometry(days), d = days[i], cross = svg.querySelector('.mf-cross');
+      var days = cashWindow(data.market.days || [],state.range), G = heroGeometry(days), d = days[i], cross = svg.querySelector('.mf-cross');
       if (!d) return;
       svg.setAttribute('data-i', i);
       cross.style.display = '';
@@ -1136,12 +1086,14 @@
       var c = (data.sectors || []).concat(data.unscored || []).filter(function (c) { return c.slug === key; })[0];
       showTip('<b>' + esc(s.full || s.name) + '</b><span>' + esc(s.quadrant || 'Not placed') + (p ? ' · week to ' + esc(day(p.date || p.week)) : '') + '</span>' +
         (p ? '<div class="row"><b>' + p.ratio.toFixed(1) + '</b><span>strength (100 is the index)</span></div><div class="row"><b>' + p.momentum.toFixed(1) + '</b><span>momentum</span></div>' : '') +
-        (c && c.fpi ? '<div class="row"><b>' + esc(cr(c.fpi.latest_cr, true)) + '</b><span>FPI, latest fortnight</span></div>' : (s.kind === 'theme' ? '<span>A theme: price only</span>' : '')) +
+        (c && c.fpi && c.fpi.period_end===data.fpi?.latest_period?.end ? '<div class="row"><b>' + esc(cr(c.fpi.latest_cr, true)) + '</b><span>FPI, latest fortnight</span></div>' : (s.kind === 'theme' ? '<span>A theme: price only</span>' : '')) +
         (c && num(c.score) !== null ? '<div class="row"><b>' + Math.round(c.score) + '</b><span>Money Flow Score</span></div>' : ''), x, y);
     }
     function focusSeries(key) {
       var h = host(), svg = h && h.querySelector('.mf-rrg-svg');
       if (!svg) return;
+      var selected = h.querySelector('[data-isolate]');
+      key = key || (selected && selected.value);
       svg.classList.toggle('has-focus', !!key);
       Array.prototype.forEach.call(svg.querySelectorAll('.mf-rr'), function (g) { g.classList.toggle('on', g.getAttribute('data-key') === key); });
       Array.prototype.forEach.call(h.querySelectorAll('.mf-qlist li'), function (li) { li.classList.toggle('on', li.getAttribute('data-key') === key); });
@@ -1175,6 +1127,9 @@
         if (b.dataset.sector) return openDrawer(b.dataset.sector);
       });
       h.addEventListener('change', function (e) {
+        if(e.target.matches('[data-isolate]')) focusSeries(e.target.value);
+        if(e.target.matches('[data-flow-sort]')) {state.sort=e.target.value; paint(true); h.querySelector('[data-flow-sort]').focus({preventScroll:true});}
+        if(e.target.matches('[data-speed]') && anim.raf) play();
         if (e.target.hasAttribute && e.target.hasAttribute('data-themes')) { state.themes = e.target.checked; paint(true); }
       });
       h.addEventListener('input', function (e) {
@@ -1199,11 +1154,13 @@
       if ('MutationObserver' in window) {
         new MutationObserver(function () {
           if (shown() && !asked) load();
-          if (!shown()) { stop(); closeDrawer(); }
+          else if (shown() && liveDesk) { liveDesk.refreshBook(); if(Date.now()-lastRead>900000)load(true); }
+          if (!shown()) { stop(); closeDrawer(); if(liveDesk)liveDesk.stop(); }
         }).observe(view, { attributes: true, attributeFilter: ['style'] });
       }
       /* A phone turned on its side, or a window dragged narrow: the charts
          are redrawn at the new size, not scaled. */
+      setInterval(function(){ if(shown() && !document.hidden && data && Date.now()-lastRead>=900000)load(true); },60000);
       var rz = 0;
       window.addEventListener('resize', function () {
         clearTimeout(rz);
@@ -1216,7 +1173,7 @@
   }
 
   return {
-    render: render, drawer: drawer, hero: hero, heatmap: heatmap, rotation: rotation, ranking: ranking, card: card,
+    cashWindow: cashWindow, render: render, drawer: drawer, hero: hero, heatmap: heatmap, rotation: rotation, ranking: ranking, card: card,
     heroGeometry: heroGeometry, heroSvg: heroSvg, barPath: barPath, rrgGeometry: rrgGeometry, rrgAt: rrgAt,
     rrgLabels: rrgLabels, rrgWithFlow: rrgWithFlow, heatScale: heatScale, heatStep: heatStep,
     setNarrow: setNarrow, niceTicks: niceTicks, cr: cr, compact: compact, signed: signed, period: period, day: day,

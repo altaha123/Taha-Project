@@ -53,6 +53,43 @@
 }
 
 :root{
+  /* Institutional dashboard, flow ribbons and responsive display type. */
+  --flow-shadow:#05163307;
+  --flow-positive:#72ebcb;
+  --flow-negative:#ff9fa1;
+  --flow-secondary:#b6c6db;
+  --flow-line:#ffffff38;
+  --flow-tint:#ffffff0d;
+  --flow-glow:#16394c;
+  --flow-background:#0b192e;
+  --flow-depth:#11263f;
+  --flow-rim:#1c334e;
+  --flow-type:#fff6e8;
+  --flow-gold:#ffdcaa;
+  --flow-option:#fff3de;
+  --flow-hover:#ffffff17;
+  --fs-masthead:clamp(38px,5vw,56px);
+  --fs-panel:clamp(22px,2.3vw,30px);
+  --fs-caption:12px;
+  --fs-cash:clamp(24px,3.3vw,38px);
+  --fs-title:24px;
+  --fs-river:clamp(20px,2.7cqw,30px);
+  --fs-stat:17px;
+  --fs-cashcompact:clamp(17px,4.6cqw,24px);
+  --fs-rivercompact:clamp(13px,3.4cqw,18px);
+  --fs-figure:18px;
+  --lh-mast:1.08;
+  --lh-title:1.18;
+  --lh-flow:1.52;
+  --flow-outhead:#ff8998;
+  --flow-inhead:#50e2bf;
+  --flow-in:#35d9b7;
+  --flow-out:#fc7d90;
+  --dial-sell:#c95664;
+  --dial-weak:#df9766;
+  --dial-mid:#b7b3a7;
+  --dial-firm:#66b89e;
+  --dial-buy:#15876d;
   /* Investor Styles artwork keeps the same illustrated night sky in both themes. */
   --lens-far:#687686;
   --lens-navy:#101d35;

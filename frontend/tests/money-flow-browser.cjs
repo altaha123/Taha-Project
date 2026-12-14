@@ -131,6 +131,46 @@ const invisible = page => page.evaluate(() => {
   await page.locator('#mf-root .mf-card').first().waitFor({ state: 'visible' });
   assert.equal(whole().length, 1);
 
+  // Desk interactions use the same payload and respect local preferences.
+  await page.locator('.fd-head [data-fd="cash"][data-val="5"]').first().click();
+  assert.equal(await page.locator('#fd-battle [data-val="5"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('.fd-head [data-fd="cash"][data-val="1"]').first().click();
+  const river = page.locator('#fd-river');
+  const names = river.locator('[data-stream]');
+  assert.equal(await names.count(), 6);
+  await river.locator('[data-val="-1"]').click();
+  assert.equal(await river.locator('select').inputValue(), '10');
+  await river.locator('[data-val="1"]').click();
+  await river.locator('.fd-foot [data-fd="expand"]').click();
+  assert.equal(await names.count(), flow.heatmap.rows.filter(r=>r.cells.at(-1).net_cr).length);
+  await river.locator('.fd-foot [data-fd="expand"]').click();
+  await river.locator('[data-fd="replay"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-fd-choice="fortnight"]').value==='1');
+  await river.locator('[data-fd="replay"]').click();
+  await river.locator('select').selectOption('11');
+  await page.locator('[data-fd-choice="signal"]').selectOption('2');
+  assert.match(await page.locator('#fd-smart tbody').innerText(), /Leadership/);
+  await page.locator('[data-fd-choice="signal"]').selectOption('0');
+  await page.locator('[data-fd="screen"][data-val="80"]').click();
+  assert.match(await page.locator('#fd-detector').innerText(), /ITE1/);
+  await page.locator('[data-fd="side"][data-val="fii"]').click();
+  await page.locator('[data-fd="day"]').first().click();
+  await page.locator('[data-fd="study"][data-val="fpi"]').click();
+  assert.match(await page.locator('#fd-study').innerText(), /Matched sector indices/);
+  await page.locator('[data-rule="flip"]').check();
+  assert.match(await page.locator('#fd-alerts').innerText(), /FMCG/);
+  await page.locator('[data-rule="flip"]').uncheck();
+  assert.equal(whole().length, 1);
+  await page.evaluate(()=>window.scrollTo(0,0));
+
+  await page.locator('[data-val="pulse"]').click();
+  await page.locator('#fd-pulse').waitFor();
+  await page.locator('.fd-pair').screenshot({path:path.join(output,'daily-brief.png')});
+  await page.locator('[data-val="history"]').click();
+  await page.locator('#fd-history').screenshot({path:path.join(output,'calendar.png')});
+  await page.locator('#fd-study').screenshot({path:path.join(output,'study.png')});
+  await page.evaluate(()=>window.scrollTo(0,0));
+
   // ── It says what it is, and when ───────────────────────────────────────────
   assert.match(await page.locator('.mf-top h2').innerText(), /Money\s+flow/);
   assert.match(await page.locator('.mf-asof').innerText(), /Session of Fri 20 Nov 2026 · FPI data to 1–15 Nov 2026/);
@@ -182,6 +222,8 @@ const invisible = page => page.evaluate(() => {
   assert.match(await hero.locator('.mf-table tbody tr').first().innerText(), /Fri 20 Nov 2026/);
   await hero.locator('.mf-table summary').click();
 
+  await page.locator('[data-flow-sort]').selectOption('outflow');
+  await page.locator('[data-flow-sort]').selectOption('rank');
   // ── The heatmap ────────────────────────────────────────────────────────────
   const heat = page.locator('.mf-heat');
   await heat.scrollIntoViewIfNeeded();
@@ -215,6 +257,9 @@ const invisible = page => page.evaluate(() => {
 
   // ── Rotation ───────────────────────────────────────────────────────────────
   const rot = page.locator('.mf-rot');
+  await rot.locator('[data-isolate]').selectOption('information-technology');
+  assert.equal(await rot.locator('.mf-rr.on').count(), 1);
+  await rot.locator('[data-isolate]').selectOption('');
   await rot.scrollIntoViewIfNeeded();
   const nSectors = flow.rrg.series.filter(s => s.kind === 'sector').length;
   assert.equal(await rot.locator('.mf-rr').count(), nSectors);
