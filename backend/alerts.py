@@ -85,6 +85,15 @@ WA_TOKEN = os.environ.get("WHATSAPP_TOKEN", "").strip()
 WA_PHONE_ID = os.environ.get("WHATSAPP_PHONE_ID", "").strip()
 WA_TO = os.environ.get("WHATSAPP_TO", "").strip()
 WA_TEMPLATE = os.environ.get("WHATSAPP_TEMPLATE", "").strip()
+# Easiest personal WhatsApp setup (2 minutes, free): CallMeBot
+WA_CALLMEBOT_PHONE = os.environ.get("WHATSAPP_CALLMEBOT_PHONE", "").strip()
+WA_CALLMEBOT_KEY = os.environ.get("WHATSAPP_CALLMEBOT_KEY", "").strip()
+# Twilio WhatsApp sandbox / Business number
+TWILIO_SID = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
+TWILIO_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
+TWILIO_WA_FROM = os.environ.get("TWILIO_WHATSAPP_FROM", "whatsapp:+14155238886").strip()
+
+_WA_LAST = {"ok": None, "at": None, "detail": "not sent yet", "sent_today": 0, "day": None, "ideas_hash": None}
 
 TIMEOUT = 12
 MAX_ATTEMPTS = 3
@@ -145,8 +154,23 @@ def send_group(text: str, background: bool = False) -> bool:
     return ok
 
 
+def whatsapp_provider() -> str:
+    """Active WhatsApp transport: callmebot, twilio, meta, or none."""
+    if WA_CALLMEBOT_PHONE and WA_CALLMEBOT_KEY:
+        return "callmebot"
+    if TWILIO_SID and TWILIO_TOKEN and WA_TO:
+        return "twilio"
+    if WA_TOKEN and WA_PHONE_ID and WA_TO:
+        return "meta"
+    return "none"
+
+
+def whatsapp_configured() -> bool:
+    return whatsapp_provider() != "none"
+
+
 def configured() -> bool:
-    return bool(TG_TOKEN and TG_CHAT) or bool(WA_TOKEN and WA_PHONE_ID and WA_TO)
+    return bool(TG_TOKEN and TG_CHAT) or whatsapp_configured()
 
 
 def _e(s):
@@ -1051,7 +1075,7 @@ def send_batch(rows: list, index_pct=None, total_today=None, clock=None,
         else:
             for a in public[:5]:
                 _send(TG_PUBLIC, format_public(a), background=background)
-    if WA_TOKEN:
+    if whatsapp_configured():
         for a in rows[:3]:
             if not (background and _queue(send_whatsapp, a)):
                 send_whatsapp(a)
@@ -1065,10 +1089,16 @@ def send_alert(a: dict) -> bool:
 
 def health() -> dict:
     """What the Live view's delivery tile reads. No test message sent."""
+    wa_prov = whatsapp_provider()
     return {
         "configured": configured(),
         "channel": "telegram" if (TG_TOKEN and TG_CHAT) else
-                   ("whatsapp" if WA_TOKEN else "none"),
+                   ("whatsapp" if wa_prov != "none" else "none"),
+        "whatsapp_configured": wa_prov != "none",
+        "whatsapp_provider": wa_prov,
+        "whatsapp_last_ok": _WA_LAST["ok"],
+        "whatsapp_last_at": _WA_LAST["at"],
+        "whatsapp_last_detail": _WA_LAST["detail"],
         "public_channel": bool(TG_PUBLIC),
         "public_style": "full" if public_full() else "facts",
         "join_url": join_url(),
@@ -1081,32 +1111,200 @@ def health() -> dict:
     }
 
 
+def _mark_wa(ok: bool, detail: str):
+    with _mark_lock:
+        day = _ist_now().strftime("%Y-%m-%d")
+        if _WA_LAST["day"] != day:
+            _WA_LAST.update({"day": day, "sent_today": 0})
+        _WA_LAST["ok"] = ok
+        _WA_LAST["at"] = _ist_now().strftime("%H:%M:%S")
+        _WA_LAST["detail"] = detail
+        if ok:
+            _WA_LAST["sent_today"] += 1
+
+
+def format_whatsapp_alert(a: dict) -> str:
+    """Mobile-friendly plain WhatsApp card for one live breakout / swing trigger."""
+    sym = str(a.get("symbol") or "").strip().upper()
+    lane = str(a.get("engine") or a.get("lane") or "").lower()
+    tag = "📈 SWING" if (lane == "swing" or a.get("hold_days")) else (
+          "★ SELECT" if (lane == "select" or a.get("select")) else "⚡ BREAKOUT")
+    side = "DOWN" if str(a.get("direction") or "UP").upper() == "DOWN" else "UP"
+    setup = a.get("setup") or a.get("headline") or KIND_LABEL.get(a.get("kind"), "Breakout")
+    entry = _money(a.get("entry") or a.get("price"))
+    stop = _money(a.get("stop"))
+    target = _money(a.get("target"))
+    rvol = a.get("rvol") or a.get("day_rvol")
+    risk = a.get("risk_pct")
+    lines = [
+        f"*{tag} · {sym}* ({side})",
+        f"{setup}" + (f" · {float(rvol):.1f}× vol" if rvol else ""),
+        f"Trigger: ₹{entry} | Exit: ₹{stop}" + (f" (−{float(risk):.1f}%)" if risk else ""),
+        f"Target: ₹{target}" + (f" · {a.get('time')}" if a.get("time") else ""),
+        "Altaha Screener · https://altahascreener.in/#ideas/technicals",
+    ]
+    return "\n".join(lines)
+
+
+def format_ideas_whatsapp(lists_map: dict, scanned_at: str = "") -> str:
+    """
+    Concise daily WhatsApp alert of top pure-tape 5–12% swing setups across
+    Breakouts, Trend Pullbacks (High-Tight Flags), Money Flow, Swing Dips & Emerging.
+    """
+    order = (
+        ("breakout", "🚀 Breakouts (Coil / Flag Launch)"),
+        ("technical", "🏁 Trend Pullbacks (Dry-Up Flags)"),
+        ("flow", "💸 Smart Money Flow (Turnover Shock)"),
+        ("quick", "🔄 Swing Dips (Confirmed Bounce)"),
+        ("emerging", "⚡ Emerging Rockets"),
+    )
+    sections = []
+    total = 0
+    for key, title in order:
+        rows = (lists_map or {}).get(key) or []
+        if not rows:
+            continue
+        block = [f"*{title}*"]
+        for r in rows[:3]:
+            sym = str(r.get("symbol") or "").upper()
+            px = _money(r.get("price"))
+            plan = r.get("plan") or {}
+            stop = _money(plan.get("stop")) if plan.get("stop") else "—"
+            aim = _money(plan.get("aim")) if plan.get("aim") else "—"
+            rvol = r.get("rvol")
+            pat = r.get("pattern") or r.get("setup") or ""
+            qtag = " ⚠️PureMom" if (r.get("quality_tag") or {}).get("tone") == "warn" else ""
+            vol_s = f" {float(rvol):.1f}×vol" if rvol else ""
+            block.append(f"• *{sym}* ₹{px}{vol_s} ({pat}){qtag}\n  Exit ₹{stop} | Zone ₹{aim}")
+            total += 1
+        sections.append("\n".join(block))
+    if not sections:
+        return ""
+    head = "*ALTAHA · Top Tape Setups (5–12% Swing)*"
+    if scanned_at:
+        head += f"\n_{scanned_at}_"
+    foot = "\nOpen full cards: https://altahascreener.in/#ideas/technicals\n_Data-driven setups, not advice._"
+    return head + "\n\n" + "\n\n".join(sections) + foot
+
+
+def send_whatsapp_text(text: str):
+    """
+    Send one WhatsApp text message through whichever provider is configured:
+      1. CallMeBot  (WHATSAPP_CALLMEBOT_PHONE + WHATSAPP_CALLMEBOT_KEY)
+      2. Twilio     (TWILIO_ACCOUNT_SID + TWILIO_AUTH_TOKEN + WHATSAPP_TO)
+      3. Meta Cloud (WHATSAPP_TOKEN + WHATSAPP_PHONE_ID + WHATSAPP_TO)
+    Returns (ok, detail).
+    """
+    if not text:
+        return False, "empty message"
+    prov = whatsapp_provider()
+    if prov == "none":
+        return False, "WhatsApp not configured on server"
+    body_txt = text[:1500]
+    try:
+        if prov == "callmebot":
+            r = requests.get(
+                "https://api.callmebot.com/whatsapp.php",
+                params={"phone": WA_CALLMEBOT_PHONE, "text": body_txt, "apikey": WA_CALLMEBOT_KEY},
+                timeout=TIMEOUT,
+            )
+            ok = r.status_code in (200, 201) and "error" not in (r.text or "").lower()
+            detail = "sent via CallMeBot" if ok else f"CallMeBot HTTP {r.status_code}: {(r.text or '')[:120]}"
+            _mark_wa(ok, detail)
+            return ok, detail
+        if prov == "twilio":
+            to_num = WA_TO if WA_TO.startswith("whatsapp:") else f"whatsapp:{WA_TO}"
+            frm = TWILIO_WA_FROM if TWILIO_WA_FROM.startswith("whatsapp:") else f"whatsapp:{TWILIO_WA_FROM}"
+            r = requests.post(
+                f"https://api.twilio.com/2010-04-01/Accounts/{TWILIO_SID}/Messages.json",
+                auth=(TWILIO_SID, TWILIO_TOKEN),
+                data={"From": frm, "To": to_num, "Body": body_txt},
+                timeout=TIMEOUT,
+            )
+            ok = r.status_code in (200, 201)
+            detail = "sent via Twilio" if ok else f"Twilio HTTP {r.status_code}: {(r.text or '')[:120]}"
+            _mark_wa(ok, detail)
+            return ok, detail
+        # Meta WhatsApp Cloud API (free-form text inside 24h window)
+        r = requests.post(
+            f"https://graph.facebook.com/v20.0/{WA_PHONE_ID}/messages",
+            json={"messaging_product": "whatsapp", "to": WA_TO, "type": "text", "text": {"body": body_txt}},
+            headers={"Authorization": f"Bearer {WA_TOKEN}"},
+            timeout=TIMEOUT,
+        )
+        ok = r.status_code in (200, 201)
+        detail = "sent via Meta" if ok else f"Meta HTTP {r.status_code}: {(r.text or '')[:120]}"
+        _mark_wa(ok, detail)
+        return ok, detail
+    except Exception as e:
+        detail = f"{prov} error: {str(e)[:120]}"
+        _mark_wa(False, detail)
+        return False, detail
+
+
 def send_whatsapp(a: dict) -> bool:
     """
-    Stub. Meta requires a pre-approved template for business-initiated
-    messages; free-form text only works inside a 24-hour window opened by
-    the recipient. That suits a paying-subscriber feature far better than a
-    personal alert feed.
+    Deliver one live breakout/swing alert to WhatsApp. Uses Meta template when
+    WHATSAPP_TEMPLATE is explicitly set on Meta Cloud; otherwise sends a clean
+    formatted WhatsApp text message via CallMeBot, Twilio, or Meta Cloud.
     """
-    if not (WA_TOKEN and WA_PHONE_ID and WA_TO and WA_TEMPLATE):
+    prov = whatsapp_provider()
+    if prov == "none":
         return False
-    body = {
-        "messaging_product": "whatsapp", "to": WA_TO, "type": "template",
-        "template": {"name": WA_TEMPLATE, "language": {"code": "en"},
-                     "components": [{"type": "body", "parameters": [
-                         {"type": "text", "text": a["symbol"]},
-                         {"type": "text", "text": a["headline"]},
-                         {"type": "text", "text": str(a["entry"])},
-                         {"type": "text", "text": str(a["stop"])},
-                         {"type": "text", "text": str(a["target"])}]}]},
+    if prov == "meta" and WA_TEMPLATE:
+        body = {
+            "messaging_product": "whatsapp", "to": WA_TO, "type": "template",
+            "template": {"name": WA_TEMPLATE, "language": {"code": "en"},
+                         "components": [{"type": "body", "parameters": [
+                             {"type": "text", "text": str(a.get("symbol") or "")},
+                             {"type": "text", "text": str(a.get("headline") or a.get("setup") or "Breakout")},
+                             {"type": "text", "text": str(a.get("entry") or a.get("price") or "")},
+                             {"type": "text", "text": str(a.get("stop") or "")},
+                             {"type": "text", "text": str(a.get("target") or "")}]}]},
+        }
+        try:
+            r = requests.post(f"https://graph.facebook.com/v20.0/{WA_PHONE_ID}/messages",
+                              json=body, headers={"Authorization": f"Bearer {WA_TOKEN}"},
+                              timeout=TIMEOUT)
+            ok = r.status_code in (200, 201)
+            _mark_wa(ok, "sent via Meta template" if ok else f"Meta HTTP {r.status_code}")
+            return ok
+        except Exception as e:
+            _mark_wa(False, f"Meta error: {str(e)[:120]}")
+            return False
+    ok, _detail = send_whatsapp_text(format_whatsapp_alert(a))
+    return ok
+
+
+def send_ideas_digest(lists_map: dict, scanned_at: str = "", force: bool = False) -> dict:
+    """
+    Deliver the daily Top Tape Setups (5–12% Swing) alert to WhatsApp (and
+    owner Telegram when configured). Deduplicates identical payloads unless force=True.
+    """
+    text = format_ideas_whatsapp(lists_map, scanned_at=scanned_at)
+    if not text:
+        return {"sent": False, "reason": "no_setups", "whatsapp_provider": whatsapp_provider()}
+    h = hashlib.sha1(text.encode("utf-8")).hexdigest()
+    if not force and h == _WA_LAST.get("ideas_hash"):
+        return {"sent": False, "reason": "duplicate", "whatsapp_provider": whatsapp_provider()}
+    wa_ok, wa_detail = (False, "not configured")
+    if whatsapp_configured():
+        wa_ok, wa_detail = send_whatsapp_text(text)
+    tg_ok, tg_detail = (False, "not configured")
+    if TG_TOKEN and TG_CHAT:
+        tg_body = _e(text)
+        tg_ok, tg_detail = _send(TG_CHAT, tg_body, mark=True)
+    if wa_ok or tg_ok:
+        _WA_LAST["ideas_hash"] = h
+    return {
+        "sent": bool(wa_ok or tg_ok),
+        "whatsapp_provider": whatsapp_provider(),
+        "whatsapp_sent": wa_ok,
+        "whatsapp_detail": wa_detail,
+        "telegram_sent": tg_ok,
+        "telegram_detail": tg_detail,
+        "preview": text,
     }
-    try:
-        r = requests.post(f"https://graph.facebook.com/v20.0/{WA_PHONE_ID}/messages",
-                          json=body, headers={"Authorization": f"Bearer {WA_TOKEN}"},
-                          timeout=TIMEOUT)
-        return r.status_code in (200, 201)
-    except Exception:
-        return False
 
 
 def test(sample: dict = None) -> dict:
@@ -1128,10 +1326,16 @@ def test(sample: dict = None) -> dict:
     pub_ok, pub_detail = (None, "not configured")
     if TG_PUBLIC:
         pub_ok, pub_detail = _post(TG_PUBLIC, public)
+    wa_ok, wa_detail = (None, "not configured")
+    if whatsapp_configured():
+        wa_ok, wa_detail = send_whatsapp_text("Test alert from Altaha Screener\n\n" + format_whatsapp_alert(sample))
     return {"telegram_configured": bool(TG_TOKEN and TG_CHAT),
             "public_channel_configured": bool(TG_PUBLIC),
             "public_style": "full" if public_full() else "facts",
-            "whatsapp_configured": bool(WA_TOKEN and WA_PHONE_ID and WA_TO),
+            "whatsapp_configured": whatsapp_configured(),
+            "whatsapp_provider": whatsapp_provider(),
+            "whatsapp_sent": wa_ok,
+            "whatsapp_detail": wa_detail,
             "token_shape": (f"{TG_TOKEN.split(':')[0]}:***" if ":" in TG_TOKEN
                             else ("MALFORMED: no colon in token" if TG_TOKEN else "missing")),
             "chat_id": TG_CHAT or "missing",

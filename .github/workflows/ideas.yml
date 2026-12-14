@@ -15,16 +15,17 @@ name: Keep the pick lists fresh and measured
 #    tracker had not been marked for 26 days. A score that is never checked
 #    against what happened next cannot be improved.
 #
-# 11:20 UTC is 16:50 IST: after the 15:30 close, once the daily bars have
-# settled and the intraday scanner has stopped using memory. Weekdays only.
-# A market holiday costs one scan of unchanged prices.
-#
-# Needs one repository secret: ALTAHA_ADMIN_KEY, the same value as ADMIN_KEY
-# on Render. Settings → Secrets and variables → Actions.
+# 11:20 UTC is 16:50 IST: after the 15:30 close, once daily bars, delivery and
+# bulk deals settle, so fresh 5–12% tape setups + WhatsApp digest arrive cleanly
+# every weekday evening.
+# 03:00 UTC is 08:30 IST: pre-market warm-up + backup catch-up (uses non-forced
+# scan so if yesterday evening's scan already ran it returns 'cached' in 1 sec,
+# and arms the live intraday breakout/WhatsApp scanner before the 09:15 bell).
 
 on:
   schedule:
     - cron: "20 11 * * 1-5"
+    - cron: "0 3 * * 1-5"
   workflow_dispatch:
     inputs:
       scan:
@@ -68,45 +69,65 @@ jobs:
             [ "$written" = "0" ] && break
           done
 
-      - name: Start the scan
+      - name: Start the scan (post-close refresh or morning catch-up)
         if: env.SCAN == 'true'
+        env:
+          CRON_EXPR: ${{ github.event.schedule }}
         run: |
           set -euo pipefail
           if [ -z "${ADMIN_KEY}" ]; then
             echo "::error::ALTAHA_ADMIN_KEY is not set, so no scan was started."
             exit 1
           fi
+          FORCE="true"
+          if [ "${CRON_EXPR}" = "0 3 * * 1-5" ]; then
+            FORCE="false"
+          fi
           code=$(curl -sS --max-time 120 -o response.json -w "%{http_code}" \
-                 -X POST "${API}/scan/start?force=true" -H "X-Admin-Key: ${ADMIN_KEY}")
+                 -X POST "${API}/scan/start?force=${FORCE}" -H "X-Admin-Key: ${ADMIN_KEY}")
           echo "HTTP ${code}"
           cat response.json; echo
           [ "${code}" = "200" ] || { echo "::error::The scan did not start (HTTP ${code})."; exit 1; }
           python3 - <<'PY'
-          import json, sys
+          import json, os, sys
           r = json.load(open("response.json"))
           if r.get("started") or r.get("reason") == "already_running":
+              sys.exit(0)
+          if os.environ.get("CRON_EXPR") == "0 3 * * 1-5" and r.get("reason") == "cached":
+              print("Morning pre-market check: yesterday's post-close scan is already fresh.")
               sys.exit(0)
           print(f"::error::The scan did not start: {r.get('reason')}. {r.get('message', '')}")
           sys.exit(1)
           PY
 
-      - name: Wait for it, and say what it found
+      - name: Wait for it, log all 8 lists, and arm alerts
         if: env.SCAN == 'true'
+        env:
+          CRON_EXPR: ${{ github.event.schedule }}
         # The scan runs inside the API. This only watches, so that a scan
         # that stops early is a failed run here and not a quiet stale page.
         run: |
           set -u
           for i in $(seq 1 40); do
-            sleep 60
             status=$(curl -sS --max-time 60 "${API}/scan/status" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('status'), d.get('done'), d.get('total'), d.get('scored'))" 2>/dev/null || echo "unreachable")
             echo "minute ${i}: ${status}"
             case "${status}" in done*) break ;; error*) echo "::error::The scan ended in an error."; exit 1 ;; esac
+            sleep 60
           done
-          for h in month results long; do
-            curl -sS --max-time 90 "${API}/ideas?horizon=${h}" | python3 -c "
+          for h in month results long breakout technical quick flow emerging; do
+            curl -sS --max-time 90 "${API}/ideas?horizon=${h}&limit=5" | python3 -c "
           import sys, json
           d = json.load(sys.stdin)
           rows = d.get('rows') or []
-          print('${h}:', d.get('method_key'), d.get('scanned_at'), len(rows), 'picks:', ', '.join(r['symbol'] for r in rows[:15]))
+          print('${h}:', d.get('engine') or d.get('method_key'), d.get('scanned_at'), len(rows), 'picks:', ', '.join(r['symbol'] for r in rows[:5]))
           " || echo "${h}: could not be read"
           done
+          if [ "${CRON_EXPR}" = "0 3 * * 1-5" ]; then
+            echo "Arming live intraday breakout + WhatsApp scanner before 09:15 IST..."
+            curl -sS --max-time 60 -X POST "${API}/intraday/start?key=${ADMIN_KEY}" || true
+            echo
+          else
+            echo "Checking daily Top Tape Setups WhatsApp/Telegram digest..."
+            curl -sS --max-time 60 -X POST "${API}/ideas/notify" -H "X-Admin-Key: ${ADMIN_KEY}" || true
+            echo
+          fi

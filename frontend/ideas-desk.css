@@ -915,3 +915,32 @@ html[data-motion="off"] .idk-strat, html[data-motion="off"] .idk-call{ transitio
 @media (max-width:680px){
   .idk-reg-pills{ margin-left:0 }
 }
+
+/* ── Pure-Tape Momentum Pills (LIVE NOW, Volume Shock, Quality Tag) ─────── */
+.idk-proof.is-tape{ color:var(--gain) }
+.idk-proof.is-tape b{ font-weight:600; color:var(--gain) }
+.idk-live-pill{
+  display:inline-flex; align-items:center; gap:4px;
+  padding:2px var(--sp-2); border-radius:var(--r-pill);
+  font-size:var(--fs-label); line-height:var(--lh-label); font-weight:600;
+  letter-spacing:var(--ls-label);
+  background:var(--gain-bg); color:var(--gain); white-space:nowrap;
+}
+.idk-vol-pill{
+  display:inline-flex; align-items:center;
+  padding:2px var(--sp-2); border-radius:var(--r-pill);
+  font-size:var(--fs-label); line-height:var(--lh-label); font-weight:600;
+  font-variant-numeric:tabular-nums;
+  background:var(--highlight-subtle); color:var(--highlight-text); white-space:nowrap;
+}
+.idk-qtag{
+  display:inline-flex; align-items:center;
+  padding:2px var(--sp-2); border-radius:var(--r-pill);
+  font-size:var(--fs-label); line-height:var(--lh-label); font-weight:500;
+  white-space:nowrap;
+}
+.idk-qtag.is-gain{ background:var(--gain-bg); color:var(--gain) }
+.idk-item.is-live-row > .idk-row-wrap{
+  border-color:color-mix(in srgb, var(--gain) 45%, var(--border));
+  box-shadow:0 0 0 2px color-mix(in srgb, var(--gain) 8%, transparent);
+}

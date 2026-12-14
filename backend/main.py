@@ -862,6 +862,10 @@ def _worker():
         # The call log, by contrast, always records: it describes what the
         # Ideas tab told everyone, not a personal list.
         _log_scan_calls(payload)
+        # Send the daily Top Tape Setups (5-12% Swing) WhatsApp/Telegram alert
+        # once the fresh universe scan completes.
+        threading.Thread(target=_notify_ideas_digest, args=(payload,),
+                         daemon=True, name="ideas-notify").start()
     except MemoryError:
         _state["status"] = "done" if _state["payload"] else "error"
         _state["finished_at"] = time.time()
@@ -1407,21 +1411,17 @@ HORIZONS = ideas_engine.HORIZONS
 
 
 @app.get("/ideas")
-def ideas(horizon: str = "short", limit: int = 15,
+def ideas(horizon: str = "short", limit: int = 5,
           min_tier: str = "moderate", include_thin: bool = False,
-          min_conviction: Optional[float] = None):
+          min_conviction: Optional[float] = None,
+          mode: str = "tape"):
     """
-    Ideas, rebuilt. Differences from the old endpoint, all deliberate:
-      · returns FEWER than `limit` when fewer names genuinely qualify, instead
-        of padding the list with unrelated high-composite names
-      · scores every row out of 100 across seven factors weighted for the
-        horizon — setup fit, engine composite, sector outlook, market regime,
-        catalyst (filings and press), liquidity and the archetype's measured
-        record — and ships the points each factor contributed
-      · drops anything under the conviction floor rather than reordering it
-      · caps how many ideas can come from one sector
-      · marks adverse filings as adverse instead of counting them as news
-      · warns per-row when the index is below its 50-day average
+    Ideas — Two-Engine selection:
+      · Fundamentals (month, results, long): top 2–5 quality & earnings picks
+      · Technicals & Charts (breakout, technical, quick, flow, emerging):
+        pure-tape 5–12% momentum & swing engine (Engine A) with zero fundamental
+        blocks, strict 2–5 pick cap, tight swing exits, and live intraday UP
+        breakout tie-in during market hours. Pass mode=classic for legacy lists.
     """
     p = _state["payload"]
     if not p:
@@ -1429,23 +1429,23 @@ def ideas(horizon: str = "short", limit: int = 15,
                            "message": "No scan yet. Generate the ranking first.",
                            "market_context": _safe_context(horizon)})
     try:
-        # to_native, like every other endpoint that touches pandas. Without it
-        # a single numpy scalar anywhere in the response — one sector figure,
-        # one corroboration count — fails serialisation and returns 500, and
-        # the failure happens after this function returns, so the except below
-        # never sees it. This missing call is what broke the Ideas tab.
+        live = []
+        try:
+            st = intraday.status() if intraday is not None else None
+            if isinstance(st, dict) and st.get("market_open"):
+                live = list(st.get("alerts_today") or []) + list(st.get("open_swing") or [])
+        except Exception:
+            live = []
+        use_tape = str(mode or "tape").strip().lower() != "classic"
         result = ideas_engine.select(p, horizon=horizon,
                                      limit=max(1, min(limit, 25)),
                                      min_tier=min_tier,
                                      include_thin=bool(include_thin),
-                                     min_conviction=min_conviction)
-        # Only the list everyone sees by default is the list of record. A
-        # reader who widens it to thin stocks has asked a different question,
-        # and logging that answer would open calls nobody else was shown.
-        # The four tested lists log under their own names; a scan from before
-        # they existed still logs under the name it was asked for.
+                                     min_conviction=min_conviction,
+                                     tape=use_tape,
+                                     live_alerts=live)
         log_as = result.get("list") or horizon
-        if (limit == 15 and min_tier == "moderate" and not include_thin
+        if (limit in (5, 15) and min_tier == "moderate" and not include_thin
                 and min_conviction is None):
             _log_calls(log_as, result.get("rows") or [], p, result.get("recipe"))
         _attach_calls(log_as, result.get("rows") or [], p)
@@ -1665,7 +1665,7 @@ def _log_scan_calls(p):
                 if call_log.recorded(h, p.get("scanned_at")):
                     continue
                 try:
-                    sel = ideas_engine.select(p, horizon=h, limit=15)
+                    sel = ideas_engine.select(p, horizon=h, limit=5, tape=True)
                 except Exception:
                     continue
                 _log_calls(h, sel.get("rows") or [], p, sel.get("recipe"))
@@ -1729,6 +1729,52 @@ def ideas_context(horizon: str = "short"):
         return {"available": False,
                 "message": "Market context feeds are unavailable right now."}
     return to_native({"available": True, **ctx})
+
+
+def _collect_tape_ideas_map(p, live_alerts=None):
+    """Gather the top 3–5 pure-tape setups across all five fast lists."""
+    out = {}
+    for k in ("breakout", "technical", "flow", "quick", "emerging"):
+        try:
+            sel = ideas_engine.select(p, horizon=k, limit=5, tape=True, live_alerts=live_alerts)
+            out[k] = sel.get("rows") or []
+        except Exception:
+            out[k] = []
+    return out
+
+
+def _notify_ideas_digest(p, force: bool = False, dry_run: bool = False):
+    """Build and deliver the Top Tape Setups WhatsApp/Telegram alert."""
+    if not p or p.get("partial"):
+        return {"sent": False, "reason": "no_complete_scan"}
+    live = []
+    try:
+        st = intraday.status() if intraday is not None else None
+        if isinstance(st, dict) and st.get("market_open"):
+            live = list(st.get("alerts_today") or []) + list(st.get("open_swing") or [])
+    except Exception:
+        live = []
+    lists_map = _collect_tape_ideas_map(p, live_alerts=live)
+    if dry_run:
+        return {
+            "sent": False, "dry_run": True,
+            "whatsapp_configured": notify.whatsapp_configured(),
+            "whatsapp_provider": notify.whatsapp_provider(),
+            "counts": {k: len(v) for k, v in lists_map.items()},
+            "preview": notify.format_ideas_whatsapp(lists_map, scanned_at=p.get("scanned_at") or ""),
+        }
+    return notify.send_ideas_digest(lists_map, scanned_at=p.get("scanned_at") or "", force=force)
+
+
+@app.post("/ideas/notify")
+def ideas_notify(force: bool = False, dry_run: bool = False, key: str = "",
+                 x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """Send (or preview with dry_run=true) the Top Tape Setups WhatsApp & Telegram digest."""
+    _require_admin(x_admin_key or key)
+    p = _state["payload"]
+    if not p:
+        return to_native({"sent": False, "reason": "no_scan"})
+    return to_native(_notify_ideas_digest(p, force=bool(force), dry_run=bool(dry_run)))
 
 
 @app.get("/ideas/confluence")
@@ -7767,9 +7813,14 @@ def intraday_mark(key: str = ""):
 
 
 @app.get("/alerts/test")
-def alerts_test(key: str = "", kind: str = "volume"):
-    """Send a made-up alert to Telegram. kind=breakout sends a breakout card."""
-    _require_admin(key)
+def alerts_test(key: str = "", kind: str = "volume",
+                x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """Send a test alert to Telegram and WhatsApp. kind=volume|breakout|ideas."""
+    _require_admin(x_admin_key or key)
+    if kind == "ideas":
+        p = _state["payload"]
+        if p:
+            return to_native(_notify_ideas_digest(p, force=True))
     if kind == "breakout":
         return notify.test(breakouts.sample())
     return notify.test()

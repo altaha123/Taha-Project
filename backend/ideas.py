@@ -138,6 +138,11 @@ try:
 except Exception:
     deals = None
 
+try:
+    import tape_ideas
+except Exception:
+    tape_ideas = None
+
 BENCHMARK = os.environ.get("INDEX_PROXY", "NIFTYBEES").strip().upper()
 
 SECTOR_CAP = int(os.environ.get("IDEAS_SECTOR_CAP", "3") or 3)
@@ -1404,13 +1409,44 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
 
     by_sym = {}
     lists_populated = 0
+    deals_idx_pre = _deals_index()
+    tape_snaps = (tape_ideas.available_snaps(payload)
+                  if (tape_ideas is not None and isinstance(payload, dict) and payload.get("tape_ideas"))
+                  else {})
+    fund_idx_pre = _fundamental_index(payload) if tape_snaps else {}
     for pid, keys in _DESK_PILLARS:
         for key in keys:
             if key not in leaders.LISTS:
                 continue
             spec = leaders.LISTS[key]
             hours = max(72, spec["hold_days"] * 24)
-            picked = _choose_picks(rows_all, key, 15, hours)[0]
+            if pid == "technicals" and tape_snaps and tape_ideas is not None and key in tape_ideas.TAPE_LISTS:
+                t_rows = tape_ideas.rank_list(
+                    key, tape_snaps, limit=5, sector_cap=2,
+                    deals_idx=deals_idx_pre,
+                    live_alerts=live_alerts if key in ("breakout", "flow") else None,
+                    fundamental_idx=fund_idx_pre,
+                )
+                if t_rows:
+                    lists_populated += 1
+                for tr in t_rows:
+                    sym = str(tr.get("symbol") or "").strip().upper()
+                    if not sym:
+                        continue
+                    f_row = fund_idx_pre.get(sym) or tr
+                    rec = by_sym.setdefault(sym, {
+                        "symbol": sym, "name": tr.get("name") or sym, "sector": tr.get("sector"),
+                        "price": tr.get("price"), "row": f_row, "filing": _filing_for(sym, hours, None),
+                        "lists": [], "pillars": set(),
+                    })
+                    rec["lists"].append({
+                        "key": key, "label": _DESK_SHORT.get(key, spec["label"]),
+                        "pillar": pid, "rank": int(tr.get("pick_rank") or 1),
+                        "score": round(float(tr.get("conviction") or 0), 1),
+                    })
+                    rec["pillars"].add(pid)
+                continue
+            picked = _choose_picks(rows_all, key, 5 if pid == "fundamentals" else 15, hours)[0]
             if picked:
                 lists_populated += 1
             for r, entry, filing, _adverse in picked:
@@ -2244,9 +2280,197 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
     }
 
 
+def _fundamental_index(payload):
+    """Map SYMBOL -> scan row (composite, name, sector, leader, forensic) for honest badges."""
+    out = {}
+    for src in ((payload or {}).get("factor_universe") or [], (payload or {}).get("rankings") or []):
+        for r in src:
+            if not isinstance(r, dict):
+                continue
+            sym = str(r.get("symbol") or "").strip().upper()
+            if sym and sym not in out:
+                out[sym] = r
+    return out
+
+
+def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None) -> dict:
+    """
+    Engine A — Pure-tape 5–12% momentum & swing picks for the five Technicals
+    & Charts lists (breakout, technical, quick, flow, emerging).
+
+    Zero fundamental/score vetoes: low-score runners like IVALUE are never
+    blocked — instead they carry an honest Pure Momentum · Tight Exit tag so
+    the trader knows to manage them with strict stop discipline.
+    """
+    spec = tape_ideas.TAPE_SPECS[key]
+    snaps = tape_ideas.available_snaps(payload)
+    if not snaps and not (live_alerts and key in ("breakout", "flow")):
+        return select_picks(payload, key, limit=limit) if has_picks(payload) else {
+            "available": True, "degraded": [], "method_key": "tested_lists", "engine": "tape",
+            "list": key, "horizon": key, "label": spec["label"], "idea": spec["idea"],
+            "hold_text": spec["hold_text"], "exit_pct": spec["exit_pct"], "rows": [], "count": 0,
+            "empty_text": spec["empty"], "method": spec["method"],
+        }
+
+    regime, _ok = _soft("regime", market_regime, None)
+    outlook, _ok = _soft("sector_outlook", sector_outlook, {})
+    hours = 72
+    (news_idx, headlines), _ok = _soft("news", lambda: _news_index(hours), ({}, []))
+    try:
+        tracked = tracker.tracked_symbols(source="manual") if tracker else set()
+    except Exception:
+        tracked = set()
+    _leaders = _leaders_laggards(outlook)
+    stale = _staleness((payload or {}).get("scanned_at"))
+    if stale and stale.get("days") is not None:
+        limit_days = PICK_STALE_DAYS.get(key, PICK_STALE_DEFAULT)
+        stale = dict(stale, warn=stale["days"] > limit_days)
+        if stale["warn"]:
+            stale["text"] = f"This list is {stale['days']} days old. Run a new scan before using it."
+    called_on = _scan_date((payload or {}).get("scanned_at"))
+
+    deals_idx = _deals_index()
+    upcoming_idx = _upcoming_results_index()
+    fund_idx = _fundamental_index(payload)
+
+    # Serious adverse regulatory filings (e.g. USFDA alert / SEBI ban) still exclude.
+    excluded_adverse = []
+    adverse_syms = set()
+    for sym in list(snaps.keys()):
+        filing = _filing_for(sym, hours, None)
+        if filing and filing.get("direction") == "adverse" and filing.get("importance") in HARD_EXCLUDE_ADVERSE:
+            adverse_syms.add(sym)
+            excluded_adverse.append({
+                "symbol": sym, "name": (snaps[sym] or {}).get("name") or sym,
+                "category": filing.get("category"), "headline": filing.get("headline"),
+                "line": filing.get("line"),
+            })
+
+    lim = max(1, min(int(limit or tape_ideas.DEFAULT_LIMIT), 5))
+    chosen = tape_ideas.rank_list(
+        key, snaps, limit=lim, sector_cap=tape_ideas.DEFAULT_SECTOR_CAP,
+        deals_idx=deals_idx, live_alerts=live_alerts,
+        fundamental_idx=fund_idx, exclude_adverse=adverse_syms,
+        called_on=called_on,
+    )
+
+    per_sector = {}
+    for row in chosen:
+        sym = row["symbol"]
+        sec = row.get("sector") or "Unknown"
+        if sec != "Unknown":
+            per_sector[sec] = per_sector.get(sec, 0) + 1
+        tier, warn = liquidity_tier(row.get("avg_turnover_cr"))
+        srow = _sector_row(outlook, row.get("sector"))
+        order = _order_for(sym)
+        news_rows = (news_idx.get(sym) or [])[:3]
+        cat_bundle = catalysts(sym, news_rows, order)
+        policy = _policy_for(sym)
+        deal = deals_idx.get(sym)
+        filing = _filing_for(sym, hours, None)
+        upcoming = _upcoming_results_for(sym, upcoming_idx, filing)
+        tw = sector_tailwind(sym)
+        so = ({"state": srow.get("state"), "index_name": srow.get("index_name"),
+               "rel_3m": (srow.get("relative") or {}).get("3M"),
+               "rel_1m": (srow.get("relative") or {}).get("1M"),
+               "above_200dma_pct": srow.get("above_200dma_pct"),
+               "why": srow.get("state_why")} if srow else None)
+        row.update({
+            "liquidity_tier": tier, "liquidity_note": warn,
+            "tracked": sym in tracked,
+            "catalyst": filing, "filing": filing,
+            "adverse_filing": bool(filing and filing.get("direction") == "adverse"),
+            "order": order, "news": news_rows,
+            "sector_outlook": so, "sector_tailwind": tw,
+            "catalysts": cat_bundle, "policy": policy,
+            "deal": deal, "upcoming_results": upcoming,
+            "story": _row_story(order=order, policy=policy, deal=deal, cat_bundle=cat_bundle),
+        })
+        cautions = list(row.get("cautions") or [])
+        if upcoming and upcoming.get("days_away") is not None and upcoming["days_away"] <= 5:
+            cautions.append({
+                "code": "results_soon", "tone": "warn",
+                "label": f"Results in {upcoming['days_away']}d",
+                "detail": f"Results scheduled {upcoming.get('date')}: event gap risk.",
+            })
+        row["cautions"] = cautions[:2]
+
+    try:
+        import price_action as _pa
+        pa_map = _pa.timing_for([r.get("symbol") for r in chosen])
+        for r in chosen:
+            pa_t = pa_map.get(str(r.get("symbol") or "").upper())
+            if pa_t:
+                r["price_action"] = pa_t
+    except Exception:
+        pass
+
+    notes = [
+        "Pure-tape momentum engine (Engine A): zero fundamental score or 200-DMA blocks — "
+        "ranked on volume shock, coil tightness, high-tight flags and individual turnover expansion. "
+        "Strictly capped at the top 2–5 setups (max 2 per sector)."
+    ]
+    if any(r.get("live_now") for r in chosen):
+        notes.append("Live session breakouts firing right now are highlighted at the top with a LIVE NOW badge.")
+    if excluded_adverse:
+        notes.append("Removed for a serious adverse filing: "
+                     + ", ".join(f"{e['symbol']} ({e['category']})" for e in excluded_adverse[:4]) + ".")
+    if not chosen:
+        notes.append(spec["empty"])
+
+    return {
+        "available": True,
+        "degraded": [],
+        "method_key": "tested_lists",
+        "engine": "tape",
+        "list": key,
+        "horizon": key,
+        "label": spec["label"],
+        "idea": spec["idea"],
+        "hold_text": spec["hold_text"],
+        "exit_pct": spec["exit_pct"],
+        "note": spec["idea"],
+        "horizon_note": f"{spec['idea']} Typical horizon {spec['hold_text']}; tight exit {spec['exit_pct']:.1f}% under entry.",
+        "tested": None,
+        "target_test": None,
+        "recipe_current": True,
+        "recipe": "tape-v1",
+        "study_current": True,
+        "lists": [{"key": k, "label": leaders.LISTS[k]["label"],
+                   "hold_text": (tape_ideas.TAPE_SPECS[k]["hold_text"] if k in tape_ideas.TAPE_SPECS else leaders.LISTS[k]["hold_text"]),
+                   "group": "setup" if k in leaders.SETUPS else "horizon"} for k in leaders.ALL],
+        "kind": "setup",
+        "sector_flow": ((payload or {}).get("sector_flow") or []) if key == "flow" else None,
+        "watch": (_watch_with_catalysts((payload or {}).get("breakout_watch") or [], news_idx)
+                  if key == "breakout" else None),
+        "scanned_at": (payload or {}).get("scanned_at"),
+        "staleness": stale,
+        "partial": bool((payload or {}).get("partial")),
+        "scored": (payload or {}).get("scored"),
+        "universe_source": (payload or {}).get("universe_source"),
+        "universe": len(snaps),
+        "regime": regime,
+        "market_context": {"regime": regime, "leaders": _leaders[0], "laggards": _leaders[1],
+                           "sectors_measured": _leaders[2], "headlines": headlines},
+        "layers": {"sector_outlook": bool(outlook), "market_regime": bool(regime),
+                   "news": bool(news_idx or headlines), "filings": ann is not None,
+                   "track_record": False},
+        "sector_mix": sorted(per_sector.items(), key=lambda kv: -kv[1]),
+        "sector_cap": tape_ideas.DEFAULT_SECTOR_CAP,
+        "selection_notes": notes,
+        "excluded_adverse": excluded_adverse,
+        "empty_text": None if chosen else spec["empty"],
+        "rows": chosen,
+        "count": len(chosen),
+        "considered": len(snaps),
+        "method": spec["method"],
+    }
+
+
 def select(payload: dict, horizon: str = "short", limit: int = 15,
            min_tier: str = "moderate", include_thin: bool = False,
-           min_conviction: float = None) -> dict:
+           min_conviction: float = None, tape: bool = None,
+           live_alerts=None) -> dict:
     """
     Build the Ideas list from an existing scan payload.
 
@@ -2257,6 +2481,9 @@ def select(payload: dict, horizon: str = "short", limit: int = 15,
     # from before they existed still answers with the old short and medium
     # lists, so a deploy never blanks the page while the next scan runs.
     key = leaders.resolve(horizon) if leaders is not None else None
+    if (key and tape_ideas is not None and key in tape_ideas.TAPE_LISTS
+            and (tape is True or (tape is None and isinstance(payload, dict) and payload.get("tape_ideas")))):
+        return select_tape_picks(payload, key, limit=min(int(limit or 5), 5), live_alerts=live_alerts)
     if key and has_picks(payload):
         return select_picks(payload, key, limit=limit)
     if key and horizon not in HORIZONS:

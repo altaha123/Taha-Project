@@ -91,7 +91,7 @@
     var ctl = null, timer = null;
     try { ctl = new AbortController(); } catch (e) {}
     if (ctl) timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000);
-    return fetch(API + '/ideas?horizon=' + key + '&limit=15', ctl ? { signal: ctl.signal } : {})
+    return fetch(API + '/ideas?horizon=' + key + '&limit=5', ctl ? { signal: ctl.signal } : {})
       .then(function (r) { if (timer) clearTimeout(timer); return r.ok ? r.json() : null; })
       .then(function (d) { if (d) cache[key] = { at: Date.now(), data: d }; return d; })
       .catch(function () { if (timer) clearTimeout(timer); return null; });

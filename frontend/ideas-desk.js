@@ -80,8 +80,8 @@
   var PILLARS = [
     { id: 'fundamentals', num: '01', name: 'Fundamentals', short: 'Fundamentals', pill: '3 Strategies',
       sub: 'Months to 1 year · Quality & earnings', lists: ['month', 'results', 'long'], unit: 'active picks' },
-    { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Chart Setups',
-      sub: '1–4 months · Breakouts, dips & flow', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
+    { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Tape Setups',
+      sub: '1–10 days · 5–12% tape setups · top 2–5', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
     { id: 'intraday', num: '03', name: 'Intraday Alerts', short: 'Alerts', pill: 'Live',
       sub: 'Live · Select, Swing & Classic', lists: [], unit: '' }
   ];
@@ -98,11 +98,11 @@
     month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in industries money favours, ranked higher after a pullback this month.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
-    breakout:  { label: 'Breakouts', hold: '~ 3 months', line: 'A base that tightened, broken on heavy volume, before the stock is stretched.' },
-    technical: { label: 'Trend Pullbacks', hold: '~ 3 months', line: 'Rising-trend leaders that pulled back to their 20-day average and turned up.' },
-    quick:     { label: 'Swing Dips', hold: '~ 1 month', line: 'Market leaders sold off hard for a few days, still holding their 50-day average.' },
-    flow:      { label: 'Money Flow', hold: '~ 3 months', line: 'The strongest stocks in the three sectors money is rotating into.' },
-    emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed six to eighteen months, near their highs and ahead of the market.' }
+    breakout:  { label: 'Breakouts', hold: '1–5 days', line: 'Tight coils & high-tight flags launching on heavy volume shock — zero fundamental blocks.' },
+    technical: { label: 'Trend Pullbacks', hold: '2–7 days', line: 'Strong recent movers resting on shrinking volume, coiled for a wave-two launch.' },
+    quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Sharp 3–5 day flushes in active trends with a confirmed green reversal candle.' },
+    flow:      { label: 'Money Flow', hold: '1–5 days', line: 'Individual stocks hit by sudden turnover shocks, delivery surges or net large deals.' },
+    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings & newly awakened small/mid-caps surging near highs on fresh volume.' }
   };
 
   /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn
@@ -411,12 +411,15 @@
     var sc = S.scan, run = sc.status === 'running';
     var pct = run && sc.total ? Math.round(sc.done / sc.total * 100) : 0;
     return '<div class="idk-scanbar" id="idk-scanbar" aria-live="polite">' +
-      '<p class="idk-scan-when">' + p.lists.length + ' strategies · ranked after every close' + (when ? ' · ' + esc(when) : '') + '</p>' +
+      '<p class="idk-scan-when">' + p.lists.length + ' strategies · ' +
+        (p.id === 'technicals' ? 'pure-tape 2–5 elite setups · updated after close + live breaks' : 'top 2–5 elite picks · ranked after every close') +
+        (when ? ' · ' + esc(when) : '') + '</p>' +
       (isOwner() ? '<div class="idk-owner-tools">' +
         (run
           ? '<span class="idk-scan-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>' +
             '<span class="idk-owner-msg">Scanning' + (sc.total ? ' ' + sc.done.toLocaleString('en-IN') + ' of ' + sc.total.toLocaleString('en-IN') : '') + '…</span>'
-          : '<button type="button" class="idk-ownbtn" data-own="scan">' + RUN + 'Run a fresh scan</button>') +
+          : '<button type="button" class="idk-ownbtn" data-own="scan">' + RUN + 'Run a fresh scan</button>' +
+            (p.id === 'technicals' ? '<button type="button" class="idk-ownbtn is-quiet" data-own="wa-digest">Send WhatsApp digest</button>' : '')) +
         (sc.note ? '<span class="idk-owner-msg">' + esc(sc.note) + '</span>' : '') +
         (sc.offer === 'force' ? '<button type="button" class="idk-ownbtn is-quiet" data-own="scan-force">Scan again anyway</button>' : '') +
         (sc.offer === 'anyway' ? '<button type="button" class="idk-ownbtn is-quiet" data-own="scan-anyway">Scan anyway (may restart the site)</button>' : '') +
@@ -754,6 +757,10 @@
     if (!d) return '<span class="idk-proof is-quiet"><i class="idk-wait" aria-hidden="true"></i> Loading the record</span>';
     if (d.available === false) return '<span class="idk-proof is-quiet">No scan yet</span>';
     if (P && P.isTested && !P.isTested(d)) return '<span class="idk-proof is-quiet">Ranked the old way</span>';
+    if (d.engine === 'tape') {
+      return '<span class="idk-proof is-tape" title="Pure-tape momentum scanner — zero fundamental blocks, top 2–5 setups">' +
+        '<b>Pure tape</b> · top 2–5</span>';
+    }
     var t = d.tested;
     /* Withheld, and why: a scan ranked before a recipe changed carries the
        old recipe's ranks; a list rebuilt since the study ran is still being
@@ -940,23 +947,32 @@
     var caution = (r.cautions && r.cautions[0])
       ? '<span class="idk-caution is-' + esc(r.cautions[0].tone || 'warn') + '" title="' + esc(r.cautions[0].detail || '') + '">⚠ ' + esc(r.cautions[0].label) + '</span>'
       : '';
+    var livePill = r.live_now
+      ? '<span class="idk-live-pill" title="Firing live in the current session"><i class="idk-pulse" aria-hidden="true"></i>LIVE NOW</span>'
+      : '';
+    var volPill = (r.tape_engine && finite(r.rvol) && Number(r.rvol) >= 1.8)
+      ? '<span class="idk-vol-pill" title="Volume multiple vs normal baseline">' + Number(r.rvol).toFixed(1) + '× vol</span>'
+      : '';
+    var qTag = (r.quality_tag && r.quality_tag.tone === 'gain')
+      ? '<span class="idk-qtag is-gain" title="' + esc(r.quality_tag.detail || '') + '">' + esc(r.quality_tag.label) + '</span>'
+      : '';
     var paPill = (r.price_action && window.AltahaTiming)
       ? window.AltahaTiming.pill(r.price_action, { compact: true })
       : '';
     var pa = r.price_action;
     var showPaPlan = !held && pa && pa.available && pa.side !== 'bearish' && finite(pa.stop);
-    return '<li class="idk-item' + (isOpen ? ' is-open' : '') + '" style="--r:' + Math.min(i, 8) + '">' +
+    return '<li class="idk-item' + (isOpen ? ' is-open' : '') + (r.live_now ? ' is-live-row' : '') + '" style="--r:' + Math.min(i, 8) + '">' +
       '<div class="idk-row-wrap">' +
         '<a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
           '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
           '<span class="idk-row-id">' +
-            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' + callAgeHTML(r) +
+            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(r.symbol) + '</span>' + livePill + callAgeHTML(r) +
               (owned && owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') + '</span>' +
             '<span class="idk-row-name">' + esc(r.name || r.symbol) + '</span>' +
           '</span>' +
           '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
             (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
-            paPill +
+            volPill + qTag + paPill +
             (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') +
             story + caution +
           '</span>' +
@@ -1583,10 +1599,24 @@
     });
   }
 
+  function sendWhatsAppDigest() {
+    S.scan.note = 'Sending WhatsApp digest…';
+    paintScan();
+    ownerCall('/ideas/notify?force=true', 'POST').then(function (r) {
+      var b = r.body || {};
+      if (r.status === 401) S.scan.note = KEY_REFUSED;
+      else if (b.whatsapp_sent) S.scan.note = 'WhatsApp digest sent via ' + (b.whatsapp_provider || 'WhatsApp') + '.';
+      else if (b.telegram_sent) S.scan.note = 'Telegram digest sent (WhatsApp: ' + (b.whatsapp_detail || 'not configured') + ').';
+      else S.scan.note = b.whatsapp_detail || b.reason || 'Could not send digest.';
+      paintScan();
+    });
+  }
+
   function ownerAction(what) {
     if (what === 'scan') startScan('');
     else if (what === 'scan-force') startScan('force');
     else if (what === 'scan-anyway') startScan('anyway');
+    else if (what === 'wa-digest') sendWhatsAppDigest();
     else if (what === 'live-start' || what === 'live-scan') ownerLive(what);
     else if (what === 'owner') {
       if (isOwner()) {

@@ -64,6 +64,13 @@ try:
 except Exception:
     price_action = None
 
+# Pure-tape 5-12% swing/momentum ideas (Engine A — tape_ideas.py): reads every
+# stock in phase 1 (25+ sessions, no 200-DMA or fundamental score veto).
+try:
+    import tape_ideas
+except Exception:
+    tape_ideas = None
+
 # The screener's price figures and chart events come off the same bars
 # (technicals.py). Optional for the same reason.
 try:
@@ -634,6 +641,7 @@ def phase1(symbols, progress, state, chunk_size=None):
     memory watchdog above — and everything scored up to that point is kept.
     """
     candidates, skipped_illiquid, skipped_nodata = [], 0, 0
+    _TAPE_READS.clear()
     stopped = None
     size = int(chunk_size or CHUNK)
     # A scan run during the session must not read today's forming candle as
@@ -690,6 +698,16 @@ def phase1(symbols, progress, state, chunk_size=None):
                         df = df.dropna(subset=["Close"])
                 else:
                     df = data[t].dropna(subset=["Close"]) if data is not None else None
+                # Pure-tape momentum/swing read runs BEFORE MIN_ROWS=120 and
+                # HARD_FLOOR so young listings (25+ sessions) and dormant stocks
+                # waking up on a sudden volume shock (like IVALUE) are captured.
+                if tape_ideas is not None and df is not None and len(df) >= tape_ideas.MIN_BARS:
+                    try:
+                        tp = tape_ideas.read_daily(df, drop_partial=bo_partial, symbol=s)
+                        if tp:
+                            _TAPE_READS[str(s).strip().upper()] = tp
+                    except Exception:
+                        pass
                 if df is None or len(df) < MIN_ROWS:
                     skipped_nodata += 1
                     continue
@@ -1601,6 +1619,9 @@ _SECTOR_FLOW = []
 # short-term list's own tight 40-session bases (leaders.short_watch).
 _WATCH = []
 _SHORT_WATCH = []
+# Pure-tape momentum/swing candidates from phase 1 (tape_ideas.py).
+_TAPE_READS = {}
+_TAPE_IDEAS = {}
 
 
 def _build_payload(rows, source, universe_all, prefiltered, n_candidates,
@@ -1654,6 +1675,7 @@ def _build_payload(rows, source, universe_all, prefiltered, n_candidates,
         "sector_flow": list(_SECTOR_FLOW),
         "breakout_watch": list(_WATCH),
         "short_watch": list(_SHORT_WATCH),
+        "tape_ideas": dict(_TAPE_IDEAS),
         "rankings": main_rows[:STORE_TOP],
         "sme_rankings": sme_rows[:SME_TOP],
         "scored_by_board": boards,
@@ -1852,6 +1874,34 @@ def run_scan(progress=None, names=None, checkpoint=None):
                                 meta={sym: {"sector": b.get("sector")} for sym, b in blocks.items()})
         except Exception:
             pass
+    # Pure-tape 5-12% swing/momentum feed (Engine A): main-board NSE only,
+    # enriched with sector/name metadata and zero fundamental score vetoes.
+    _TAPE_IDEAS.clear()
+    if tape_ideas is not None and _TAPE_READS:
+        try:
+            main_tape = {sym: r for sym, r in _TAPE_READS.items() if not listings.is_sme(sym)}
+            sec_m = sector_map()
+            names_m = {str(r.get("symbol") or "").upper(): r.get("name")
+                       for r in (_names_cache.get("rows") or []) if isinstance(r, dict)}
+            meta_t = {
+                sym: {
+                    "sector": (blocks.get(sym) or {}).get("sector") or sec_m.get(sym),
+                    "name": (blocks.get(sym) or {}).get("name") or names_m.get(sym) or sym,
+                }
+                for sym in main_tape
+            }
+            if names is None:
+                tfeed = tape_ideas.ingest(main_tape, meta=meta_t)
+                if tfeed and tfeed.get("stocks"):
+                    _TAPE_IDEAS.update(tfeed["stocks"])
+            else:
+                for sym, r in main_tape.items():
+                    m = meta_t.get(sym) or {}
+                    _TAPE_IDEAS[sym] = dict(r, sector=r.get("sector") or m.get("sector"),
+                                            name=r.get("name") or m.get("name") or sym)
+        except Exception:
+            pass
+        _TAPE_READS.clear()
     # The screener's chart side: every stock the pass read, SME included (a
     # query can leave them out; a missing row cannot be put back). A pass that
     # stopped early adds to the last one instead of replacing it.
