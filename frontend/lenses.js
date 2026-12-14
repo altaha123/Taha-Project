@@ -91,7 +91,7 @@
       entries.forEach(function (en) {
         if (!en.isIntersecting) return;
         io.disconnect();
-        var t0 = null, dur = 900 + Math.min(700, end * 4);
+        var t0 = null, dur = 550;
         function step(ts) {
           if (t0 === null) t0 = ts;
           var p = Math.min(1, (ts - t0) / dur);
@@ -141,20 +141,70 @@
       (GLYPH[id] || GLYPH.nomad) + '</svg></span>';
   }
 
+  // Decorative landscape, independent of prices and screening results.
+  function landscape() {
+    return '<svg class="ln-hills" viewBox="0 0 540 240" aria-hidden="true" focusable="false">' +
+      '<defs><linearGradient id="ln-dawn" x2="0" y2="1"><stop stop-color="#ffe5af"/><stop offset="1" stop-color="#df8a52"/></linearGradient>' +
+      '<pattern id="ln-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(32)"><path stroke="#f9d19c" stroke-opacity=".32" d="M0 0V5"/></pattern></defs>' +
+      '<g fill="none" stroke="#f7cf95" stroke-opacity=".27"><circle cx="343" cy="112" r="86"/><circle cx="343" cy="112" r="110" stroke-dasharray="1 5"/><circle cx="343" cy="112" r="143"/></g>' +
+      '<circle class="ln-sun" cx="343" cy="112" r="64" fill="url(#ln-dawn)"/>' +
+      '<path fill="#687686" d="M0 209 118 140 148 150 216 98 233 112 268 88 347 145 450 79 512 119 540 98V240H0Z"/>' +
+      '<path fill="#364e65" d="M0 225 124 160 177 177 266 117 323 154 416 98 446 112 501 67 540 90V240H0Z"/>' +
+      '<path fill="url(#ln-hatch)" d="M177 177 266 117 238 158 259 149 191 201ZM323 154 416 98 394 130 407 125 350 169ZM446 112 501 67 480 106 502 95 437 148Z"/>' +
+      '<path fill="#20364e" d="M0 223 148 169 222 194 266 173 290 177 382 132 424 150 540 98V240H0Z"/>' +
+      '<path fill="#0d1b32" d="M0 240 90 217 200 226 306 191 368 202 472 148 496 153 540 126V240Z"/>' +
+      '<path class="ln-ridge" fill="none" stroke="#f0be84" stroke-width="1.5" pathLength="1" d="M90 217 200 226 306 191 368 202 472 148 496 153 540 126"/>' +
+      '<path stroke="#ffe4b1" fill="none" d="M181 66q7 0 10 6 3-7 11-8m-40 18q5 0 8 4 2-5 8-6m270-42h12m-6-6v12"/></svg>';
+  }
+
+  var filter = 'all', query = '';
+  function wireGallery(host) {
+    var search = $('ln-search'), cards = host.querySelectorAll('.ln-card');
+    var buttons = host.querySelectorAll('[data-ln-filter]');
+    function update() {
+      var shown = 0, term = query.trim().toLowerCase();
+      cards.forEach(function (card) {
+        var status = card.classList.contains('is-soon') ? 'soon' : 'live';
+        card.hidden = (filter !== 'all' && filter !== status) ||
+          !card.querySelector('.ln-description').textContent.toLowerCase().includes(term);
+        if (!card.hidden) card.style.setProperty('--i', Math.min(shown++, 6));
+      });
+      buttons.forEach(function (button) {
+        button.setAttribute('aria-pressed', button.dataset.lnFilter === filter);
+      });
+      $('ln-empty').hidden = shown > 0;
+      $('ln-found').textContent = plural(shown, 'style', 'styles') + ' shown';
+    }
+    buttons.forEach(function (button) {
+      button.onclick = function () { filter = button.dataset.lnFilter; update(); };
+    });
+    search.value = query;
+    search.oninput = function () { query = search.value; update(); };
+    $('ln-clear').onclick = function () {
+      filter = 'all'; search.value = query = ''; update(); search.focus();
+    };
+    update();
+  }
+
   function renderIndex(host, d) {
     var live = d.lenses.filter(function (l) { return l.status === 'live'; }).length;
-    var html = '<header class="tabhead ln-head">' +
-      '<h2>Stocks screened the way great investors think</h2>' +
-      '<p class="ln-meta">' + esc(plural(d.lenses.length, 'lens', 'lenses')) + ' · ' + live + ' live' +
-      (d.run ? ' · computed ' + esc(when(d.run)) + ' over ' +
-        esc((d.run.companies || 0).toLocaleString('en-IN')) + ' companies' : ' · not yet computed') +
-      '</p>' +
-      '<p class="ln-jump"><a href="#research/lenses/' + TOGETHER + '" id="ln-jump">' +
-        'Companies that meet several lenses ↓</a></p>' +
-      runPanel() + '</header>';
-
-    html += '<div class="ln-grid">';
-    d.lenses.forEach(function (l, i) {
+    var html = '<header class="ln-banner">' + landscape() +
+      '<div><h2>Investor <em>styles</em></h2>' +
+      '<p>Explore the rules behind each investing style and see which companies match.</p>' +
+      '<a href="#research/lenses/' + TOGETHER + '" id="ln-jump">See where styles overlap <span aria-hidden="true">↓</span></a></div></header>' +
+      '<div class="ln-tools"><div role="group" aria-label="Filter styles">' +
+      '<button type="button" data-ln-filter="all">All styles <span>' + d.lenses.length + '</span></button>' +
+      '<button type="button" data-ln-filter="live">Live <span>' + live + '</span></button>' +
+      '<button type="button" data-ln-filter="soon">Coming soon <span>' + (d.lenses.length - live) + '</span></button></div>' +
+      '<label><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>' +
+      '<input type="search" id="ln-search" aria-label="Search styles and investors" placeholder="Search styles or investors"></label></div>' +
+      '<span class="sc-vh" id="ln-found" role="status"></span>' +
+      '<div id="ln-empty" hidden>No matching styles. <button type="button" id="ln-clear">Clear filters</button></div>' +
+      '<div class="ln-grid">';
+    var ordered = d.lenses.slice().sort(function (a, b) {
+      return Number(b.status === 'live') - Number(a.status === 'live');
+    });
+    ordered.forEach(function (l, i) {
       var soon = l.status !== 'live';
       var c = l.counts || {};
       html += '<a class="ln-card' + (soon ? ' is-soon' : '') + '" href="#research/lenses/' +
@@ -163,25 +213,29 @@
           (soon ? '<span class="ln-soon">Coming soon</span>'
                 : '<span class="ln-rules">' + plural(l.rules.length, 'rule', 'rules') + '</span>') +
         '</span>' +
-        '<span class="ln-orig">' + esc(l.originator) + '</span>' +
-        '<span class="ln-name">' + esc(l.name) + '</span>' +
-        '<span class="ln-idea">' + esc(l.idea) + '</span>' +
+        '<span class="ln-description"><span class="ln-name">' + esc(l.name) + '</span> ' +
+        '<span class="ln-orig">' + esc(l.originator) + '</span> ' +
+        '<span class="ln-idea">' + esc(l.idea) + '</span></span>' +
         (soon
           ? '<span class="ln-why">' + esc(l.coming_soon_reason || '') + '</span>'
+          : !d.run ? '<span class="ln-why">Awaiting first run</span>'
           : '<span class="ln-count"><b data-count="' + (c.pass || 0) + '">' + (c.pass || 0) + '</b>' +
             '<span>' + ((c.pass || 0) === 1 ? 'company meets it' : 'companies meet it') +
             '<i>' + esc(plural(c.near_miss || 0, 'near miss', 'near misses')) + '</i></span></span>') +
-        '</a>';
+        '<span class="ln-arrow" aria-hidden="true">→</span></a>';
     });
-    html += '</div>';
-    /* Where the lenses agree. Filled by showConvergence() once the cards are
+    html += '</div><div class="ln-meta">' +
+      (d.run ? 'Screened ' + n(d.run.companies) + ' companies · ' + esc(when(d.run)) : 'Awaiting first run') +
+      '</div>' + runPanel();
+    /* Style overlap. Filled by showConvergence() once the cards are
        on the page, so the cards never wait for it. */
     html += '<section class="ln-together" id="ln-together" aria-labelledby="ln-together-h">' +
-      '<header class="ln-together-head"><p class="ln-kicker">Where the lenses agree</p>' +
+      '<header class="ln-together-head"><p class="ln-kicker">Style overlap</p>' +
       '<h3 id="ln-together-h">Companies that meet several lenses at once</h3></header>' +
       '<div id="convergence-body"></div></section>';
     html += footer();
     host.innerHTML = html;
+    wireGallery(host);
     showConvergence();
     var jump = host.querySelector('#ln-jump');
     if (jump) jump.addEventListener('click', function (ev) {
@@ -385,7 +439,7 @@
 
   function renderLens(host, d) {
     var l = d.lens, soon = l.status !== 'live', c = d.counts || {};
-    var html = '<nav class="ln-back"><a href="#research/lenses">← All lenses</a></nav>' +
+    var html = '<nav class="ln-back"><a href="#research/lenses">← Investor styles</a></nav>' +
       '<header class="ln-hero">' + glyph(l.id) +
       '<p class="ln-kicker">' + esc(l.originator) + '</p>' +
       '<h2>' + esc(l.name) + '</h2>' +
@@ -440,10 +494,10 @@
 
   function scrollTop() {
     var v = $('view-lenses');
-    if (!v || REDUCED) return;
+    if (!v) return;
     var chrome = document.querySelector('.sh-chrome');
     var y = v.getBoundingClientRect().top + window.scrollY - ((chrome && chrome.offsetHeight) || 0) - 12;
-    window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
+    window.scrollTo({ top: Math.max(0, y), behavior: REDUCED ? 'instant' : 'smooth' });
   }
 
   function openLens(id, push) {

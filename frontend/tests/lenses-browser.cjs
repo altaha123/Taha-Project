@@ -139,6 +139,23 @@ async function viewText(page, id) {
   assert.doesNotMatch(await viewText(page, 'view-lenses'), BANNED);
   await page.screenshot({ path: path.join(output, 'index-desktop.png'), fullPage: true });
 
+  const visibleStyles = page.locator('.ln-card:visible');
+  const search = page.locator('#ln-search');
+  await page.locator('[data-ln-filter="live"]').click();
+  assert.equal(await visibleStyles.count(), 7);
+  await search.fill('  lynch ');
+  assert.equal(await visibleStyles.count(), 1);
+  assert.equal(await visibleStyles.first().getAttribute('data-lens'), 'tenbagger');
+  await page.locator('[data-ln-filter="soon"]').click();
+  assert.equal(await visibleStyles.count(), 0);
+  await page.locator('#ln-clear').click();
+  assert.equal(await search.inputValue(), '');
+  assert.equal(await visibleStyles.count(), 10);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  assert.equal(await page.locator('.ln-sun').evaluate(el => getComputedStyle(el).animationName), 'none');
+  assert.equal(await qglp.evaluate(el => getComputedStyle(el).animationName), 'none');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
   // ── Quarterly screens, under the cards ─────────────────────────────────
   // The three screens with their counts; matches fetched only when one is
   // opened, each carrying the figures that met the condition, in the units
@@ -282,7 +299,7 @@ async function viewText(page, id) {
   // ── Dark theme: tokens, not a second stylesheet ────────────────────────
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   await page.evaluate(() => window.AltahaNav.go('research', 'lenses', true));
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(1600);
   const bg = await page.locator('.ln-card').first().evaluate(n => getComputedStyle(n).backgroundColor);
   assert.notEqual(bg, 'rgb(255, 255, 255)', 'cards take the dark card colour');
   await page.screenshot({ path: path.join(output, 'index-dark.png'), fullPage: true });
@@ -322,6 +339,7 @@ async function viewText(page, id) {
   await mp.locator('#view-lenses .ln-card').first().waitFor({ state: 'visible' });
   const overflow = await mp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   assert.ok(overflow <= 1, 'no horizontal page scroll on a phone: ' + overflow);
+  await mp.waitForTimeout(1600);
   await mp.screenshot({ path: path.join(output, 'index-mobile.png'), fullPage: true });
   await mp.locator('.ln-card[data-lens="qglp"]').click();
   await mp.locator('.ln-table').first().waitFor({ state: 'visible' });
