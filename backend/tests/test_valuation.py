@@ -11,6 +11,7 @@ def _make_quarters(pat_vals_cr, start_end="2026-09-30"):
     for i, pat_cr in enumerate(pat_vals_cr):
         rows.append({
             "period_end": d.isoformat(),
+            "filed_at": (d + dt.timedelta(days=30)).isoformat(),
             "label": f"Q{((d.month - 1) // 3) + 1} FY{str(d.year + (1 if d.month >= 4 else 0))[2:]}",
             "values": {"pat": pat_cr * 1e7, "revenue": abs(pat_cr) * 6e7},
         })
@@ -135,3 +136,63 @@ def test_corrupted_post_split_provider_pe_falls_back_to_xbrl():
     assert out["pe_source"] == "xbrl_ttm"
     assert abs(out["pe_now"] - 12.6) < 0.2
     assert out["badge"] == "Looks Underpriced"
+
+
+def test_single_missing_quarter_cannot_replace_provider_or_reuse_old_ttm():
+    rows = _make_quarters([25] * 10)
+    del rows[2]
+    out = V.build_valuation("GAP.NS", price=100, market_cap=2000e7, pe=8, xbrl_rows=rows)
+    assert out["pe_now"] == 8
+    assert out["pe_source"] == "provider"
+    assert out["ttm_through"] is None
+    assert out["actual_growth_pct"] is None
+    assert out["history"] is None
+
+
+def test_growth_matches_calendar_years_across_holes():
+    rows = _make_quarters([30] * 4 + [20] * 4 + [15] * 4)
+    del rows[4]  # Missing year-ago comparator. Two years ago is still complete.
+    out = V.build_valuation("GAP.NS", price=100, market_cap=2000e7, xbrl_rows=rows)
+    assert out["actual_growth_label"] == "2Y PAT CAGR"
+    assert out["actual_growth_pct"] == 41.4
+    assert out["actual_rev_cagr_pct"] == 41.4
+    assert out["recent_pat_yoy_pct"] is None
+
+
+def test_pe_history_waits_for_all_four_filings_and_excludes_same_day():
+    rows = _make_quarters([100, 25, 25, 25, 25])
+    rows[0]["filed_at"] = "2026-11-02 18:00:00"
+    dates = [dt.date(2026, 11, day) for day in range(1, 7)]
+    hist = [(d, 100) for d in dates]
+    out = V.build_valuation("LATE.NS", price=100, market_cap=3500e7, xbrl_rows=rows, hist=hist)
+    points = out["history"]["points"]
+    assert [p["pe"] for p in points] == [35, 35, 20, 20, 20, 20]
+    assert out["history"]["span_label"] == "5 days"
+    # A later revision of an older component also limits the history.
+    rows[2]["filed_at"] = "2026-11-02"
+    out = V.build_valuation("LATE.NS", price=100, market_cap=3500e7, xbrl_rows=rows, hist=hist)
+    assert out["history"]["points"][0]["date"] == "2026-11-03"
+    assert out["history"]["zone"] == "fair"
+
+
+def test_no_invented_history_without_known_filing_dates():
+    rows = _make_quarters([25] * 4)
+    hist = _make_hist("2026-08-01", days=60)
+    for filed in ("2026-10-30", None):
+        rows[0]["filed_at"] = filed
+        out = V.build_valuation("EARLY.NS", price=100, market_cap=2000e7, xbrl_rows=rows, hist=hist)
+        assert out["pe_now"] == 20
+        assert out["history"] is None
+
+
+def test_current_provider_pe_does_not_overwrite_the_last_historical_close():
+    rows = _make_quarters([25] * 4)
+    hist = [(dt.date(2026, 11, day), 90) for day in range(1, 6)]
+    out = V.build_valuation("NOW.NS", price=100, market_cap=2000e7, pe=24,
+                            xbrl_rows=rows, hist=hist)
+    assert out["pe_now"] == 24
+    point = out["history"]["points"][-1]
+    assert point["price"] == 90
+    assert point["pe"] == 18
+    assert point["ttm_through"] == "2026-09-30"
+    assert point["filed_at"] == "2026-10-30"
