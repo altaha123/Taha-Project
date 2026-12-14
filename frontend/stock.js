@@ -954,7 +954,7 @@
     var date = niceDate((d.altaha_score_v4 || {}).as_of);
     if (date) meta.push(date);
     context.innerHTML = '<span>' + esc(meta.join(' · ')) + '</span>' +
-      (link || (date ? '<span>No comparable earlier scan in the past 37 days.</span>' : ''));
+      (link || (date ? '<span>No comparable earlier score available.</span>' : ''));
   }
 
   function paintOverviewScore(d, sc, score, band) {
@@ -1373,7 +1373,7 @@
       bodyEl.textContent = p.description;
       if (st) bodyEl.classList.add('is-secondary');
       requestAnimationFrame(function () {
-        if (bodyEl.scrollHeight - bodyEl.clientHeight > 4) {
+        if (st || bodyEl.scrollHeight - bodyEl.clientHeight > 4) {
           more.hidden = false;
           more.textContent = st ? 'Full company description' : 'Read more';
           more.onclick = function () {
