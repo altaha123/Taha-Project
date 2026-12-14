@@ -237,3 +237,35 @@ def test_watchlist_uses_latest_full_year_and_keeps_basis(monkeypatch):
     assert store.latest_cashflows(["ABB"]) == {
         "ABB": {"period": "2026-03-31", "basis": "consolidated", "fcf": 0}}
     db.close()
+
+
+def test_broker_quote_includes_session_context_and_keeps_cache_time(monkeypatch):
+    import watchlist_quotes as w
+    from types import SimpleNamespace
+    calls = []
+
+    def bulk(syms, mode):
+        calls.append((syms, mode))
+        return {"TCS": dict(ltp=106, high=107, low=98, open=99, prev_close=100,
+                            volume=12345, vwap=102), "ABB": dict(ltp=11, low=0, high=float("nan"))}
+
+    monkeypatch.setattr(w, "_live", {})
+    monkeypatch.setattr(w, "dhan", SimpleNamespace(configured=lambda: True, bulk_quotes=bulk))
+    first = w._dhan_overlay(["TCS", "ABB"])
+    assert w._dhan_overlay(["TCS"])["TCS"]["quote_at"] == first["TCS"]["quote_at"]
+    assert calls == [(["TCS", "ABB"], "quote")]
+    assert first["TCS"]["volume"] == 12345 and first["TCS"]["vwap"] == 102
+    assert "high" not in first["ABB"] and "low" not in first["ABB"]
+
+
+def test_overlay_uses_matching_periods_and_never_reuses_daily_change(WQ, monkeypatch):
+    now = dt.datetime(2026, 10, 29, 5, tzinfo=dt.timezone.utc)
+    daily = WQ._row_from_closes("TCS", closes(list(range(80, 102))))
+    monkeypatch.setattr(WQ, "_dhan_overlay", lambda syms: {"TCS": {"ltp": 110, "high": 111}})
+    row = WQ.quotes(["TCS"], now=now, fetch=lambda _: {"TCS": daily})["rows"][0]
+    assert row["change_pct"] is None and row["prev_close"] is None
+    assert row["source"] == "Dhan (live)" and row["high"] == 111
+    assert row["week_pct"] == WQ._pct(110, 96) and row["month_pct"] == WQ._pct(110, 80)
+    assert daily["spark"][-1] == 101 and daily["ltp"] == 101
+    shut = WQ.quotes(["TCS"], now=now.replace(hour=12), fetch=lambda _: {})["rows"][0]
+    assert shut["source"] == "Dhan (snapshot)"

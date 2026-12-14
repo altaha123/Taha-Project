@@ -14,7 +14,7 @@ WHERE THE NUMBERS COME FROM
      day's move and the sparkline. Cached per symbol, so a list of forty that
      shares thirty names with somebody else's costs ten.
   2. Dhan, when it is configured — one bulk quote for the whole list lays the
-     live last price and the exchange's previous close over the daily bars.
+     last price, session range, volume and VWAP over the daily bars.
   3. The universe scan — the Altaha Score, its label, the name and the sector,
      read from the payload already in memory. No request at all.
 
@@ -72,7 +72,7 @@ _fetch_lock = threading.Lock()
 # Dhan's quote endpoint is rate limited to about one call a second across the
 # whole app, and a list polled by twenty readers must not spend all of it.
 LIVE_TTL = 20
-_live = {}                 # SYMBOL -> (fetched_at, {"ltp", "prev_close"})
+_live = {}                 # SYMBOL -> (fetched_at, quote)
 
 
 def clean(symbols) -> list:
@@ -195,7 +195,7 @@ def _yahoo(symbols) -> dict:
 
 
 def _dhan_overlay(symbols) -> dict:
-    """{SYMBOL: {"ltp", "prev_close"}} from one bulk quote, or {}."""
+    """{SYMBOL: quote} from one bulk quote, or {}."""
     if dhan is None:
         return {}
     try:
@@ -209,13 +209,18 @@ def _dhan_overlay(symbols) -> dict:
     if not need:
         return out
     try:
-        snap = dhan.bulk_quotes(need, mode="ohlc") or {}
+        snap = dhan.bulk_quotes(need, mode="quote") or {}
     except Exception:
         return out
     for sym, q in snap.items():
         ltp, prev = _num((q or {}).get("ltp")), _num((q or {}).get("prev_close"))
-        if ltp:
-            row = {"ltp": ltp, "prev_close": prev}
+        if ltp and ltp > 0:
+            row = {"ltp": ltp, "prev_close": prev if prev and prev > 0 else None,
+                   "quote_at": dt.datetime.fromtimestamp(t, IST).isoformat(timespec="seconds")}
+            for key in ("open", "low", "high", "volume", "vwap"):
+                value = _num(q.get(key))
+                if value and value > 0:
+                    row[key] = value
             _live[str(sym).upper()] = (t, row)
             out[str(sym).upper()] = row
     if len(_live) > MAX_CACHE:
@@ -276,11 +281,20 @@ def quotes(symbols, scan_rows=None, now=None, fetch=None) -> dict:
         base = dict(fresh.get(s) or {"symbol": s, "ltp": None, "change_pct": None, "spark": []})
         lv = live.get(s)
         if lv:
+            # Never combine a new price with yesterday's daily move. Keep the
+            # dated closes intact for the game and the chart's historical line.
+            base.update(lv)
             base["ltp"] = round(lv["ltp"], 2)
-            if lv.get("prev_close"):
-                base["prev_close"] = round(lv["prev_close"], 2)
-                base["change_pct"] = _pct(lv["ltp"], lv["prev_close"])
-            base["source"] = "Dhan (live)"
+            prev = lv.get("prev_close")
+            base["prev_close"] = round(prev, 2) if prev else None
+            base["change_pct"] = _pct(lv["ltp"], prev)
+            base["source"] = "Dhan (live)" if market_open(now) else "Dhan (snapshot)"
+            if market_open(now):
+                today = now.astimezone(IST).date().isoformat()
+                prior = [px for day, px in zip(base.get("spark_dates", []), base["spark"])
+                         if day < today]
+                for key, sessions in (("week_pct", 5), ("month_pct", 21)):
+                    base[key] = _pct(lv["ltp"], prior[-sessions]) if len(prior) >= sessions else None
         sr = scan.get(s) or {}
         if base.get("ltp") is None and _num(sr.get("price")):
             base["ltp"] = round(_num(sr.get("price")), 2)

@@ -288,6 +288,7 @@ const PULSE_REPORT = {
     }));
   });
   await page.goto(base + '?go=watchlists', { waitUntil: 'domcontentloaded' });
+  await page.locator('#wl-mode [data-v=cards]').click();
   await page.locator('#view-watchlists .wl-card').nth(3).waitFor();
   assert.equal(await page.locator('.wl-card').count(), 4, 'the main list is the star list');
   assert.ok((await page.locator('.wl-card').first().innerText()).includes('₹'));
@@ -455,6 +456,7 @@ const PULSE_REPORT = {
 
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto(base + '?go=watchlists', { waitUntil: 'domcontentloaded' });
+  await page.locator('#wl-mode [data-v=cards]').click();
   await page.locator('.wl-card').first().waitFor();
   const overflowW = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(overflowW <= 391, 'watchlists overflow a 390px screen: ' + overflowW);
