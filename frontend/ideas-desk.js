@@ -820,6 +820,9 @@
   function callAgeHTML(r) {
     var c = r && r.call;
     if (!c) return '';
+    if (c.state === 'pending' || c.state === 'unresolved' || c.state === 'closed') {
+      return '<span class="idk-fresh">' + (c.state === 'pending' ? 'Awaiting open data' : c.state === 'closed' ? 'Closed' : 'Unresolved') + '</span>';
+    }
     if (c.is_new || c.scans_seen === 1 || c.days === 0) {
       return '<span class="idk-fresh is-new" title="First appeared in this scan">NEW</span>';
     }
@@ -853,7 +856,7 @@
       '</div>' +
       '<div class="idk-rail-l" aria-hidden="true">' +
         '<span style="left:0%"><b>Exit</b>' + px(sl) + '</span>' +
-        '<span style="left:' + ePos + '%"><b>Called</b>' + px(entry) + '</span>' +
+        '<span style="left:' + ePos + '%"><b>' + (r.call && r.call.entry_date ? 'Entry' : 'Reference') + '</b>' + px(entry) + '</span>' +
         '<span style="left:100%"><b>Target</b>' + px(tg) + '</span>' +
       '</div>' +
     '</div>';
@@ -908,10 +911,16 @@
       if (finite(f.pe) && Number(f.pe) > 0) stats.push('P/E ' + Number(f.pe).toFixed(0));
       if (finite(f.f_score)) stats.push('F-score ' + Number(f.f_score).toFixed(0) + '/9');
     }
-    var paTicket = (r.price_action && window.AltahaTiming)
+    var tracked = r.call && r.call.rules;
+    var paTicket = (!tracked && r.price_action && window.AltahaTiming)
       ? window.AltahaTiming.ticket(r.price_action, { heading: 'Price Action · Entry, Stop-Loss & Target Timing' })
       : '';
     return '<div class="idk-peek">' +
+      (tracked ? '<p class="idk-note">' + esc(r.call.entry_date
+        ? 'Model entry ' + px(r.call.entry) + ' on ' + r.call.entry_date + '. '
+        : 'Indicative levels until the next NSE open is confirmed. ') +
+        esc(r.plan.note) + (r.call.reason ? ' ' + esc(r.call.reason) + '.' : '') + '</p>' : '') +
+      (r.price_asof ? '<p class="idk-note">Signal prices through ' + esc(r.price_asof) + '</p>' : '') +
       paTicket +
       (paTicket ? '' : pickRailHTML(r, price)) +
       (stats.length ? '<div class="idk-peek-stats">' + stats.map(function (st) { return '<span>' + esc(st) + '</span>'; }).join('') + '</div>' : '') +
@@ -980,8 +989,8 @@
             '<small class="' + tone(chg) + '">' + (chg === null ? (q ? '—' : 'at the scan') : arrowed(chg) + ' today') + '</small></span>' +
           scoreRingHTML(score) +
           '<span class="idk-row-plan">' +
-            (held && finite(plan.aim) ? '<span class="idk-badge is-aim">Target ' + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
-            (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(0) + '%</i>' : '') + '</span>' : '') +
+            (held && finite(plan.aim) ? '<span class="idk-badge is-aim">' + (r.tape_engine ? 'Target ' : 'Reference ') + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
+            (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
             (showPaPlan && finite(pa.target) ? '<span class="idk-badge is-aim">Target ' + px(pa.target) + '</span>' : '') +
             (showPaPlan ? '<span class="idk-badge is-exit">Stop ' + px(pa.stop) + (finite(pa.risk_pct) ? ' <i>−' + Number(pa.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
           '</span>' +
@@ -998,10 +1007,14 @@
     var l = d && d.live;
     if (!l || d.study_current === false || d.recipe_current === false || !finite(l.calls) || Number(l.calls) < 1) return '';
     var bits = [];
+    if (l.pending) bits.push(l.pending + ' pending');
+    if (l.unresolved) bits.push(l.unresolved + ' unresolved');
     if (finite(l.open) && Number(l.open) > 0) {
       bits.push(l.open_up + '/' + l.open + ' active picks up' + (finite(l.open_avg_pct) ? ' (' + signed(l.open_avg_pct) + ' avg)' : ''));
     }
-    if (finite(l.closed) && Number(l.closed) > 0) {
+    if (l.closed && finite(l.win_pct)) {
+      bits.push(l.wins + '/' + l.closed + ' closed positive after costs (' + signed(l.avg_net) + ' avg net)');
+    } else if (finite(l.closed) && Number(l.closed) > 0) {
       bits.push(l.closed_up + '/' + l.closed + ' closed up' + (finite(l.closed_avg_pct) ? ' (' + signed(l.closed_avg_pct) + ' avg)' : ''));
     }
     if (l.best_open && l.best_open.symbol && finite(l.best_open.move_pct)) {
@@ -1066,8 +1079,9 @@
     }
     var n = d && d.rows ? d.rows.length : 0, open = !!S.expanded[key];
     var hasAim = shownRows.some(function (r) { return r && r.plan && r.plan.style === 'hold' && finite(r.plan.aim); });
-    var note = hasAim ? 'Target marks a good result; tap Peek for levels, story &amp; risks.'
-      : 'Exit marks the stop price; tap Peek for levels, story &amp; risks.';
+    var note = shownRows.some(function (r) { return r.price_asof; })
+      ? 'Daily picks use the next open. Levels are indicative until confirmed. Tap Peek for the plan.'
+      : (hasAim ? 'Tap Peek for levels, story &amp; risks.' : 'Tap Peek for the exit plan and risks.');
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body + watchStripHTML(key, d) +
       (n ? '<footer class="idk-picks-f">' +
         (n > 5 ? '<button type="button" class="idk-seeall" data-see="' + key + '" aria-expanded="' + open + '">' +

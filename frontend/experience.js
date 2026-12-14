@@ -90,7 +90,12 @@
           (controls[Math.min(index, controls.length - 1)] || watch.querySelector('button')).focus();
         }
       }); remove.setAttribute('aria-label', 'Remove ' + sym + ' from watchlist');
-      row.append(a, remove); list.append(row);
+      const chart = node('a', '', 'Chart');
+      chart.href = './?charts=' + encodeURIComponent(sym);
+      chart.target = '_blank';
+      chart.rel = 'noopener';
+      chart.setAttribute('aria-label', 'Open full chart for ' + sym);
+      row.append(a, chart, remove); list.append(row);
     });
   }
   function sync() {

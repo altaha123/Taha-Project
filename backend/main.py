@@ -5981,7 +5981,11 @@ def watchlist_featured():
     open_calls = []
     if call_log is not None:
         try:
-            rows = call_log.listing(status="open", limit=200)["rows"]
+            if (_state.get("payload") or {}).get("idea_dates"):
+                rows = [r for r in idea_outcomes.records(status="open")
+                        if r["state"] in ("pending", "active")]
+            else:
+                rows = call_log.listing(status="open", limit=200)["rows"]
             open_calls = sorted(rows, key=lambda r: -(r.get("conviction") or 0))
         except Exception:
             open_calls = []

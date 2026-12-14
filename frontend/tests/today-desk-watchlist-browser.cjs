@@ -79,6 +79,8 @@ const server = http.createServer((req, res) => {
     assert.equal(await row('EMCURE').locator('.dr-wchg small').innerText(), '+₹32.50');
     assert.match(await row('EMCURE').locator('.dr-wchg').getAttribute('class'), /\bup\b/);
 
+    assert.equal(await page.locator('#dr-desk-watch .dr-wchart[href="./?charts=EMCURE"]').count(),1);
+
     // A fall reads as a fall.
     assert.equal(await row('WELCORP').locator('.dr-wchg b').innerText(), '−2.45%');
     assert.equal(await row('WELCORP').locator('.dr-wchg small').innerText(), '−₹22.10');

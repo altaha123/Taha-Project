@@ -36,6 +36,19 @@ const when = (iso, weekday, day, time) => ({ iso, date: iso.slice(0, 10), weekda
 const MON = when('2026-10-26T05:10:00+00:00', 'Monday', 'Mon 26 Oct 2026', '10:40 IST');
 const TUE = when('2026-10-27T05:10:00+00:00', 'Tuesday', 'Tue 27 Oct 2026', '10:40 IST');
 const CALLS = {
+  forward: {
+    cost: 0.49, benchmark: 'NIFTYBEES',
+    windows: { 30: { from: '2026-11-01', groups: [] }, 0: { from: '', groups: [
+      { horizon: 'quick', label: 'Swing dips', sessions: 5, recipe: 'tape-v1', rules: 'open-v1',
+        calls: 2, closed: 1, targets: 1, stops: 0, expiries: 0, open: 0, pending: 0,
+        unresolved: 1, wins: 1, win_pct: 100, avg_net: 9.51, median_net: 9.51, benchmark_count: 0 }
+    ] } },
+    rows: [{ horizon: 'quick', recipe: 'tape-v1', rules: 'open-v1', symbol: 'TESTA', state: 'closed',
+             called: { date: '2026-10-26', time: '18:01 IST' }, entry_date: '2026-10-27',
+             entry: 100, stop: 95, target: 110, net_pct: 9.51, outcome: 'target' },
+           { horizon: 'quick', recipe: 'tape-v1', rules: 'open-v1', symbol: 'TESTB', state: 'unresolved',
+             called: { date: '2026-10-26' }, risk: 5, reward: 10 }]
+  },
   total: 3, method: 'Each idea is dated by the scan that first listed it.', latest_scan: '28 Oct 2026, 05:10',
   disclaimer: 'Research, not advice.', recording: false, index_name: 'NIFTYBEES',
   horizons: [{ key: 'short', label: 'Short term' }, { key: 'medium', label: 'Medium term' }],
@@ -198,6 +211,14 @@ const PULSE_REPORT = {
   await page.locator('#view-calls .cl-call').first().waitFor();
   assert.equal((await page.locator('#view-calls h2').innerText()).trim(), 'Track record');
   assert.equal(await page.locator('#view-calls .cl-call').count(), 3);
+  assert.match(await page.locator('.cl-strategy > summary').innerText(), /1 unresolved/i);
+  await page.locator('.cl-strategy > summary').click();
+  assert.equal(await page.locator('.cl-paper').count(), 2);
+  await page.locator('.cl-paper > summary').first().click();
+  assert.match(await page.locator('.cl-paper').first().innerText(), /9\.51% net/i);
+  await page.locator('#cl-window').selectOption('30');
+  assert.equal(await page.locator('.cl-paper').count(), 0);
+  await page.locator('#cl-window').selectOption('0');
   const days = await page.locator('.cl-day h3').allInnerTexts();
   assert.deepEqual(days, ['Tuesday', 'Monday'], 'ideas are grouped under the day they were generated');
   assert.ok((await page.locator('.cl-call').first().innerText()).includes('10:40 IST'));
@@ -288,6 +309,7 @@ const PULSE_REPORT = {
     }));
   });
   await page.goto(base + '?go=watchlists', { waitUntil: 'domcontentloaded' });
+  await page.locator('#wl-mode [data-v=cards]').click();
   await page.locator('#view-watchlists .wl-card').nth(3).waitFor();
   assert.equal(await page.locator('.wl-card').count(), 4, 'the main list is the star list');
   assert.ok((await page.locator('.wl-card').first().innerText()).includes('₹'));
@@ -455,6 +477,7 @@ const PULSE_REPORT = {
 
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto(base + '?go=watchlists', { waitUntil: 'domcontentloaded' });
+  await page.locator('#wl-mode [data-v=cards]').click();
   await page.locator('.wl-card').first().waitFor();
   const overflowW = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(overflowW <= 391, 'watchlists overflow a 390px screen: ' + overflowW);
