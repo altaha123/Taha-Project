@@ -3487,6 +3487,208 @@
     "vol_ratio_5d": 1.12
    }
   ],
+  "fao": {
+   "available": true,
+   "client": {
+    "call_net": 100000,
+    "idx_long": 146800,
+    "idx_long_pct": 61.1,
+    "idx_net": 53400,
+    "idx_short": 93400,
+    "put_net": -500000,
+    "stk_long": 3100000,
+    "stk_long_pct": 91.7,
+    "stk_net": 2820000,
+    "stk_short": 280000
+   },
+   "date": "2026-11-20",
+   "dii": {
+    "call_net": 0,
+    "idx_long": 44000,
+    "idx_long_pct": 59.5,
+    "idx_net": 14000,
+    "idx_short": 30000,
+    "put_net": 0,
+    "stk_long": 360000,
+    "stk_long_pct": 7.6,
+    "stk_net": -4040000,
+    "stk_short": 4400000
+   },
+   "fii": {
+    "call_net": -160000,
+    "idx_chg_1d": 3000,
+    "idx_chg_5d": 15000,
+    "idx_long": 72400,
+    "idx_long_pct": 41.7,
+    "idx_net": -29000,
+    "idx_short": 101400,
+    "long_pct_chg_1d": 0.9,
+    "put_net": 270000,
+    "stk_chg_1d": 12000,
+    "stk_long": 3678000,
+    "stk_long_pct": 57.7,
+    "stk_net": 978000,
+    "stk_short": 2700000
+   },
+   "history": [
+    {
+     "client_long_pct": 66.4,
+     "date": "2026-10-26",
+     "fii_idx_net": -86000,
+     "fii_long_pct": 24.7,
+     "fii_stk_net": 750000
+    },
+    {
+     "client_long_pct": 66.1,
+     "date": "2026-10-27",
+     "fii_idx_net": -83000,
+     "fii_long_pct": 25.6,
+     "fii_stk_net": 762000
+    },
+    {
+     "client_long_pct": 65.8,
+     "date": "2026-10-28",
+     "fii_idx_net": -80000,
+     "fii_long_pct": 26.5,
+     "fii_stk_net": 774000
+    },
+    {
+     "client_long_pct": 65.6,
+     "date": "2026-10-29",
+     "fii_idx_net": -77000,
+     "fii_long_pct": 27.4,
+     "fii_stk_net": 786000
+    },
+    {
+     "client_long_pct": 65.3,
+     "date": "2026-10-30",
+     "fii_idx_net": -74000,
+     "fii_long_pct": 28.3,
+     "fii_stk_net": 798000
+    },
+    {
+     "client_long_pct": 65.0,
+     "date": "2026-11-02",
+     "fii_idx_net": -71000,
+     "fii_long_pct": 29.2,
+     "fii_stk_net": 810000
+    },
+    {
+     "client_long_pct": 64.7,
+     "date": "2026-11-03",
+     "fii_idx_net": -68000,
+     "fii_long_pct": 30.1,
+     "fii_stk_net": 822000
+    },
+    {
+     "client_long_pct": 64.5,
+     "date": "2026-11-04",
+     "fii_idx_net": -65000,
+     "fii_long_pct": 31.0,
+     "fii_stk_net": 834000
+    },
+    {
+     "client_long_pct": 64.2,
+     "date": "2026-11-05",
+     "fii_idx_net": -62000,
+     "fii_long_pct": 31.9,
+     "fii_stk_net": 846000
+    },
+    {
+     "client_long_pct": 63.9,
+     "date": "2026-11-06",
+     "fii_idx_net": -59000,
+     "fii_long_pct": 32.8,
+     "fii_stk_net": 858000
+    },
+    {
+     "client_long_pct": 63.6,
+     "date": "2026-11-09",
+     "fii_idx_net": -56000,
+     "fii_long_pct": 33.7,
+     "fii_stk_net": 870000
+    },
+    {
+     "client_long_pct": 63.4,
+     "date": "2026-11-10",
+     "fii_idx_net": -53000,
+     "fii_long_pct": 34.6,
+     "fii_stk_net": 882000
+    },
+    {
+     "client_long_pct": 63.1,
+     "date": "2026-11-11",
+     "fii_idx_net": -50000,
+     "fii_long_pct": 35.5,
+     "fii_stk_net": 894000
+    },
+    {
+     "client_long_pct": 62.8,
+     "date": "2026-11-12",
+     "fii_idx_net": -47000,
+     "fii_long_pct": 36.4,
+     "fii_stk_net": 906000
+    },
+    {
+     "client_long_pct": 62.5,
+     "date": "2026-11-13",
+     "fii_idx_net": -44000,
+     "fii_long_pct": 37.3,
+     "fii_stk_net": 918000
+    },
+    {
+     "client_long_pct": 62.2,
+     "date": "2026-11-16",
+     "fii_idx_net": -41000,
+     "fii_long_pct": 38.2,
+     "fii_stk_net": 930000
+    },
+    {
+     "client_long_pct": 62.0,
+     "date": "2026-11-17",
+     "fii_idx_net": -38000,
+     "fii_long_pct": 39.0,
+     "fii_stk_net": 942000
+    },
+    {
+     "client_long_pct": 61.7,
+     "date": "2026-11-18",
+     "fii_idx_net": -35000,
+     "fii_long_pct": 39.9,
+     "fii_stk_net": 954000
+    },
+    {
+     "client_long_pct": 61.4,
+     "date": "2026-11-19",
+     "fii_idx_net": -32000,
+     "fii_long_pct": 40.8,
+     "fii_stk_net": 966000
+    },
+    {
+     "client_long_pct": 61.1,
+     "date": "2026-11-20",
+     "fii_idx_net": -29000,
+     "fii_long_pct": 41.7,
+     "fii_stk_net": 978000
+    }
+   ],
+   "note": "Despite cash selling, FIIs covered index futures shorts \u2014 often an early stabilisation tell.",
+   "pro": {
+    "call_net": 0,
+    "idx_long": 32000,
+    "idx_long_pct": 43.8,
+    "idx_net": -9000,
+    "idx_short": 41000,
+    "put_net": 0,
+    "stk_long": 750000,
+    "stk_long_pct": 63.0,
+    "stk_net": 310000,
+    "stk_short": 440000
+   },
+   "regime": "Short-Covering Turn",
+   "sessions": 20,
+   "zone": "Balanced Positioning"
+  },
   "index_date": "2026-11-20",
   "leaders": [
    {
@@ -3521,6 +3723,7 @@
     "deliv_cr_5d": 279.44,
     "deliv_pct": 90.9,
     "deliv_ratio": 1.6,
+    "deliv_streak": 5,
     "deliv_val_ratio": 4.176,
     "flow_score": 100.0,
     "name": "ITE 1 Ltd",
@@ -3535,6 +3738,7 @@
      "\u20b934.3 cr net bought in bulk and block deals over 30 days (Long Horizon Mutual Fund)."
     ],
     "score": 100.0,
+    "sector_confluence": "Confirmed Inflow",
     "slug": "information-technology",
     "symbol": "ITE1",
     "tag": "Deal-backed",
@@ -3575,6 +3779,7 @@
     "deliv_cr_5d": 113.51,
     "deliv_pct": 39.4,
     "deliv_ratio": 1.011,
+    "deliv_streak": 1,
     "deliv_val_ratio": 1.198,
     "flow_score": 39.9,
     "name": "FMC 7 Ltd",
@@ -3587,6 +3792,7 @@
      "Closed up on above-usual volume in 5 of the last 5 sessions."
     ],
     "score": 48.3,
+    "sector_confluence": "Confirmed Inflow",
     "slug": "fast-moving-consumer-goods",
     "symbol": "FMC7",
     "tag": "Steady accum",
@@ -3627,6 +3833,7 @@
     "deliv_cr_5d": 551.13,
     "deliv_pct": 49.5,
     "deliv_ratio": 1.071,
+    "deliv_streak": 1,
     "deliv_val_ratio": 1.335,
     "flow_score": 45.2,
     "name": "REA 5 Ltd",
@@ -3639,6 +3846,7 @@
      "Closed up on above-usual volume in 4 of the last 5 sessions."
     ],
     "score": 44.8,
+    "sector_confluence": "Confirmed Inflow",
     "slug": "realty",
     "symbol": "REA5",
     "tag": "Steady accum",
@@ -3679,6 +3887,7 @@
     "deliv_cr_5d": 165.51,
     "deliv_pct": 54.4,
     "deliv_ratio": 1.043,
+    "deliv_streak": 2,
     "deliv_val_ratio": 1.172,
     "flow_score": 38.9,
     "name": "AUT 2 Ltd",
@@ -3691,6 +3900,7 @@
      "Closed up on above-usual volume in 4 of the last 5 sessions."
     ],
     "score": 42.7,
+    "sector_confluence": "Early Rotation",
     "slug": "automobile-and-auto-components",
     "symbol": "AUT2",
     "tag": "Steady accum",
@@ -3731,6 +3941,7 @@
     "deliv_cr_5d": 131.96,
     "deliv_pct": 48.0,
     "deliv_ratio": 1.02,
+    "deliv_streak": 0,
     "deliv_val_ratio": 1.279,
     "flow_score": 40.7,
     "name": "FMC 3 Ltd",
@@ -3743,6 +3954,7 @@
      "Closed up on above-usual volume in 4 of the last 5 sessions."
     ],
     "score": 41.0,
+    "sector_confluence": "Confirmed Inflow",
     "slug": "fast-moving-consumer-goods",
     "symbol": "FMC3",
     "tag": "Steady accum",
@@ -3783,6 +3995,7 @@
     "deliv_cr_5d": 249.34,
     "deliv_pct": 38.7,
     "deliv_ratio": 1.006,
+    "deliv_streak": 0,
     "deliv_val_ratio": 1.288,
     "flow_score": 40.2,
     "name": "REA 4 Ltd",
@@ -3795,6 +4008,7 @@
      "Closed up on above-usual volume in 4 of the last 5 sessions."
     ],
     "score": 39.9,
+    "sector_confluence": "Confirmed Inflow",
     "slug": "realty",
     "symbol": "REA4",
     "tag": "Steady accum",
@@ -3835,6 +4049,7 @@
     "deliv_cr_5d": 20.61,
     "deliv_pct": 36.6,
     "deliv_ratio": 1.172,
+    "deliv_streak": 0,
     "deliv_val_ratio": 1.368,
     "flow_score": 37.8,
     "name": "TEL 6 Ltd",
@@ -3848,6 +4063,7 @@
      "Closed up on above-usual volume in 2 of the last 5 sessions."
     ],
     "score": 36.4,
+    "sector_confluence": "Divergence",
     "slug": "telecommunication",
     "symbol": "TEL6",
     "tag": "Quiet coil",
@@ -3857,6 +4073,21 @@
     "vol_ratio_5d": 1.17
    }
   ],
+  "mf_flows": {
+   "available": false,
+   "months": []
+  },
+  "morning_brief": {
+   "bullets": [
+    "Cash (2026-11-20): FII \u20b9-412 Cr \u00b7 DII \u20b9+1,231 Cr \u00b7 Combined \u20b9+819 Cr.",
+    "F&O Positioning (2026-11-20): FII Index Futures 41.7% long (-29,000 (+3,000 1D)) \u00b7 Balanced Positioning.",
+    "5D Daily Inflows: IT (\u20b9+4,225 Cr), Realty (\u20b9+3,542 Cr), Cement (\u20b9+1,140 Cr).",
+    "Early rotation (ahead of NSDL): Auto, Chemicals \u00b7 Divergence / cooling: Textiles, Capital Goods, Financials."
+   ],
+   "date": "2026-11-20",
+   "text": "Altaha Money Flow \u00b7 Pre-Market Brief (2026-11-20)\n\u2022 Cash (2026-11-20): FII \u20b9-412 Cr \u00b7 DII \u20b9+1,231 Cr \u00b7 Combined \u20b9+819 Cr.\n\u2022 F&O Positioning (2026-11-20): FII Index Futures 41.7% long (-29,000 (+3,000 1D)) \u00b7 Balanced Positioning.\n\u2022 5D Daily Inflows: IT (\u20b9+4,225 Cr), Realty (\u20b9+3,542 Cr), Cement (\u20b9+1,140 Cr).\n\u2022 Early rotation (ahead of NSDL): Auto, Chemicals \u00b7 Divergence / cooling: Textiles, Capital Goods, Financials.",
+   "title": "Altaha Money Flow \u00b7 Pre-Market Brief (2026-11-20)"
+  },
   "previous": {},
   "recent_deals": [
    {
@@ -7558,7 +7789,7 @@
    "2026-11-20"
   ]
  },
- "schema_version": 2,
+ "schema_version": 3,
  "sectors": [
   {
    "accumulating": 1,

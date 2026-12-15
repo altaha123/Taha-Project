@@ -4819,9 +4819,45 @@ def moneyflow_overview():
     if money_flow is None:
         raise HTTPException(503, "Money Flow is not loaded on this instance.")
     try:
-        return to_native(money_flow.overview())
+        data = money_flow.overview()
+        # Overlay in-memory Altaha Score v4 onto accumulation & distribution stocks (0 extra I/O).
+        ins = (data or {}).get("insights") if isinstance(data, dict) else None
+        if ins:
+            scan_rows = ((_state.get("payload") or {}).get("factor_universe")
+                         or (_state.get("payload") or {}).get("rankings") or [])
+            if scan_rows:
+                smap = {}
+                for r in scan_rows:
+                    sym = str(r.get("symbol") or "").strip().upper().replace(".NS", "").replace(".BO", "")
+                    sc = r.get("position_score")
+                    if sc is None:
+                        sc = r.get("final_factor_score")
+                    if sc is None:
+                        sc = r.get("invest_score")
+                    if sym and sc is not None:
+                        smap[sym] = int(round(float(sc)))
+                if smap:
+                    for bucket in ("leaders", "distribution"):
+                        for row in ins.get(bucket) or []:
+                            if row.get("symbol") in smap:
+                                row["altaha_score"] = smap[row["symbol"]]
+        return to_native(data)
     except Exception as e:
         raise HTTPException(503, f"Money Flow unavailable: {type(e).__name__}")
+
+
+@app.get("/moneyflow/live")
+def moneyflow_live(force: bool = False):
+    """Live intraday sector flow pulse (Dhan), cross-asset macro cues & F&O OI positioning."""
+    if money_flow is None:
+        raise HTTPException(503, "Money Flow is not loaded on this instance.")
+    try:
+        return to_native(money_flow.live_pulse(
+            sector_overview_fn=lambda: SS.overview("1D", with_stocks=True),
+            force=bool(force),
+        ))
+    except Exception as e:
+        raise HTTPException(503, f"Money Flow live pulse unavailable: {type(e).__name__}")
 
 
 @app.get("/moneyflow/brief")

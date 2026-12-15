@@ -220,6 +220,7 @@ GET     /me/watchlists
 PUT     /me/watchlists
 GET     /moneyflow
 GET     /moneyflow/brief
+GET     /moneyflow/live
 GET     /moneyflow/sector/{slug}
 GET     /moneyflow/status
 GET     /news/press

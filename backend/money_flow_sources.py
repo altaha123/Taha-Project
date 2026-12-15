@@ -47,6 +47,7 @@ NSDL_BASE = "https://www.fpi.nsdl.co.in/web/"
 NSDL_INDEX_URL = NSDL_BASE + "Reports/FPI_Fortnightly_Selection.aspx"
 NSE_ARCHIVE_HOSTS = ("https://nsearchives.nseindia.com", "https://archives.nseindia.com")
 INDEX_PATH = "/content/indices/ind_close_all_%s.csv"
+FAO_OI_PATH = "/content/nsccl/fao_participant_oi_%s.csv"
 DEALS_PATH = {"bulk": "/content/equities/bulk.csv", "block": "/content/equities/block.csv"}
 NSE_DEALS_HISTORY = "https://www.nseindia.com/api/historicalOR/bulk-block-short-deals"
 NSE_DEALS_REFERER = "https://www.nseindia.com/report-detail/display-bulk-and-block-deals"
@@ -521,6 +522,71 @@ def parse_index_csv(text):
 
 
 # ---------------------------------------------------------------------------
+# NSE: Participant-wise F&O Open Interest (daily)
+# ---------------------------------------------------------------------------
+
+def parse_fao_oi_csv(text):
+    """
+    fao_participant_oi_DDMMYYYY.csv -> (date_or_None, {participant: {...}}).
+    Participants are canonicalised to Client, DII, FII, Pro. TOTAL is dropped.
+    """
+    body = (text or "").lstrip("\ufeff").strip()
+    if not body or body[:1] == "<":
+        raise ParseError("the F&O OI file is not CSV")
+    lines = [ln for ln in body.splitlines() if ln.strip()]
+    if len(lines) < 3:
+        raise ParseError("the F&O OI file has too few lines")
+
+    file_date = loose_date(lines[0])
+    head_idx = next((i for i, ln in enumerate(lines[:5])
+                     if "client type" in ln.lower() and "future index" in ln.lower()), None)
+    if head_idx is None:
+        raise ParseError("the F&O OI file has no Participant header")
+
+    reader = csv.reader(io.StringIO("\n".join(lines[head_idx:])))
+    head = [re.sub(r"\s+", " ", h.strip().lower()) for h in next(reader)]
+
+    def col(*needles):
+        for i, h in enumerate(head):
+            if all(n in h for n in needles):
+                return i
+        return None
+
+    ix = {
+        "who": col("client type"),
+        "fut_idx_long": col("future", "index", "long"),
+        "fut_idx_short": col("future", "index", "short"),
+        "fut_stk_long": col("future", "stock", "long"),
+        "fut_stk_short": col("future", "stock", "short"),
+        "opt_idx_call_long": col("option", "index", "call", "long"),
+        "opt_idx_put_long": col("option", "index", "put", "long"),
+        "opt_idx_call_short": col("option", "index", "call", "short"),
+        "opt_idx_put_short": col("option", "index", "put", "short"),
+    }
+    if ix["who"] is None or ix["fut_idx_long"] is None or ix["fut_idx_short"] is None:
+        raise ParseError("the F&O OI file is missing required Future Index columns")
+
+    canon = {"client": "Client", "dii": "DII", "fii": "FII", "pro": "Pro"}
+    out = {}
+    for row in reader:
+        if not row or ix["who"] >= len(row):
+            continue
+        who = canon.get(row[ix["who"]].strip().lower())
+        if not who:
+            continue
+        rec = {}
+        for k, pos in ix.items():
+            if k == "who":
+                continue
+            val = number(row[pos]) if (pos is not None and pos < len(row)) else 0.0
+            rec[k] = float(val or 0.0)
+        out[who] = rec
+    if "FII" not in out:
+        raise ParseError("the F&O OI file has no FII row")
+    return file_date, out
+
+
+# ---------------------------------------------------------------------------
 # NSE: bulk and block deals
 # ---------------------------------------------------------------------------
 
@@ -713,6 +779,31 @@ def fetch_index_day(day, get=http_get):
                 worst = BLOCKED
                 continue
             return OK, closes
+        if state == BLOCKED:
+            worst = BLOCKED
+        elif state == ABSENT and worst != BLOCKED:
+            return ABSENT, {}
+    return worst, {}
+
+
+def fetch_fao_oi_day(day, get=http_get):
+    """(state, {participant: {...}}) for one calendar day's NSE F&O Participant OI."""
+    worst = ABSENT
+    for host in NSE_ARCHIVE_HOSTS:
+        state, body = get(host + FAO_OI_PATH % day.strftime("%d%m%Y"),
+                          referer="https://www.nseindia.com/")
+        if state == OK:
+            if len(body) < 200:
+                continue
+            try:
+                got_day, rows = parse_fao_oi_csv(_text(body))
+            except ParseError:
+                worst = BLOCKED
+                continue
+            if got_day is not None and got_day != day:
+                worst = BLOCKED
+                continue
+            return OK, rows
         if state == BLOCKED:
             worst = BLOCKED
         elif state == ABSENT and worst != BLOCKED:

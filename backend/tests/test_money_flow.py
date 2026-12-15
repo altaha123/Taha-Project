@@ -137,10 +137,11 @@ def test_a_days_flows_keep_a_side_a_later_read_did_not_carry(db):
 
 def test_the_schema_is_migrations_and_running_them_again_applies_none(db):
     conn = db._connect()
-    assert [r[0] for r in conn.execute("SELECT name FROM schema_migrations")] == ["001_init.sql"]
+    assert [r[0] for r in conn.execute("SELECT name FROM schema_migrations")] == ["001_init.sql", "002_fao_oi.sql"]
     assert db.migrate(conn) == []
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert {"fpi_sector_fortnight", "inst_flow_daily", "index_close_daily", "deals_daily",
+            "fao_oi_daily", "fao_oi_days",
             "sector_score_daily", "stock_accumulation_daily", "snapshots", "job_runs"} <= tables
 
 
@@ -807,6 +808,7 @@ def test_the_whole_daily_job_end_to_end_and_again(market, monkeypatch):
     """Every source faked; the second run of the same evening writes nothing."""
     today = F.TODAY
     monkeypatch.setattr(S, "fetch_index_day", lambda day: (S.ABSENT, {}))
+    monkeypatch.setattr(S, "fetch_fao_oi_day", lambda day: (S.ABSENT, {}))
     monkeypatch.setattr(S, "fetch_nsdl_index", lambda: [])
     monkeypatch.setattr(S, "fetch_deals_latest", lambda: (F.deal_rows(), []))
     monkeypatch.setattr(M, "step_flows", lambda: {"ok": True, "written": 0})

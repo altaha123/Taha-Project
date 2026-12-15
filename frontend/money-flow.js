@@ -907,7 +907,7 @@
   function wire() {
     var API = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE
             : (window.API_BASE || 'https://taha-project.onrender.com');
-    var state = { range: 60, heat: 'pct', themes: false, narrow: false, ranged: false }, data = null, asked = false, seq = 0;
+    var state = { range: 60, heat: 'pct', themes: false, narrow: false, ranged: false }, data = null, liveData = null, asked = false, seq = 0;
     var liveDesk, lastRead=0;
     var anim = { raf: 0, t: 0, played: false }, geo = null, opened = null, lastFocus = null, tipEl = null, io = null;
 
@@ -1014,8 +1014,10 @@
       stop(); hideTip();
       state.narrow = isNarrow();
       var y = window.scrollY;
+      if (state.desk && liveData) state.desk.live = liveData;
       if(liveDesk) liveDesk.destroy();
       h.innerHTML = render(data, state);
+      if (state.desk && liveData) state.desk.live = liveData;
       liveDesk = h.querySelector('#fd-river') ? desk.wire(h,data,state.desk,still) : null;
       tipEl = null;
       initRrg();
@@ -1030,6 +1032,15 @@
       }
     }
 
+    function loadLive(mine) {
+      fetch(API + '/moneyflow/live').then(function (r) { if (!r.ok) return null; return r.json(); }).then(function (ld) {
+        if (!ld || mine !== seq) return;
+        liveData = ld;
+        if (state.desk) state.desk.live = ld;
+        if (liveDesk && liveDesk.applyLive) liveDesk.applyLive(ld);
+      }).catch(function () {});
+    }
+
     function load(background) {
       var h = host();
       if (!h) return;
@@ -1039,11 +1050,12 @@
       fetch(API + '/moneyflow').then(function (r) { if(!r.ok) throw Error('Flow data unavailable'); return r.json(); }).then(function (d) {
         if (mine !== seq) return;
         lastRead=Date.now();
-        if(background && data && (!d.available || (d.built_utc && d.built_utc===data.built_utc))) return;
+        if(background && data && (!d.available || (d.built_utc && d.built_utc===data.built_utc))) { loadLive(mine); return; }
         if(state.desk) state.desk.period=(d.heatmap?.periods?.length||0)-1;
         if(opened)closeDrawer();
         data = d;
         paint(!!background);
+        loadLive(mine);
       }).catch(function () {
         if (mine !== seq) return;
         if(background && data)return;
@@ -1170,7 +1182,7 @@
       var view = document.getElementById('view-flows'), h = host();
       if (!view || !h) return;
       h.addEventListener('click', function (e) {
-        var t = e.target, b = t.closest ? t.closest('button, .mf-rr[data-sector]') : null;
+        var t = e.target, b = t.closest ? t.closest('button, .mf-rr[data-sector], .fd-qdot[data-sector]') : null;
         if (!b || !h.contains(b)) return;
         if (b.hasAttribute('data-retry')) return load();
         if (b.hasAttribute('data-play')) return anim.raf ? stop() : play();
@@ -1189,7 +1201,7 @@
       });
       h.addEventListener('keydown', function (e) {
         var t = e.target;
-        if (t.classList && t.classList.contains('mf-rr') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return openDrawer(t.dataset.sector); }
+        if (t.classList && (t.classList.contains('mf-rr') || t.classList.contains('fd-qdot')) && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return openDrawer(t.dataset.sector); }
         if (t.classList && t.classList.contains('mf-hero-svg') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
           e.preventDefault();
           var n = Math.min(state.range, (data.market.days || []).length), i = t.hasAttribute('data-i') ? +t.getAttribute('data-i') : n;
