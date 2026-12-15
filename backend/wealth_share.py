@@ -560,7 +560,8 @@ def export_desk(user_id: int) -> dict:
             "ref": c["id"], "code": c["code"], "name": c["name"], "email": c["email"], "phone": c["phone"],
             "city": c["city"], "risk": c["risk"], "status": c["status"], "color": c["color"],
             "since": c["since"], "terms": c["terms"], "tags": c["tags"], "notes": c["notes"],
-            "portal": c["portal"], "goal": c.get("goal"),
+            "portal": c["portal"], "goal": c.get("goal"), "stock_limit_pct": c.get("stock_limit_pct"),
+            "report_comment": c.get("report_comment") or {},
             "events": [{k: e[k] for k in ("kind", "symbol", "qty", "price", "amount", "charges", "rec_id",
                                           "rec_price", "on_date", "note")}
                        for e in data["events"].get(c["id"], [])],
@@ -647,7 +648,11 @@ def import_desk(user_id: int, doc: dict) -> dict:
         for raw in rows:
             if not isinstance(raw, dict):
                 raise ValueError("A client in the backup is not readable.")
-            c = W._clean_client(raw, default_terms=desk["terms"])
+            comment = raw.get("report_comment") or {}
+            c = W._clean_client({k: v for k, v in raw.items() if k != "report_comment"}, default_terms=desk["terms"])
+            if isinstance(comment, dict) and comment.get("text"):
+                c["report_comment"] = {"text": W._text(comment["text"], 360),
+                                       "on": W._date(comment.get("on"), "Comment date")}
             evs = raw.get("events") if isinstance(raw.get("events"), list) else []
             if len(evs) > W.MAX_EVENTS:
                 raise ValueError(f"{c['name']} has {len(evs)} ledger entries; a client keeps up to {W.MAX_EVENTS}.")
@@ -721,11 +726,12 @@ def _write_backup(conn, user_id: int, recs: list, clients: list, prices: list, n
             taken.add(code)
             cid = conn.execute(
                 "INSERT INTO wm_clients(user_id, code, name, email, phone, city, risk, status, color, since, "
-                "terms, tags, notes, portal, goal, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "terms, tags, notes, portal, goal, stock_limit_pct, report_comment, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (user_id, code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
                  c["risk"], c["status"], c["color"], c["since"], json.dumps(c["terms"]),
                  json.dumps(c["tags"]), c["notes"] or None, int(c["portal"]),
-                 json.dumps(c["goal"]) if c.get("goal") else None, now, now)).lastrowid
+                 json.dumps(c["goal"]) if c.get("goal") else None, c["stock_limit_pct"],
+                 json.dumps(c["report_comment"]), now, now)).lastrowid
             out["clients"] += 1
             for e in events:
                 conn.execute(

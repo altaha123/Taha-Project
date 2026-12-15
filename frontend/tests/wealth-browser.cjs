@@ -56,6 +56,7 @@ const server = http.createServer((req, res) => {
       : file.endsWith('.html') ? 'text/html; charset=utf-8'
       : file.endsWith('.svg') ? 'image/svg+xml'
       : file.endsWith('.mp4') ? 'video/mp4'
+      : file.endsWith('.png') ? 'image/png'
       : file.endsWith('.jpg') ? 'image/jpeg'
       : 'application/octet-stream');
     res.end(fs.readFileSync(file));
@@ -888,6 +889,98 @@ async function clean(page, label) {
       await page.waitForSelector('#wd-modal .wd-plan tbody tr', { timeout: 10000 });
       assert.equal(state.writes.find(w => w.p === '/wealth/clients').body.name, 'Priya Raman');
       assert.equal(await page.locator('#wd-modal .wd-warn').count(), 0, 'the right client’s statement raises no warning');
+      await ctx.close();
+    }
+
+    // Access, review and sizing use the same selected client.
+    {
+      const state=fresh({user:{email:'manager@example.com'},desk:true});
+      const c=state.book.clients[0];
+      c.stock_limit_pct=12.5;
+      const ctx=await browser.newContext({viewport:{width:1280,height:900}});
+      await wire(ctx,state);
+      const page=await ctx.newPage();
+      watch(page,'client access');
+      page.setDefaultTimeout(8000);
+      await studioData(page);
+      await page.goto(base+'/wealth.html#clients');
+      await page.click(`[data-wj="access"][data-client="${c.id}"]`);
+      await page.fill('#wd-modal [name=email]','client@example.com');
+      await page.check('#wd-modal [name=portal]');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForSelector('#wd-modal',{state:'hidden'});
+      const write=state.writes.find(r=>r.p==='/wealth/clients/'+c.id);
+      assert.equal(write?.m,'PUT');
+      assert.deepEqual(write.body,{email:'client@example.com',portal:true});
+      await page.click('.wd-tab[data-go="overview"]');
+      await page.click('.wv-queue [href="#action/RELIANCE"]');
+      await page.waitForSelector('.wv-fit');
+      assert.match(await page.innerText('.wv-case'),/Above client limit/);
+      assert.match(await page.innerText('.wv-fit'),/Limit 12.5%/);
+      await page.click('.wv-client [data-ws="size"]');
+      assert.equal(await page.inputValue('[name=portfolio]'),String(c.id));
+      assert.equal(await page.inputValue('[name=target]'),'RELIANCE');
+      assert.equal(await page.inputValue('[name=weight]'),'12.5');
+      await page.click('.wd-tab[data-go=reports]');
+      await page.click(`.wj-roster a[href="#client/${c.id}/report"]`);
+      await page.waitForSelector('.wj-book');
+      assert.equal(await page.locator('.wj-page').count(),3);
+      const report=await page.innerText('.wj-book');
+      assert.ok(report.includes(c.name)&&report.includes('TRENT')&&report.includes('2024–25'));
+      assert.ok(!report.includes(state.book.clients[1].name));
+      await page.click('[data-wj=comment]');
+      await page.fill('#wd-modal [name=comment]','Review tax cost before reducing.');
+      await page.click('#wd-modal [type=submit]');
+      await page.waitForSelector('#wd-modal',{state:'hidden'});
+      assert.deepEqual(state.writes.at(-1).body,{report_comment:'Review tax cost before reducing.'});
+      await page.click('[data-wj=print]');
+      await page.waitForFunction(()=>window.__printed===1);
+      assert.equal(await page.locator('#wd-print .wj-page').count(),3);
+      await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+      assert.equal(await page.locator('#wd-print .wj-page').count(),0);
+      await ctx.close();
+    }
+
+    // An approved client lands on their own portfolio from a normal sign-in.
+    {
+      const ctx=await browser.newContext({viewport:{width:320,height:780}});
+      const state=fresh();
+      await wire(ctx,state);
+      const page=await ctx.newPage();
+      page.setDefaultTimeout(8000);
+      watch(page,'invitation');
+      const view=own(BOOK).clients[1];
+      view.report_comment={text:'Review <img src=x> costs',on:BOOK.as_of};
+      state.shared=[{desk:BOOK.desk,client:{id:view.id},accepted:false}];
+      await page.route('**/auth/verify',async route=>{
+        state.user={email:'client@example.com',wealth_shared:1,wealth_desk:false};
+        return route.fulfill({json:{token:'tok-test',user:state.user}});
+      });
+      await page.route('**/wealth/shared/'+view.id+'/accept',route=>{
+        assert.equal(route.request().method(),'POST');
+        state.shared=[{desk:BOOK.desk,client:view,accepted:true}];
+        return route.fulfill({json:{accepted:view.id}});
+      });
+      await page.goto(base+'/wealth.html#mine');
+      await page.waitForURL('**/signin.html?next=wealth.html%23mine');
+      await page.evaluate(()=>sessionStorage.clear());
+      await page.goto(base+'/signin.html?token=test');
+      await page.click('#si-confirm');
+      await page.waitForURL('**/wealth.html#mine');
+      await page.waitForSelector('[data-act=pro-accept-portal]');
+      assert.ok(!(await page.innerText('#wd-view')).includes(view.name));
+      await page.click('[data-act=pro-accept-portal]');
+      await page.waitForSelector('.wj-panel');
+      assert.equal(await page.innerText('.wd-cid h2'),view.name);
+      await noSideways(page,'client portal at 320px');
+      await page.click('a[href="#mine/report"]');
+      await page.waitForSelector('.wj-book');
+      assert.ok((await page.innerText('.wj-book')).includes(view.name));
+      assert.equal(await page.locator('[data-wj="access"], [data-act="add-stocks"]').count(),0);
+      assert.equal(await page.innerText('.wj-letter p'),view.report_comment.text);
+      assert.equal(await page.locator('[data-wj=comment],.wj-letter img').count(),0);
+      await noSideways(page,'client report at 320px');
+      await clean(page,'client report');
       await ctx.close();
     }
 

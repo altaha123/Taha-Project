@@ -237,6 +237,7 @@
      once: the account is the same account whichever door was used. */
   function signedIn(user, method) {
     track('signed_in', { method: method });
+    if (DEST === HOME && user && user.wealth_shared && !user.wealth_desk) DEST = 'wealth.html#mine';
     try { history.replaceState({}, '', location.pathname); } catch (e) {}
     try { sessionStorage.removeItem(NEXT_KEY); } catch (e) {}
     panel('<h1>You are signed in</h1>' +
@@ -406,6 +407,8 @@
       return;
     }
     if (window.AltahaAuth && window.AltahaAuth.user()) {
+      var profile = window.AltahaAuth.user();
+      if (DEST === HOME && profile.wealth_shared && !profile.wealth_desk) DEST = 'wealth.html#mine';
       panel('<h1>You are already signed in</h1>' +
             '<p class="si-lede">Your portfolio is saved to your account.</p>' +
             '<a class="si-btn" style="display:block;text-align:center;text-decoration:none;' +

@@ -324,7 +324,7 @@
               '<a class="wd-btn primary" href="signin.html?next=wealth.html">Open Wealth Desk ' + ic('trade') + '</a>' +
               '<a class="wd-btn" href="wealth.html?demo=1">Explore sample desk</a>' +
               '<button class="wd-btn ghost" type="button" data-ws="tour">' + ic('play') + 'Watch tour</button>' +
-            '</div><p class="wd-note">Free for up to three clients. No card required.</p>' +
+            '</div><p><a class="wr-link" href="signin.html?next=wealth.html%23mine">' + ic('lock') + 'Client sign in · View my portfolio</a></p><p class="wd-note">Free for up to three clients. No card required.</p>' +
           '</div>' +
           '<div class="wr-preview"><div class="wr-head"><span class="wr-overline">Sample portfolio</span><span>5 clients</span></div>' +
             '<p class="wd-big">₹77,74,046</p>' +
@@ -1177,11 +1177,8 @@
         case 'pro-preview-portal': previewPortalModal(); return true;
         case 'pro-accept-portal':
           api('/wealth/shared/' + el.dataset.id + '/accept', { method: 'POST', body: {}, mine: true }).then(function () {
-            (S.shared || []).forEach(function (x) {
-              if (String(x.client.id) === String(el.dataset.id)) x.accepted = true;
-            });
             toast('Portfolio invitation approved');
-            render();
+            return K.loadShared(false);
           }).catch(function (e) { toast((e && e.message) || 'Could not approve invitation'); });
           return true;
         case 'pro-dismiss-portal':

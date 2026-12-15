@@ -364,7 +364,8 @@ def build_radar(book: dict, scan_rows: list = None, filings: list = None, press:
                 "risk": c.get("risk") or "moderate", "phone": c.get("phone") or "",
                 "qty": _r(h.get("qty"), 4), "avg": _r(h.get("avg"), 2),
                 "value": _r(val, 2), "pnl": _r(pnl, 2), "pnl_pct": _r(h.get("pnl_pct"), 1),
-                "weight": _r(wt, 1), "all_long": all_long, "ltcg_soon": ltcg_soon,
+                "stock_limit_pct": c.get("stock_limit_pct"),
+                "weight": _r(wt, 2), "all_long": all_long, "ltcg_soon": ltcg_soon,
                 "equity_taxed": equity_taxed,
             })
 
@@ -545,9 +546,12 @@ def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, m
 
     # 2. Action Verdict + Plain-English Advisor Reasoning
     reasons = []
-    stop_hit = bool(rec and rec.get("state") == "stop")
-    target_hit = bool(rec and rec.get("state") == "target")
-    overweight_clients = [h for h in e["holders"] if h["weight"] >= 22.0]
+    # A historical touch in the call journal need not be a breach today.
+    quote = e.get("ltp")
+    sign = -1 if rec and rec.get("action") == "sell" else 1
+    stop_hit = bool(rec and quote and rec.get("stop") and sign * (quote - rec["stop"]) <= 0)
+    target_hit = bool(rec and quote and rec.get("target") and sign * (quote - rec["target"]) >= 0)
+    overweight_clients = [h for h in e["holders"] if h["weight"] > (h.get("stock_limit_pct") or 20)]
 
     verdict = "CORE_HOLD"
     action_headline = "Stay invested — thesis and portfolio weight are balanced."
@@ -570,7 +574,9 @@ def _analyze_equity(e, book_wt, pnl_pct, sym_clocks, eligible_non, scan, fund, m
             reasons.append(f"Hit your call target of {W._inr(rec['target'])} — consider locking partial gains.")
         if overweight_clients:
             top_ow = overweight_clients[0]
-            reasons.append(f"Concentration alert: {sym} is {top_ow['weight']:.1f}% of {top_ow['name']}'s portfolio (recommended single-stock cap ≤ 20%).")
+            limit = top_ow.get("stock_limit_pct")
+            label = f"client limit {limit:g}%" if limit else "illustrative concentration check at 20%"
+            reasons.append(f"{sym} is {top_ow['weight']:.1f}% of {top_ow['name']}'s portfolio ({label}).")
         if pnl_pct >= 45:
             reasons.append(f"Strong run-up (+{pnl_pct:.1f}%). Trimming 20-30% de-risks the book while letting winners ride.")
         if sym_clocks:
@@ -896,6 +902,7 @@ def client_mri(client: dict, radar: dict, desk: dict = None) -> dict:
     weak_val = strong_val = reg_mf_val = reg_annual = reg_10y = 0.0
     weak_list = []
     overweight = []
+    stock_limit = client.get("stock_limit_pct")
     for h in holdings:
         hv = _num(h.get("value")) or 0.0
         wt = _num(h.get("weight")) or 0.0
@@ -913,7 +920,7 @@ def client_mri(client: dict, radar: dict, desk: dict = None) -> dict:
                 weak_list.append({"symbol": h["symbol"], "score": sc, "value": _r(hv, 0), "pnl_pct": h.get("pnl_pct")})
             elif sc is not None and sc >= 68:
                 strong_val += hv
-        if wt >= 20.0 and len(holdings) > 1:
+        if h.get("asset_class") != "mf" and wt > (stock_limit or 20) and (stock_limit or len(holdings) > 1):
             overweight.append({"symbol": h["symbol"], "weight": _r(wt, 1), "value": _r(hv, 0)})
 
     # Tax & LTCG clock for this client
@@ -946,7 +953,7 @@ def client_mri(client: dict, radar: dict, desk: dict = None) -> dict:
          "detail": (f"Losing ~{W._inr(reg_annual)}/yr ({W._inr(reg_10y)} over 10 yrs) in Regular Plan commissions"
                     if reg_annual > 200 else "Zero Regular-plan commission leakage detected")},
         {"name": "Diversification & Concentration", "score": round(s_conc), "status": status_of(s_conc),
-         "detail": (f"{len(overweight)} position(s) exceed 20% single-stock cap · Top 3 = {top3_wt:.0f}%"
+         "detail": (f"{len(overweight)} stock(s) above {stock_limit or 20:g}% · Top 3 = {top3_wt:.0f}%"
                     if overweight else f"Well diversified across {len(holdings)} holdings · Top 3 = {top3_wt:.0f}%")},
         {"name": "Tax & LTCG Optimization", "score": round(s_tax), "status": status_of(s_tax),
          "detail": (f"{W._inr(harvest_save + ltcg_save)} in immediate tax savings / LTCG timing spotted"
@@ -964,7 +971,7 @@ def client_mri(client: dict, radar: dict, desk: dict = None) -> dict:
         roadmap.append(f"Review/exit weak-scoring holdings ({names} · {W._inr(weak_val)}) and rotate into Altaha 75+ leaders.")
     if overweight:
         ow = overweight[0]
-        roadmap.append(f"Trim {ow['symbol']} from {ow['weight']}% down toward 15% to protect portfolio against single-stock drawdown.")
+        roadmap.append(f"Review {ow['symbol']} at {ow['weight']}% against the {stock_limit or 20:g}% single-stock {'limit' if stock_limit else 'illustrative guide'}.")
     if harvest_save > 500:
         roadmap.append(f"Book unrealised losses before 31 March to legally save ~{W._inr(harvest_save)} in capital gains tax.")
     if clocks:

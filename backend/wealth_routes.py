@@ -732,7 +732,8 @@ def wealth_shared(authorization: Optional[str] = Header(None)):
     entries = _do(W.shared_with, user["email"])
     if not entries:
         return {"portfolios": []}
-    quotes, pending, mo = _quotes(_do(W.shared_symbols, entries))
+    approved = [e for e in entries if e["client"].get("portal_accepted")]
+    quotes, pending, mo = _quotes(_do(W.shared_symbols, approved)) if approved else ({}, [], False)
     return {"portfolios": [_do(W.client_view, e, quotes) for e in entries], "pending": pending,
             "market_open": mo, "disclaimer": W.DISCLAIMER}
 

@@ -315,3 +315,13 @@ html.theme-switching *::before, html.theme-switching *::after{
   --ws-green:#7edbbd; --ws-curve:#69d5b3; --ws-index:#d7a94b; --ws-secondary:#b1bed1;
   --ws-paper:#1b2e3d; --ws-tag:#1d413d; --ws-amber:#f1c47e;
 }
+
+/* Wealth Desk client reviews print on light paper in either theme. */
+.wd-page {
+  --wj-paper:#fff; --wj-ivory:#fff7e7; --wj-ink:#14253a; --wj-tone:#536075;
+  --wj-sea:#006d62; --wj-up:#006750; --wj-down:#a5382b; --wj-rule:#d9e1e6;
+  --wj-s0:#006f6a; --wj-s1:#dd9b40; --wj-s2:#92a6bd; --wj-sand:#f4ebd9;
+  --wj-stone:#f6f8f8; --wj-clay:#ffece5; --wj-mint:#e7f6ed;
+  --fs-wjhero:clamp(29px,3.2vw,48px); --fs-wjfigure:clamp(17px,1.8vw,24px);
+  --fs-wjprint:8.5pt;
+}

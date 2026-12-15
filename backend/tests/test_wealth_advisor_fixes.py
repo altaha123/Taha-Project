@@ -240,3 +240,24 @@ def test_a_desk_past_its_daily_cap_gets_the_quantitative_memo(fake_claude, monke
     assert WA.ai_research_memo(dict(DOSSIER, symbol="A"), desk_id=1)["source"] == "claude"   # cached
     assert WA.ai_research_memo(dict(DOSSIER, symbol="C"), desk_id=2)["source"] == "claude"   # another desk
     assert len(fake_claude) == 3
+
+def test_radar_distinguishes_current_breaches_from_prior_stop_crossings():
+    _, book, _ = _radar_for("2024-06-10", "2026-06-10")
+    client = book["clients"][0]
+    client["stock_limit_pct"] = 30
+    rec = {"symbol": "TCS", "status": "open", "action": "buy", "state": "stop",
+           "stop": 3500, "target": 4500}
+    book["recs"] = [rec]
+
+    def result():
+        return WA.build_radar(book, scan_rows=[], fundamentals={}, mf_ownership={},
+                              on=book["as_of"])["dossiers"][0]
+
+    assert result()["verdict"] != "EXIT_REVIEW"
+    rec["stop"] = 4100
+    assert result()["verdict"] == "EXIT_REVIEW"
+    rec["stop"] = 3500
+    client["stock_limit_pct"] = 10
+    review = result()
+    assert review["verdict"] == "TRIM_BOOK"
+    assert "client limit 10%" in " ".join(review["reasons"])

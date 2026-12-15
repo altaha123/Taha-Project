@@ -97,7 +97,7 @@ window.AltahaStudio = function (K, ADV) {
   const period=()=>location.hash.split('/')[1]||'';
   function portfolio() {
     const c=bookClient(), mode=period();
-    const head=`<div class="wr-title"><h2>Portfolio</h2>${c?'<div class="wr-controls pv">'+choose('portfolio',clients().map(c=>[c.id,c.name]),c.id)+'</div>':''}</div>
+    const head=`<div class="wr-title"><h2>Portfolio</h2>${c?K.journey.printLink(c,false):''}${c?'<div class="wr-controls pv">'+choose('portfolio',clients().map(c=>[c.id,c.name]),c.id)+'</div>':''}</div>
       <nav class="wr-tools" aria-label="Portfolio tools">${[['portfolio','Overview'],['portfolio/simulate','Trade simulator'],['portfolio/xray','X-ray'],['models','Model portfolios'],['action/attribution','Attribution'],['action/stress','Stress test']].map(([href,n])=>`<a href="#${href}" ${location.hash.slice(1)===href?'aria-current="page"':''}>${n}</a>`).join('')}</nav>`;
     if (!c) return head+'<section class="wr-box"><p>Open a client portfolio to start modelling.</p><a href="#clients" class="wr-link">Clients →</a></section>';
     if (mode==='simulate') return head+simulation(c);
@@ -108,8 +108,10 @@ window.AltahaStudio = function (K, ADV) {
       ${K.area(c.spark?.values||[],c.spark?.dates||[],{label:'Portfolio value in rupees'})}
       </section><section class="wr-box"><div class="wr-head"><h3>Mandate</h3><small>${esc(c.risk)}</small></div>
       <p class="pv">${esc(c.risk_fit?.note || 'Risk profile unavailable.')}</p>
-      <p class="pv">${esc(c.goal_view?.line||'No goal recorded.')}</p>
+      <p>Single-stock limit · <a class="wr-link" href="#client/${c.id}/profile">${c.stock_limit_pct?fmt(c.stock_limit_pct)+' · Edit':'Set limit'}</a></p>
       <a class="wd-btn primary sm" href="#portfolio/simulate">Simulate trade</a></section></div>
+      <div class="wr-box wj-inside">${K.journey.summary(c)}<div class="wj-two">${K.journey.drivers(c,4)}${K.journey.goal(c)||'<div><h3>Goal</h3><p>No goal saved.</p><a class="wr-link" href="#client/'+c.id+'/profile">Open client profile</a></div>'}</div></div>
+      ${K.review.portfolio(c)}
       <section class="wr-box pv"><div class="wr-head"><h3>Positions</h3><a class="wr-link" href="#portfolio/xray">Check overlap ${ic('trade')}</a></div>
       ${table(['Holding','Weight','Price','Today','Value','P&L'],c.holdings.map(h=>[`<a class="wr-link" href="${link(h.symbol)}">${esc(h.symbol)}</a>`,fmt(h.weight),h.priced?px(h.ltp):'At cost',h.priced?pct(h.change_pct):'—',short(h.value),h.priced?signed(h.pnl,0):'—']))}
       <small>Includes cash in the weight denominator.</small></section>`;
@@ -154,17 +156,19 @@ window.AltahaStudio = function (K, ADV) {
     const t=A.trade(c,target,Number(sim.weight),sim.source,S.book.as_of);
     if (!t) { result.innerHTML='<p class="wr-warning">Check the target amount. Choose another holding or enough cash to fund the full trade.</p>';return; }
     const holding=K.positions().find(h=>h.symbol===target);
-    const cap=window.AltahaWealthModels.limits[c.risk];
+    const cap=window.AltahaWealthModels.clientLimits(c);
     const sector=holding?.sector;
     const exposure=w=>sector?Object.entries(w).reduce((a,[s,n])=>a+(c.holdings.find(h=>h.symbol===s)?.sector===sector||s===target?n:0),0):null;
-    const warned=cap && (+sim.weight>cap[0] || exposure(t.after)>cap[1]);
+    const stockWarning=cap && +sim.weight>cap[0];
+    const sectorWarning=cap && exposure(t.after)>cap[1];
+    const warned=stockWarning || sectorWarning;
     const keys=Object.keys(t.after).filter(s=>!s.startsWith('MF:'));
     const stocks=w=>Object.fromEntries(keys.map(s=>[s,w[s]||0]));
     const funds=w=>Object.entries(w).reduce((a,[s,n])=>s.startsWith('MF:')?a+n:a,0);
     const excluded=funds(t.before)>0||funds(t.after)>0;
     const coverage=excluded?`<p class="wr-warning">Direct stock risk only. Fund weights (${fmt(funds(t.before))} before, ${fmt(funds(t.after))} after) are held flat. Actual portfolio risk can differ.</p>`:'';
     result.innerHTML=facts([['Trade value',signed(t.change,0)],['Cash after trade',short(t.cash)],['Realised gain',signed(t.tax?.gain,0)],['Estimated tax',short(t.tax?.tax)]])+
-      `<p class="${warned?'wr-warning':'wr-change'}">${esc(target)} · ${fmt(t.before[target]||0)} → ${fmt(t.after[target])}. ${sector ? esc(sector)+' · '+fmt(exposure(t.before))+' → '+fmt(exposure(t.after)) : 'Confirm sector exposure separately.'} ${warned?'Exceeds an illustrative mandate limit.':''}</p>
+      `<p class="${warned?'wr-warning':'wr-change'}">${esc(target)} · ${fmt(t.before[target]||0)} → ${fmt(t.after[target])}. ${sector ? esc(sector)+' · '+fmt(exposure(t.before))+' → '+fmt(exposure(t.after)) : 'Confirm sector exposure separately.'} ${stockWarning?(c.stock_limit_pct?'Above the saved single-stock limit.':'Above the illustrative stock guide.'):''} ${sectorWarning?'Above the illustrative sector guide.':''}</p>
       <div data-risk>Checking common price dates…</div>
       <small>Gross values before costs. FIFO tax uses the client’s rates and remaining exemption. Excludes loss offsets, surcharge and cess. Unavailable estimates show —.</small>
       <p><a class="wr-link" href="${link(target)}/fit">Review client fit ${ic('trade')}</a></p>`;
@@ -240,15 +244,17 @@ window.AltahaStudio = function (K, ADV) {
   function reports() {
     if (period()==='performance') return performance();
     return `<div class="wr-title"><h2>Reports</h2><a class="wr-link" href="#action/archive">Research archive ${ic('trade')}</a></div>
-      <div class="ws-report-grid">${[['reports/performance','Analyst performance','Review decisions against Nifty 50.','pulse'],['action/mri','Portfolio review','Generate a client portfolio review.','users'],['action/archive','Decision replay','Revisit a dated thesis and its evidence.','clock'],['action/attribution','Attribution','Trace profit and daily impact.','pie']].map(([href,title,sub,icon])=>`<a href="#${href}" class="wr-box">${ic(icon)}<h3>${title}</h3><p>${sub}</p></a>`).join('')}</div>
+      <section class="wr-box wj-reports"><div class="wr-head"><h3>Client portfolio reports</h3><small>Review performance, milestones and holdings · Print or save as PDF</small></div>
+      ${clients().length?K.journey.roster(clients()):'<a href="#clients">Add a client to get started</a>'}</section>
+      <div class="ws-report-grid">${[['reports/performance','Analyst performance','Review decisions against Nifty 50.','pulse'],['action/mri','Risk report','Check allocation and sources of risk.','users'],['action/archive','Decision replay','Revisit a dated thesis and its evidence.','clock'],['action/attribution','Attribution','Trace profit and daily impact.','pie']].map(([href,title,sub,icon])=>`<a href="#${href}" class="wr-box">${ic(icon)}<h3>${title}</h3><p>${sub}</p></a>`).join('')}</div>
       <div class="ws-panels"><section class="wr-box"><div class="wr-head"><h3>Recent research</h3><a href="#action" class="wr-link">New note ${ic('trade')}</a></div><div data-recent></div></section>
       <section class="wr-box"><h3>Client statements</h3>${clients().map(c=>`<button class="ws-line" data-act="statement" data-id="${c.id}"><span class="pv">${esc(c.name)}</span><small>Print / PDF</small>${ic('print')}</button>`).join('')||'<p>No clients yet.</p>'}</section></div>`;
   }
 
   function tour() {
     K.modal({title:'Wealth Desk tour',sub:'28 seconds · Sample portfolios and illustrative research',wide:true,cancel:'Done',noFocus:true,
-      body:`<video class="ws-tour" playsinline muted controls preload="none" poster="wealth-tour.jpg" src="wealth-tour.mp4" aria-label="28-second Wealth Desk walkthrough with on-screen captions"> <a href="wealth-tour.mp4">Download the video</a></video>
-        <p class="wd-note">Today highlights reviews and price moves. Portfolio lets you test an allocation. Clients opens the ledger. Research brings the evidence together. Reports retrieves saved decisions.</p>`,
+      body:`<video class="ws-tour" playsinline muted controls preload="none" poster="wealth-tour.jpg?v=2" src="wealth-tour.mp4?v=2" aria-label="28-second Wealth Desk walkthrough with on-screen captions"> <a href="wealth-tour.mp4">Download the video</a></video>
+        <p class="wd-note">Today highlights reviews and price moves. Portfolio lets you test an allocation. Clients opens the ledger. Research brings the evidence together. Reports opens a review you can share with a client.</p>`,
       wire(form) {
         const v=form.querySelector('video');
         form.closest('dialog').addEventListener('close',()=>v.pause(),{once:true});
@@ -260,6 +266,14 @@ window.AltahaStudio = function (K, ADV) {
     if (!b) return;
     if (b.dataset.ws==='tour') return tour();
     if (!live()) return;
+    if (b.dataset.ws==='size') {
+      selection=b.dataset.id;
+      sim={target:b.dataset.symbol, weight:b.dataset.weight};
+      allocations=[];
+      K.go('portfolio/simulate');
+    }
+    if (b.dataset.ws==='draft' && S.book.access?.can_write!==false)
+      K.recModal(null,false,b.dataset.symbol);
     if (b.dataset.ws==='logout') window.AltahaAuth?.signOut();
     if (b.dataset.ws==='theme') K.$('sh-theme')?.click();
     if (b.dataset.ws==='benchmark') {

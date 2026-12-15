@@ -324,6 +324,8 @@ def _conn():
         # dropped, rewritten or removed.
         for tbl, col, decl in (
             ("wm_clients", "goal", "TEXT"),
+            ("wm_clients", "stock_limit_pct", "REAL"),
+            ("wm_clients", "report_comment", "TEXT"),
             ("wm_clients", "gstin", "TEXT"),
             ("wm_clients", "state_code", "TEXT"),
             ("wm_clients", "portal_hidden", "INTEGER NOT NULL DEFAULT 0"),
@@ -662,9 +664,12 @@ def _client_dict(row) -> dict:
             "gstin": (row["gstin"] or "") if "gstin" in keys else "",
             "state_code": (row["state_code"] or "") if "state_code" in keys else "",
             "risk": row["risk"], "status": row["status"], "color": row["color"],
+            "stock_limit_pct": row["stock_limit_pct"] if "stock_limit_pct" in keys else None,
+            "report_comment": _jl(row["report_comment"], {}) if "report_comment" in keys else {},
             "since": row["since"], "terms": terms, "terms_label": terms_label(terms),
             "tags": _jl(row["tags"], []), "notes": row["notes"] or "",
             "portal": bool(row["portal"]),
+            "portal_hidden": bool(row["portal_hidden"]) if "portal_hidden" in keys else False,
             "portal_accepted": bool(row["portal_accepted"]) if "portal_accepted" in keys else False,
             "goal": (_jl(row["goal"], {}) or None) if "goal" in keys else None,
             "created_at": row["created_at"]}
@@ -745,6 +750,17 @@ def _clean_client(payload: dict, cur=None, default_terms=None) -> dict:
             clean.append(t)
     out["tags"] = clean[:MAX_TAGS]
     out["notes"] = _text(payload.get("notes", cur.get("notes")), MAX_NOTE, multiline=True)
+    limit = payload.get("stock_limit_pct", cur.get("stock_limit_pct"))
+    out["stock_limit_pct"] = _pos(limit, "Single-stock limit", 100, allow_none=True)
+    if out["stock_limit_pct"] is not None and round(out["stock_limit_pct"], 2) != out["stock_limit_pct"]:
+        raise ValueError("Single-stock limit accepts up to two decimal places.")
+    out["report_comment"] = cur.get("report_comment") or {}
+    if "report_comment" in payload:
+        comment = payload["report_comment"]
+        if not isinstance(comment, str) or len(comment) > 360:
+            raise ValueError("Use up to 360 characters for the client commentary.")
+        text = _text(comment, 360)
+        out["report_comment"] = {"text": text, "on": today().isoformat()} if text else {}
     out["portal"] = bool(payload.get("portal", cur.get("portal", False)))
     if out["portal"] and not out["email"]:
         raise ValueError("To show a client their portfolio, add the email address they sign in with.")
@@ -769,37 +785,39 @@ def create_client(user_id: int, payload: dict) -> dict:
     with _tx_immediate(conn):
         cur = conn.execute(
             "INSERT INTO wm_clients(user_id, code, name, email, phone, city, gstin, state_code, risk, status, color, since, "
-            "terms, tags, notes, portal, goal, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "terms, tags, notes, portal, goal, stock_limit_pct, report_comment, created_at, updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
              c["gstin"] or None, c["state_code"] or None,
              c["risk"], c["status"], c["color"], c["since"], json.dumps(c["terms"]),
              json.dumps(c["tags"]), c["notes"] or None, int(c["portal"]),
-             json.dumps(c["goal"]) if c["goal"] else None, now, now))
+             json.dumps(c["goal"]) if c["goal"] else None, c["stock_limit_pct"],
+             json.dumps(c["report_comment"]), now, now))
     return _client_dict(_client_row(conn, user_id, cur.lastrowid))
 
 
 def update_client(user_id: int, client_id, payload: dict) -> dict:
     conn = _conn()
-    row = _client_row(conn, user_id, client_id)
-    cur = _client_dict(row)
-    c = _clean_client(payload, cur=cur)
-    code = c["code"] or cur["code"]
-    clash = conn.execute("SELECT id FROM wm_clients WHERE user_id=? AND code=? AND id<>?",
-                         (user_id, code, row["id"])).fetchone()
-    if clash:
-        raise ValueError(f"Another client already has the code {code}.")
-    email_changed = (c["email"] or "").lower() != (cur.get("email") or "").lower()
     with _tx_immediate(conn):
+        row = _client_row(conn, user_id, client_id)
+        cur = _client_dict(row)
+        c = _clean_client(payload, cur=cur)
+        code = c["code"] or cur["code"]
+        clash = conn.execute("SELECT id FROM wm_clients WHERE user_id=? AND code=? AND id<>?",
+                             (user_id, code, row["id"])).fetchone()
+        if clash:
+            raise ValueError(f"Another client already has the code {code}.")
+        email_changed = (c["email"] or "").lower() != (cur.get("email") or "").lower()
+        revoke = not c["portal"] or c["status"] == "closed"
         conn.execute(
             "UPDATE wm_clients SET code=?, name=?, email=?, phone=?, city=?, gstin=?, state_code=?, risk=?, status=?, color=?, "
-            "since=?, terms=?, tags=?, notes=?, portal=?, goal=?, updated_at=?"
-            + (", portal_accepted=0, portal_hidden=0" if email_changed else "")
+            "since=?, terms=?, tags=?, notes=?, portal=?, goal=?, stock_limit_pct=?, report_comment=?, updated_at=?"
+            + (", portal_accepted=0, portal_hidden=0" if email_changed else ", portal_accepted=0" if revoke else "")
             + " WHERE id=? AND user_id=?",
             (code, c["name"], c["email"] or None, c["phone"] or None, c["city"] or None,
              c["gstin"] or None, c["state_code"] or None, c["risk"],
              c["status"], c["color"], c["since"], json.dumps(c["terms"]), json.dumps(c["tags"]),
              c["notes"] or None, int(c["portal"]), json.dumps(c["goal"]) if c["goal"] else None,
-             _now_iso(), row["id"], user_id))
+             c["stock_limit_pct"], json.dumps(c["report_comment"]), _now_iso(), row["id"], user_id))
     return _client_dict(_client_row(conn, user_id, row["id"]))
 
 
@@ -2517,6 +2535,33 @@ def _rec_live(rec: dict, quotes: dict) -> dict:
     return out
 
 
+def _journey(st, events, on, manual, quotes):
+    """Cash and booked performance by Indian financial year. No reconstructed
+    historical NAVs. Split-adjusted FIFO proceeds and costs come from replay."""
+    years = {}
+
+    def period(d):
+        fy = int(d[:4]) - (int(d[5:7]) < 4)
+        return years.setdefault(fy, dict(start=fy, added=0., withdrawn=0., realised=0.,
+                                         income=0., costs=0.))
+
+    for d, flow in st.flows:
+        period(d)["added" if flow < 0 else "withdrawn"] += abs(flow)
+    for _, sold, _, _, cost, proceeds, _ in st.chunks:
+        period(sold)["realised"] += proceeds - cost
+    for e in events:
+        if e["kind"] == "dividend":
+            period(e["on_date"])["income"] += e["amount"]
+        if e.get("charges") and e["kind"] in ("buy", "sell"):
+            period(e["on_date"])["costs"] += e["charges"]
+    return {"as_of": on, "first": min((e["on_date"] for e in events), default=None),
+            "years": [{k: _r(v) if k != "start" else v for k, v in years[y].items()}
+                      for y in sorted(years)],
+            "limited_history": any(s in manual or not (quotes.get(s) or {}).get("spark_dates")
+                                   for s in st.lots),
+            "check_ledger": bool(st.errors)}
+
+
 def compute_client(client: dict, events: list, settles: list, quotes: dict, manual: dict,
                    recs_by_id: dict, on: str, dates: list) -> dict:
     st = replay(events)
@@ -2610,7 +2655,8 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
                                    f"{'high-water mark' if client['terms']['hwm'] else 'last settlement'}, "
                                    "so no profit share until it is made back."})
         for h in holdings:
-            if h["weight"] and h["weight"] > 30 and len(holdings) > 1:
+            cap = client.get("stock_limit_pct") if h.get("asset_class") != "mf" else None
+            if h["weight"] and h["weight"] > (cap or 30) and (cap or len(holdings) > 1):
                 alerts.append({"kind": "concentration", "tone": "violet", "client_id": client["id"], "rank": 5,
                                "text": f"{h['symbol']} is {h['weight']:.0f}% of {nm}'s portfolio."})
         unp = [h["symbol"] for h in holdings if not h["priced"]]
@@ -2661,6 +2707,7 @@ def compute_client(client: dict, events: list, settles: list, quotes: dict, manu
         "day_change": _r(day), "day_pct": _r(100 * day / (value - day)) if value - day > 1 else None,
         "holdings": holdings, "closed": closed, "sectors": sec, "events": ledger,
         "settlements": list(reversed(settles)), "fee": fee, "alerts": alerts,
+        "journey": _journey(st, events, on, manual, quotes or {}),
         "spark": {"dates": dates if hist else [], "values": hist},
         "errors": st.errors, "unpriced": _r(lv["unpriced"]),
     })
@@ -2868,7 +2915,7 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
 # ---------------------------------------------------------------------------
 
 # The manager's own working: notes, and their reading of a client's risk.
-_PRIVATE = ("notes", "tags", "portal", "alerts", "errors", "health", "risk_fit", "concentration",
+_PRIVATE = ("notes", "tags", "portal", "portal_hidden", "alerts", "errors", "health", "risk_fit", "concentration",
             "_series", "_flows")
 
 
@@ -2916,7 +2963,7 @@ def _shared_row_for_email(conn, email: str, client_id):
         cid = int(client_id)
     except (TypeError, ValueError):
         raise LookupError("No such shared portfolio.")
-    row = conn.execute("SELECT * FROM wm_clients WHERE id=? AND portal=1", (cid,)).fetchone()
+    row = conn.execute("SELECT * FROM wm_clients WHERE id=? AND portal=1 AND status<>'closed'", (cid,)).fetchone()
     if not row or not row["email"]:
         raise LookupError("No such shared portfolio.")
     re_addr = accounts.valid_email(row["email"])
@@ -2930,8 +2977,8 @@ def _shared_row_for_email(conn, email: str, client_id):
 def accept_shared(email: str, client_id: int) -> dict:
     """Explicit client consent: accept a manager's shared portfolio invite."""
     conn = _conn()
-    cid = _shared_row_for_email(conn, email, client_id)
     with _tx_immediate(conn):
+        cid = _shared_row_for_email(conn, email, client_id)
         conn.execute("UPDATE wm_clients SET portal_accepted=1, portal_hidden=0 WHERE id=?", (cid,))
     return {"accepted": cid}
 
@@ -2940,8 +2987,8 @@ def dismiss_shared(email: str, client_id: int) -> dict:
     """Let a signed-in client hide an unsolicited shared portfolio from their view
     without deleting any of the manager's data."""
     conn = _conn()
-    cid = _shared_row_for_email(conn, email, client_id)
     with _tx_immediate(conn):
+        cid = _shared_row_for_email(conn, email, client_id)
         conn.execute("UPDATE wm_clients SET portal_hidden=1, portal_accepted=0 WHERE id=?", (cid,))
     return {"hidden": cid}
 
@@ -2951,7 +2998,10 @@ def client_view(entry: dict, quotes: dict, on: str = None) -> dict:
     on = on or today().isoformat()
     conn = _conn()
     uid, c = entry["user_id"], entry["client"]
-    accepted = bool(c.get("portal_accepted"))
+    if not c.get("portal_accepted"):
+        keys = ("display_name", "firm", "reg_short", "registration")
+        return {"accepted": False, "client": {"id": c["id"]},
+                "desk": {k: entry["desk"].get(k) for k in keys}}
     events = _events_for(conn, uid, c["id"])
     settles = _settlements_for(conn, uid, c["id"])
     manual = _manual_prices(conn, uid)
@@ -2979,7 +3029,7 @@ def client_view(entry: dict, quotes: dict, on: str = None) -> dict:
         "footer_note": b.get("footer_note") or "",
         "white_label": bool(b.get("white_label")),
     }
-    return {"desk": desk_pub, "client": view, "accepted": accepted}
+    return {"desk": desk_pub, "client": view, "accepted": True}
 
 
 def shared_symbols(entries: list) -> list:
@@ -3102,6 +3152,10 @@ def sample_data(quotes: dict, on: str = None) -> dict:
                         "risk": risk, "status": "active", "color": color, "since": since, "terms": t,
                         "terms_label": terms_label(t), "tags": tags, "portal": False,
                         "notes": "Sample client. Sign in and set up your desk to add your own.",
+                        "report_comment": {"text": "Before adding to Reliance, "
+                                           "we will review its portfolio weight and compare the tax cost of trimming "
+                                           "with the benefit of keeping cash available for your retirement goal.",
+                                           "on": ref.isoformat()} if i == 0 else {},
                         "goal": _sample_goal(i, cap, ref), "created_at": since})
         events[cid] = [{"id": eid, "client_id": cid, "kind": "deposit", "symbol": None, "qty": None,
                         "price": None, "amount": float(cap), "charges": 0.0, "rec_id": None,

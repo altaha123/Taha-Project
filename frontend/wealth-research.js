@@ -10,7 +10,7 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     encodeURIComponent(sym) + '&amp;pane=' + pane + '">' + text + ' ' + ic('trade') + '</a>';
   const fmt = (n, unit = '%', dp = 1) => finite(n) ? Number(n).toLocaleString('en-IN', {maximumFractionDigits:dp}) + unit : '—';
   const cr = n => finite(n) ? fmt(n / 1e7, '', 2) : '—';
-  let asset = 'all', order = 'value', verdict = '', shock = -10;
+  let asset = 'all', order = 'review', verdict = '', shock = -10;
   const dossiers = () => new Map((advisor().radar?.dossiers || []).map(d => [d.symbol, d]));
 
   const lab = window.AltahaWealthLab(K,{paint,path,fmt,options,sourceLink,facts,results,printHtml});
@@ -27,14 +27,14 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
 
   function rows(items, brief) {
     if (!items.length) return '<p class="wr-empty">No positions here. Search for a company or change the filters.</p>';
-    const bySymbol = brief ? null : dossiers();
+    const prompts = brief ? null : new Map(K.review.list().map(r=>[r.position.symbol,r]));
     const showDay = !brief && order === 'day';
     const showLoss = !brief && order === 'loss';
     return '<div class="wr-list' + (brief ? ' brief' : '') + '">' +
       '<div class="wr-row wr-label"><span>Holding</span><span class="wr-trend">Trend</span><span>' + (showDay ? 'Impact' : showLoss ? 'P&amp;L' : 'Today') + '</span>' +
-      '<span>Value</span>' + (brief ? '' : '<span class="wr-wide">Weight</span><span class="wr-wide">P&amp;L %</span><span class="wr-signal">Model view</span>') + '</div>' +
+      '<span>Value</span>' + (brief ? '' : '<span class="wr-wide">Weight</span><span class="wr-wide">P&amp;L %</span><span class="wr-signal">Review</span>') + '</div>' +
       items.map(r => {
-        const d = bySymbol?.get(r.symbol);
+        const prompt = prompts?.get(r.symbol);
         const fund = isFund(r.symbol);
         const priced = r.priced !== false;
         return '<a class="wr-row" href="' + path(r.symbol) + '">' +
@@ -46,7 +46,7 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
           '</span><span class="pv">' + short(r.value) +
           (!priced ? '<small>At cost</small>' : '') + '</span>' +
           (brief ? '' : '<span class="wr-wide">' + fmt(r.weight) + '</span><span class="wr-wide ' + tone(priced ? r.pnl_pct : null) + '">' +
-            (priced ? pct(r.pnl_pct, 1) : '—') + '</span><span class="wr-signal' + (d?.verdict_label ? '' : ' empty') + '">' + esc(d?.verdict_label || '—') + '</span>') + '</a>';
+            (priced ? pct(r.pnl_pct, 1) : '—') + '</span><span class="wr-signal' + (prompt?.rank ? '' : ' empty') + '">' + esc(prompt?.rank ? prompt.title : 'Monitor') + '</span>') + '</a>';
       }).join('') + '</div>';
   }
 
@@ -68,6 +68,10 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     if (!views.has(verdict) && !ad.radarBusy) verdict = '';
     const filtered = list.filter(r => (asset === 'all' || isFund(r.symbol) === (asset === 'mf')) &&
       (!verdict || ds.get(r.symbol)?.verdict === verdict));
+    if (order === 'review') {
+      const rank = new Map(K.review.list().map(r=>[r.position.symbol,r.rank]));
+      filtered.sort((a,b)=>rank.get(b.symbol)-rank.get(a.symbol));
+    }
     if (order === 'day') filtered.sort((a,b) => Math.abs(num(b.day)) - Math.abs(num(a.day)));
     if (order === 'loss') filtered.sort((a,b) => (a.priced ? a.pnl : Infinity) - (b.priced ? b.pnl : Infinity));
     if (order === 'name') filtered.sort((a,b) => a.symbol.localeCompare(b.symbol));
@@ -75,7 +79,7 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     return '<section class="wr-box"><div class="wr-head"><h3>Client holdings <small>· ' + filtered.length + '</small></h3>' +
       '<div class="wr-controls"><select aria-label="Asset type" data-wr="asset">' + options([['all','All assets'],['stocks','Stocks'],['mf','Mutual funds']], asset) + '</select>' +
       (ds.size ? '<select aria-label="Model view" data-wr="verdict">' + options([...views], verdict) + '</select>' : '') +
-      '<select aria-label="Sort holdings" data-wr="order">' + options([['value','Largest positions'],['day','Largest daily impact'],['loss','Lowest ₹ P&L'],['clients','Most clients'],['name','Symbol A–Z']], order) + '</select></div></div>' +
+      '<select aria-label="Sort holdings" data-wr="order">' + options([['review','Priority checks'],['value','Largest positions'],['day','Largest daily impact'],['loss','Lowest ₹ P&L'],['clients','Most clients'],['name','Symbol A–Z']], order) + '</select></div></div>' +
       rows(filtered, false) + '</section><p class="wd-note">As of ' + esc(day(S.book.as_of)) +
       '. Weight uses total portfolio value including cash. Model views reflect the whole desk. Check each client’s circumstances separately.</p>';
   }
@@ -247,7 +251,7 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     return '<section class="wr-box"><div class="wr-head"><h3>Open calls</h3>' +
       (canWrite ? '<button class="wr-link" data-wr-draft>' + ic('plus') + 'Draft call</button>' : '') + '</div>' +
       (prior.length ? prior.map(r => '<p class="wr-call pv"><b>' + esc(r.action) + ' · ' + px(r.price) + '</b> · ' + esc(day(r.on_date)) +
-        '<br>' + esc(r.thesis || 'No thesis recorded.') + '</p>').join('') : '<small>No open calls for this symbol.</small>') + '</section>';
+        '<br>' + esc(r.thesis && r.thesis!=='Sample call.' ? r.thesis : 'No thesis recorded.') + '</p>').join('') : '<small>No open calls for this symbol.</small>') + '</section>';
   }
 
   function detail(x) {
@@ -266,11 +270,13 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     }
     const note = '<button type="button" class="wr-link" data-wr-note' + (source.pending || !lab.ready() ? ' disabled' : '') + '>' + ic('edit') + 'Research note</button>';
     const metrics = [['Plan',d?.plan_type || 'Unknown'],['NAV date',p?.navDate || '—'], ['Average cost',px(p?.avg)],['Units',K.qty(p?.qty)]];
+    const review=K.review.company(x);
     const news = (d?.news || []).map(n => '<p><small>' + esc(n.category) + '</small><br>' + sourceLink(n.url, n.headline) + '</p>').join('');
     return '<div class="wr-grid wr-detail"><div class="wr-stack"><section class="wr-box"><div class="wr-head"><div class="wr-id">' +
       K.logo(symbol) + '<span><h3>' + esc(symbol) + '</h3><small>' + esc(x.name) + '</small></span></div><strong>' + x.quote + '</strong></div>' +
       '<small>' + esc([p?.sector || x.a.profile?.sector, p?.priced ? p.source : '', p?.priced ? day(S.book.as_of) : x.score.as_of].filter(Boolean).join(' · ')) + '</small>' +
       (p?.spark?.length > 1 && p.priced ? '<div class="wr-price">' + K.spark(p.spark) + '<small>Last ' + p.spark.length + ' sessions</small></div>' : '') +
+      (review.rank ? '<div class="wv-fund"><b>'+esc(review.title)+'</b><p class="pv">'+esc(review.why)+' '+esc(review.next)+'</p></div>' : '') +
       facts(metrics) + (source.pending ? '<small role="status">Checking market data and filings…</small>' : '') + '<div class="wr-actions">' + note + '</div></section></div><div class="wr-stack">' + lab.thesis(x) + exposure(x) + model +
       (news ? '<section class="wr-box"><h3>News &amp; filings</h3>' + news + '</section>' : '') + '</div></div>';
   }
@@ -373,5 +379,5 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
   }
 
   return {view, after, paint, overview, journal:lab.journal, invalidate() { cache.clear(); lab.invalidate(); },
-    reset() { cache.clear(); lab.reset(); asset = 'all'; verdict = ''; order = 'value'; shock = -10; }};
+    reset() { cache.clear(); lab.reset(); asset = 'all'; verdict = ''; order = 'review'; shock = -10; }};
 };

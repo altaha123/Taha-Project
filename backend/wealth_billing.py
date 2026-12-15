@@ -774,6 +774,8 @@ def get_client_invoice(email: str, settlement_id: int) -> dict:
         raise LookupError("No such invoice.")
     conn = _conn()
     for en in entries:
+        if not en["client"].get("portal_accepted"):
+            continue
         srow = conn.execute(
             "SELECT id FROM wm_settlements WHERE id=? AND user_id=? AND client_id=?",
             (settlement_id, en["user_id"], en["client"]["id"]),

@@ -318,6 +318,7 @@
     if (S.mode === 'desk' || S.mode === 'demo' || S.mode === 'portal') {
       render();
       var top = $('wd-tabs');
+      if (!top && S.mode==='portal') window.scrollTo(0,0);
       if (top) {
         var active = top.querySelector('.on');
         if (active && top.scrollWidth > top.clientWidth) top.scrollLeft = Math.max(0, active.offsetLeft - (top.clientWidth - active.offsetWidth) / 2);
@@ -336,7 +337,11 @@
     readHash();
     measureChrome();
     if (isDemo()) { loadDemo(); return; }
-    if (!signedIn()) { landing(); return; }
+    if (!signedIn()) {
+      if (S.view==='mine') location.replace('signin.html?next=wealth.html%23mine');
+      else landing();
+      return;
+    }
     api('/wealth/desk', { mine: true }).then(function (d) {
       S.info = d;
       /* Which desk to open: the shared one this browser last had open, if it
@@ -344,7 +349,9 @@
       var desks = d.desks || [], want = local(DESK_KEY);
       var pick = desks.filter(function (x) { return String(x.owner_id) === want; })[0];
       S.desk = pick ? pick.owner_id : (!d.desk && desks.length ? desks[0].owner_id : null);
-      if (d.desk || S.desk) {
+      if (S.view==='mine' && !d.shared && !d.desk && !S.desk) {
+        S.mode='portal'; S.shared=[]; render();
+      } else if (d.desk || S.desk) {
         loadBook(false);
         if (d.shared) loadShared(true);
       } else if (d.shared) {
@@ -403,8 +410,13 @@
     boot();
   }
 
+  var sharedRequest = 0;
   function loadShared(quiet) {
-    return api('/wealth/shared').then(function (d) {
+    var request = ++sharedRequest;
+    return api('/wealth/shared', {mine:true}).then(function (d) {
+      if (request !== sharedRequest || !signedIn()) return;
+      var old = S.shared && S.shared[S.mine];
+      if (old) S.mine = Math.max(0, (d.portfolios || []).findIndex(function (p) {return p.client.id===old.client.id;}));
       S.shared = d.portfolios || [];
       if (S.mode === 'portal' || !quiet) render();
       else if (S.view === 'mine') render();
@@ -629,6 +641,7 @@
     if (S.mode === 'desk' || S.mode === 'portal') root.setAttribute('data-private', '');
     else root.removeAttribute('data-private');
     root.classList.toggle('wd-work', S.mode !== 'portal');
+    root.classList.toggle('wj-portal', S.mode === 'portal');
     if (S.mode === 'portal') { root.innerHTML = portalFrame(); after(root); return; }
     if (!S.book) return;
     root.innerHTML = '<div class="wr-frame"><nav class="wd-tabs" id="wd-tabs" aria-label="Wealth desk">' + tabsHTML() + '</nav>' +
@@ -712,7 +725,11 @@
       case 'portfolio': return ST.portfolio();
       case 'reports': return ST.reports();
       case 'clients': return clientsView();
-      case 'client': return clientView(clientById(S.cid));
+      case 'client': {
+        var c = clientById(S.cid);
+        if (c && location.hash.split('/')[2]==='report') return JR.report(c,S.book.desk,false);
+        return clientView(c);
+      }
       case 'calls': return callsView();
       case 'models': return PRO.modelsView();
       case 'news': return newsView();
@@ -730,9 +747,12 @@
     var mix = t.asset_mix, items = mix
       ? [{label:'Equity', value:mix.equity, color:'var(--wr-teal)'}, {label:'Funds', value:mix.mf, color:'var(--wr-gold)'}, {label:'Cash', value:mix.cash, color:'var(--wr-slate)'}]
       : b.sectors.map(function (s) { return { label:s.sector, value:s.value }; });
+    var top = b.clients.filter(function (c) { return c.status !== 'closed'; })
+      .sort(function (x, y) { return num(y.value) - num(x.value); }).slice(0, 5);
+    var heldCalls = new Set((b.recs || []).filter(function(r){return r.holders && r.holders.length;}).map(function(r){return r.id;}));
+    var other = b.alerts.filter(function(a){return !heldCalls.has(a.rec_id);});
     var html = ST.today() +
-      '<div class="wr-grid">' +
-      '<section class="wd-hero wr-value"><div><p class="wr-overline">Total portfolio value</p>' +
+      '<section class="wd-hero wr-value wv-summary"><div><p class="wr-overline">Total portfolio value</p>' +
       '<p class="wd-big pv">' + esc(inr(t.aum, 0)) + '</p>' +
       '<span class="wr-move ' + tone(t.day_change) + '">' + pv(esc(signed(t.day_change, 0))) + ' (' + esc(pct(t.day_pct)) + ') today</span></div>' +
       '<div class="wr-series"><span>' + (series.values || []).length + ' sessions</span>' +
@@ -741,17 +761,18 @@
       '<div class="wr-totals"><div>Net capital<b class="pv">' + esc(short(t.capital)) + '</b></div>' +
       '<div>Total profit<b class="pv">' + esc(signed(t.profit, 0)) + '</b></div><div>On capital<b>' + esc(pct(t.profit_pct)) + '</b></div>' +
       '<div>Active clients<b>' + num(t.active) + '</b></div></div></section>' +
+      KIT.review.overview(top) +
+      '<div class="wr-grid">' + ADV.overviewStrip() +
       '<section class="wr-box wr-allocation"><div class="wr-head"><h3>Allocation</h3><button class="wr-link" data-go="models">Rebalance ' + ic('trade') + '</button></div>' +
         donut(items, String(P.xrows().length), 'holdings') + '</section></div>' +
-      ST.priorities() + '<div class="wr-grid">' + ADV.overviewStrip() +
-      '<section class="wr-box wr-attention"><div class="wr-head"><h3>Needs attention</h3><small>' + b.alerts.length + '</small></div>' +
-        alertsHTML(b.alerts.slice(0, 4)) + (b.alerts.length > 4 ? '<details><summary>Show ' + (b.alerts.length - 4) + ' more</summary>' + alertsHTML(b.alerts.slice(4)) + '</details>' : '') + '</section></div>';
-    var top = b.clients.filter(function (c) { return c.status !== 'closed'; }).sort(function (x, y) { return num(y.value) - num(x.value); }).slice(0, 6);
-    if (top.length) html += '<div class="wr-head"><h3>Largest portfolios</h3><button type="button" class="wr-link" data-go="clients">All clients ' + ic('trade') + '</button></div>' +
-      '<div class="wd-cards wr-clients">' + top.map(card).join('') + '</div>';
+      '<details class="wv-extra"><summary>Market moves, calendar and practice <span>' +
+        other.length + ' alerts</span></summary>' +
+      (other.length ? '<section class="wr-box wr-attention"><div class="wr-head"><h3>Other alerts</h3></div>' +
+        alertsHTML(other) + '</section>' : '') +
+      ST.priorities() + P.heatPanel() + P.briefRow() + '</details>';
     html += '<div class="wd-panel wd-news-panel wr-news"><h3><span>' + ic('news') + 'This week on your holdings ' + liveTag() + '</span>' +
       '<button type="button" class="wd-link" data-go="news">All news ›</button></h3><div data-news="brief"></div></div>';
-    return html + P.heatPanel() + '<div class="wr-head"><h3>Practice summary</h3></div>' + P.briefRow() +
+    return html +
       '<p class="wd-note">' + esc(b.disclaimer) + '</p>';
   }
 
@@ -1123,37 +1144,27 @@
     list.sort(function (a, b) { var x = key(a), y = key(b); return x < y ? -1 : x > y ? 1 : 0; });
     if (!list.length) return '<div class="wd-empty" style="grid-column:1/-1"><p style="margin:0">No client matches that.</p></div>';
     if (S.layout === 'table') return P.clientTable(list);
-    return list.map(card).join('');
+    return list.map(function(c,i){return '<article class="wj-person">' + card(c,i) + JR.clientTools(c) + '</article>';}).join('');
   }
 
   /* ── One client ──────────────────────────────────────────────────────── */
 
-  function clientView(c, ro) {
-    if (!c) {
-      return '<div class="wd-empty"><h3>That client is not on this desk</h3><p>They may have been removed.</p>' +
-        '<button type="button" class="wd-btn" data-go="clients">All clients</button></div>';
-    }
-    var t = c.terms || {}, f = c.fee || {};
+  function adviserHeader(c) {
+    var f = c.fee || {};
     var contact = [c.email, c.phone].filter(Boolean).map(esc).join(' · ');
-    var acts = ro ? '<button type="button" class="wd-act primary" data-act="statement" data-id="' + c.id + '">' + ic('print') + 'Statement</button>' :
-      /* Four buttons where there were six: the two things done every week
-         (add, sell), money, and everything else behind More. */
+    var acts =
       '<button type="button" class="wd-act primary" data-act="add-stocks" data-id="' + c.id + '">' + ic('plus') + 'Add stocks</button>' +
       '<button type="button" class="wd-act" data-act="add-event" data-id="' + c.id + '" data-kind="sell">' + ic('down') + 'Sell</button>' +
       '<button type="button" class="wd-act" data-act="add-event" data-id="' + c.id + '" data-kind="deposit">' + ic('rupee') + 'Money in / out</button>' +
       '<button type="button" class="wd-act" data-act="client-more" data-id="' + c.id + '">' + ic('dots') + 'More</button>';
-    var html = (ro ? '' : '<button type="button" class="wd-back" data-go="clients">' + ic('back') + 'All clients</button>') +
-      '<div class="wd-hero wd-chero c-' + esc(c.color) + ' wd-rise"><span class="wd-glow" aria-hidden="true"></span>' +
+    var html = '<div class="wd-hero wd-chero c-' + esc(c.color) + ' wd-rise"><span class="wd-glow" aria-hidden="true"></span>' +
       '<div style="min-width:0"><div class="wd-cid"><span class="wd-av lg">' + esc(initials(c.name)) + '</span><div style="min-width:0">' +
         '<p class="wd-hero-k">' + esc(c.code) + ' · ' + esc(c.risk) + (c.status !== 'active' ? ' · ' + esc(c.status) : '') + '</p>' +
         '<h2 class="pv">' + esc(c.name) + '</h2><p>' + (c.city ? esc(c.city) + ' · ' : '') + 'Client since ' + esc(day(c.since)) +
         (contact ? ' · <span class="pv">' + contact + '</span>' : '') + '</p></div></div>' +
-        '<div class="wd-terms"><span class="wd-chip dark">' + ic('coins') + esc(c.terms_label) + '</span>' +
-          (c.portal && !ro ? '<span class="wd-chip dark" title="This client can see their portfolio when they sign in">' + ic('share') + 'Shared with client</span>' : '') +
-          (ro ? '' : P.healthChip(c)) +
-          (ro ? '' : '<button type="button" class="wdp-present" data-act="pro-boardroom" data-id="' + c.id + '" title="Open full-screen Boardroom presentation deck">' + ic('spark') + 'Present</button>' +
-            '<button type="button" class="wdp-present" data-act="adv-mri" data-id="' + c.id + '" title="Review portfolio risk and allocation">' + ic('shield') + 'Risk report</button>') +
-          (c.tags || []).map(function (x) { return '<span class="wd-chip dark">' + esc(x) + '</span>'; }).join('') + '</div>' +
+        '<div class="wd-terms">' + P.healthChip(c) +
+          '<button type="button" class="wdp-present" data-act="pro-boardroom" data-id="' + c.id + '" title="Open full-screen presentation">' + ic('spark') + 'Present</button>' +
+          '<button type="button" class="wdp-present" data-act="adv-mri" data-id="' + c.id + '" title="Review risk and allocation">' + ic('shield') + 'Risk report</button></div>' +
         '<div class="wd-cvals"><div class="wd-cv"><small>Value today</small><p class="wd-big pv" data-count="' + num(c.value) + '">' + esc(inr(c.value, 0)) + '</p></div>' +
           '<div class="wd-cv"><small>Profit</small><b class="pv ' + (num(c.profit) < 0 ? 'dn' : '') + '">' + esc(signed(c.profit, 0)) + '</b></div>' +
           '<div class="wd-cv"><small>Return</small><b>' + esc(pct(c.profit_pct, 1)) + '</b></div>' +
@@ -1166,8 +1177,18 @@
         area(c.spark && c.spark.values, c.spark && c.spark.dates, { label: c.name + '’s portfolio value' }) +
         '<div class="wd-trio" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-top:10px">' +
           '<div><small>Cash</small><b class="pv">' + esc(short(c.cash)) + '</b></div>' +
-          '<div class="gold"><small>' + (ro ? 'Fee accrued' : 'Your fee, accrued') + '</small><b class="pv">' + esc(inr(f.total, 0)) + '</b></div></div></div>' +
+          '<div class="gold"><small>Accrued fee</small><b class="pv">' + esc(inr(f.total, 0)) + '</b></div></div></div>' +
       '</div>';
+    return '<div class="wj-pair wj-top"><button type="button" class="wd-back" data-go="clients">'+ic('back')+'All clients</button>'+JR.clientTools(c)+'</div>' + html;
+  }
+
+  function clientView(c, sharedDesk) {
+    if (!c) {
+      return '<div class="wd-empty"><h3>That client is not on this desk</h3><p>They may have been removed.</p>' +
+        '<button type="button" class="wd-btn" data-go="clients">All clients</button></div>';
+    }
+    var ro = !!sharedDesk;
+    var html = ro ? JR.overview(c,sharedDesk) : adviserHeader(c);
     if (c.errors && c.errors.length && !ro) {
       html += '<div class="wd-demo" style="border-color:var(--dn)"><span>⚠️ <b>Something in this ledger does not add up:</b> ' + esc(c.errors[0]) + ' Check the ledger.</span></div>';
     }
@@ -1548,10 +1569,10 @@
 
   function mineView() {
     var list = S.shared || [];
-    if (!list.length) return '<div class="wd-empty"><p style="margin:0">Nobody has shared a portfolio with you.</p></div>';
+    if (!list.length) return '<div class="wd-empty"><p style="margin:0">No shared portfolio is available for this login. Ask your adviser to check the email under Client access, then sign in with that address.</p></div>';
     var idx = Math.min(S.mine, list.length - 1), p = list[idx];
     var pick = list.length > 1 ? '<div class="wd-tools"><div class="wd-seg">' + list.map(function (x, i) {
-      return '<button type="button" data-act="mine" data-v="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + esc(x.desk.display_name) + '</button>';
+      return '<button type="button" data-act="mine" data-v="' + i + '" class="' + (i === idx ? 'on' : '') + '">' + esc(x.desk.display_name) + (x.accepted && x.client.name ? ' · <span class="pv">' + esc(x.client.name) + '</span>' : '') + '</button>';
     }).join('') + '</div></div>' : '';
     var d = p.desk;
     if (p.accepted === false) {
@@ -1570,16 +1591,18 @@
       ? PRO.portalBanner(p)
       : '<div class="wd-demo" style="border-style:solid"><span>' + ic('lock') + ' <b>' + esc(d.display_name) + '</b>' + (d.firm ? ' · ' + esc(d.firm) : '') +
         (d.reg_short ? ' · ' + esc(d.reg_short) + ' ' + esc(d.registration) : '') + ' shares this portfolio with you. It is read-only, and only you can see it.</span></div>';
-    return pick + banner + clientView(p.client, true);
+    if (location.hash==='#mine/report') return pick + JR.report(p.client,d,true);
+    return pick + clientView(p.client, d) + banner;
   }
 
   function portalFrame() {
     var me = (auth() && auth().user && auth().user()) || {};
-    return '<header class="wd-bar"><span class="wd-mono" aria-hidden="true">' + esc(String(me.email || 'Y').charAt(0).toUpperCase()) + '</span>' +
-      '<div class="wd-who"><p class="wd-kick">Your portfolio</p><h1>Managed for you</h1><small>' + esc(me.email || '') + '</small></div>' +
+    return '<header class="wd-bar"><a class="wj-home" href="index.html" aria-label="Back to Altaha"><img src="wealth-mark.svg" alt="">Altaha</a>' +
+      '<small class="pv">' + esc(me.email || '') + '</small>' +
       '<div class="wd-bar-r"><button type="button" class="wd-ic" data-act="privacy" aria-pressed="' + S.priv + '" aria-label="Hide or show amounts">' + ic(S.priv ? 'eyeoff' : 'eye') + '</button>' +
-      '<button type="button" class="wd-btn" data-act="start-setup">I manage money. Set up a desk</button></div></header>' +
-      P.banners() + '<section id="wd-view">' + (S.shared ? mineView() : '<div class="wd-skel"><i style="height:300px"></i></div>') + '</section>';
+      '<button type="button" class="wd-btn" data-wj="logout">Sign out</button></div></header>' +
+      P.banners() + '<section id="wd-view">' + (S.shared ? mineView() : '<div class="wd-skel"><i style="height:300px"></i></div>') + '</section>' +
+      '<button type="button" class="wd-link" data-act="start-setup">Set up my own adviser desk</button>';
   }
 
   /* ── Landing, setup, failure ─────────────────────────────────────────── */
@@ -1591,7 +1614,8 @@
     $('wd-modal').replaceChildren();
     $('wd-print').replaceChildren();
     S.mode = 'landing';
-    $('wd').classList.remove('wd-work');
+    sharedRequest++;
+    $('wd').classList.remove('wd-work','wj-portal');
     var root = $('wd');
     root.classList.remove('wd-private');
     root.removeAttribute('data-private');
@@ -1641,6 +1665,7 @@
 
   function setupView() {
     S.mode = 'setup';
+    $('wd').classList.remove('wj-portal');
     var root = $('wd'), st = S.setup, step = S.step;
     var me = (auth() && auth().user && auth().user()) || {};
     var terms = st.terms || (S.info && S.info.default_terms) || { share_pct: 20, hurdle_pct: 0, hurdle_type: 'hard', hwm: true, fixed_pct: 0, basis: 'total', gst_pct: 0, period: 'quarterly' };
@@ -1723,6 +1748,7 @@
       field('Phone <em>optional</em>', '<input name="phone" type="tel" maxlength="20" value="' + esc(c.phone || '') + '" autocomplete="off">') +
       field('City <em>optional</em>', '<input name="city" maxlength="40" value="' + esc(c.city || '') + '">') +
       field('Client since', '<input name="since" type="date" max="' + today() + '" value="' + esc(c.since || today()) + '">') +
+      field('Single-stock limit (%) <em>optional</em>', '<input type="number" min="0.01" max="100" step="0.01" name="stock_limit_pct" value="' + esc(c.stock_limit_pct || '') + '">', 'Maximum weight per stock including cash in the portfolio total. Leave blank for an illustrative risk guide.') +
       field('Risk profile', '<select name="risk">' + opt('conservative', 'Conservative', c.risk || 'moderate') + opt('moderate', 'Moderate', c.risk || 'moderate') + opt('aggressive', 'Aggressive', c.risk || 'moderate') + '</select>') +
       field('Status', '<select name="status">' + opt('active', 'Active', c.status || 'active') + opt('paused', 'Paused', c.status || 'active') + opt('closed', 'Closed (kept for the record)', c.status || 'active') + '</select>') +
       '<div class="wd-f"><span>Colour</span><div class="wd-colors">' + COLORS.map(function (k) {
@@ -1742,7 +1768,7 @@
   function readClient(fd) {
     return { name: fd.get('name'), code: fd.get('code'), email: fd.get('email'), phone: fd.get('phone'), city: fd.get('city'),
              gstin: fd.get('gstin') || '', state_code: fd.get('state_code') || '',
-             since: fd.get('since'), risk: fd.get('risk'), status: fd.get('status'), color: fd.get('color') || 'gold',
+             since: fd.get('since'), risk: fd.get('risk'), stock_limit_pct: fd.get('stock_limit_pct') || null, status: fd.get('status'), color: fd.get('color') || 'gold',
              tags: String(fd.get('tags') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean),
              notes: fd.get('notes'), portal: fd.get('portal') === 'on', terms: readTerms(fd, 't_'), goal: P.readGoal(fd) };
   }
@@ -2870,9 +2896,9 @@
 
   function act(el) {
     var a = el.dataset.act, id = +el.dataset.id, c = id ? clientById(id) : null;
-    if (S.mode === 'portal' && S.shared && a === 'statement') {
+    if ((S.mode === 'portal' || S.view === 'mine') && S.shared && a === 'statement') {
       var p = S.shared[Math.min(S.mine, S.shared.length - 1)];
-      printStatement(p.client, p.desk);
+      if (p && p.accepted!==false) printStatement(p.client, p.desk);
       return;
     }
     switch (a) {
@@ -2899,8 +2925,8 @@
       case 'settle': if (c) settleModal(c); return;
       case 'past': if (c) pastModal(c); return;
       case 'statement':
-        if (c) printStatement(c, S.book.desk);
-        else if (S.view === 'mine' && S.shared) { var q = S.shared[Math.min(S.mine, S.shared.length - 1)]; printStatement(q.client, q.desk); }
+        if (S.view === 'mine' && S.shared) { var q = S.shared[Math.min(S.mine, S.shared.length - 1)]; if(q && q.accepted!==false) printStatement(q.client, q.desk); }
+        else if (c) printStatement(c, S.book.desk);
         return;
       case 'hold': if (c) holdingMenu(c, el.dataset.sym); return;
       case 'h-buy': closeModal(); if (c) eventModal(c, 'buy', el.dataset.sym); return;
@@ -2959,7 +2985,7 @@
       case 'recfilter': S.recFilter = el.dataset.v; patch(); return;
       case 'stlfilter': S.stlFilter = el.dataset.v; patch(); return;
       case 'ledfilter': S.ledFilter = el.dataset.v; patch(); return;
-      case 'mine': S.mine = +el.dataset.v; render(); return;
+      case 'mine': S.mine = +el.dataset.v; S.ctab='holdings'; render(); return;
       case 'setup-back': S.step = 1; setupView(); return;
       case 'start-setup': S.step = 1; S.desk = null; setLocal(DESK_KEY, ''); setupView(); return;
     }
@@ -3047,7 +3073,7 @@
     track: track, signedIn: signedIn, auth: auth, local: local, setLocal: setLocal, scoreChip: scoreChip, still: still,
     openDesk: openDesk, boot: boot, setupView: setupView, recModal: recModal, clientModal: clientModal, setPrivacy: setPrivacy,
     exportCsv: exportCsv, repaintCards: repaintCards, segOn: segOn, loadBook: loadBook, DESK_KEY: DESK_KEY, isDemo: isDemo,
-    reviewModal: reviewModal, printStatement: printStatement, wireCharts: wireCharts };
+    reviewModal: reviewModal, printStatement: printStatement, wireCharts: wireCharts, loadShared: loadShared };
   var NOP = function () { return ''; };
   var P = { xrows: function () { return []; }, banners: NOP, deskPicker: NOP, modKey: function () { return 'Ctrl '; }, insightsView: NOP, briefRow: NOP, heatPanel: NOP,
     healthBadge: NOP, goalLine: NOP, layoutToggle: NOP, clientTable: NOP, healthChip: NOP, goalBar: NOP,
@@ -3074,6 +3100,8 @@
   }
   KIT.runProModel = function (id) { return PRO.runModelNow(id); };
 
+  var JR = KIT.journey = window.AltahaJourney(KIT);
+  KIT.review = window.AltahaReview(KIT);
   var ST = window.AltahaStudio(KIT, ADV);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();

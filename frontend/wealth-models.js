@@ -140,11 +140,15 @@
 
   // Indicative pre-trade constraints, in percentage points of current NAV.
   const limits = {conservative:[5,20], moderate:[10,30], aggressive:[15,40]};
+  function clientLimits(c) {
+    const guide=limits[c.risk];
+    return guide ? [c.stock_limit_pct ?? guide[0],guide[1]] : null;
+  }
   function suitability(c, symbol, sector, target, months, risk) {
     const reasons = [], h = c.holdings.find(row => row.symbol === symbol);
     const now = c.value > 0 ? 100 * (h?.value || 0) / c.value : null;
     const amount = valid(now) ? (target - now) * c.value / 100 : null;
-    const cap = limits[c.risk];
+    const cap = clientLimits(c);
     const increasing = amount > 0.01;
     const sectorWeight = sector && valid(now) ? target + c.holdings.reduce((total, r) =>
       total + (r.symbol !== symbol && r.sector === sector ? 100*r.value/c.value : 0), 0) : null;
@@ -167,5 +171,5 @@
     return {now, amount, sectorWeight, reasons};
   }
 
-  return {dcf, valuation, measures, metric, earnings, reconcile, outcome, flags, attribution, limits, suitability};
+  return {dcf, valuation, measures, metric, earnings, reconcile, outcome, flags, attribution, limits, clientLimits, suitability};
 });
