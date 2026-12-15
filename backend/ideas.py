@@ -1377,7 +1377,8 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
     rows_all = payload.get("factor_universe") or payload.get("rankings") or []
     scanned_at = payload.get("scanned_at")
 
-    # Collect live BUY alerts from positional Swing lane (ignore noisy intraday lanes).
+    # Collect live BUY alerts from Select & Swing lanes (Select only fires if
+    # explicitly enabled via BO_LANES; Swing is the default positional lane).
     live_by_sym = {}
     for a in live_alerts or ():
         if not isinstance(a, dict) or not a.get("symbol"):
@@ -1392,17 +1393,19 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
                 lane = "select"
             else:
                 lane = "classic"
-        if lane != "swing":
+        if lane not in ("select", "swing"):
             continue
         sym = str(a["symbol"]).strip().upper()
-        live_by_sym[sym] = {
-            "lane": lane,
-            "label": "📈 Live Swing",
-            "setup": str(a.get("setup") or "Breakout"),
-            "time": str(a.get("time") or ""),
-            "price": a.get("live_price") or a.get("entry"),
-            "pnl_pct": a.get("live_pnl_pct"),
-        }
+        cur = live_by_sym.get(sym)
+        if cur is None or (lane == "swing" and cur["lane"] != "swing"):
+            live_by_sym[sym] = {
+                "lane": lane,
+                "label": "📈 Live Swing" if lane == "swing" else "★ Live Select",
+                "setup": str(a.get("setup") or "Breakout"),
+                "time": str(a.get("time") or ""),
+                "price": a.get("live_price") or a.get("entry"),
+                "pnl_pct": a.get("live_pnl_pct"),
+            }
 
     cache_key = (scanned_at, tuple(sorted((k, v["lane"]) for k, v in live_by_sym.items())), int(limit))
     now = time.time()

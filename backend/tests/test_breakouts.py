@@ -1608,10 +1608,11 @@ def test_swing_lane_fires_positional_breakout_with_atr_stop_and_2_5r_target(monk
     monkeypatch.setitem(bo.SWING, "CONFIRM_MIN_GAP_SEC", 15.0)
     _arm_many({"NEAR": _lv(atr=3.2, trend="strong_up", rsi14=62.0, coil=0.70,
                            leader=82, ema20=106.5, sma50=102.0, sma200=94.0)})
-    # Full-day volume needs to exceed PACE_FLOOR (1.3x) as well as 5-min surge (1.8x).
-    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
-    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
-    fired = bo.check_live(brk(111.5, vol + 100_000), now=t + STEP)
+    # Full-day volume exceeds PACE_FLOOR (1.3x), 5-min surge is ~4-6x (between 1.8x and 10x climax cap),
+    # and 5-min rupee turnover exceeds MIN_BURST_CR (0.5 cr).
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 50_000), now=t) == []
+    fired = bo.check_live(brk(111.5, vol + 60_000), now=t + STEP)
     assert len(fired) == 1
     a = fired[0]
     assert a["engine"] == "swing" and a["call"] == "SWING" and a["horizon"] == "swing"
@@ -1629,33 +1630,39 @@ def test_swing_lane_rejects_pdh_downtrend_overbought_rsi_and_low_leader(monkeypa
     # 1. Plain PDH is NOT an allowed Swing setup (only BASE / HIGH52 / HIGH20).
     pdh_only = {"up": [{"l": 111.0, "k": "PDH", "s": 2, "also": []}], "dn": []}
     _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=0.75, leader=80, **pdh_only)})
-    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
-    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
-    assert bo.check_live(brk(111.4, vol + 100_000), now=t + STEP) == []
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 50_000), now=t) == []
+    assert bo.check_live(brk(111.4, vol + 60_000), now=t + STEP) == []
 
     # 2. Mixed/downtrend stock is blocked by strict daily trend.
     _arm_many({"NEAR": _lv(atr=3.0, trend="mixed", rsi14=62.0, coil=0.75, leader=80)})
-    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
-    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 50_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "trend"
 
     # 3. Overbought daily RSI (> 78) is blocked.
     _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=83.0, coil=0.75, leader=80)})
-    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
-    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 50_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "rsi"
 
     # 4. Weak market leader rank (< 60) is blocked.
     _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=0.75, leader=52)})
-    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
-    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 50_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "leader"
 
     # 5. Wide uncoiled daily swings (> 0.90) are blocked for Swing.
     _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=1.15, leader=80)})
-    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
-    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 50_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "coil"
+
+    # 6. Freak climax volume (> 10x surge) is blocked for Swing.
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=0.75, leader=80)})
+    t, vol = quiet_tape(at(10, 20), 5, vol0=500_000, per_pass=1_000)
+    assert bo.check_live(brk(111.3, vol + 250_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "climax"
 
 
 def test_live_watch_radar_reports_neutral_movers_without_trade_levels(monkeypatch):
