@@ -154,3 +154,12 @@ def test_watch_and_extended_signals_do_not_open_paper_positions():
             for state in ("near_trigger", "developing", "extended", "invalidated", "confirmed")]
     book.publish("quick", "tape-v2", rows, SCAN, now=FRI)
     assert [r["symbol"] for r in book.records("quick")] == ["CONFIRMED"]
+
+
+def test_proven_non_tape_charts_lists_record_with_closing_exit_and_no_target_cap():
+    row = {"symbol": "LEADER1", "price_asof": "2026-12-04",
+           "plan": {"entry": 200.0, "stop": 170.0, "risk_pct": 15.0, "aim": None, "aim_pct": None, "style": "hold"}}
+    book.publish("flow", "2026-12 fundamental lists v4", [row], SCAN, now=FRI)
+    rec, = book.records("flow")
+    assert rec["symbol"] == "LEADER1" and rec["sessions"] == 63
+    assert rec["reward"] is None and rec["risk"] == 15.0

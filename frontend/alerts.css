@@ -434,6 +434,41 @@
 #view-live .ownerlink{ font:inherit; font-size:var(--fs-small); background:none; border:0; color:var(--text-muted); cursor:pointer;
                        text-decoration:underline; margin-left:8px; padding:0 }
 
+/* ── Safe Amount Helper on Alerts (tokens-only) ──────────────────────────── */
+.la-sizer{
+  margin:var(--sp-3) 0 var(--sp-4); padding:var(--sp-3) var(--sp-4);
+  background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card);
+  display:grid; gap:var(--sp-2);
+}
+.la-sizer-row{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-2) var(--sp-3) }
+.la-sizer-row label{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
+.la-sizer-row label b{ color:var(--text-primary); font-weight:600 }
+.la-sizer-ctl{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2) }
+.la-sizer-ctl span{ font-size:var(--fs-body); font-weight:600; color:var(--text-secondary) }
+.la-sizer-ctl input{
+  width:120px; min-height:36px; padding:4px var(--sp-2);
+  font-family:var(--font-sans); font-size:var(--fs-input); line-height:var(--lh-small);
+  font-variant-numeric:tabular-nums; color:var(--text-primary);
+  background:var(--surface-raised); border:1px solid var(--border-strong); border-radius:var(--r-control);
+}
+.la-sizer-ctl input:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px }
+.la-sizer-b{
+  padding:4px var(--sp-2); min-height:32px; border-radius:var(--r-pill); cursor:pointer;
+  background:var(--surface-raised); color:var(--text-secondary); border:1px solid var(--border);
+  font-family:var(--font-sans); font-size:var(--fs-label); line-height:var(--lh-label); font-weight:500;
+}
+.la-sizer-b:hover{ border-color:var(--highlight); color:var(--text-primary) }
+.la-sizer-b.on{ background:var(--highlight-subtle); color:var(--highlight-text); border-color:var(--highlight); font-weight:600 }
+.la-sizer-sub{ margin:0; font-size:var(--fs-caption); line-height:var(--lh-small); color:var(--text-muted) }
+.la-safe{
+  margin:var(--sp-2) 0; padding:var(--sp-2) var(--sp-3); border-radius:var(--r-control);
+  background:var(--info-bg); color:var(--text-primary); border:1px solid var(--border);
+  font-size:var(--fs-small); line-height:var(--lh-small);
+}
+.la-safe b{ font-weight:600; color:var(--text-primary) }
+.la-safe.is-skip{ background:var(--warning-bg); color:var(--warning) }
+.la-safe.is-skip b{ color:var(--warning) }
+
 /* ── smaller screens ─────────────────────────────────────────────────────── */
 @media (max-width:900px){
   .la-hero{ grid-template-columns:1fr; gap:24px }

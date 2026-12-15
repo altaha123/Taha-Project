@@ -274,9 +274,11 @@ CHECKPOINT_SEC = _i("BO_CHECKPOINT_SEC", 180)     # how often the day's memory i
 RESTORE_GAP_MIN = _f("BO_RESTORE_GAP_MIN", 10.0)  # a longer blind gap restores without "seen"
 PROFILE_MAX_AGE = _i("BO_PROFILE_MAX_AGE", 7)     # days a volume profile stays usable
 
-# Which lanes run. BO_LANES=classic keeps only Classic; default runs Classic,
-# Select (sharper intraday), and Swing (multi-day positional breakouts).
-_want = (os.environ.get("BO_LANES", "").strip().lower() or "classic,select,swing").replace(" ", "").split(",")
+# Which lanes run. Default is Swing only (1-3 multi-week positional breakouts
+# a day, daily-close exit): 54-day replay showed Classic and Select intraday
+# alerts lose money after Indian costs and slippage. Set BO_LANES=classic,select,swing
+# on Render only if you explicitly want the legacy intraday call lanes back.
+_want = (os.environ.get("BO_LANES", "").strip().lower() or "swing").replace(" ", "").split(",")
 LANES = tuple(n for n in ("classic", "select", "swing") if n in _want)
 
 # The Select lane (intraday). None means "the Classic value".
@@ -348,9 +350,10 @@ SELECT = {
 SWING = {
     "UNIVERSE": _i("BOSW_UNIVERSE", 300),
     "SURGE": _f("BOSW_SURGE", 1.8),
+    "MAX_SURGE": _f("BOSW_MAX_SURGE", 10.0),      # block freak climax spikes (>10x volume)
     "PACE_FLOOR": _f("BOSW_PACE_FLOOR", 1.3),     # whole session running 1.3x+ normal volume
     "MIN_SCORE": _i("BOSW_MIN_SCORE", 64),
-    "START_MIN": _i("BOSW_START_MIN", 30),        # 09:45: morning auction settled
+    "START_MIN": _i("BOSW_START_MIN", 60),        # 10:15: skip opening-hour whipsaw
     "END_MIN": _i("BOSW_END_MIN", 355),           # 15:10: late-day strength is ideal for swing
     "MAX_DAY": _i("BOSW_MAX_DAY", 3),
     "SLOT_OPEN": 0, "SLOT_MID": 0, "SLOT_PM": 0,
@@ -385,7 +388,8 @@ SWING = {
     "MIN_BURST_CR": _f("BOSW_MIN_BURST_CR", 0.5),
     "RSI_MIN": _f("BOSW_RSI_MIN", 50.0),
     "RSI_MAX": _f("BOSW_RSI_MAX", 78.0),
-    "MIN_LEADER": _f("BOSW_MIN_LEADER", 50.0),
+    "MIN_LEADER": _f("BOSW_MIN_LEADER", 60.0),    # top market leaders
+    "MAX_COIL": _f("BOSW_MAX_COIL", 0.90),        # tight pre-breakout coil (ATR5/ATR20 <= 0.90)
     "MAX_DAY_MOVE": _f("BOSW_MAX_DAY_MOVE", 6.5),
     "ALLOWED_KINDS": ("BASE", "HIGH52", "HIGH20"),
     "HOLD_DAYS": _i("BOSW_HOLD_DAYS", 15),
@@ -964,6 +968,7 @@ def _cfg(name):
          "RSI_MIN": RSI_MIN, "RSI_MAX": RSI_MAX, "MIN_LEADER": MIN_LEADER,
          "MAX_DAY_MOVE": MAX_DAY_MOVE, "MAX_DAY_ATR": 0.0, "MIN_BREADTH": 0.0,
          "CHOP_SCORE_ADD": 0, "T1_R": 1.0, "TRAIL_BE": False,
+         "MAX_SURGE": 0.0, "MAX_COIL": 0.0,
          "BLOCK_LAGGING_MF": False, "MIN_DELIV_MULT": 0.0,
          "ALLOWED_KINDS": None, "HOLD_DAYS": 0,
          "MAX_DAY": MAX_DAY, "SLOT_OPEN": SLOT_OPEN, "SLOT_MID": SLOT_MID, "SLOT_PM": SLOT_PM,
@@ -1687,6 +1692,7 @@ def check_live(snap, now=None, index_pct=None, fired=None, log=None, index_vwap_
                         d["orb"][sym] = (hi, lo)
 
         d["sectors"] = _sector_moves(feed, snap)
+        d["radar"] = _live_radar(feed, snap, mso)
         active = [c for c in lanes if c["START_MIN"] <= mso <= c["END_MIN"]]
         names = {c["name"] for c in active}
         for c in lanes:
@@ -2012,6 +2018,8 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     elif surge < S or pace < c["PACE_FLOOR"]:
         return wait("volume", f"last-5-minute volume {surge:.1f}x usual, needs {S:g}x",
                     rvol=round(surge, 1), need=S)
+    if c.get("MAX_SURGE", 0.0) > 0 and surge is not None and surge > c["MAX_SURGE"]:
+        return wait("climax", f"climax volume {surge:.1f}x exceeds {c['MAX_SURGE']:g}x cap")
     lone_pdh = kind in ("PDH", "PDL") and not trig["also"] and not ranged
     if c["PDH_STRICT"] and lone_pdh:
         need = max(S, c["PDH_SURGE"])
@@ -2087,6 +2095,9 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
     leader = lv.get("leader")
     if c.get("MIN_LEADER", 0.0) > 0 and leader is not None and sign > 0 and float(leader) < c["MIN_LEADER"]:
         return wait("leader", f"market leader rank {int(round(float(leader)))}, needs {int(c['MIN_LEADER'])}+")
+    coil_val = lv.get("coil")
+    if is_swing and c.get("MAX_COIL", 0.0) > 0 and coil_val is not None and float(coil_val) > c["MAX_COIL"]:
+        return wait("coil", f"daily volatility too wide ({float(coil_val):.2f}x, needs <= {c['MAX_COIL']:g}x)")
     # 5-MIN BURST TURNOVER, DIRECTIONAL MOMENTUM & REJECTION-WICK GUARD
     burst_cr = f.get("burst_cr")
     if c.get("MIN_BURST_CR", 0.0) > 0 and burst_cr is not None and burst_cr < c["MIN_BURST_CR"]:
@@ -2486,6 +2497,51 @@ def pacing(log=None, now=None):
             "used_today": total, "cap_day": int(s["MAX_DAY"]), "slots": slots, "line": line}
 
 
+def _live_radar(feed, snap, mso):
+    """Neutral watch-only live radar of fast intraday movers (no Buy/Sell,
+    entry, stop-loss, or target). Kept strictly informational so readers can
+    watch live tape activity without being nudged into intraday trades."""
+    share = max(day_fraction(mso), 0.05)
+    rows = []
+    for sym, lv in (feed.get("levels") or {}).items():
+        q = snap.get(sym)
+        if not q:
+            continue
+        px, cum, pc = _num(q, "ltp"), _num(q, "volume"), _num(q, "prev_close")
+        med = float(lv.get("v") or 0)
+        if px <= 0 or pc <= 0 or cum <= 0 or med <= 0:
+            continue
+        chg = (px / pc - 1.0) * 100.0
+        pace = cum / (med * share)
+        if abs(chg) < 1.5 or pace < 1.5:
+            continue
+        side = "UP" if chg > 0 else "DOWN"
+        ladder = lv.get("up" if side == "UP" else "dn") or []
+        crossed = None
+        for x in ladder:
+            lvl = float(x.get("l") or 0)
+            if lvl > 0 and ((side == "UP" and px >= lvl) or (side == "DOWN" and px <= lvl)):
+                crossed = x
+        setup = SETUP.get(crossed["k"]) if crossed else ("Heavy buying" if side == "UP" else "Heavy selling")
+        level = round(float(crossed["l"]), 2) if crossed else None
+        note = (f"{chg:+.1f}% today · {pace:.1f}× normal volume"
+                + (f" · past {setup.lower()}" if crossed else ""))
+        rows.append({
+            "symbol": sym,
+            "dir": side,
+            "price": round(px, 2),
+            "change_pct": round(chg, 2),
+            "rvol": round(pace, 1),
+            "setup": setup,
+            "level": level,
+            "sector": lv.get("sector"),
+            "note": note,
+            "watch_only": True,
+        })
+    rows.sort(key=lambda r: (-(1 if r["level"] is not None else 0), -r["rvol"], -abs(r["change_pct"])))
+    return rows[:12]
+
+
 _CODE_RANK = {"confirm": 0, "cap": 1, "score": 2, "volume": 3}
 
 
@@ -2555,6 +2611,7 @@ def status(now=None):
         "stocks": len(feed.get("levels") or {}),
         "near": (feed.get("near") or [])[:20],
         "waiting": waiting,
+        "radar": list((d or {}).get("radar") or [])[:12],
         "passes_today": passes,
         "last_pass": last,
         "tape_minutes": tape_min,

@@ -828,3 +828,40 @@ html[data-motion="off"] .idk-strat, html[data-motion="off"] .idk-call{ transitio
 .idk-history{margin:var(--sp-3) 0;padding:var(--sp-3);background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--r-control);font-size:var(--fs-small);color:var(--text-secondary)}
 .idk-history summary{cursor:pointer;font-weight:600;color:var(--text-primary)}
 .idk-history p{margin:var(--sp-2) 0 0}
+
+/* ── Safe Amount to Invest helper (tokens-only) ────────────────────────── */
+.idk-sizer{
+  display:grid; gap:var(--sp-2); margin:0 0 var(--sp-3); padding:var(--sp-3) var(--sp-4);
+  background:var(--surface-raised); border:1px solid var(--border); border-radius:var(--r-control);
+}
+.idk-sizer-top{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--sp-2) var(--sp-3) }
+.idk-sizer-lbl{ font-size:var(--fs-small); line-height:var(--lh-small); color:var(--text-secondary) }
+.idk-sizer-lbl b{ color:var(--text-primary); font-weight:600 }
+.idk-sizer-ctl{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--sp-2) }
+.idk-sizer-rs{ font-size:var(--fs-body); font-weight:600; color:var(--text-secondary) }
+.idk-sizer-in{
+  width:120px; min-height:36px; padding:4px var(--sp-2);
+  font-family:var(--font-sans); font-size:var(--fs-input); line-height:var(--lh-small);
+  font-variant-numeric:tabular-nums; color:var(--text-primary);
+  background:var(--surface); border:1px solid var(--border-strong); border-radius:var(--r-control);
+}
+.idk-sizer-in:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px }
+.idk-sizer-pre{ display:flex; flex-wrap:wrap; gap:4px }
+.idk-sizer-b{
+  padding:4px var(--sp-2); min-height:32px; border-radius:var(--r-pill); cursor:pointer;
+  background:var(--surface); color:var(--text-secondary); border:1px solid var(--border);
+  font-family:var(--font-sans); font-size:var(--fs-label); line-height:var(--lh-label); font-weight:500;
+}
+.idk-sizer-b:hover{ border-color:var(--highlight); color:var(--text-primary) }
+.idk-sizer-b.on{ background:var(--highlight-subtle); color:var(--highlight-text); border-color:var(--highlight); font-weight:600 }
+.idk-sizer-sub{ margin:0; font-size:var(--fs-caption); line-height:var(--lh-small); color:var(--text-muted) }
+.idk-sizer-sub b{ color:var(--text-primary); font-weight:600 }
+.idk-badge.is-safe{ background:var(--info-bg); color:var(--info); font-weight:600 }
+.idk-safe-box{
+  padding:var(--sp-3); margin:0 0 var(--sp-2); border-radius:var(--r-control);
+  background:var(--info-bg); color:var(--text-primary); border:1px solid var(--border);
+  font-size:var(--fs-small); line-height:var(--lh-small);
+}
+.idk-safe-box b{ font-weight:600; color:var(--text-primary) }
+.idk-safe-box.is-skip{ background:var(--warning-bg); color:var(--warning) }
+.idk-safe-box.is-skip b{ color:var(--warning) }

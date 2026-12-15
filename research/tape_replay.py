@@ -89,7 +89,7 @@ def replay(folder, engine=tape, recipe=signals.RECIPE):
                 states[key][state] += 1
                 if used_through.get((key, sym), "") > day:
                     continue
-                sessions = book.SESSIONS[key]
+                sessions = book.TAPE_SESSIONS.get(key, 10)
                 plan = dict(symbol=sym, risk=row["plan"]["risk_pct"], reward=row["plan"]["aim_pct"],
                             sessions=sessions, snapshot=json.dumps(row))
                 dates = days[i+1:i+1+sessions+2]

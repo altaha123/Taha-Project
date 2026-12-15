@@ -178,6 +178,14 @@ def test_ideas_select_routes_engine_a_and_excludes_adverse_filing(monkeypatch):
     assert res["engine"] == "tape"
     assert [r["symbol"] for r in res["rows"]] == ["IVALUE"]
     assert any(e["symbol"] == "BADCO" for e in res["excluded_adverse"])
+    # Without explicit tape=True, default Ideas Charts uses the tested leaders.py engine.
+    import leaders
+    tested_payload = dict(payload, factor_universe=[
+        {"symbol": "IVALUE", "name": "iValue", "sector": "Technology", "composite": 36.8, "price": 323.42,
+         "leader": {"recipe": leaders.RECIPE, "lists": {"month": {"rank": 1, "score": 80.0}}, "facts": {}}},
+    ])
+    default_res = ideas.select(tested_payload, horizon="breakout", limit=5)
+    assert default_res.get("engine") != "tape" and default_res["method_key"] == "tested_lists"
 
 
 def test_whatsapp_callmebot_twilio_and_ideas_digest(monkeypatch):

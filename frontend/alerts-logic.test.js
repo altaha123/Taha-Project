@@ -502,4 +502,28 @@ assert.strictEqual(L.countCalls(ROWS), 7, "a paired Select record is not counted
 assert.strictEqual(L.reason("novwap").label, "No VWAP on the quote");
 assert.strictEqual(L.funnel({ novwap: 1 })[0].label, "No VWAP on the quote yet");
 
+// Safe Amount to Invest helper: 1% max risk per trade, capped at 10% of budget.
+{
+  // ₹1,00,000 budget, ₹500 stock, 12% exit line -> 1% risk (₹1,000) / 0.12 = ₹8,333 -> 16 shares (₹8,000), max loss ₹960 (1.0%)
+  const sz = L.safeSize(100000, 500, 12);
+  assert.strictEqual(sz.qty, 16);
+  assert.strictEqual(sz.amount, 8000);
+  assert.strictEqual(sz.maxLoss, 960);
+  assert.strictEqual(sz.skip, false);
+  // Tight 4% Swing stop -> 1% risk / 0.04 = ₹25,000, capped at 10% of budget (₹10,000) -> 20 shares at ₹500
+  const capped = L.safeSize(100000, 500, 4);
+  assert.strictEqual(capped.maxAmount, 10000);
+  assert.strictEqual(capped.qty, 20);
+  // Very expensive stock (₹1,20,000 share on ₹1,00,000 budget) -> skip = true
+  const pricey = L.safeSize(100000, 120000, 12);
+  assert.strictEqual(pricey.qty, 0);
+  assert.strictEqual(pricey.skip, true);
+  // Budget persistence
+  const mem = new Map();
+  const store = { getItem: k => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)) };
+  assert.strictEqual(L.loadBudget(store), 100000);
+  assert.strictEqual(L.saveBudget(store, "2,50,000"), 250000);
+  assert.strictEqual(L.loadBudget(store), 250000);
+}
+
 console.log("alerts-logic.test.js: all good");

@@ -12,7 +12,11 @@ import market_calendar as market
 
 RULES = "open-v1"
 TAPE = {"breakout", "technical", "quick", "flow", "emerging"}
-SESSIONS = {**dict.fromkeys(TAPE, 10), "quick": 5, "month": 21, "results": 21, "long": 252}
+TAPE_SESSIONS = {**dict.fromkeys(TAPE, 10), "quick": 5}
+SESSIONS = {
+    "breakout": 63, "technical": 63, "quick": 21, "flow": 63, "emerging": 90,
+    "month": 21, "results": 21, "long": 252,
+}
 COST = 0.49  # percentage points, assumed round trip
 BENCH = "NIFTYBEES"
 DAY = dt.timedelta(days=1)
@@ -66,23 +70,25 @@ def publish(key, recipe, rows, payload, now=None):
             symbol = str(row.get("symbol") or "").strip().upper()
             plan = row.get("plan") or {}
             risk = log._num(plan.get("risk_pct"))
-            reward = log._num(plan.get("aim_pct")) if key in TAPE else None
-            if key in TAPE and (row.get("timing") or {}).get("state", "confirmed") != "confirmed":
+            is_tape = bool(row.get("tape_engine"))
+            reward = log._num(plan.get("aim_pct")) if is_tape else None
+            if is_tape and (row.get("timing") or {}).get("state", "confirmed") != "confirmed":
                 continue
             if (not symbol or row.get("live_now") or plan.get("style") != "hold"
                     or row.get("price_asof") != day or not risk or not 0 < risk < 100
                     or (log._num(plan.get("entry")) or 0) <= 0
-                    or (key in TAPE and (not row.get("tape_engine") or not reward or reward <= 0))):
+                    or (is_tape and (not reward or reward <= 0))):
                 continue
             if db.execute("""SELECT 1 FROM idea_plans p JOIN idea_marks m ON m.plan_id=p.id
                     WHERE p.horizon=? AND p.symbol=? AND p.recipe=? AND p.rules=?
                     AND m.state!='closed'""", (key, symbol, recipe, RULES)).fetchone():
                 continue
+            hold_sessions = TAPE_SESSIONS.get(key, 10) if is_tape else SESSIONS[key]
             data = json.dumps(row, default=str, ensure_ascii=False, allow_nan=False)
             pid = db.execute("""INSERT INTO idea_plans
                 (horizon,symbol,recipe,rules,published,scan,asof,rank,sessions,risk,reward,snapshot)
                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (key, symbol, recipe, RULES, stamp, scan, day, rank, SESSIONS[key], risk, reward, data)).lastrowid
+                (key, symbol, recipe, RULES, stamp, scan, day, rank, hold_sessions, risk, reward, data)).lastrowid
             db.execute("INSERT INTO idea_marks VALUES(?, 'pending', '{}')", (pid,))
 
 

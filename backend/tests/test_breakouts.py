@@ -319,8 +319,8 @@ def test_what_ships_is_what_the_replay_chose():
     fresh = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(fresh)
     assert {k: getattr(fresh, k) for k in SHIPPED} == SHIPPED
-    assert fresh.LANES == ("classic", "select", "swing")
-    # Upgraded ★ Select: 09:30–14:00, 60s hold, 6/day (2/2/2), daily trend + MA wall + Nifty VWAP + wick + burst.
+    assert fresh.LANES == ("swing",)
+    # Upgraded ★ Select (off by default unless BO_LANES enables it): 09:30–14:00, 60s hold, 6/day.
     s = fresh._cfg("select")
     assert (s["START_MIN"], s["END_MIN"], s["CONFIRM_PASSES"], s["CONFIRM_MIN_GAP_SEC"]) == (15, 285, 2, 60.0)
     assert (s["MAX_DAY"], s["SLOT_OPEN"], s["SLOT_MID"], s["SLOT_PM"]) == (6, 2, 2, 2)
@@ -328,9 +328,11 @@ def test_what_ships_is_what_the_replay_chose():
     assert s["WICK_MAX"] == 0.35 and s["MOM5_MIN"] == 0.05 and s["MIN_BURST_CR"] == 0.4
     assert s["RR"] == 1.5 and s["T1_R"] == 0.8 and s["TRAIL_BE"] is True
     assert s["MAX_DAY_ATR"] == 2.0 and s["MIN_BREADTH"] == 1.15
-    # New 📈 Swing lane: positional 5–15d structural breakouts only.
+    # Default 📈 Swing lane: positional 5–15d structural breakouts from 10:15 am, tight coil & top leaders.
     sw = fresh._cfg("swing")
     assert sw["ALLOWED_KINDS"] == ("BASE", "HIGH52", "HIGH20")
+    assert sw["START_MIN"] == 60 and sw["MIN_LEADER"] == 60.0
+    assert sw["MAX_COIL"] == 0.90 and sw["MAX_SURGE"] == 10.0
     assert sw["DAILY_TREND"] == "strict" and sw["MA_WALL"] and not sw["SHORTS"]
     assert sw["BLOCK_LAGGING_MF"] is True and sw["MIN_DELIV_MULT"] == 1.0
     assert (sw["MIN_RISK"], sw["MAX_RISK"], sw["STOP_ATR"], sw["RR"], sw["HOLD_DAYS"]) == (2.5, 6.5, 1.0, 2.5, 15)
@@ -1607,7 +1609,7 @@ def test_swing_lane_fires_positional_breakout_with_atr_stop_and_2_5r_target(monk
     _arm_many({"NEAR": _lv(atr=3.2, trend="strong_up", rsi14=62.0, coil=0.70,
                            leader=82, ema20=106.5, sma50=102.0, sma200=94.0)})
     # Full-day volume needs to exceed PACE_FLOOR (1.3x) as well as 5-min surge (1.8x).
-    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
     assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
     fired = bo.check_live(brk(111.5, vol + 100_000), now=t + STEP)
     assert len(fired) == 1
@@ -1626,25 +1628,47 @@ def test_swing_lane_rejects_pdh_downtrend_overbought_rsi_and_low_leader(monkeypa
     monkeypatch.setitem(bo.SWING, "CONFIRM_MIN_GAP_SEC", 15.0)
     # 1. Plain PDH is NOT an allowed Swing setup (only BASE / HIGH52 / HIGH20).
     pdh_only = {"up": [{"l": 111.0, "k": "PDH", "s": 2, "also": []}], "dn": []}
-    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, leader=80, **pdh_only)})
-    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=0.75, leader=80, **pdh_only)})
+    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
     assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
     assert bo.check_live(brk(111.4, vol + 100_000), now=t + STEP) == []
 
     # 2. Mixed/downtrend stock is blocked by strict daily trend.
-    _arm_many({"NEAR": _lv(atr=3.0, trend="mixed", rsi14=62.0, leader=80)})
-    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    _arm_many({"NEAR": _lv(atr=3.0, trend="mixed", rsi14=62.0, coil=0.75, leader=80)})
+    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
     assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "trend"
 
     # 3. Overbought daily RSI (> 78) is blocked.
-    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=83.0, leader=80)})
-    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=83.0, coil=0.75, leader=80)})
+    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
     assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "rsi"
 
-    # 4. Weak market leader rank (< 50) is blocked.
-    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, leader=32)})
-    t, vol = quiet_tape(at(10, 5), 5, per_pass=18_000)
+    # 4. Weak market leader rank (< 60) is blocked.
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=0.75, leader=52)})
+    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
     assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
     assert bo.status(now=t)["waiting"][0]["code"] == "leader"
+
+    # 5. Wide uncoiled daily swings (> 0.90) are blocked for Swing.
+    _arm_many({"NEAR": _lv(atr=3.0, trend="strong_up", rsi14=62.0, coil=1.15, leader=80)})
+    t, vol = quiet_tape(at(10, 20), 5, per_pass=18_000)
+    assert bo.check_live(brk(111.3, vol + 80_000), now=t) == []
+    assert bo.status(now=t)["waiting"][0]["code"] == "coil"
+
+
+def test_live_watch_radar_reports_neutral_movers_without_trade_levels(monkeypatch):
+    monkeypatch.setattr(bo, "LANES", ("swing",))
+    _arm_many({"NEAR": _lv(atr=2.5, trend="strong_up", rsi14=62.0, coil=0.75, leader=80)})
+    # Even at 09:35 (before Swing starts at 10:15), Live Watch Radar still reports
+    # fast movers strictly as watch-only facts with zero Buy/SL/Target fields.
+    fired = bo.check_live(
+        {"NEAR": {"ltp": 112.5, "prev_close": 108.0, "volume": 1_200_000, "open": 108.5, "high": 113.0, "low": 108.0}},
+        now=at(9, 35),
+    )
+    assert fired == []
+    radar = bo.status(now=at(9, 35))["radar"]
+    assert radar and radar[0]["symbol"] == "NEAR" and radar[0]["watch_only"] is True
+    for forbidden in ("entry", "stop", "target", "t1", "call"):
+        assert forbidden not in radar[0]

@@ -1377,7 +1377,7 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
     rows_all = payload.get("factor_universe") or payload.get("rankings") or []
     scanned_at = payload.get("scanned_at")
 
-    # Collect live BUY alerts from Select & Swing lanes (and open Swing alerts).
+    # Collect live BUY alerts from positional Swing lane (ignore noisy intraday lanes).
     live_by_sym = {}
     for a in live_alerts or ():
         if not isinstance(a, dict) or not a.get("symbol"):
@@ -1392,19 +1392,17 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
                 lane = "select"
             else:
                 lane = "classic"
-        if lane not in ("select", "swing"):
+        if lane != "swing":
             continue
         sym = str(a["symbol"]).strip().upper()
-        cur = live_by_sym.get(sym)
-        if cur is None or (lane == "swing" and cur["lane"] != "swing"):
-            live_by_sym[sym] = {
-                "lane": lane,
-                "label": "📈 Live Swing" if lane == "swing" else "★ Live Select",
-                "setup": str(a.get("setup") or "Breakout"),
-                "time": str(a.get("time") or ""),
-                "price": a.get("live_price") or a.get("entry"),
-                "pnl_pct": a.get("live_pnl_pct"),
-            }
+        live_by_sym[sym] = {
+            "lane": lane,
+            "label": "📈 Live Swing",
+            "setup": str(a.get("setup") or "Breakout"),
+            "time": str(a.get("time") or ""),
+            "price": a.get("live_price") or a.get("entry"),
+            "pnl_pct": a.get("live_pnl_pct"),
+        }
 
     cache_key = (scanned_at, tuple(sorted((k, v["lane"]) for k, v in live_by_sym.items())), int(limit))
     now = time.time()
@@ -1413,54 +1411,13 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
 
     by_sym = {}
     lists_populated = 0
-    deals_idx_pre = _deals_index()
-    tape_snaps = (tape_ideas.available_snaps(payload)
-                  if (tape_ideas is not None and isinstance(payload, dict) and payload.get("tape_ideas"))
-                  else {})
-    fund_idx_pre = _fundamental_index(payload) if tape_snaps else {}
-    use_tape = bool(tape_snaps)
-    if use_tape:
-        day = _price_day(payload)
-        if day:
-            tape_snaps = {sym: r for sym, r in tape_snaps.items() if r.get("asof") == day}
-        regime, _ = _soft("regime", market_regime, None)
-        (news, _), _ = _soft("news", lambda: _news_index(72), ({}, []))
-        tape_snaps, deliveries, adverse, _ = _tape_context(
-            tape_snaps, day, regime, news, _upcoming_results_index(), live_alerts)
-        tape_deals = _dated_deals(deals_idx_pre, tape_snaps)
     for pid, keys in _DESK_PILLARS:
         for key in keys:
             if key not in leaders.LISTS:
                 continue
             spec = leaders.LISTS[key]
             hours = max(72, spec["hold_days"] * 24)
-            if pid == "technicals" and use_tape and tape_ideas is not None and key in tape_ideas.TAPE_LISTS:
-                t_rows = tape_ideas.rank_list(
-                    key, tape_snaps, limit=5, sector_cap=2,
-                    deals_idx=tape_deals, delivery_idx=deliveries, exclude_adverse=adverse,
-                    live_alerts=live_alerts if key in ("breakout", "flow") else None,
-                    fundamental_idx=fund_idx_pre,
-                )
-                if t_rows:
-                    lists_populated += 1
-                for tr in t_rows:
-                    sym = str(tr.get("symbol") or "").strip().upper()
-                    if not sym:
-                        continue
-                    f_row = fund_idx_pre.get(sym) or tr
-                    rec = by_sym.setdefault(sym, {
-                        "symbol": sym, "name": tr.get("name") or sym, "sector": tr.get("sector"),
-                        "price": tr.get("price"), "row": f_row, "filing": _filing_for(sym, hours, None),
-                        "lists": [], "pillars": set(),
-                    })
-                    rec["lists"].append({
-                        "key": key, "label": _DESK_SHORT.get(key, spec["label"]),
-                        "pillar": pid, "rank": int(tr.get("pick_rank") or 1),
-                        "score": round(float(tr.get("conviction") or 0), 1),
-                    })
-                    rec["pillars"].add(pid)
-                continue
-            picked = _choose_picks(rows_all, key, 5 if pid == "fundamentals" else 15, hours)[0]
+            picked = _choose_picks(rows_all, key, 5, hours)[0]
             if picked:
                 lists_populated += 1
             for r, entry, filing, _adverse in picked:
@@ -2568,7 +2525,7 @@ def select(payload: dict, horizon: str = "short", limit: int = 15,
     # lists, so a deploy never blanks the page while the next scan runs.
     key = leaders.resolve(horizon) if leaders is not None else None
     if (key and tape_ideas is not None and key in tape_ideas.TAPE_LISTS
-            and (tape is True or (tape is None and isinstance(payload, dict) and payload.get("tape_ideas")))):
+            and tape is True):
         return select_tape_picks(payload, key, limit=min(int(limit or 5), 5), live_alerts=live_alerts)
     if key and has_picks(payload):
         return select_picks(payload, key, limit=limit)

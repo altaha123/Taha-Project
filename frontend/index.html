@@ -1779,8 +1779,8 @@ document.addEventListener('error', function (e) {
     <section class="la-hero la-rise">
       <div>
         <span class="la-status"><span class="la-dot" id="ldot"></span><span id="lstat">Connecting</span></span>
-        <h2>Live alerts</h2>
-        <p class="la-lede">Intraday calls and consolidation breakouts, the moment they happen.</p>
+        <h2>Multi-week Swing &amp; Live Radar</h2>
+        <p class="la-lede">1–3 multi-week positional breakouts a day, plus a watch-only live tape radar. Noisy intraday tips are switched off.</p>
         <p class="la-pace" id="lpace" hidden></p>
         <div id="tgjoin"></div>
       </div>
@@ -1812,8 +1812,8 @@ document.addEventListener('error', function (e) {
     <div class="la-bar la-rise d1" id="lbar">
       <div class="la-fgroup" role="group" aria-label="Lane">
         <button type="button" class="la-fpill" data-f="all" aria-pressed="true">All</button>
-        <button type="button" class="la-fpill" data-f="select" aria-pressed="false"><span><span class="la-st" aria-hidden="true">★</span> Select</span></button>
         <button type="button" class="la-fpill" data-f="swing" aria-pressed="false">📈 Swing</button>
+        <button type="button" class="la-fpill" data-f="select" aria-pressed="false"><span><span class="la-st" aria-hidden="true">★</span> Select</span></button>
         <button type="button" class="la-fpill" data-f="classic" aria-pressed="false">Classic</button>
       </div>
       <div class="la-fgroup" role="group" aria-label="Narrow the calls">
@@ -1828,7 +1828,21 @@ document.addEventListener('error', function (e) {
         <span>Chime</span>
       </button>
     </div>
-    <p class="la-lanes la-rise d1" id="llanes">Classic is every call, as it has always been. <span class="la-st" aria-hidden="true">★</span> Select is the strongest intraday few. 📈 Swing spots positional breakouts to hold 5–15 days.</p>
+    <p class="la-lanes la-rise d1" id="llanes">📈 Swing spots up to 3 multi-week positional breakouts a day (10:15 am to 3:10 pm) with daily-close exits. Classic and <span class="la-st" aria-hidden="true">★</span> Select intraday tips are switched off by default to avoid daily whipsaws.</p>
+    <div class="la-sizer la-rise d1" id="lsizer" role="region" aria-label="Safe amount to invest helper">
+      <div class="la-sizer-row">
+        <label for="lbudget"><b>Safe Amount Helper</b> · Your total budget</label>
+        <div class="la-sizer-ctl">
+          <span aria-hidden="true">₹</span>
+          <input id="lbudget" type="number" min="5000" max="100000000" step="5000" value="100000" inputmode="numeric" aria-label="Total investing budget in rupees">
+          <button type="button" class="la-sizer-b" data-lbudget="50000">₹50k</button>
+          <button type="button" class="la-sizer-b" data-lbudget="100000">₹1L</button>
+          <button type="button" class="la-sizer-b" data-lbudget="200000">₹2L</button>
+          <button type="button" class="la-sizer-b" data-lbudget="500000">₹5L</button>
+        </div>
+      </div>
+      <p class="la-sizer-sub">Risks at most ~1% of your budget per Swing call (and caps any single stock at 10%).</p>
+    </div>
     <!-- A new call, said once for a screen reader. -->
     <p class="la-sr" id="llive" aria-live="polite"></p>
 
@@ -1851,11 +1865,10 @@ document.addEventListener('error', function (e) {
       </section>
     </div>
 
-    <!-- Stocks sitting on a level this minute, and the one thing each is
-         waiting for. Shown while the market is open, even when empty. -->
+    <!-- Watch-only live intraday movers + stocks testing a Swing level right now. -->
     <section class="la-panel la-wide la-rise d3" id="lradarwrap" hidden>
       <div class="la-head">
-        <h3>Testing a level right now<small>At a level this minute, and what each is waiting for</small></h3>
+        <h3>Live Watch Radar<small>Fast intraday movers &amp; stocks testing a level — watch only, not Buy/Sell tips</small></h3>
         <span class="la-badge" id="lrcount">0</span>
       </div>
       <div class="la-tape" id="ltape"></div>
@@ -2937,6 +2950,16 @@ function alertCard(it, open){
   const t1hit = !!a.t1_hit;
   const when = `<span class="la-when"><time${a.date && a.time ? ` datetime="${esc(a.date)}T${esc(a.time)}+05:30"` : ""}>${esc(L.clock12(a.time) || a.time || "")}</time>${
     open && at !== null ? `<span class="la-ago" data-at="${at}">${L.ago(at) ? "Triggered " + L.ago(at) : ""}</span>` : ""}</span>`;
+  const safeLine = (() => {
+    if(!swg || !L.safeSize) return "";
+    const budget = L.loadBudget ? L.loadBudget(laStore) : 100000;
+    const sz = L.safeSize(budget, a.entry, a.risk_pct);
+    if(!sz) return "";
+    const inr = n => "₹" + Math.round(Number(n) || 0).toLocaleString("en-IN");
+    return sz.skip
+      ? `<p class="la-safe is-skip"><b>Safe amount (${inr(sz.budget)} budget):</b> 1 share (${boMoney(sz.price)}) is above your safe limit (${inr(sz.maxAmount)}) — skip or raise budget.</p>`
+      : `<p class="la-safe"><b>Safe amount (${inr(sz.budget)} budget):</b> Buy up to <b>${sz.qty} ${sz.qty === 1 ? "share" : "shares"} (${inr(sz.amount)})</b> · max loss ~<b>${inr(sz.maxLoss)}</b> (${sz.lossPct}% of budget) at daily-close stop.</p>`;
+  })();
   return `<article class="la-call ${sell ? "dn" : "up"}${sel || swg || pair ? " star" : ""}${L.isStopped(a) ? " is-stop" : ""}${fresh ? " is-new" : ""}"${pair ? ` data-pk="${esc(L.keyOf(pair))}"` : ""}>
     <header>
       <span class="la-side ${sell ? "sell" : "buy"}">${sell ? "SELL" : "BUY"}</span>
@@ -2946,11 +2969,11 @@ function alertCard(it, open){
     <div class="la-pills">${pills.join("")}</div>
     <div class="la-levels">
       <div><span>${sell ? "Sell at" : "Buy at"}</span><b>${boMoney(a.entry)}</b></div>
-      <div class="stop"><span>Stop loss</span><b>${boMoney(a.stop)}</b></div>
+      <div class="stop"><span>${swg ? "Daily-close exit" : "Stop loss"}</span><b>${boMoney(a.stop)}</b></div>
       <div class="t1${t1hit ? " hit" : ""}"${t1hit ? ' title="Reached: half booked, stop moved to cost"' : ""}><span>Half-book</span><b>${boMoney(a.t1)}</b></div>
       <div class="tgt"><span>Target</span><b>${boMoney(a.target)}</b></div>
     </div>
-    ${state}${rail}
+    ${safeLine}${state}${rail}
     <p class="la-why">${esc(a.why || a.headline || "")}</p>${shadow}
   </article>`;
 }
@@ -2976,31 +2999,45 @@ function renderWatch(b){
    as an answer rather than as a page that did not load. */
 function renderRadar(b, d){
   const L = laLogic(), wrap = $("lradarwrap");
+  const movers = Array.isArray(b && b.radar) ? b.radar : [];
   const rows = L.radarSort((b && b.waiting) || []);
-  wrap.hidden = !rows.length && !(d && d.market_open);
+  const total = movers.length + rows.length;
+  wrap.hidden = !total && !(d && d.market_open);
   if(wrap.hidden) return;
-  $("lrcount").textContent = rows.length;
-  $("lrcount").className = "la-badge" + (rows.length ? " has" : "");
+  $("lrcount").textContent = total;
+  $("lrcount").className = "la-badge" + (total ? " has" : "");
   const tape = L.sectorTape(b && b.sectors_live, 3);
   const chip = x => `<span class="la-tchip" title="${esc(x.sector)}: the typical move of its stocks today">${esc(x.short || L.sectorShort(x.sector))} <b class="${x.pct > 0 ? "chg-up" : "chg-down"}">${esc(L.pct(Math.abs(x.pct)).replace("+", ""))}</b></span>`;
   laSet($("ltape"), tape.up.length || tape.down.length
     ? `<span class="la-tape-h">Sectors now</span>${tape.up.map(chip).join("")}${tape.down.map(chip).join("")}` : "");
+  const moverTile = w => {
+    const dn = w.dir === "DOWN";
+    return {k: `radar|${w.symbol}|${dn ? "DOWN" : "UP"}`, html: `<a class="la-rt ${dn ? "dn" : "up"}" href="stock.html?ticker=${encodeURIComponent(w.symbol)}" title="${esc(w.note || "Watch-only live mover")}">
+      <div class="top"><b>${esc(w.symbol)}</b><i role="img" aria-label="${dn ? "moving down" : "moving up"}">${dn ? "▼" : "▲"}</i><span class="la-chip quiet">Watch only</span></div>
+      <div class="lvl"><span>${esc(w.setup || "Live mover")}${w.level ? " " + boMoney(w.level) : ""}</span><b>${boMoney(w.price)}</b></div>
+      <p class="why">${esc(w.note || (L.pct(w.change_pct) + " today"))}</p>
+      <div class="since"><span>${w.sector ? esc(L.sectorShort(w.sector)) : "NSE live"}</span><span>${w.rvol ? esc(Number(w.rvol).toFixed(1) + "× vol") : ""}</span></div>
+    </a>`};
+  };
   const tile = w => {
-    const dn = w.dir === "DOWN", sel = w.lane === "select", why = L.reason(w.code, w.dir);
+    const dn = w.dir === "DOWN", sel = w.lane === "select", swg = w.lane === "swing", why = L.reason(w.code, w.dir);
     const past = L.pastLevel(w), prog = L.progress(w);
     const meter = (w.code === "volume" || w.code === "score") && prog
       ? `<div class="bar"><u data-w="${Math.round(Math.min(prog, 1) * 100)}"></u></div>` : "";
     const tip = [w.why, w.classic_why ? "Classic: " + w.classic_why : ""].filter(Boolean).join(" · ");
-    return {k: `${w.symbol}|${dn ? "DOWN" : "UP"}`, html: `<a class="la-rt ${dn ? "dn" : "up"}${sel ? " star" : ""}" href="stock.html?ticker=${encodeURIComponent(w.symbol)}"${tip ? ` title="${esc(tip)}"` : ""}>
-      <div class="top">${sel ? LA_STAR : ""}<b>${esc(w.symbol)}</b><i role="img" aria-label="${dn ? "breaking down" : "breaking up"}">${dn ? "▼" : "▲"}</i><span class="la-chip ${why.tone}">${esc(why.label)}</span></div>
+    return {k: `${w.symbol}|${dn ? "DOWN" : "UP"}`, html: `<a class="la-rt ${dn ? "dn" : "up"}${sel || swg ? " star" : ""}" href="stock.html?ticker=${encodeURIComponent(w.symbol)}"${tip ? ` title="${esc(tip)}"` : ""}>
+      <div class="top">${sel || swg ? LA_STAR : ""}<b>${esc(w.symbol)}</b><i role="img" aria-label="${dn ? "breaking down" : "breaking up"}">${dn ? "▼" : "▲"}</i><span class="la-chip ${why.tone}">${esc(why.label)}</span></div>
       <div class="lvl"><span>${esc(w.setup || "Level")} ${boMoney(w.level)}</span><b>${boMoney(w.price)}</b></div>
       ${meter}<p class="why">${esc(w.why || "")}</p>
-      <div class="since"><span>${w.since ? "Since " + esc(L.clock12(w.since)) + " · " : ""}${sel ? "Select" : "Classic"}</span>${past !== null ? `<span>${esc(L.pct(past, 2))} through it</span>` : ""}</div>
+      <div class="since"><span>${w.since ? "Since " + esc(L.clock12(w.since)) + " · " : ""}${swg ? "Swing" : sel ? "Select" : "Classic"}</span>${past !== null ? `<span>${esc(L.pct(past, 2))} through it</span>` : ""}</div>
     </a>`};
   };
-  const list = rows.slice(0, 12).map(tile);
-  if(rows.length > 12) list.push({k: "more", html: `<p class="la-rd-more">and ${rows.length - 12} more at a level</p>`});
-  if(!rows.length) list.push({k: "empty", html: `<div class="la-empty live"><span class="la-radar"></span><div>Nothing testing a level this minute<small>Checked every 20 seconds while the market is open</small></div></div>`});
+  const seen = new Set();
+  const list = [];
+  movers.slice(0, 8).forEach(w => { seen.add(w.symbol); list.push(moverTile(w)); });
+  rows.forEach(w => { if(!seen.has(w.symbol) && list.length < 12) list.push(tile(w)); });
+  if(total > list.length) list.push({k: "more", html: `<p class="la-rd-more">and ${total - list.length} more active on the radar</p>`});
+  if(!list.length) list.push({k: "empty", html: `<div class="la-empty live"><span class="la-radar"></span><div>Nothing active on the radar this minute<small>Checked every 20 seconds while the market is open · watch only, no intraday Buy/Sell calls</small></div></div>`});
   if(laKeyed($("lradar"), list)) laFill($("lradar"));
 }
 
@@ -3047,6 +3084,10 @@ function renderLanes(b){
   const c = ln.classic || {}, s = ln.select || {}, swg = ln.swing || {};
   const cw = L.span12(c.window), sw = L.span12(s.window), cap = L.num(s.cap_day);
   const swWin = L.span12(swg.window), swCap = L.num(swg.cap_day), swHold = L.num(swg.hold_days) || 15;
+  if(c.enabled === false && s.enabled === false && swg.enabled !== false){
+    laSet($("llanes"), `📈 Swing spots up to ${swCap || 3} multi-week positional breakouts a day${swWin ? " (" + esc(swWin) + ")" : ""} to hold 5–${swHold} days with daily-close exits. Classic and ${LA_STAR} Select intraday tips are switched off to prevent noisy whipsaws.`);
+    return;
+  }
   laSet($("llanes"), (c.enabled === false ? "Classic is switched off today. " : `Classic is every call${cw ? ", " + esc(cw) : ""}, as it has always been. `)
     + (s.enabled === false ? `${LA_STAR} Select is switched off today. `
        : `${LA_STAR} Select is the strongest intraday few: up to ${cap || 6} a day${sw ? ", " + esc(sw) : ""}, aligned with the daily trend &amp; Nifty. `)
@@ -3310,6 +3351,29 @@ async function laTick(){
 }
 document.addEventListener("visibilitychange", () => { if(laOn && !document.hidden) laTick(); });
 
+function laSyncBudget(){
+  const L = laLogic(), inp = $("lbudget");
+  if(!inp) return;
+  const cur = (L && L.loadBudget) ? L.loadBudget(laStore) : 100000;
+  inp.value = cur;
+  document.querySelectorAll("#lsizer [data-lbudget]").forEach(b => {
+    b.classList.toggle("on", Number(b.dataset.lbudget) === cur);
+  });
+}
+laSyncBudget();
+$("lbudget").addEventListener("change", e => {
+  const L = laLogic();
+  if(L && L.saveBudget) L.saveBudget(laStore, e.target.value);
+  laSyncBudget();
+  laRenderCalls();
+});
+$("lsizer").addEventListener("click", e => {
+  const btn = e.target.closest("[data-lbudget]"), L = laLogic();
+  if(!btn) return;
+  if(L && L.saveBudget) L.saveBudget(laStore, btn.dataset.lbudget);
+  laSyncBudget();
+  laRenderCalls();
+});
 $("lbar").addEventListener("click", e => {
   const btn = e.target.closest("button[data-f]"), L = laLogic();
   if(!btn || !L) return;

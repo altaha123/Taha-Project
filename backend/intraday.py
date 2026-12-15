@@ -209,8 +209,8 @@ _UPDATE_EVENTS = {"off": (), "target": ("target",), "t1": ("t1", "target"),
                   "all": ("t1", "target", "stop")}
 
 
-def _lanes(text, default="classic,select,swing"):
-    """'classic,select,swing' -> ('classic', 'select', 'swing'). 'none' is no lane at all."""
+def _lanes(text, default="swing"):
+    """'swing' -> ('swing',). 'classic,select,swing' -> all three. 'none' is no lane at all."""
     raw = str(text if text is not None else "").strip().lower() or default
     want = raw.replace(" ", "").split(",")
     return tuple(n for n in ("classic", "select", "swing") if n in want)
@@ -1325,17 +1325,21 @@ def _new_calls(snap, syms, regime_pct, index_vwap_pct=None):
             _backfill_opening(syms[:120], today_str)
 
     fired = []
-    for s in syms:
-        q = snap.get(s)
-        if not q:
-            continue
-        try:
-            fired.extend(detect(s, q, _state["profiles"].get(s),
-                                _state["levels"].get(s),
-                                (_state.get("opening") or {}).get(s),
-                                regime_pct))
-        except Exception:
-            continue
+    # Legacy intraday volume/ORB/level alerts are silenced whenever Classic is off
+    # so only the configured positional/active lanes can emit actionable calls.
+    run_legacy = (breakouts is None) or ("classic" in getattr(breakouts, "LANES", ("classic",)))
+    if run_legacy:
+        for s in syms:
+            q = snap.get(s)
+            if not q:
+                continue
+            try:
+                fired.extend(detect(s, q, _state["profiles"].get(s),
+                                    _state["levels"].get(s),
+                                    (_state.get("opening") or {}).get(s),
+                                    regime_pct))
+            except Exception:
+                continue
 
     # Visibility: what came closest today, so silence is explainable.
     try:

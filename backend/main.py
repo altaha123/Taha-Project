@@ -1432,14 +1432,15 @@ def transformation_ideas():
 def ideas(horizon: str = "short", limit: int = 5,
           min_tier: str = "moderate", include_thin: bool = False,
           min_conviction: Optional[float] = None,
-          mode: str = "tape"):
+          mode: str = "tested"):
     """
-    Ideas — Two-Engine selection:
-      · Fundamentals (month, results, long): top 2–5 quality & earnings picks
+    Ideas — 10-year NSE-tested selection (leaders.py):
+      · Fundamentals (month, results, long): liquid quality & earnings leaders
       · Technicals & Charts (breakout, technical, quick, flow, emerging):
-        pure-tape 5–12% momentum & swing engine (Engine A) with zero fundamental
-        blocks, strict 2–5 pick cap, tight swing exits, and live intraday UP
-        breakout tie-in during market hours. Pass mode=classic for legacy lists.
+        proven multi-week / 3-month positional setups with ₹10 Cr+ liquidity,
+        wide end-of-day exit lines (10%–15%), and no fixed profit caps so
+        winners can run. Pass mode=tape only to inspect the experimental
+        short-term tape feed.
     """
     p = _state["payload"]
     if not p:
@@ -1447,14 +1448,15 @@ def ideas(horizon: str = "short", limit: int = 5,
                            "message": "No scan yet. Generate the ranking first.",
                            "market_context": _safe_context(horizon)})
     try:
+        use_tape = str(mode or "").strip().lower() == "tape"
         live = []
-        try:
-            st = intraday.status() if intraday is not None else None
-            if isinstance(st, dict) and st.get("market_open"):
-                live = list(st.get("alerts_today") or []) + list(st.get("open_swing") or [])
-        except Exception:
-            live = []
-        use_tape = str(mode or "tape").strip().lower() != "classic"
+        if use_tape:
+            try:
+                st = intraday.status() if intraday is not None else None
+                if isinstance(st, dict) and st.get("market_open"):
+                    live = list(st.get("open_swing") or [])
+            except Exception:
+                live = []
         result = ideas_engine.select(p, horizon=horizon,
                                      limit=max(1, min(limit, 25)),
                                      min_tier=min_tier,
@@ -1680,8 +1682,7 @@ def _attach_calls(horizon, rows, p):
 
 
 def _forward_recipe(key):
-    from setup_signals import RECIPE
-    return RECIPE if key in idea_outcomes.TAPE else _running_recipe()
+    return _running_recipe()
 
 
 def _log_scan_calls(p):
@@ -1717,7 +1718,7 @@ def _log_scan_calls(p):
                 try:
                     if recorded(h):
                         continue
-                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=5, tape=True), "rows")
+                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=5, tape=False), "rows")
                     if forward:
                         if sel.get("recipe") == _forward_recipe(h):
                             idea_outcomes.publish(h, sel["recipe"], to_native(sel.get("rows") or []), p)
@@ -1791,11 +1792,11 @@ def ideas_context(horizon: str = "short"):
 
 
 def _collect_tape_ideas_map(p, live_alerts=None):
-    """Gather the top 3–5 pure-tape setups across all five fast lists."""
+    """Gather the top 3–5 tested positional setups across the five Charts lists."""
     out = {}
-    for k in ("breakout", "technical", "flow", "quick", "emerging"):
+    for k in ("flow", "breakout", "quick", "technical", "emerging"):
         try:
-            sel = ideas_engine.select(p, horizon=k, limit=5, tape=True, live_alerts=live_alerts)
+            sel = ideas_engine.select(p, horizon=k, limit=5, tape=False, live_alerts=live_alerts)
             out[k] = sel.get("rows") or []
         except Exception:
             out[k] = []
@@ -1803,14 +1804,14 @@ def _collect_tape_ideas_map(p, live_alerts=None):
 
 
 def _notify_ideas_digest(p, force: bool = False, dry_run: bool = False):
-    """Build and deliver the Top Tape Setups WhatsApp/Telegram alert."""
+    """Build and deliver the daily tested Ideas WhatsApp/Telegram digest."""
     if not p or p.get("partial"):
         return {"sent": False, "reason": "no_complete_scan"}
     live = []
     try:
         st = intraday.status() if intraday is not None else None
         if isinstance(st, dict) and st.get("market_open"):
-            live = list(st.get("alerts_today") or []) + list(st.get("open_swing") or [])
+            live = list(st.get("open_swing") or [])
     except Exception:
         live = []
     lists_map = _collect_tape_ideas_map(p, live_alerts=live)

@@ -71,12 +71,12 @@
   var PILLARS = [
     { id: 'fundamentals', name: 'Fundamentals', short: 'Fundamentals', lists: ['month', 'results', 'long', 'transformation'], unit: 'active picks' },
     { id: 'technicals', name: 'Technicals & Charts', short: 'Charts', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
-    { id: 'intraday', name: 'Intraday Alerts', short: 'Alerts', lists: [], unit: '' }
+    { id: 'intraday', name: 'Swing & Radar', short: 'Alerts', lists: [], unit: '' }
   ];
   var IDS = PILLARS.map(function (p) { return p.id; });
   /* The removed Stock picks page's addresses: #ideas, #ideas/<list>, #research/ideas[/<list>]. */
   var OLD_PICKS = /^#(?:research\/ideas(?:\/|$)|ideas(?:$|\/(?!fundamentals|technicals|intraday)))/;
-  var LANES = ['select', 'swing', 'classic'];
+  var LANES = ['swing', 'select', 'classic'];
 
   /* One line each, in plain words, faithful to the server's own description
      of the list (leaders.LISTS). The hold is the one each list was tested on.
@@ -84,14 +84,14 @@
      has a list called Technicals inside it; its key is unchanged. */
   var STRATS = {
     transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'A company reports expansion, production or an incentive approval, then breaks out on high volume within 20 sessions.' },
-    month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
+    month:     { label: 'Swing / This Month', hold: '~ 1 month', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
-    breakout:  { label: 'Breakouts', hold: '1–2 weeks', line: 'Tight coils, VCPs and clean +2%–6% resistance breaks in rising trends.' },
-    technical: { label: 'Trend Pullbacks', hold: '1–2 weeks', line: 'Strong uptrends resting on shrinking volume or turning up from EMA support.' },
-    quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Oversold uptrend stocks printing an early green reversal candle off support.' },
-    flow:      { label: 'Money Flow', hold: '1–2 weeks', line: 'Quiet range accumulation, high-delivery surges and multi-day participation.' },
-    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings, IPO/long bases and first pullbacks after a breakout.' }
+    breakout:  { label: 'Breakouts', hold: '~ 3 months', line: 'Liquid stocks breaking out of a tight base on volume in strong sectors, before they are stretched.' },
+    technical: { label: 'Trend Pullbacks', hold: '~ 3 months', line: 'Rising-trend leaders that pulled back to their 20-day average and turned back up.' },
+    quick:     { label: 'Swing Dips', hold: '~ 1 month', line: 'Strong market leaders that dipped sharply for a few days while holding their 50-day average.' },
+    flow:      { label: 'Money Flow', hold: '~ 3 months', line: 'Strongest liquid stocks in the top three sectors attracting steady money flow.' },
+    emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed 6–18 months in a rising trend, near highs and ahead of the market.' }
   };
 
   /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn
@@ -296,8 +296,9 @@
   var S = {
     host: null,
     pillar: 'fundamentals',
-    chosen: { fundamentals: 'month', technicals: 'breakout' },
-    lane: 'select',
+    chosen: { fundamentals: 'month', technicals: 'flow' },
+    lane: 'swing',
+    budget: 100000,
     expanded: {},       // key → the whole list is open, not just the top five
     lists: {},          // key → /ideas answer, or false once it failed
     asked: {},          // key → a request is out
@@ -365,7 +366,7 @@
   }
   function addressFor() {
     var a = '#ideas/' + S.pillar;
-    if (S.pillar === 'intraday') return a + (S.lane && S.lane !== 'select' ? '/' + S.lane : '');
+    if (S.pillar === 'intraday') return a + (S.lane && S.lane !== 'swing' ? '/' + S.lane : '');
     var first = pillar(S.pillar).lists[0];
     return a + (S.chosen[S.pillar] !== first ? '/' + S.chosen[S.pillar] : '');
   }
@@ -818,6 +819,84 @@
     return '<span class="idk-fresh' + cls + '"' + (tip ? ' title="' + esc(tip) + '"' : '') + '>' + esc(parts.join(' · ')) + '</span>';
   }
 
+  /* ── Safe Amount to Invest helper ─────────────────────────────────────── */
+
+  var BUDGET_KEY = 'altaha_safe_budget';
+  var BUDGET_PRESETS = [50000, 100000, 200000, 500000];
+
+  function readBudget() {
+    var L = logic();
+    try {
+      if (L && L.loadBudget) return L.loadBudget(window.localStorage);
+      var raw = Number(String(localStorage.getItem(BUDGET_KEY) || '').replace(/[,₹\s]/g, ''));
+      if (isFinite(raw) && raw >= 5000) return Math.round(Math.min(raw, 100000000));
+    } catch (e) {}
+    return 100000;
+  }
+
+  function writeBudget(val) {
+    var L = logic();
+    try {
+      if (L && L.saveBudget) { S.budget = L.saveBudget(window.localStorage, val); return S.budget; }
+    } catch (e) {}
+    var n = Number(String(val == null ? '' : val).replace(/[,₹\s]/g, ''));
+    S.budget = isFinite(n) && n >= 5000 ? Math.round(Math.min(n, 100000000)) : 100000;
+    try { localStorage.setItem(BUDGET_KEY, String(S.budget)); } catch (e) {}
+    return S.budget;
+  }
+
+  function calcSafe(price, riskPct) {
+    var L = logic();
+    if (L && L.safeSize) return L.safeSize(S.budget, price, riskPct);
+    var p = Number(price), r = Number(riskPct), b = S.budget || 100000;
+    if (!isFinite(p) || p <= 0 || !isFinite(r) || r <= 0) return null;
+    var rf = r / 100;
+    var maxAmt = Math.min((b * 0.01) / rf, b * 0.10);
+    var qty = Math.floor(maxAmt / p);
+    var amt = Math.round(qty * p);
+    var maxLoss = Math.round(amt * rf);
+    return {
+      budget: b, price: p, riskPct: r, qty: qty, amount: amt,
+      maxAmount: Math.round(maxAmt), maxLoss: maxLoss,
+      lossPct: Math.round((maxLoss / b) * 1000) / 10, skip: qty < 1
+    };
+  }
+
+  function inr(n) {
+    return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
+  }
+
+  function safeBarHTML() {
+    var cur = S.budget || 100000;
+    return '<div class="idk-sizer" role="region" aria-label="Safe amount to invest helper">' +
+      '<div class="idk-sizer-top">' +
+        '<label class="idk-sizer-lbl" for="idk-budget"><b>Safe Amount Helper</b> · Your total budget</label>' +
+        '<div class="idk-sizer-ctl">' +
+          '<span class="idk-sizer-rs" aria-hidden="true">₹</span>' +
+          '<input id="idk-budget" class="idk-sizer-in" type="number" min="5000" max="100000000" step="5000" value="' + cur + '" inputmode="numeric" aria-label="Total investing budget in rupees">' +
+          '<div class="idk-sizer-pre">' + BUDGET_PRESETS.map(function (v) {
+            var lbl = v >= 100000 ? '₹' + (v / 100000) + 'L' : '₹' + (v / 1000) + 'k';
+            return '<button type="button" class="idk-sizer-b' + (cur === v ? ' on' : '') + '" data-budget="' + v + '">' + lbl + '</button>';
+          }).join('') + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<p class="idk-sizer-sub">Keeps your max loss around <b>1% of budget (' + inr(cur * 0.01) + ')</b> per stock and caps any single stock at 10%, so 2–3 bad picks can never hurt you badly.</p>' +
+    '</div>';
+  }
+
+  function safeBoxHTML(price, riskPct, exitLabel) {
+    var sz = calcSafe(price, riskPct);
+    if (!sz) return '';
+    if (sz.skip) {
+      return '<div class="idk-safe-box is-skip"><b>Safe amount (' + inr(sz.budget) + ' budget):</b> ' +
+        '1 share (' + px(sz.price) + ') is larger than your safe limit (' + inr(sz.maxAmount) + ') — skip this stock or raise your budget.</div>';
+    }
+    return '<div class="idk-safe-box">' +
+      '<b>Safe amount for your ' + inr(sz.budget) + ' budget:</b> Buy up to <b>' + sz.qty + ' ' + (sz.qty === 1 ? 'share' : 'shares') + ' (' + inr(sz.amount) + ')</b>. ' +
+      'If it hits the ' + esc(exitLabel || 'end-of-day exit line') + ' (−' + Number(sz.riskPct).toFixed(1) + '%), your loss stays near <b>' + inr(sz.maxLoss) + ' (' + sz.lossPct + '% of budget)</b>. Spread across 8–12 stocks like this.' +
+    '</div>';
+  }
+
   /* Visual Exit → Called → Current → Target rail inside the Quick-Peek drawer. */
   function pickRailHTML(r, price) {
     var p = r && r.plan;
@@ -953,7 +1032,12 @@
     var paTicket = (!r.timing && !tracked && r.price_action && window.AltahaTiming)
       ? window.AltahaTiming.ticket(r.price_action, { heading: 'Price Action · Entry, Stop-Loss & Target Timing' })
       : '';
+    var p = r.plan || {};
+    var riskPct = finite(p.risk_pct) ? Number(p.risk_pct) : null;
+    var safeBox = (p.style === 'hold' && finite(price) && riskPct)
+      ? safeBoxHTML(price, riskPct, 'end-of-day exit line') : '';
     return '<div class="idk-peek">' +
+      safeBox +
       (tracked ? '<p class="idk-note">' + esc(r.call.entry_date
         ? 'Model entry ' + px(r.call.entry) + ' on ' + r.call.entry_date + '. '
         : 'Indicative levels until the next NSE open is confirmed. ') +
@@ -1040,8 +1124,15 @@
           scoreRingHTML(score) +
           '<span class="idk-row-plan">' +
             (state && !held ? '<span class="idk-note">'+(state === 'invalidated' ? 'Invalidation '+px(r.timing.invalidation) : 'Level '+px(r.timing.trigger))+'</span>' : '') +
-            (held && finite(plan.aim) ? '<span class="idk-badge is-aim">' + (r.tape_engine ? 'Target ' : 'Reference ') + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
             (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
+            (held && finite(plan.aim) ? '<span class="idk-badge is-aim">' + (r.tape_engine ? 'Target ' : 'Reference ') + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
+            (function () {
+              var sz = (held && finite(price) && finite(plan.risk_pct)) ? calcSafe(price, plan.risk_pct) : null;
+              if (!sz) return '';
+              return sz.skip
+                ? '<span class="idk-badge is-safe" title="1 share costs more than your safe per-stock limit">1 share &gt; safe limit</span>'
+                : '<span class="idk-badge is-safe" title="Risks ~' + inr(sz.maxLoss) + ' (' + sz.lossPct + '% of your ' + inr(sz.budget) + ' budget)">Safe buy: ' + sz.qty + ' sh · ' + inr(sz.amount) + '</span>';
+            })() +
             (showPaPlan && finite(pa.target) ? '<span class="idk-badge is-aim">Target ' + px(pa.target) + '</span>' : '') +
             (showPaPlan ? '<span class="idk-badge is-exit">Stop ' + px(pa.stop) + (finite(pa.risk_pct) ? ' <i>−' + Number(pa.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
           '</span>' +
@@ -1200,7 +1291,7 @@
     if (isTape) note = 'Near trigger · within 3% of the level. Extended · over 6% above it. Only daily confirmations enter the paper record at the next open.';
     body += liveStripHTML(d);
     if (isTape && d.historical) body += replayHTML(d.historical);
-    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body + watchStripHTML(key, d) +
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + (allRows.length ? safeBarHTML() : '') + body + watchStripHTML(key, d) +
       (n ? '<footer class="idk-picks-f">' +
         (n > 5 ? '<button type="button" class="idk-seeall" data-see="' + key + '" aria-expanded="' + open + '">' +
           (open ? 'Show the top 5' : 'See all ' + n + ' picks') + ' <span class="idk-chev' + (open ? ' up' : '') + '" aria-hidden="true">' + CHEV + '</span></button>'
@@ -1311,6 +1402,7 @@
           (finite(a.score) ? ' · Score ' + Math.round(a.score) : '') + '</span>' +
       '</div>' +
       railHTML(a, st) +
+      (swg && finite(a.entry) && finite(a.risk_pct) ? safeBoxHTML(a.entry, a.risk_pct, 'daily-close stop') : '') +
       (clues.length ? '<p class="idk-call-pair">' + esc(clues.join(' · ')) + '</p>' : '') +
       (pn ? '<p class="idk-call-pair">' + (pn.lane === 'select' ? STAR + ' ' : '') + esc(pn.text) + '</p>' : '') +
       (sample ? '<p class="idk-call-pair">A call that has finished, shown as a sample.</p>' : '') +
@@ -1376,30 +1468,50 @@
   }
 
   function laneSwitch(c) {
-    var cap = S.lane === 'select' ? 'Curated intraday setups aligned with daily trend & Nifty · 9:30 am to 2:00 pm'
-      : S.lane === 'swing' ? 'Positional 5–15 day breakouts · daily-close stop · 9:45 am to 3:10 pm'
-      : 'Every live breakout and intraday call as it fires';
+    var b = S.alerts && S.alerts.b, ln = (b && b.lanes) || {};
+    var offNote = function (k) { return ln[k] && ln[k].enabled === false; };
+    var cap = S.lane === 'swing'
+      ? 'Multi-week positional breakouts (1–3/day) · liquid leaders · end-of-day exit line · 10:15 am to 3:10 pm'
+      : S.lane === 'select'
+        ? (offNote('select') ? 'Intraday Select tips are switched off by default to avoid noisy whipsaws. Use Swing or Live Watch Radar below.' : 'Curated intraday setups aligned with daily trend & Nifty · 9:30 am to 2:00 pm')
+        : (offNote('classic') ? 'Classic 15/day intraday tips are switched off by default to stop daily whipsaw losses. Use Swing or Live Watch Radar below.' : 'Every live breakout and intraday call as it fires');
     return '<div class="idk-lanes">' +
       '<div class="idk-seg" role="tablist" aria-label="Alert lane">' +
         LANES.map(function (l) {
           var on = S.lane === l, n = l === 'select' ? c.select : l === 'swing' ? c.swing : c.classic;
           var label = l === 'select' ? STAR + ' Select' : l === 'swing' ? SWING_IC + ' Swing' : 'Classic';
+          var suffix = offNote(l) ? ' · off' : ' (' + n + ')';
           return '<button type="button" role="tab" class="idk-seg-b' + (on ? ' on' : '') + '" id="idk-lane-' + l + '" data-lane="' + l + '"' +
             ' aria-selected="' + on + '" aria-controls="idk-calls" tabindex="' + (on ? '0' : '-1') + '">' +
-            label + ' <span class="idk-seg-n">(' + n + ')</span></button>';
+            label + ' <span class="idk-seg-n">' + suffix + '</span></button>';
         }).join('') +
       '</div><p class="idk-lane-cap">' + esc(cap) + '</p></div>';
   }
 
-  /* Intraday radar: stocks testing a level right now (live), or closest to a
-     level for the next session (closed). Signed-in readers only. */
+  /* Neutral Live Watch Radar (watch only — no Buy/Sell/SL/Target cards), plus
+     stocks testing a Swing breakout level right now or sitting close to a base. */
   function radarStripHTML(b, c, guest) {
     if (guest || !b) return '';
-    var L = logic();
+    var L = logic(), out = '';
+    var movers = Array.isArray(b.radar) ? b.radar : [];
+    if (movers.length) {
+      out += '<section class="idk-watch idk-radar">' +
+        '<div class="idk-watch-h"><p class="idk-kicker">Live Watch Radar · watch only</p>' +
+        '<span class="idk-note">Fast intraday movers on heavy volume — informational only, not Buy/Sell tips</span></div>' +
+        '<div class="idk-watch-grid">' + movers.slice(0, 6).map(function (w) {
+          var dn = w.dir === 'DOWN';
+          return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
+            '<span class="idk-watch-top"><b>' + esc(window.AltahaStockLabel(w).title) + '</b>' +
+              '<span class="idk-watch-away ' + (dn ? 'dn' : 'up') + '">' + (dn ? '▼ ' : '▲ ') + signed(w.change_pct, 1) + '</span></span>' +
+            '<span class="idk-watch-sub">' + px(w.price) + (finite(w.rvol) ? ' · ' + Number(w.rvol).toFixed(1) + '× vol' : '') + '</span>' +
+            (w.setup ? '<span class="idk-watch-cat">' + esc(w.setup) + (finite(w.level) ? ' · ' + px(w.level) : '') + '</span>' : '') +
+          '</a>';
+        }).join('') + '</div></section>';
+    }
     var waiting = (L && L.radarSort ? L.radarSort(b.waiting || []) : (b.waiting || []));
     if (waiting.length) {
-      return '<section class="idk-watch idk-radar">' +
-        '<div class="idk-watch-h"><p class="idk-kicker">Testing a level right now</p>' +
+      out += '<section class="idk-watch idk-radar">' +
+        '<div class="idk-watch-h"><p class="idk-kicker">Testing a Swing level right now</p>' +
         '<span class="idk-note">' + plural(waiting.length, 'stock', 'stocks') + ' knocking on a breakout level</span></div>' +
         '<div class="idk-watch-grid">' + waiting.slice(0, 6).map(function (w) {
           var dn = w.dir === 'DOWN';
@@ -1413,9 +1525,9 @@
     }
     var near = b.near || [];
     if (!c.open && near.length) {
-      return '<section class="idk-watch idk-radar">' +
-        '<div class="idk-watch-h"><p class="idk-kicker">Closest to a level · next session</p>' +
-        '<span class="idk-note">' + plural(near.length, 'stock', 'stocks') + ' sitting within 3% of a breakout</span></div>' +
+      out += '<section class="idk-watch idk-radar">' +
+        '<div class="idk-watch-h"><p class="idk-kicker">Closest to a Swing breakout · next session</p>' +
+        '<span class="idk-note">' + plural(near.length, 'stock', 'stocks') + ' sitting within 3% of a base top</span></div>' +
         '<div class="idk-watch-grid">' + near.slice(0, 6).map(function (w) {
           var dn = w.dir === 'DOWN';
           return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
@@ -1425,7 +1537,7 @@
           '</a>';
         }).join('') + '</div></section>';
     }
-    return '';
+    return out;
   }
 
   function intradayPanel() {
@@ -1440,24 +1552,28 @@
     var pool = S.lane === 'swing' ? allAlertRows(a.d) : rows;
     var c = alertCounts();
     var guest = signedOut();
-    var out = ownerLiveHTML() + '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + telegramHTML() + laneSwitch(c);
+    var out = ownerLiveHTML() + '<div class="idk-tape">' + tapeHead(c, rows) + tapeHTML(rows, guest) + '</div>' + telegramHTML() + laneSwitch(c) + (S.lane === 'swing' && !guest ? safeBarHTML() : '');
     var items = L.items(pool, S.lane);
-    var first = L.firstCall && L.firstCall(a.b && a.b.lanes) || '9:30 am';
+    var lanes = (a.b && a.b.lanes) || {};
+    var isOff = lanes[S.lane] && lanes[S.lane].enabled === false;
+    var first = L.firstCall && L.firstCall(lanes) || '10:15 am';
     var laneName = S.lane === 'select' ? '★ Select' : S.lane === 'swing' ? 'Swing' : 'Classic';
     out += '<div class="idk-calls" id="idk-calls" role="tabpanel" aria-labelledby="idk-lane-' + S.lane + '">';
     if (guest) {
       out += guestHTML(pool, c);
     } else if (!items.length) {
-      out += '<p class="idk-quiet idk-calls-empty">' + (c.open
-        ? 'No ' + laneName + ' call yet today. Calls fire from ' + esc(first) + ' as levels break on heavy volume.'
-        : 'No ' + laneName + ' call today. The next session opens at 9:15 am; calls fire from ' + esc(first) + '.') + '</p>';
+      out += '<p class="idk-quiet idk-calls-empty">' + (isOff
+        ? laneName + ' intraday Buy/Sell tips are switched off to prevent noisy intraday losses. Switch to Swing for multi-week breakouts or watch the Live Radar below.'
+        : (c.open
+          ? 'No ' + laneName + ' breakout yet today. High-conviction Swing breakouts fire from ' + esc(first) + ' once a clean leader holds above its base.'
+          : 'No ' + laneName + ' breakout today. The next session opens at 9:15 am; Swing alerts watch from ' + esc(first) + '.')) + '</p>';
     } else {
       out += '<div class="idk-call-grid">' + items.map(function (it, idx) { return callHTML(it, false, idx); }).join('') + '</div>';
     }
     out += '</div>';
     out += radarStripHTML(a.b, c, guest);
     out += '<p class="idk-full"><button type="button" class="idk-seeall" data-goto="research/live">Open the full alerts desk ' + ARROW + '</button>' +
-      '<span class="idk-note">The record, the stocks testing a level right now, and Telegram alerts.</span></p>';
+      '<span class="idk-note">Multi-week Swing calls, Live Watch Radar, and Telegram alerts.</span></p>';
     return out;
   }
 
@@ -1487,7 +1603,7 @@
   function signinHref() {
     var file = (location.pathname.split('/').pop() || 'index.html');
     if (!/^[a-z][a-z0-9-]*\.html$/.test(file)) file = 'index.html';
-    return 'signin.html?next=' + encodeURIComponent(file + '#ideas/intraday' + (S.lane && S.lane !== 'select' ? '/' + S.lane : ''));
+    return 'signin.html?next=' + encodeURIComponent(file + '#ideas/intraday' + (S.lane && S.lane !== 'swing' ? '/' + S.lane : ''));
   }
 
   /* ── Drawing the workspace ────────────────────────────────────────────── */
@@ -1758,6 +1874,13 @@
         if (illustration.getAnimations) illustration.getAnimations({ subtree: true }).forEach(function (a) { a.currentTime = 0; a.play(); });
         return;
       }
+      var bbtn = t.closest('[data-budget]');
+      if (bbtn) {
+        writeBudget(bbtn.dataset.budget);
+        if (S.pillar === 'intraday') paintPanel(false);
+        else paintPicks();
+        return;
+      }
       var door = t.closest('.idk-door');
       if (door) { choosePillar(door.dataset.pillar, false); return; }
       var strat = t.closest('.idk-strat');
@@ -1796,6 +1919,14 @@
       if (row && window.AltahaOpenStock && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
         e.preventDefault();
         window.AltahaOpenStock(row.dataset.t, 'ideas-desk');
+      }
+    });
+
+    host.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'idk-budget') {
+        writeBudget(e.target.value);
+        if (S.pillar === 'intraday') paintPanel(false);
+        else paintPicks();
       }
     });
 
@@ -1878,6 +2009,7 @@
     if (!host) return;
     if (S.host === host && host.querySelector('.idk')) return;
     S.host = host;
+    S.budget = readBudget();
     var asked = parse(location.hash, location.search);
     apply(asked);
     S.on = host.style.display !== 'none';

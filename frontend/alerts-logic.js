@@ -807,10 +807,59 @@
       });
   }
 
+  /* ── Safe Amount to Invest helper (1% risk rule, max 10% per stock) ─── */
+
+  var SAFE_BUDGET_KEY = 'altaha_safe_budget';
+  var DEFAULT_BUDGET = 100000;
+
+  function normBudget(v) {
+    var n = num(String(v == null ? '' : v).replace(/[,₹\s]/g, ''));
+    if (n === null || n < 5000) return DEFAULT_BUDGET;
+    return Math.round(clamp(n, 5000, 100000000));
+  }
+
+  function loadBudget(store) {
+    if (!store) return DEFAULT_BUDGET;
+    try {
+      var raw = store.getItem(SAFE_BUDGET_KEY);
+      return raw ? normBudget(raw) : DEFAULT_BUDGET;
+    } catch (e) { return DEFAULT_BUDGET; }
+  }
+
+  function saveBudget(store, v) {
+    var b = normBudget(v);
+    if (store) {
+      try { store.setItem(SAFE_BUDGET_KEY, String(b)); } catch (e) {}
+    }
+    return b;
+  }
+
+  /* Given total investing budget (₹), stock price (₹), and exit distance (%),
+     returns the safe share count & rupee limit so losing on this stock costs
+     at most ~1% of total budget and no single stock exceeds 10% of budget. */
+  function safeSize(budget, price, riskPct) {
+    var b = normBudget(budget), p = num(price), r = num(riskPct);
+    if (p === null || p <= 0 || r === null || r <= 0) return null;
+    var riskFrac = r / 100;
+    var maxByRisk = (b * 0.01) / riskFrac;
+    var maxByCap = b * 0.10;
+    var maxAmount = Math.min(maxByRisk, maxByCap);
+    var qty = Math.floor(maxAmount / p);
+    var amount = Math.round(qty * p);
+    var maxLoss = Math.round(amount * riskFrac);
+    var lossPct = b > 0 ? Math.round((maxLoss / b) * 1000) / 10 : 0;
+    return {
+      budget: b, price: p, riskPct: r,
+      qty: qty, amount: amount, maxAmount: Math.round(maxAmount),
+      maxLoss: maxLoss, lossPct: lossPct, skip: qty < 1
+    };
+  }
+
   /* ── the owner's funnel ─────────────────────────────────────────────── */
 
   var GATE_LABEL = {
     volume: 'Volume not there yet', vwap: 'Wrong side of VWAP', score: 'Score below the bar',
+    climax: 'Climax volume spike above cap', coil: 'Daily price swings too wide (not tightly coiled)',
     rpos: 'Not near the day’s extreme', sector: 'Sector not moving with it', extended: 'Too far past VWAP',
     book: 'Order book leaning against it', confirm: 'Did not hold for a second pass', risk: 'Stop too wide',
     room: 'No room to the next level', ma_wall: '50-DMA or 200-DMA wall overhead',
@@ -852,6 +901,8 @@
     selectOff: selectOff, tlPos: tlPos, tlNow: tlNow, tlBands: tlBands, tlDots: tlDots, tlHours: tlHours,
     reason: reason, progress: progress, radarSort: radarSort, pastLevel: pastLevel,
     sectorShort: sectorShort, sectorTape: sectorTape,
-    record: record, lanesRecord: lanesRecord, sessionRows: sessionRows, shadowRows: shadowRows, funnel: funnel
+    record: record, lanesRecord: lanesRecord, sessionRows: sessionRows, shadowRows: shadowRows, funnel: funnel,
+    SAFE_BUDGET_KEY: SAFE_BUDGET_KEY, DEFAULT_BUDGET: DEFAULT_BUDGET,
+    normBudget: normBudget, loadBudget: loadBudget, saveBudget: saveBudget, safeSize: safeSize
   };
 });
