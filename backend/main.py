@@ -1421,6 +1421,13 @@ def _idea_names(data, *keys):
     return {**data, **{k: scanner.named_ideas(data[k]) for k in keys if isinstance(data.get(k), list)}}
 
 
+@app.get("/ideas/transformation")
+def transformation_ideas():
+    """Business Transformation with volume confirmation, separate from the ranked lists."""
+    import transformation
+    return transformation.feed()
+
+
 @app.get("/ideas")
 def ideas(horizon: str = "short", limit: int = 5,
           min_tier: str = "moderate", include_thin: bool = False,
@@ -3852,8 +3859,13 @@ def admin_bhavcopy_archive(key: str = "", limit: int = 40, recheck: bool = False
         raise HTTPException(503, "The archive is off: set %s on Render."
                             % ", ".join(cfg["missing"]))
     try:
-        return to_native(bhav_archive.run(limit=max(1, min(int(limit), 200)),
-                                          recheck=bool(recheck)))
+        result = bhav_archive.run(limit=max(1, min(int(limit), 200)), recheck=bool(recheck))
+        # The evening archive run also warms the next Fundamentals snapshot.
+        try:
+            transformation_ideas()
+        except Exception as exc:
+            print(f"[transformation] refresh unavailable ({type(exc).__name__})", flush=True)
+        return to_native(result)
     except Exception as e:
         raise HTTPException(503, f"The archive run failed: {str(e)[:200]}")
 

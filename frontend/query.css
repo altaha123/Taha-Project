@@ -179,7 +179,6 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
 .qs-notice{ margin-top:20px }
 
 @media (max-width:720px){
-  .qs-builder{ grid-template-columns:1fr 1fr }
   .qs-lab:first-child{ grid-column:1 / -1 }
   .qs-builder .qs-btn{ grid-column:1 / -1 }
   .qs-ac li span{ display:none }
@@ -305,7 +304,6 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
 @media (prefers-reduced-motion:reduce){ .qs-ai-dots i{ animation:none; opacity:.7 } }
 
 @media (max-width:720px){
-  .qs-actions .qs-aibtn{ margin-left:0 }
   .qs-ai{ padding:var(--card-pad) }
   .qs-ai-head{ flex-wrap:wrap }
   .qs-ai-tools{ margin-left:auto }
@@ -339,7 +337,7 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
   background:color-mix(in srgb, var(--tint, var(--highlight)) 14%, transparent); font-size:var(--fs-h3); line-height:var(--lh-none);
   transition:background-color .2s ease }
 
-/* Step 1 · ready-made ideas: three across, one row that scrolls on a phone.
+/* Step 1 · ready-made ideas: three across, two across on a phone.
    Three and not four: at four the titles broke over two lines in some cards
    and not others, and a row of cards came out at three different heights. */
 .qz-recipes{ display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:var(--sp-3) }
@@ -446,24 +444,75 @@ button.qz-bar-x:hover{ background:var(--wash-strong); color:var(--text-primary) 
    numbered like the cards' so the two sections read as the same kind of page. */
 .qs-adv .qs-card{ margin:0 }
 
+/* The bottom navigation stays on screen at tablet widths too. */
+@media (max-width:1040px){
+  .qz-float{ bottom:calc(84px + env(safe-area-inset-bottom)); min-height:44px; max-width:100%; padding:0 var(--sp-3) }
+}
+#qz-more-ideas{ display:none }
 @media (max-width:720px){
-  .qs-head p{ font-size:var(--fs-body) }
-  .qs-modes{ flex-wrap:nowrap; gap:0 var(--sp-5) }
-  .qs-mode{ flex:1 1 0; min-width:0 }
-  .qs-mode-ic{ display:none }
-  .qs-mode-t b{ font-size:var(--fs-body) }
+  .qs-head{ padding-top:var(--sp-4); margin-bottom:var(--sp-4) }
+  .qs-head h2{ margin:0 }
+  .qs-head p, .qs-mode-ic, .qs-mode-t span{ display:none }
+  .qs-modes{ flex-wrap:nowrap; gap:var(--sp-1); background:var(--surface); padding:var(--sp-1);
+    border:1px solid var(--border); border-radius:var(--r-card) }
+  .qs-mode{ flex:1 1 0; justify-content:center; padding:var(--sp-1); margin:0; text-align:center;
+    min-width:0; min-height:44px; border:0; border-radius:var(--r-control) }
+  .qs-mode.on{ background:var(--accent); color:var(--on-accent) }
+  .qs-mode-t b{ font-size:var(--fs-small); text-wrap:balance }
+  .qz, .qs-adv{ margin-top:var(--sp-5) }
+  .qz-step{ margin-bottom:var(--sp-5) }
+  .qz-h{ gap:var(--sp-2); margin-bottom:var(--sp-3);
+    font:600 var(--fs-h3)/var(--lh-h3) var(--font-sans); letter-spacing:normal }
+  .qz-h small{ font-size:var(--fs-small); flex-basis:100%; padding-left:36px }
+  .qz-h .qz-num{ align-self:flex-start }
   /* 16px in a field stops iOS zooming the page when it is tapped. */
   .qs-lab select, .qs-lab input, .qs-find, .qs-editor textarea{ font-size:var(--fs-input) }
-  .qz-recipes{ grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(220px, 72%); overflow-x:auto;
-    margin:0 -16px; padding:2px 16px 8px; scroll-snap-type:x proximity; scrollbar-width:none }
-  .qz-recipes::-webkit-scrollbar{ display:none }
-  .qz-recipe{ scroll-snap-align:start }
-  .qz-wishes{ grid-template-columns:1fr }
-  .qz-bar{ grid-template-columns:minmax(0, 1fr) minmax(46px, auto) 26px; gap:4px 8px }
+  .qs-builder, .qs-actions, .qz-acts{ display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:var(--sp-2) }
+  .qs-actions .qs-btn, .qz-acts .qs-btn{ min-width:0; margin:0; padding:var(--sp-2); white-space:normal }
+  #qs-fields{ grid-template-columns:minmax(0,1fr) }
+  .qs-schip{ max-width:100% }
+  .qs-chip{ white-space:normal; overflow-wrap:anywhere; min-height:40px; padding:var(--sp-2) var(--sp-3) }
+
+  .qs-examples, .qz-recipes{ display:grid; align-items:stretch; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2) }
+  .qs-examples .qs-chip{ min-height:48px; border-radius:var(--r-control); line-height:var(--lh-label); text-align:left }
+  .qs-examples .qs-chip:last-child:nth-child(odd){ grid-column:1 / -1 }
+  .qz-recipe{ align-items:flex-start; min-height:0; padding:var(--sp-3) }
+  .qz-recipe-t b, .qz-wish-t b{ font-size:var(--fs-body) }
+  .qz-recipe-t span{ margin-top:var(--sp-1) }
+  .qz-emoji, .qz-recipes:not(.expanded) .qz-recipe:nth-child(n+5){ display:none }
+  #qz-more-ideas{ display:block; margin:var(--sp-1) auto 0; min-height:44px; padding:0 var(--sp-3);
+    font:600 var(--fs-small)/var(--lh-small) var(--font-sans); color:var(--highlight-text);
+    background:none; border:0; cursor:pointer }
+  #qz-more-ideas::after, .qz-group summary::after{ content:""; display:inline-block; width:6px; height:6px;
+    border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:translateY(-2px) rotate(45deg); margin-left:var(--sp-2) }
+  #qz-more-ideas[aria-expanded=true]::after, .qz-group[open] summary::after{ transform:translateY(2px) rotate(225deg) }
+
+  .qz-wishes{ grid-template-columns:minmax(0,1fr); gap:var(--sp-2) }
+  .qz-group{ background:var(--surface); border:1px solid var(--border); border-radius:var(--r-card) }
+  .qz-group summary{ display:flex; align-items:center; min-height:50px; padding:var(--sp-2) var(--sp-3);
+    gap:var(--sp-2); cursor:pointer; font:600 var(--fs-body)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
+  .qz-group summary::-webkit-details-marker{ display:none }
+  .qz-group summary::after{ flex:none; margin-left:auto; margin-right:var(--sp-1); color:var(--highlight-text) }
+  .qz-group summary span{ flex:none; font-size:var(--fs-label); color:var(--highlight-text) }
+  .qz-group .qz-sub{ margin:0; padding:0 var(--sp-3) var(--sp-3); font-size:var(--fs-small) }
+  .qz-group .qz-wish{ border:0; border-top:1px solid var(--border); border-radius:0 }
+  .qz-group .qz-wish:last-child{ border-radius:0 0 var(--r-card) var(--r-card) }
+  .qz-wish-main{ min-height:60px; padding:var(--sp-3); gap:var(--sp-2) }
+  .qz-wish-t b{ font-weight:500 }
+  .qz-tick{ width:22px; height:22px }
+  .qz-more{ padding:0 var(--sp-3) var(--sp-3) }
+  .qz-level{ min-height:44px; font-size:var(--fs-small); padding:var(--sp-1); overflow-wrap:anywhere }
+  .qz-numtag{ display:block; white-space:normal; overflow-wrap:anywhere }
+  .qz-bar-l b{ white-space:normal; overflow-wrap:anywhere }
+  .qz-bar-l{ flex-wrap:wrap; gap:var(--sp-1) }
+  .qz-bar-x{ width:36px; height:36px }
+  .qz-bar{ grid-template-columns:minmax(0, 1fr) minmax(40px, auto) 36px; gap:4px 8px }
   .qz-bar-track{ grid-column:1 / -1; grid-row:2; height:10px }
-  .qz-float{ bottom:calc(88px + env(safe-area-inset-bottom)) }
   .qs-legend dl{ grid-template-columns:1fr; gap:2px 0 }
   .qs-legend dd{ margin-bottom:8px }
+}
+@media (max-width:360px){
+  .qs-head h2{ font-size:var(--fs-h2) }
 }
 @media (prefers-reduced-motion: reduce){
   .qz-emoji, .qz-recipe, .qz-wish, .qz-wish-main, .qz-tick, .qz-level, .qz-bar-fill, .qz-board{ transition:none }

@@ -163,6 +163,7 @@ GET     /ideas/confluence
 GET     /ideas/context
 GET     /ideas/export.csv
 POST    /ideas/notify
+GET     /ideas/transformation
 GET     /index/catalog
 GET     /index/composition
 GET     /index/performance

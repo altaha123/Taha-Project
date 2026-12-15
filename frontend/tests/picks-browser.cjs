@@ -5,8 +5,7 @@
    page (ideas-desk.js) shows every list, and "See all" opens the whole list
    in place. What this pins, none of which throws when it breaks:
 
-     · Ideas opens on the Fundamentals door, its three lists (Swing / This
-       month, After results, Long term) as three equal tiles, and the first
+     · Ideas opens on the Fundamentals door, its four lists as equal tiles, and the first
        list's top five picks on the first screen. The Technicals & Charts
        door holds the five setup lists, "technical" shown as Trend Pullbacks
      · a tile switches the list; "See all" shows every pick of it in the
@@ -57,9 +56,9 @@ const HOLD_LABELS = ['Swing / This month', 'After results', 'Long term'];
 const SETUP_LABELS = ['Breakouts', 'Trend pullbacks', 'Swing dips', 'Money flow', 'Emerging'];
 const SETUPS = ['breakout', 'technical', 'quick', 'flow', 'emerging'];
 /* The same lists as the desk's cards name them. */
-const DESK_HOLD = ['Swing / This Month', 'After Results', 'Long Term'];
+const DESK_HOLD = ['Swing / This Month', 'After Results', 'Long Term', 'Business Transformation'];
 const DESK_SETUPS = ['Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging'];
-const CHIPS = ['~ 2–4 weeks', '~ 1 month', '~ 1 year'];
+const CHIPS = ['~ 2–4 weeks', '~ 1 month', '~ 1 year', 'Volume breakout'];
 /* Advice words the new copy never uses. */
 const ADVICE = /\b(buy|sell|should|recommend)/i;
 const PORT = 8793;
@@ -100,6 +99,13 @@ async function open(browser, size, mode) {
         return [Date.UTC(2026,0,1+i)/1000,c-.4,c+1,c-1,c,200000+i*500];
       });
       return route.fulfill({ json: {candles}, headers: cors });
+    }
+    if (u.pathname === '/ideas/transformation') {
+      const row = { name: 'Example Industries Limited', symbol: '512065', reason: 'Capacity addition',
+        filed: '2026-12-01', source: 'https://nsearchives.nseindia.in/corporate/filing.pdf' };
+      return route.fulfill({ headers: cors, json: { asof: '2026-12-14', recent_sessions: 5,
+        rows: state.mode === 'offseason' ? [] : [{ ...row, confirmed: '2026-12-11', volume_x: 2.34, close: 1001.25, prior_high: 1001.20 }],
+        watch: [{ ...row, symbol: 'WATCH', name: 'Another Company', remaining: 4 }] } });
     }
     if (u.pathname === '/ideas') {
       const h = u.searchParams.get('horizon');
@@ -172,16 +178,6 @@ const boxes = (loc) => loc.evaluateAll(ns => ns.map(n => {
   const b = n.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, w: b.width, h: b.height };
 }));
 
-/* The three tabs by holding time: one row, three equal thirds. */
-function thirds(tabs, where) {
-  assert.equal(tabs.length, 3, `${where}: the holding row has ${tabs.length} tabs, not three`);
-  tabs.forEach((t, i) => {
-    assert.ok(Math.abs(t.top - tabs[0].top) < 1, `${where}: tab ${i + 1} is not on the row`);
-    assert.ok(Math.abs(t.w - tabs[0].w) < 1.5, `${where}: tab ${i + 1} is ${Math.round(t.w)}px wide, not ${Math.round(tabs[0].w)}`);
-  });
-  assert.ok(tabs[1].left > tabs[0].right - 1 && tabs[2].left > tabs[1].right - 1, `${where}: the tabs overlap`);
-}
-
 /* The top five of a list on the desk: the server's order, its price, its
    target and exit, and its first fact. */
 async function checkRows(desk, key) {
@@ -223,10 +219,13 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
                    ['Fundamentals', 'Technicals & Charts', 'Intraday Alerts'], 'the three doors changed');
   assert.equal(await panel.locator('#idk-tab-fundamentals').getAttribute('aria-selected'), 'true', 'a visit opens on Fundamentals');
   const holdRow = panel.locator('.idk-strat');
-  assert.deepEqual(await holdRow.evaluateAll(ns => ns.map(n => n.dataset.list)), HOLD, 'Fundamentals is not the three lists');
+  assert.deepEqual(await holdRow.evaluateAll(ns => ns.map(n => n.dataset.list)), [...HOLD, 'transformation']);
   assert.deepEqual((await holdRow.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_HOLD);
   assert.deepEqual((await holdRow.locator('.idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
-  thirds(await boxes(holdRow), 'desk');
+  const cards = await boxes(holdRow);
+  assert.equal(cards[0].top, cards[1].top);
+  assert.equal(cards[2].top, cards[3].top);
+  assert.ok(cards[2].top > cards[0].top && cards[1].left >= cards[0].right);
   assert.equal(await pressed(panel), 'month', 'a first visit should open on Swing / This month');
 
   // Picks on the first screen.
@@ -252,6 +251,19 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   assert.doesNotMatch(await panel.locator('#idk-doors, #idk-panel').evaluateAll(ns => ns.map(n => n.innerText).join(' ')), ADVICE,
                       'the desk gives advice');
   await page.screenshot({ path: path.join(output, 'door-desktop.png') });
+
+  await panel.locator('[data-list="transformation"]').click();
+  const combined = panel.locator('#idk-picks');
+  await combined.locator('.idk-change-watch').waitFor();
+  assert.match(page.url(), /#ideas\/fundamentals\/transformation$/);
+  assert.match(await combined.innerText(), /Example Industries Limited/);
+  assert.doesNotMatch(await combined.innerText(), /512065|Another Company/);
+  assert.match(await combined.innerText(), /2\.34× volume/);
+  assert.match(await combined.innerText(), /1,001\.25.*1,001\.20/);
+  assert.equal(await combined.locator('a[target="_blank"]').first().getAttribute('href'), 'https://nsearchives.nseindia.in/corporate/filing.pdf');
+  await combined.locator('summary').click();
+  assert.match(await combined.innerText(), /4 sessions left/);
+  await panel.locator('[data-list="month"]').click();
 
   // The second door: the five setup lists, each with its sketch. None is
   // called "Technicals" inside a door called Technicals & Charts.
@@ -408,7 +420,11 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   assert.ok((await page.locator('#view-ideahub .idk-picks').innerText()).includes(between), 'the desk does not say when the list fills in');
   assert.match(await page.locator('#view-ideahub .idk-strat[data-list="results"] .idk-count').innerText(), /^0 picks$/);
   await page.screenshot({ path: path.join(output, 'results-between-seasons.png') });
-  assert.deepEqual(state.errors, [], 'the page threw on an empty results list');
+  await page.goto(url('#ideas/fundamentals/transformation'));
+  await page.reload();
+  await page.locator('#idk-picks .idk-quiet').filter({ hasText: 'No new volume breakouts' }).waitFor();
+  assert.equal(await page.locator('#idk-picks > .idk-rows li').count(), 0);
+  assert.deepEqual(state.errors, [], 'the page threw on an empty list');
   await context.close();
 
   /* ── 5 · An API that does not answer says so ──────────────────────────── */
@@ -455,13 +471,20 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
     });
     assert.deepEqual((await page.locator('#view-ideahub .idk-door .idk-short').allInnerTexts()).map(t => t.trim()),
                      ['Fundamentals', 'Charts', 'Alerts']);
-    // The three lists stack, each with its holding time, and a pick is on the first screen.
+    // The four lists stack, each with its holding time, and a pick is on the first screen.
     assert.deepEqual((await page.locator('#view-ideahub .idk-strat .idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
     const first = (await page.locator('#view-ideahub .idk-row').first().boundingBox()).y;
-    assert.ok(first < 800, `${mode}: the first pick is ${Math.round(first)}px down a phone`);
+    const dock = await page.locator('.ux-bottom').boundingBox();
+    if (first + 48 > dock.y) await page.screenshot({ path: path.join(output, 'oversize.png'), fullPage: true });
+    assert.ok(first + 48 <= dock.y, `${mode}: the first pick is ${Math.round(first)}px down a phone`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, `${mode}: the home page scrolls sideways on a phone`);
     if (mode === 'picks') {
       await page.screenshot({ path: path.join(output, 'door-phone.png') });
+      await page.locator('#view-ideahub [data-list="transformation"]').click();
+      await page.locator('#idk-picks summary').click();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+      await page.screenshot({ path: path.join(output, 'transformation-phone.png'), fullPage: true });
+      await page.locator('#view-ideahub [data-list="month"]').click();
       // The whole list, and the five setups, fit a phone too.
       await page.locator('#view-ideahub .idk-seeall[data-see="month"]').click();
       await page.waitForFunction(n => document.querySelectorAll('#view-ideahub .idk-row').length === n, FIX.month.rows.length);
@@ -511,7 +534,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   }
   await browser.close();
   server.close();
-  console.log('picks: the Ideas home page, three lists and five setups, See all in place, the removed page’s addresses, ' +
+  console.log('picks: the Ideas home page, four lists and five setups, See all in place, the removed page’s addresses, ' +
               'measuring and measured records, old scan, older recipe, results between seasons, unreachable API and phone all hold');
 })().catch(err => {
   console.error(err && err.stack || err);
