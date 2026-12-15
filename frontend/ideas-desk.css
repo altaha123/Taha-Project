@@ -988,7 +988,7 @@ html[data-motion="off"] .idk-strat, html[data-motion="off"] .idk-call{ transitio
 .idk-chart-head button[aria-pressed=true]{color:var(--highlight-text);border-color:currentColor}
 .idk-chart-read{margin:var(--sp-2) 0;white-space:pre-wrap;color:var(--text-secondary);font-variant-numeric:tabular-nums;font-size:var(--fs-label)}
 .idk-chart-pan{overflow-x:auto}
-.idk-chart svg{min-width:560px;width:100%;max-width:900px;margin:auto;cursor:crosshair;font-size:13px;font-variant-numeric:tabular-nums}
+.idk-chart svg{min-width:560px;width:100%;max-width:900px;margin:auto;cursor:crosshair;font-size:var(--fs-small);font-variant-numeric:tabular-nums}
 .idk-history{margin:var(--sp-3) 0;padding:var(--sp-3);background:var(--surface-raised);border:1px solid var(--border);border-radius:var(--r-control);font-size:var(--fs-small);color:var(--text-secondary)}
 .idk-history summary{cursor:pointer;font-weight:600;color:var(--text-primary)}
 .idk-history p{margin:var(--sp-2) 0 0}
