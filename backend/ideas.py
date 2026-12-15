@@ -2422,11 +2422,17 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
         snaps, day, regime, news_idx, upcoming_idx, live_alerts)
 
     lim = max(1, min(int(limit or tape_ideas.DEFAULT_LIMIT), 5))
+    regime_weak = bool(
+        regime and (
+            regime.get("traffic_light") == "red"
+            or (regime.get("pct_vs_50dma") is not None and regime["pct_vs_50dma"] < -1.5)
+        )
+    )
     chosen = tape_ideas.rank_list(
         key, snaps, limit=lim, sector_cap=tape_ideas.DEFAULT_SECTOR_CAP,
         deals_idx=deals_idx, delivery_idx=delivery_idx, live_alerts=live_alerts,
         fundamental_idx=fund_idx, exclude_adverse=adverse_syms,
-        called_on=called_on,
+        called_on=called_on, regime_weak=regime_weak,
     )
 
     if previous_feed:
@@ -2487,6 +2493,8 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
         "Up to five matches per setup, at most two per known sector. "
         "Confirmed signals, developing patterns and extended moves are labelled separately."
     ]
+    if regime_weak:
+        notes.append("Weak market throttle active: capped at up to 2 relative-strength leaders while Nifty sits below its 50-day average.")
     if any(r.get("live_now") for r in chosen):
         notes.append("Live session breakouts firing right now are highlighted at the top with a LIVE NOW badge.")
     if excluded_adverse:

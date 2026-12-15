@@ -240,3 +240,62 @@ def test_truncated_fallback_never_mislabels_young_listing_and_blocks_dead_vol_pu
         assert not (snap.get("emerging_rocket") and not snap["emerging_rocket"].get("awakening"))
         assert snap.get("ema_pullback") is None
 
+
+def test_v3_climax_extension_red_live_reject_and_regime_throttle():
+    import idea_outcomes as book
+
+    # 1. Red failing live alert (like WELSPUNLIV -2.16%) is NEVER shown as LIVE NOW
+    red_alert = {"symbol": "WELSPUNLIV", "direction": "UP", "engine": "select", "setup": "20-day high",
+                 "entry": 298.0, "live_price": 291.85, "live_pnl_pct": -2.16, "stop": 287.0, "target": 324.0}
+    assert tape_ideas._live_alert_row("breakout", red_alert) is None
+    green_alert = dict(red_alert, live_price=301.0, live_pnl_pct=1.01)
+    assert tape_ideas._live_alert_row("breakout", green_alert) is not None
+
+    # 2. Chased +9% single-day breakout is marked extended and ranked below clean +4% breakout
+    base = [[100.0, 101.0, 99.0, 100.0, 400000] for _ in range(55)]
+    clean = tape_ideas.read_daily(base + [[100.5, 104.8, 100.0, 104.2, 1600000]], symbol="CLEAN", meta={"sector": "IT"})
+    chased = tape_ideas.read_daily(base + [[101.0, 110.2, 100.5, 109.5, 3200000]], symbol="CHASED", meta={"sector": "Auto"})
+    rows = tape_ideas.rank_list("breakout", {"CLEAN": clean, "CHASED": chased}, limit=5)
+    by = {r["symbol"]: r for r in rows}
+    assert by["CLEAN"]["timing"]["state"] == "confirmed"
+    assert by["CHASED"]["timing"]["state"] == "extended"
+    assert rows[0]["symbol"] == "CLEAN"
+    assert by["CLEAN"]["conviction"] < 97.0
+    assert by["CLEAN"]["plan"]["stop_mode"] == "close"
+    assert by["CLEAN"]["plan"]["trail_be_pct"] == 5.0
+
+    # 3. Weak-market throttle caps to <= 2 and excludes negative-RS / extended names
+    clean_pos = dict(clean, relative20=4.5)
+    clean_neg = dict(clean, symbol="LAGGARD", relative20=-3.0)
+    throttled = tape_ideas.rank_list("breakout", {"CLEAN": clean_pos, "LAGGARD": clean_neg, "CHASED": chased},
+                                     limit=5, regime_weak=True)
+    assert len(throttled) <= 2
+    assert [r["symbol"] for r in throttled] == ["CLEAN"]
+
+    # 4. Swing Dips uses realistic +5.5% to +7.5% mean-reversion target
+    dip = tape_ideas.read_daily(_dip_bars(green_bounce=True), symbol="BOUNCE")
+    dip_row = tape_ideas.rank_list("quick", {"BOUNCE": dip}, limit=5)[0]
+    assert 5.5 <= dip_row["plan"]["aim_pct"] <= 7.5
+
+    # 5. Closing-basis stop + breakeven trail + trigger entry in idea_outcomes
+    p_close = {"symbol": "SWG", "risk": 5.0, "reward": 12.0, "sessions": 4,
+               "snapshot": '{"list":"breakout","plan":{"stop_mode":"close","trail_be_pct":5.0}}'}
+    # Day 1 dips intraday to 94.5 (below 95 stop, above 92.5 catastrophe) then closes green 102 -> survives!
+    # Day 2 rallies to 106 (+6% >= +5% trail_be_pct) -> activates breakeven stop at 100 for Day 3+
+    # Day 3 closes at 99.5 (<= 100 BE stop) -> closes near breakeven instead of -5% stop loss!
+    px = {
+        ("2026-12-01", "SWG"): (100.0, 103.0, 94.5, 102.0, "ISIN1"),
+        ("2026-12-02", "SWG"): (102.0, 106.5, 101.0, 105.5, "ISIN1"),
+        ("2026-12-03", "SWG"): (104.0, 104.5, 99.0, 99.5, "ISIN1"),
+    }
+    res = book.evaluate(p_close, ["2026-12-01", "2026-12-02", "2026-12-03"], px, lambda *_: [])
+    assert res["outcome"] == "stop" and res["held"] == 3 and res["trailed_be"] is True
+    assert res["mark"] == 99.5
+
+    # Trigger entry: does not trigger if high stays below trigger; triggers cleanly when crossed
+    no_trig = book.evaluate_trigger(p_close, ["2026-12-01", "2026-12-02"], px, lambda *_: [], 110.0, window=2)
+    assert no_trig["state"] == "untriggered"
+    yes_trig = book.evaluate_trigger(p_close, ["2026-12-01", "2026-12-02", "2026-12-03"], px, lambda *_: [], 102.5, window=2)
+    assert yes_trig["entry"] == 102.5 and yes_trig["entry_date"] == "2026-12-01"
+
+

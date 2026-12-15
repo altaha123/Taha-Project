@@ -12,7 +12,7 @@ import market_calendar as market
 
 RULES = "open-v1"
 TAPE = {"breakout", "technical", "quick", "flow", "emerging"}
-SESSIONS = {**dict.fromkeys(TAPE, 5), "emerging": 10, "month": 21, "results": 21, "long": 252}
+SESSIONS = {**dict.fromkeys(TAPE, 10), "quick": 5, "month": 21, "results": 21, "long": 252}
 COST = 0.49  # percentage points, assumed round trip
 BENCH = "NIFTYBEES"
 DAY = dt.timedelta(days=1)
@@ -132,6 +132,12 @@ def evaluate(p, dates, prices, minutes):
     symbol = p["symbol"]
     snapshot = json.loads(p["snapshot"]) if "snapshot" in p.keys() else {}
     trigger = (snapshot.get("timing") or {}).get("trigger") if snapshot.get("list") == "breakout" else None
+    plan = snapshot.get("plan") or {}
+    stop_mode = plan.get("stop_mode")
+    trail_be_pct = log._num(plan.get("trail_be_pct"))
+    active_stop = None
+    catastrophe_stop = None
+    trailed_be = False
     for n, day in enumerate(dates, 1):
         bar = prices.get((day, symbol))
         if not valid(bar):
@@ -141,26 +147,47 @@ def evaluate(p, dates, prices, minutes):
             entry = best = worst = o
             identity = isin
             stop, target = levels(p, entry)
+            active_stop = stop
+            catastrophe_stop = round(entry * (1 - min(12.0, p["risk"] * 1.5) / 100), 2)
             result.update(entry=entry, entry_date=day, stop=stop, target=target)
         elif identity and isin and identity != isin:
             return dict(result, state="unresolved", reason="ISIN changed", blocked_on=day)
         event = fill = None
         source = "NSE close"
         minute = None
-        if target:
-            event, fill = touch(bar, stop, target)
-            source = "NSE open" if event and fill == o else "NSE range"
-            if event == "both":
-                event, fill, minute = sequence(minutes(day, symbol), stop, target)
+        if target and stop_mode == "close":
+            # Closing-basis stop with an intraday catastrophe guard: avoids
+            # getting shaken out by ordinary morning wicks while capping gap risk.
+            if o <= active_stop:
+                event, fill, source = "stop", o, "NSE open"
+            elif o >= target:
+                event, fill, source = "target", o, "NSE open"
+            elif low <= catastrophe_stop and h >= target:
+                event, fill, minute = sequence(minutes(day, symbol), catastrophe_stop, target)
                 if not event:
                     return dict(result, state="unresolved", reason="Stop and target order unknown",
                                 blocked_on=day)
                 source = "1-minute bars"
-        elif c < stop:
+            elif low <= catastrophe_stop:
+                event, fill, source = "stop", catastrophe_stop, "NSE range"
+            elif h >= target:
+                event, fill, source = "target", target, "NSE range"
+            elif c <= active_stop:
+                event, fill, source = "stop", c, "NSE close"
+        elif target:
+            event, fill = touch(bar, active_stop, target)
+            source = "NSE open" if event and fill == o else "NSE range"
+            if event == "both":
+                event, fill, minute = sequence(minutes(day, symbol), active_stop, target)
+                if not event:
+                    return dict(result, state="unresolved", reason="Stop and target order unknown",
+                                blocked_on=day)
+                source = "1-minute bars"
+        elif c < active_stop:
             event, fill = "stop", c
         # Only count prices known to precede the exit. The exit day's full
         # range may include trading after a technical stop or target.
-        early = event and target
+        early = event and target and source != "NSE close"
         best = max(best, o, fill if early else h)
         worst = min(worst, o, fill if early else low)
         mark = fill if event else c
@@ -175,8 +202,12 @@ def evaluate(p, dates, prices, minutes):
             source = "NSE close"
         if event:
             result.update(state="closed", outcome=event, source=source, minute=minute,
-                          net_pct=round(gross - COST, 2))
+                          trailed_be=trailed_be, net_pct=round(gross - COST, 2))
             break
+        # Breakeven trail activates for subsequent sessions once trade reaches +trail_be_pct%.
+        if trail_be_pct and not trailed_be and best >= entry * (1 + trail_be_pct / 100):
+            active_stop = max(active_stop, entry)
+            trailed_be = True
     if result.get("mark_date"):
         a = prices.get((result["entry_date"], BENCH))
         b = prices.get((result["mark_date"], BENCH))
@@ -184,6 +215,38 @@ def evaluate(p, dates, prices, minutes):
             ref = log._pct(b[3], a[0])
             result.update(benchmark_pct=ref, excess_pct=round(result["move_pct"] - ref, 2))
     return result
+
+
+def evaluate_trigger(p, dates, prices, minutes, trigger_price, window=2):
+    """
+    Evaluate a pre-breakout watch setup (VCP forming / Dry-Up Flag Ready) using
+    trigger-stop execution: opens ONLY if price trades at or above `trigger_price`
+    within the first `window` sessions (fills at max(open, trigger_price)). If it
+    never triggers, returns state='untriggered' (no trade, no loss).
+    """
+    symbol = p["symbol"]
+    trig = log._num(trigger_price)
+    if not trig or trig <= 0:
+        return {"state": "untriggered", "held": 0}
+    start_idx = None
+    entry = None
+    for idx, day in enumerate(dates[:max(1, int(window))]):
+        bar = prices.get((day, symbol))
+        if not valid(bar):
+            return {"state": "unresolved", "held": 0, "reason": "Missing NSE price", "blocked_on": day}
+        o, h, low, c = bar[:4]
+        if h >= trig:
+            start_idx = idx
+            entry = max(o, trig)
+            break
+    if start_idx is None:
+        return {"state": "untriggered", "held": 0}
+    # Rebase entry-day bar open to the trigger fill so evaluate() measures from trigger entry.
+    adj = dict(prices)
+    tday = dates[start_idx]
+    bo, bh, blo, bc, bisin = prices[(tday, symbol)]
+    adj[(tday, symbol)] = (entry, max(bh, entry), min(blo, entry), bc, bisin)
+    return evaluate(p, dates[start_idx:start_idx + p["sessions"]], adj, minutes)
 
 
 def daily(day, wanted):

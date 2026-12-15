@@ -50,13 +50,18 @@ def replay(folder, engine=tape, recipe=signals.RECIPE):
     if len(days) < 71:
         raise ValueError("Provide at least 71 NSE sessions, including warm-up and outcome windows")
     results = {k: [] for k in tape.TAPE_LISTS}
+    trigger_results = {k: [] for k in tape.TAPE_LISTS}
     history = defaultdict(list)
     used_through = {}
     states = {k: defaultdict(int) for k in tape.TAPE_LISTS}
+    bench_closes = []
     for i, day in enumerate(days[:-10]):
         snaps = {}
         bench = prices.get((day, book.BENCH))
+        if bench:
+            bench_closes.append(bench[3])
         old = prices.get((days[i-20], book.BENCH)) if i >= 20 else None
+        regime_weak = len(bench_closes) >= 50 and bench_closes[-1] < (sum(bench_closes[-50:]) / 50.0) * 0.985
         for sym, (bar, pct, filed) in reports[day].items():
             if sym == book.BENCH:
                 continue
@@ -79,25 +84,33 @@ def replay(folder, engine=tape, recipe=signals.RECIPE):
             continue
         snaps = engine._trim_feed(snaps)
         for key in tape.TAPE_LISTS:
-            for row in engine.rank_list(key, snaps, called_on=day):
+            for row in engine.rank_list(key, snaps, called_on=day, regime_weak=regime_weak):
                 sym, state = row["symbol"], row.get("timing", {}).get("state", "confirmed")
                 states[key][state] += 1
-                if state != "confirmed" or used_through.get((key, sym), "") > day:
+                if used_through.get((key, sym), "") > day:
                     continue
                 sessions = book.SESSIONS[key]
                 plan = dict(symbol=sym, risk=row["plan"]["risk_pct"], reward=row["plan"]["aim_pct"],
                             sessions=sessions, snapshot=json.dumps(row))
-                dates = days[i+1:i+1+sessions]
-                event = book.evaluate(plan, dates, prices, lambda *_: [])
-                used_through[key, sym] = event["mark_date"] if event["state"] == "closed" else dates[-1]
-                results[key].append(dict(event, id=len(results[key]), called={"date": day}))
+                dates = days[i+1:i+1+sessions+2]
+                if state == "confirmed":
+                    event = book.evaluate(plan, dates[:sessions], prices, lambda *_: [])
+                    used_through[key, sym] = event["mark_date"] if event["state"] == "closed" else dates[min(len(dates)-1, sessions-1)]
+                    results[key].append(dict(event, id=len(results[key]), called={"date": day}))
+                elif state == "near_trigger":
+                    trig = (row.get("timing") or {}).get("trigger")
+                    ev = book.evaluate_trigger(plan, dates, prices, lambda *_: [], trig, window=2)
+                    if ev["state"] != "untriggered":
+                        used_through[key, sym] = ev["mark_date"] if ev["state"] == "closed" else dates[-1]
+                        trigger_results[key].append(dict(ev, id=len(trigger_results[key]), called={"date": day}))
     return dict(recipe=recipe, source="NSE full bhavcopy EQ", sessions=len(days),
                 start=days[60], end=days[-11], scans=len(days)-70, cost_pct=book.COST,
                 limitations=["Incomplete ETF screening, no sector caps for unknown sectors",
                              "Unadjusted prices, interrupted histories reset after gaps or >35% moves",
                              "No listing dates, intraday alerts, announcements, deals or financials",
                              "Ambiguous same-day exits unresolved. Overlapping trades are not portfolio returns."],
-                counts=states, outcomes={k: book.summary(rows) for k, rows in results.items()})
+                counts=states, outcomes={k: book.summary(rows) for k, rows in results.items()},
+                trigger_outcomes={k: book.summary(rows) for k, rows in trigger_results.items()})
 
 
 if __name__ == "__main__":

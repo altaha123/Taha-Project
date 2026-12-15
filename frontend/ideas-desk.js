@@ -87,11 +87,11 @@
     month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
-    breakout:  { label: 'Breakouts', hold: '1–5 days', line: 'Price breaks above resistance on strong volume, or returns to test that level.' },
-    technical: { label: 'Trend Pullbacks', hold: '2–7 days', line: 'Strong trends pausing on quieter volume or turning up from support.' },
-    quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Sharp 3–5 day flushes in active trends with a confirmed green reversal candle.' },
-    flow:      { label: 'Money Flow', hold: '1–5 days', line: 'Quiet accumulation, fresh inflows and sustained activity. Volume alone cannot identify buyers.' },
-    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings, long bases and first pullbacks after a breakout.' }
+    breakout:  { label: 'Breakouts', hold: '1–2 weeks', line: 'Tight coils, VCPs and clean +2%–6% resistance breaks in rising trends.' },
+    technical: { label: 'Trend Pullbacks', hold: '1–2 weeks', line: 'Strong uptrends resting on shrinking volume or turning up from EMA support.' },
+    quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Oversold uptrend stocks printing an early green reversal candle off support.' },
+    flow:      { label: 'Money Flow', hold: '1–2 weeks', line: 'Quiet range accumulation, high-delivery surges and multi-day participation.' },
+    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings, IPO/long bases and first pullbacks after a breakout.' }
   };
 
   /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn

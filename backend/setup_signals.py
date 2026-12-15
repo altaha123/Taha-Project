@@ -3,9 +3,11 @@ import datetime as dt
 import math
 import statistics
 
-RECIPE = "tape-v2"
+RECIPE = "tape-v3"
 NEAR = 3.0
 EXTENDED = 6.0
+EXTENDED_DAY = 7.5
+EXTENDED_DIP = 5.0
 
 
 def number(x):
@@ -177,8 +179,11 @@ def timing(s, key, pattern, stop):
         trigger = s.get("high") if wait else s.get("prev_close")
     trigger = trigger or px
     gap = 100*(trigger/px-1)
+    chg1d = number(s.get("chg1d_pct")) or 0.0
+    day_cap = EXTENDED_DIP if key == "quick" else EXTENDED_DAY
+    is_extended = (px > trigger*(1+EXTENDED/100)) or (chg1d > day_cap)
     state = ("invalidated" if px <= stop else ("near_trigger" if gap <= NEAR else "developing")
-             if wait else "extended" if px > trigger*(1+EXTENDED/100) else "confirmed")
+             if wait else "extended" if is_extended else "confirmed")
     return dict(state=state, trigger=trigger, distance_pct=round(gap, 2), invalidation=stop)
 
 
@@ -207,14 +212,28 @@ def assess(s, key, pattern, fund, delivery, deal):
     if key == "breakout":
         if x.get("vcp"):
             reasons.append("Three contracting ranges · " + " → ".join(f"{w}%" for w in x["widths"]))
+            points += 5
+        if pattern == "Breakout retest":
+            reasons.append("Retest held prior breakout level")
+            points += 5
+        if x.get("rising"):
+            reasons.append("Rising moving averages")
+            points += 4
+        sma50 = number(s.get("sma50"))
+        if sma50 and s.get("price") and s["price"] < sma50:
+            warnings.append("Below 50-day average · counter-trend breakout")
+            points -= 12
+        chg1d = number(s.get("chg1d_pct")) or 0.0
+        if 2.0 <= chg1d <= 5.5 and pattern != "VCP forming":
+            reasons.append("Clean breakout bar without chasing")
             points += 4
         if delivery and delivery["mult"] >= 1.5:
             reasons.append(f"Delivered shares {delivery['mult']:.1f}× prior 20-day median")
-            points += 4
+            points += 5
         if s.get("relative20") is not None:
             rs = s["relative20"]
-            reasons.append(f"20-session lead over {s['benchmark']} · {rs:+.1f} pp")
-            points += max(-5, min(5, rs/2))
+            reasons.append(f"20-session lead over {s.get('benchmark') or 'NIFTY'} · {rs:+.1f} pp")
+            points += max(-8, min(6, rs/2))
     if key in ("technical", "quick"):
         for flag, label, weight in (("rising", "Rising moving averages", 4),
                                     ("higher_lows", "Higher three-day lows", 2),
@@ -224,13 +243,25 @@ def assess(s, key, pattern, fund, delivery, deal):
                 points += weight
         if x and not x.get("rising"):
             points -= 5
+        sma50 = number(s.get("sma50"))
+        if key == "technical" and sma50 and s.get("price") and s["price"] < sma50:
+            warnings.append("Below 50-day average")
+            points -= 10
         if key == "technical" and x.get("dry"):
-            points += 4
+            points += 5
             reasons.append("Three consecutive sessions of falling volume")
         if x.get("retest"):
             reasons.append("Prior resistance held as support")
             points += 3
         if key == "quick":
+            chg1d = number(s.get("chg1d_pct")) or 0.0
+            rvol = number(s.get("rvol"))
+            if 1.0 <= chg1d <= 4.0:
+                reasons.append("Early green turn-up before move is spent")
+                points += 4
+            if rvol is not None and rvol < 0.95:
+                warnings.append("Below-average bounce volume")
+                points -= 8
             if x.get("divergence"):
                 reasons.append("Bullish 14-day RSI divergence")
                 points += 5
@@ -240,8 +271,25 @@ def assess(s, key, pattern, fund, delivery, deal):
                 warnings.append(s["event_risk"])
                 points -= 8
     if key == "flow":
+        if x.get("silent"):
+            reasons.append("Quiet accumulation in a tight range")
+            points += 8
+        elif x.get("sustained"):
+            reasons.append("Multi-day active up-day participation")
+            points += 6
+        elif not delivery and not (deal and deal.get("side") == "BUY"):
+            points -= 4
         if x.get("counts"):
             reasons.append("Active up days · " + " · ".join(f"{k}/{n}" for n, k in x["counts"].items()))
+        if delivery:
+            dpct = number(delivery.get("pct"))
+            dmult = number(delivery.get("mult")) or 0.0
+            if dpct is not None and dpct >= 40 and dmult >= 1.5:
+                reasons.append(f"High-delivery accumulation · {dpct:.0f}% ({dmult:.1f}× median)")
+                points += 8
+            elif dpct is not None and dpct < 30:
+                warnings.append(f"Low delivery ({dpct:.0f}%) · mostly intraday churn")
+                points -= 12
         shift = number(s.get("sector_shift"))
         if shift is not None:
             reasons.append(f"Sector turnover share · {shift:.2f}× 60-day baseline")
@@ -251,10 +299,18 @@ def assess(s, key, pattern, fund, delivery, deal):
             points -= 8
         if deal and deal.get("side") == "BUY":
             reasons.append("Top disclosed buyer · " + ("institutional" if deal.get("institutional") else "other or unclassified"))
-            points += 3 if deal.get("institutional") else 0
+            points += 4 if deal.get("institutional") else 0
     if key == "emerging":
         if size:
             reasons.append(f"{size} cap · ₹{cap_cr:,.0f} Cr" + (" (estimated)" if not cap else ""))
+        if pattern in ("IPO base breakout", "Long base breakout", "First post-breakout pullback"):
+            points += 6
+        if (number(s.get("price")) or 0) < 40:
+            warnings.append("Low-priced stock (<₹40) · higher volatility")
+            points -= 10
+        if x.get("locks", 0) >= 1:
+            warnings.append("Possible price-band lock · exit risk")
+            points -= 10
         if x.get("sustained"):
             reasons.append("Repeated above-normal up-day participation")
             points += 5
