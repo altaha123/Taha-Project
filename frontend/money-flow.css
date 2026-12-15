@@ -513,3 +513,38 @@ html[data-motion="off"] .mf-stage, html[data-motion="off"] .mf-stage *, html[dat
 @media (max-width:420px){
   .mf-caps{ grid-template-columns:minmax(0,1fr) }
 }
+
+/* ── Daily tape pulse inside sector cards & drawer ───────────────────────── */
+.mf-daily-strip{
+  display:flex; align-items:baseline; justify-content:space-between; gap:8px; min-width:0;
+  padding:7px 10px; border-radius:var(--r-control); background:var(--mf-card-2);
+  box-shadow:inset 0 0 0 1px var(--mf-line); font-size:var(--fs-label);
+}
+.mf-daily-strip span{ color:var(--mf-mute); white-space:nowrap }
+.mf-daily-strip b{ font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap }
+.mf-daily-strip b.in{ color:var(--gain) }
+.mf-daily-strip b.out{ color:var(--loss) }
+.mf-daily-strip small{ color:var(--mf-ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right }
+
+.mf-dpulse-grid{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 14px }
+.mf-dpulse-grid > div{ min-width:0; padding:10px 12px; border-radius:var(--r-control); background:var(--mf-card-2); box-shadow:inset 0 0 0 1px var(--mf-line) }
+.mf-dpulse-grid span{ display:block; font-size:var(--fs-label); color:var(--mf-mute) }
+.mf-dpulse-grid b{ display:block; margin-top:3px; font-size:var(--fs-body); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.mf-dpulse-grid b.in{ color:var(--gain) }
+.mf-dpulse-grid b.out{ color:var(--loss) }
+.mf-dpulse-grid small{ display:block; margin-top:2px; font-size:var(--fs-label); color:var(--mf-mute); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.mf-dfbar.in{ fill:var(--mf-in) }
+.mf-dfbar.out{ fill:var(--mf-out) }
+g[data-tip="daily"]:hover .mf-dfbar{ filter:brightness(1.25) }
+
+.mf-sdeals{ width:100%; border-collapse:collapse; font-size:var(--fs-small) }
+.mf-sdeals th, .mf-sdeals td{ padding:8px 10px 8px 0; border-bottom:1px solid var(--mf-line); text-align:left; font-variant-numeric:tabular-nums; white-space:nowrap }
+.mf-sdeals thead th{ font-size:var(--fs-label); color:var(--mf-mute); font-weight:500 }
+.mf-sdeals td:last-child, .mf-sdeals th:last-child{ text-align:right; padding-right:0 }
+.mf-sdeals td.in{ color:var(--gain); font-weight:600 }
+.mf-sdeals td.out{ color:var(--loss); font-weight:600 }
+.mf-sdeals a{ color:var(--mf-ink); font-weight:600; text-decoration:none }
+.mf-sdeals a:hover{ text-decoration:underline }
+@media (max-width:640px){
+  .mf-dpulse-grid{ grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

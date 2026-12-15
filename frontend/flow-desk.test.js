@@ -35,4 +35,17 @@ for(const study of ['fii','dii','fpi']){
   assert.match(desk.study(data,{study}),/Inspect entry dates/);
 }
 assert.doesNotMatch(desk.study({},{study:'fii'}),/NaN|Infinity/);
+// Archive study fallback renders real events when live-verified studies are empty.
+const archiveOnly=structuredClone(data);
+archiveOnly.insights.studies=[];
+assert.match(desk.study(archiveOnly,{study:'fpi'}),/Archive study/);
+assert.match(desk.study(archiveOnly,{study:'fpi'}),/Inspect entry dates/);
+// Daily sector flow matrix & verdict command center render cleanly without NaN.
+const dmHtml=desk.dailyMatrix(data,{dailyWin:'5d',dailyFilter:'all',dailySort:'score'});
+assert.match(dmHtml,/Daily sector money flow/);
+assert.match(dmHtml,/Confirmed Inflow/);
+assert.doesNotMatch(dmHtml,/NaN|undefined|Infinity/);
+const vHtml=desk.verdictCard(data,{cash:1});
+assert.match(vHtml,/Money flowing IN/);
+assert.doesNotMatch(vHtml,/NaN|undefined|Infinity/);
 console.log('flow-desk tests passed');

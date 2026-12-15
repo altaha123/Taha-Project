@@ -164,7 +164,12 @@ def upsert_fpi(rows, source_url=None):
                 " total_net_inr_cr=COALESCE(excluded.total_net_inr_cr, total_net_inr_cr),"
                 " equity_auc_inr_cr=COALESCE(excluded.equity_auc_inr_cr, equity_auc_inr_cr),"
                 " source_url=COALESCE(excluded.source_url, source_url),"
-                " revisions=revisions + ?, updated_utc=excluded.updated_utc",
+                " revisions=revisions + ?,"
+                " updated_utc=CASE"
+                " WHEN COALESCE(excluded.equity_net_inr_cr, equity_net_inr_cr) IS NOT equity_net_inr_cr"
+                " OR COALESCE(excluded.equity_auc_inr_cr, equity_auc_inr_cr) IS NOT equity_auc_inr_cr"
+                " OR COALESCE(excluded.total_net_inr_cr, total_net_inr_cr) IS NOT total_net_inr_cr"
+                " THEN excluded.updated_utc ELSE updated_utc END",
                 (r["period_end"], r["sector"], r.get("period_start"), new,
                  r.get("equity_net_usd_mn"), r.get("total_net_inr_cr"),
                  r.get("equity_auc_inr_cr"), source_url or r.get("source_url"), 0, now, bump))
@@ -233,7 +238,15 @@ def upsert_flows(by_day, source="NSE provisional"):
                 " dii_buy=COALESCE(excluded.dii_buy, dii_buy),"
                 " dii_sell=COALESCE(excluded.dii_sell, dii_sell),"
                 " dii_net=COALESCE(excluded.dii_net, dii_net),"
-                " source=excluded.source, updated_utc=excluded.updated_utc",
+                " source=excluded.source,"
+                " updated_utc=CASE"
+                " WHEN COALESCE(excluded.fii_buy, fii_buy) IS NOT fii_buy"
+                " OR COALESCE(excluded.fii_sell, fii_sell) IS NOT fii_sell"
+                " OR COALESCE(excluded.fii_net, fii_net) IS NOT fii_net"
+                " OR COALESCE(excluded.dii_buy, dii_buy) IS NOT dii_buy"
+                " OR COALESCE(excluded.dii_sell, dii_sell) IS NOT dii_sell"
+                " OR COALESCE(excluded.dii_net, dii_net) IS NOT dii_net"
+                " THEN excluded.updated_utc ELSE updated_utc END",
                 (day, f.get("buy"), f.get("sell"), f.get("net"),
                  d.get("buy"), d.get("sell"), d.get("net"), source, now))
             n += 1

@@ -189,6 +189,9 @@ def main():
         page["built_utc"] = "2026-11-20T14:40:00+00:00"
         sectors = {C.slug(s["name"]): M.sector_detail(s["name"]) for s in C.SECTORS}
         brief = M.brief()
+        if getattr(store._local, "conn", None) is not None:
+            store._local.conn.close()
+            store._local.conn = None
     assert page["sectors"][0]["sector"] == IT and page["sectors"][0]["quadrant"] == "Leading", page["sectors"][0]
     assert page["sectors"][-1]["sector"] == METAL, page["sectors"][-1]["sector"]
     assert "FMCG" in page["fpi"]["flipped_to_inflow"]

@@ -601,7 +601,10 @@
   }
 
   function card(c, i) {
-    var f = c.fpi || {}, rs = c.rs || {};
+    var f = c.fpi || {}, rs = c.rs || {}, dm = c.daily || null;
+    var dailyLine = dm && num(dm.net_5d_cr) !== null
+      ? '<div class="mf-daily-strip"><span>5D tape</span><b class="' + (dm.net_5d_cr > 0 ? 'in' : dm.net_5d_cr < 0 ? 'out' : '') + '">' + esc(cr(dm.net_5d_cr, true)) + '</b><small>' + esc(dm.confluence || '') + '</small></div>'
+      : '';
     return '<button type="button" class="mf-card" data-sector="' + esc(c.slug) + '" style="--i:' + i + '" aria-label="' + esc(c.sector) + ', score ' + esc(num(c.score) === null ? 'none' : Math.round(c.score)) + ' of 100, rank ' + esc(c.rank) + ' of ' + esc(c.of) + '. Open its stocks.">' +
       '<div class="mf-card-top"><span class="mf-rank">' + (c.rank < 10 ? '0' : '') + esc(c.rank) + '</span><span class="mf-name">' + esc(c.short) + '</span>' + quadChip(c.quadrant) + '</div>' +
       '<div class="mf-card-mid"><div class="mf-score">' + ring(c.score) + '<b>' + (num(c.score) === null ? DASH : Math.round(c.score)) + '</b></div>' +
@@ -609,6 +612,7 @@
           (f.flipped_to_inflow ? ' title="FPIs turned from selling to buying in the latest fortnight"' : '') + '>' + trendArrow(f) + '<span>' + esc(trendWord(c.fpi)) + '</span></div>' +
         '<div class="mf-flowfig"><small>Latest</small><b>' + esc(cr(f.latest_cr, true)) + '</b></div>' +
         '<div class="mf-flowfig"><small>Last three</small><b>' + esc(cr(f.sum3_cr, true)) + '</b></div></div></div>' +
+      dailyLine +
       flowSpark(c.fpi_spark) +
       '<div class="mf-rs"><span>Against the Nifty 50</span><b>' + esc(signed(rs.rs_1m, 1)) + '</b><small>1 month</small><b>' + esc(signed(rs.rs_3m, 1)) + '</b><small>3 months</small></div>' +
       meters(c) +
@@ -812,13 +816,56 @@
       '<tr class="mf-why"><td colspan="6">' + ((r.reasons || []).length ? esc(r.reasons.join(' ')) : 'Nothing unusual in delivery, volume or deals.') + '</td></tr>';
   }
 
+  function dailyBars(vals, dates) {
+    var v = (vals || []).map(num), max = 0, W = FN.W, H = FN.H, L = FN.L, R = FN.R, mid = FN.mid, half = FN.half, i;
+    v.forEach(function (x) { if (x !== null && Math.abs(x) > max) max = Math.abs(x); });
+    if (!v.length || !max) return '';
+    var step = (W - L - R) / v.length, bw = Math.max(3, Math.min(18, step - 4)), o = '';
+    var top = max * 1.08, Y = function (x) { return mid - x / top * half; };
+    var ticks = niceTicks(-max, max, 4).filter(function (t) { return Math.abs(t) <= top; });
+    ticks.forEach(function (t) {
+      o += '<line class="' + (t === 0 ? 'mf-zero' : 'mf-grid') + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(t).toFixed(1) + '" y2="' + Y(t).toFixed(1) + '"/>' +
+        '<text class="mf-tick" x="' + (L - 6) + '" y="' + (Y(t) + 3.5).toFixed(1) + '" text-anchor="end">' + esc(axisLabel(t)) + '</text>';
+    });
+    for (i = 0; i < v.length; i++) {
+      if (v[i] === null) continue;
+      var x = L + i * step + (step - bw) / 2, iso = (dates && dates[i]) || '';
+      o += '<g data-tip="daily" data-period="' + esc(iso ? day(iso, true) : 'Session ' + (i + 1)) + '" data-cr="' + esc(v[i]) + '">' +
+        '<rect class="mf-hit" x="' + (L + i * step).toFixed(1) + '" y="8" width="' + step.toFixed(1) + '" height="' + (H - 30) + '"/>' +
+        '<path class="mf-dfbar ' + (v[i] >= 0 ? 'in' : 'out') + '" d="' + barPath(+x.toFixed(1), +bw.toFixed(1), mid, +Y(v[i]).toFixed(1)) + '"/></g>';
+    }
+    var every = Math.max(1, Math.ceil(v.length / FN.labels));
+    for (i = v.length - 1; i >= 0; i -= every) {
+      var lbl = (dates && dates[i]) ? day(dates[i]) : '';
+      if (lbl) o += '<text class="mf-tick" x="' + (L + i * step + step / 2).toFixed(1) + '" y="' + (H - 4) + '" text-anchor="middle">' + esc(lbl) + '</text>';
+    }
+    return '<svg class="mf-df-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Daily net delivery money flow over the last 20 sessions">' + o + '</svg>';
+  }
+
   function drawer(d) {
-    if (!d) return state_('Reading the sector…', 'Its fortnights and its stocks.');
+    if (!d) return state_('Reading the sector…', 'Its daily tape, fortnights and stocks.');
     var c = d.card || {}, f = c.fpi || {}, rs = c.rs || {}, br = c.breadth, idx = d.index || {}, ci = c.index || {};
-    var stocks = d.stocks || [];
+    var stocks = d.stocks || [], dm = d.daily || null, sdeals = d.sector_deals || [];
     var basis = ci.source === 'basket' ? 'Measured on ' + esc((ci.label || 'a basket of its own stocks').replace(/^B/, 'a b')) + (idx.name ? ', because ' + esc(idx.name) + ' has too little history yet.' : '.')
               : ci.source === 'index' ? 'Measured on ' + esc(ci.label || idx.name) + '.'
               : 'Not measured against the Nifty 50.';
+    var dailySection = dm ? (
+      '<section class="mf-dpulse"><h4>Daily tape pulse' + (dm.confluence ? ' · ' + esc(dm.confluence) : '') + '</h4>' +
+      '<div class="mf-dpulse-grid">' +
+        '<div><span>5D Net delivery</span><b class="' + (dm.net_5d_cr > 0 ? 'in' : dm.net_5d_cr < 0 ? 'out' : '') + '">' + esc(cr(dm.net_5d_cr, true)) + '</b><small>Today ' + esc(cr(dm.net_1d_cr, true)) + '</small></div>' +
+        '<div><span>Buy pressure (5D)</span><b>' + esc(pct(dm.buy_pressure_5d)) + '</b><small>Adv/Dec today ' + esc((dm.adv_1d ?? DASH) + ' / ' + (dm.dec_1d ?? DASH)) + '</small></div>' +
+        '<div><span>Delivery surge</span><b>' + esc(times(dm.deliv_surge_5d)) + '</b><small>Share shift ' + (num(dm.share_shift_5d_bps) === null ? DASH : esc(signed(dm.share_shift_5d_bps, 0, ' bps'))) + '</small></div>' +
+        '<div><span>Short-term alpha</span><b>' + esc(signed(dm.rs_5d, 1, '%')) + '</b><small>5D vs Nifty · 1D ' + esc(signed(dm.rs_1d, 1, '%')) + '</small></div>' +
+      '</div>' +
+      (dm.spark_20d && dm.spark_20d.length ? '<div class="mf-plot" data-plot="daily">' + dailyBars(dm.spark_20d, d.daily_dates || []) + '</div>' : '') +
+      '</section>'
+    ) : '';
+    var dealsSection = sdeals.length ? (
+      '<section><h4>Recent bulk &amp; block deals (30 days)</h4><div class="mf-scroll"><table class="mf-sdeals"><thead><tr><th scope="col">Date</th><th scope="col">Stock</th><th scope="col">Client</th><th scope="col">Side</th><th scope="col">Value</th></tr></thead><tbody>' +
+      sdeals.map(function (x) {
+        return '<tr><td>' + esc(day(x.date)) + '</td><td><a href="stock.html?ticker=' + encodeURIComponent(x.symbol) + '">' + esc(x.symbol) + '</a></td><td>' + esc(x.client) + '</td><td class="' + (x.side === 'BUY' ? 'in' : 'out') + '">' + esc(x.side) + '</td><td><b>' + esc(cr(x.value_cr)) + '</b></td></tr>';
+      }).join('') + '</tbody></table></div></section>'
+    ) : '';
     return '<header class="mf-dhead"><div><div class="mf-eyebrow">' + (num(c.rank) === null ? 'Not scored' : 'Rank ' + esc(c.rank) + ' of ' + esc(c.of)) + '</div>' +
       '<h3 id="mf-dtitle">' + esc(d.sector) + '</h3><div class="mf-dchips">' + quadChip(c.quadrant) +
       '<span class="mf-trendline">' + trendArrow(f) + '<span>' + esc(trendWord(c.fpi)) + '</span></span></div></div>' +
@@ -830,7 +877,9 @@
         '<div><span>Against the Nifty 50</span><b>' + esc(signed(rs.rs_1m, 1)) + ' · ' + esc(signed(rs.rs_3m, 1)) + '</b><small>1 and 3 months, points</small></div>' +
         '<div><span>Above their 50-day</span><b>' + (br ? esc(pct(br.pct)) : DASH) + '</b><small>' + (br ? br.above + ' of ' + br.of + ' stocks' : 'Not measured') + '</small></div></div>' +
       meters(c) +
+      dailySection +
       '<section><h4>FPI flow, fortnight by fortnight</h4><div class="mf-plot" data-plot="fn">' + (fortnightBars(d.fortnights || []) || '<p class="mf-empty">No fortnight is stored for this sector.</p>') + '</div></section>' +
+      dealsSection +
       '<section><h4>Stocks showing accumulation</h4><p class="mf-dnote">' + esc(d.method || '') + '</p>' +
       (stocks.length ? '<div class="mf-scroll"><table class="mf-stocks"><thead><tr><th scope="col">Stock</th><th scope="col">Delivered today</th><th scope="col">Volume vs usual</th><th scope="col">5 sessions</th><th scope="col">Bulk and block, 30 days</th><th scope="col">Score</th></tr></thead><tbody>' +
         stocks.map(stockRow).join('') + '</tbody></table></div>'
@@ -845,6 +894,9 @@
     if (t === 'cell' || t === 'fn') {
       return '<b>' + esc(cr(d.cr, true)) + '</b>' + (t === 'cell' ? '<span>' + esc(d.sector) + '</span>' : '') + '<span>' + esc(d.period) + '</span>' +
         (num(d.pct) === null ? '' : '<span>' + esc(signed(d.pct, 2, '%')) + ' of FPI holdings in the sector</span>');
+    }
+    if (t === 'daily') {
+      return '<b>' + esc(cr(d.cr, true)) + '</b><span>' + esc(d.period) + '</span><span>Net daily delivery money flow</span>';
     }
     return '';
   }

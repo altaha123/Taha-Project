@@ -74,7 +74,9 @@ _job_lock = threading.Lock()
 _cache = {"at": 0.0, "key": None, "payload": None}
 _cards = {"at": 0.0, "date": None, "cards": {}}
 _members = {"map": None}
+_recompute_guard = {"at": 0.0}
 CACHE_SECONDS = 60
+SNAPSHOT_VERSION = 2
 
 
 # ---------------------------------------------------------------------------
@@ -305,11 +307,15 @@ def relative_strength(sector, bench):
         x, y = _ret(s, n, back), _ret(m, n, back)
         return None if x is None or y is None else x - y
 
+    r1d, r5d = rel(1), rel(5)
     r1, r3, r1_before = rel(C.RS_1M), rel(C.RS_3M), rel(C.RS_1M, back=C.RS_1M)
     return {
+        "rs_1d": _round(r1d), "rs_5d": _round(r5d),
         "rs_1m": _round(r1), "rs_3m": _round(r3),
         "momentum": _round(r1 - r1_before) if r1 is not None and r1_before is not None else None,
+        "ret_1d": _round(_ret(s, 1)), "ret_5d": _round(_ret(s, 5)),
         "ret_1m": _round(_ret(s, C.RS_1M)), "ret_3m": _round(_ret(s, C.RS_3M)),
+        "bench_1d": _round(_ret(m, 1)), "bench_5d": _round(_ret(m, 5)),
         "bench_1m": _round(_ret(m, C.RS_1M)), "bench_3m": _round(_ret(m, C.RS_3M)),
         "sessions": int(len(df)), "as_of": df.index[-1].date().isoformat(),
     }
@@ -423,8 +429,14 @@ def stock_table(P, members=None, deal_nets=None):
         up_vol = None
         if qty is not None:
             up_vol = ((step.iloc[recent] > 0) & (qty.iloc[recent].gt(q_base, axis=1))).sum()
-        turn = (qty * vwap / 1e7).tail(C.ACC_BASE + C.ACC_RECENT).median() \
-            if qty is not None and vwap is not None else None
+        turn_frame = (qty * vwap / 1e7) if qty is not None and vwap is not None else None
+        turn = turn_frame.tail(C.ACC_BASE + C.ACC_RECENT).median() if turn_frame is not None else None
+        dv_frame = (turn_frame * (deliv.clip(lower=0.0, upper=100.0) / 100.0)) \
+            if turn_frame is not None and deliv is not None else None
+        dv_today = dv_frame.iloc[-1] if dv_frame is not None else None
+        dv_recent = dv_frame.iloc[recent].mean() if dv_frame is not None else None
+        dv_base = dv_frame.iloc[base].mean() if dv_frame is not None else None
+        dv_base_n = dv_frame.iloc[base].count() if dv_frame is not None else None
         chg5 = (close.iloc[-1] / close.iloc[-1 - C.ACC_RECENT] - 1.0) * 100.0 if n > C.ACC_RECENT else None
 
     def at(frame, sym):
@@ -456,6 +468,12 @@ def stock_table(P, members=None, deal_nets=None):
         db, dr = at(d_base, sym), at(d_recent, sym)
         row["deliv_ratio"] = _round(dr / db, 3) if (db and dr is not None and d_base_n is not None
                                                      and d_base_n[sym] >= 12) else None
+        dvb, dvr, dvt = at(dv_base, sym), at(dv_recent, sym), at(dv_today, sym)
+        row["deliv_cr_1d"] = _round(dvt, 2)
+        row["deliv_cr_5d"] = _round(dvr, 2)
+        row["deliv_cr_base"] = _round(dvb, 2)
+        row["deliv_val_ratio"] = _round(dvr / dvb, 3) if (dvb and dvr is not None and dv_base_n is not None
+                                                          and dv_base_n[sym] >= 12) else None
         out[sym] = row
     return out
 
@@ -765,6 +783,7 @@ def build_snapshot(today=None, panel="load"):
         panel_last = P["close"].index.max().date()
 
     since_deals = ((panel_last or today) - dt.timedelta(days=C.ACC_DEAL_DAYS)).isoformat()
+    deals_rows = store.deals_since(since_deals)
     nets = deal_nets(since_deals)
     table = stock_table(P, members, nets)
 
@@ -913,6 +932,7 @@ def build_snapshot(today=None, panel="load"):
     for c in cards:
         c.pop("trail", None)
     payload = {
+        "schema_version": SNAPSHOT_VERSION,
         "available": bool(periods or bench is not None),
         "as_of": as_of.isoformat(),
         "market": flows,
@@ -945,18 +965,48 @@ def build_snapshot(today=None, panel="load"):
         "gaps": gaps,
         "disclaimer": DISCLAIMER,
     }
-    for r in graded:
-        if r["score"] < 60:
-            continue
-        prices = [_round(x) for x in P["close"][r["symbol"]].tail(20)]
-        if len(prices) >= 10 and all(v and v > 0 for v in prices[-10:]):
-            r["closes"] = prices
-            r["range10"] = round(100 * (max(prices[-10:]) / min(prices[-10:]) - 1), 2)
-            if len(prices) == 20 and all(v and v > 0 for v in prices):
-                r["near_high"] = round(100 * (prices[-1] / max(prices) - 1), 2)
+    if P and P.get("close") is not None:
+        close_frame = P["close"]
+        for r in graded:
+            fs = flow_insights._stock_flow_score(r)
+            r["flow_score"] = fs
+            chg5 = _finite(r.get("chg_5d"))
+            vr5 = _finite(r.get("vol_ratio_5d")) or 0.0
+            dvr = _finite(r.get("deliv_val_ratio")) or 0.0
+            net = _finite((r.get("deals") or {}).get("net_cr")) or 0.0
+            want_spark = (
+                r["score"] >= 38
+                or (fs is not None and fs >= 52)
+                or (dvr >= 1.35 and (r.get("up_vol_days") or 0) >= 2)
+                or net >= 5.0
+                or (chg5 is not None and chg5 <= -2.0 and (r.get("up_vol_days") or 0) <= 1 and (vr5 >= 1.15 or dvr >= 1.15 or net <= -5.0))
+            )
+            if not want_spark or r["symbol"] not in close_frame.columns:
+                continue
+            prices = [_round(x) for x in close_frame[r["symbol"]].tail(20)]
+            if len(prices) >= 10 and all(v and v > 0 for v in prices[-10:]):
+                r["closes"] = prices
+                r["range10"] = round(100 * (max(prices[-10:]) / min(prices[-10:]) - 1), 2)
+                if len(prices) == 20 and all(v and v > 0 for v in prices):
+                    r["near_high"] = round(100 * (prices[-1] / max(prices) - 1), 2)
     daily, reports = store.study_inputs()
     series_all = store.index_series([C.BENCHMARK] + [s["index"] for s in C.SECTORS if s["index"]])
-    payload["insights"] = flow_insights.build(payload, table, cards, panel_last, graded, daily, reports, series_all)
+    payload["insights"] = flow_insights.build(
+        payload, table, cards, panel_last, graded, daily, reports, series_all,
+        P=P, members=members, deals_rows=deals_rows,
+    )
+    daily_by_sec = {r["sector"]: r for r in payload["insights"].get("daily_sectors") or []}
+    for c in cards:
+        dm = daily_by_sec.get(c["sector"])
+        if dm:
+            c["daily"] = {
+                "score": dm.get("daily_score"), "rank": dm.get("daily_rank"),
+                "net_1d_cr": dm.get("net_1d_cr"), "net_5d_cr": dm.get("net_5d_cr"),
+                "deliv_surge_5d": dm.get("deliv_surge_5d"),
+                "share_shift_5d_bps": dm.get("share_shift_5d_bps"),
+                "buy_pressure_5d": dm.get("buy_pressure_5d"),
+                "confluence": dm.get("confluence"),
+            }
     previous, prior_scores = store.previous_signals(payload["as_of"])
     payload["insights"]["previous"] = {c["slug"]: c.get("quadrant") for c in previous.values()}
     for row in payload["insights"]["leaders"]:
@@ -1038,7 +1088,10 @@ def recompute(today=None, panel="load", daily_brief=False):
         return {"ok": False, "stored": False, "reason": "nothing to compute from yet"}
     payload["built_utc"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
     if daily_brief:
-        payload["insights"]["brief"] = flow_insights.commentary(payload, cards, use_ai=True)
+        payload["insights"]["brief"] = flow_insights.commentary(
+            payload, cards, use_ai=True,
+            daily_sectors=payload["insights"].get("daily_sectors"),
+        )
     store.save_snapshot(payload["as_of"], payload, cards, stocks)
     _cache.update(at=0.0, payload=None)
     _cards.update(at=0.0)
@@ -1050,14 +1103,41 @@ def recompute(today=None, panel="load", daily_brief=False):
 # What the endpoints read
 # ---------------------------------------------------------------------------
 
+def _snapshot_stale(snap):
+    """True when a stored snapshot predates the current schema or misses newer delivery data."""
+    if snap is None:
+        return True
+    p = snap.get("payload") or {}
+    if not p.get("available"):
+        return False
+    if int(p.get("schema_version") or 0) < SNAPSHOT_VERSION:
+        return True
+    ins = p.get("insights")
+    if not isinstance(ins, dict) or not ins.get("verdict"):
+        return True
+    # On persistent production disks, refresh automatically if special.py has a newer bhavcopy.
+    if os.environ.get("DATA_DIR", "").strip():
+        try:
+            import special
+            st = special.status()
+            panel_to = st.get("to")
+            deliv_to = ins.get("delivery_date")
+            if panel_to and (not deliv_to or panel_to > deliv_to):
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def overview():
-    """The page. A read of the latest stored session; if none is stored but
-    there is data to work from, it is worked out once here."""
+    """The page. A read of the latest stored session; if none is stored or an
+    older snapshot lacks the current insights schema, it upgrades once here."""
     now = time.time()
     if _cache["payload"] is not None and now - _cache["at"] < CACHE_SECONDS:
         return _cache["payload"]
     snap = store.latest_snapshot()
-    if snap is None:
+    if _snapshot_stale(snap) and not _job_lock.locked() and (now - _recompute_guard["at"] >= 60 or snap is None):
+        _recompute_guard["at"] = now
         try:
             recompute()
         except Exception:
@@ -1107,9 +1187,16 @@ def sector_detail(slug_or_name):
     periods = store.fpi_periods(limit=C.DETAIL_FORTNIGHTS + 1)
     line = fpi_by_sector([r for r in store.fpi_rows(periods) if r["sector"] == name]).get(name, [])
     _d, rows = store.accumulation(name, date)
+    snap = store.latest_snapshot()
+    ins = ((snap or {}).get("payload") or {}).get("insights") or {}
+    daily_row = next((r for r in ins.get("daily_sectors") or [] if r.get("sector") == name), None)
+    sector_deals = [d for d in ins.get("recent_deals") or [] if d.get("sector") == name][:10]
     return {
         "available": card is not None, "as_of": date, "sector": name, "short": spec["short"],
         "slug": C.slug(name), "card": card,
+        "daily": daily_row,
+        "daily_dates": ins.get("daily_dates") or [],
+        "sector_deals": sector_deals,
         "fortnights": [{"start": f["period_start"], "end": f["period_end"],
                         "net_cr": _round(f["net_cr"], 0), "pct": _round(f["pct"], 3),
                         "auc_cr": _round(f["auc_cr"], 0)} for f in line[-C.DETAIL_FORTNIGHTS:]],

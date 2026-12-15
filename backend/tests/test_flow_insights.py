@@ -76,3 +76,70 @@ def test_model_can_only_select_supplied_facts(monkeypatch, reply, expected):
     out = desk.commentary(payload, [], use_ai=True)
     assert out['ai'] is expected
     assert set(out['lines']) <= set(fallback['lines'])
+
+
+def test_archive_events_evaluates_backfilled_rows_with_conservative_lag():
+    ds = dates(100)
+    spec = next(s for s in config.SECTORS if s['fit'] == 'clean')
+    # Backfill sets updated_utc far in the future, disqualifying live events()
+    rows = [dict(sector=spec['name'], period_start=ds[i * 15], period_end=ds[i * 15 + 14],
+                 updated_utc='2027-01-01T13:00:00+00:00', equity_net_inr_cr=v)
+            for i, v in enumerate([-3, -2, -1, 6])]
+    bars = {config.BENCHMARK: [(t, 100) for t in ds],
+            spec['index']: [(t, 125 if t == ds[73] else 100) for t in ds]}
+    assert desk.events([], rows, bars) == []
+    arch = desk.archive_events([], rows, bars)
+    assert len(arch) == 1
+    assert arch[0]['archive'] is True
+    assert arch[0]['entry'] == ds[68]  # period_end ds[59] + 8d = ds[67] -> next close ds[68]
+    assert arch[0]['results'][5] == [25.0, 0.0, 0.0]
+
+
+def test_upsert_flows_preserves_original_updated_utc_when_values_unchanged(tmp_path, monkeypatch):
+    import money_flow_store as store
+    monkeypatch.setattr(store, 'DB_PATH', str(tmp_path / 'ts.db'))
+    day = '2026-11-10'
+    flow = {day: {'fii': {'buy': 100.0, 'sell': 80.0, 'net': 20.0},
+                  'dii': {'buy': 90.0, 'sell': 60.0, 'net': 30.0}}}
+    store.upsert_flows(flow)
+    with store._tx() as conn:
+        conn.execute("UPDATE inst_flow_daily SET updated_utc='2026-11-10T14:00:00+00:00' WHERE date=?", (day,))
+    # Re-upserting identical figures must NOT clobber historical updated_utc
+    store.upsert_flows(flow)
+    got = store._connect().execute("SELECT updated_utc FROM inst_flow_daily WHERE date=?", (day,)).fetchone()[0]
+    assert got == '2026-11-10T14:00:00+00:00'
+    # Revising an actual value DOES refresh updated_utc
+    flow[day]['fii']['net'] = 25.0
+    store.upsert_flows(flow)
+    got2 = store._connect().execute("SELECT updated_utc FROM inst_flow_daily WHERE date=?", (day,)).fetchone()[0]
+    assert got2 != '2026-11-10T14:00:00+00:00'
+
+
+def test_overview_auto_upgrades_legacy_snapshot_missing_insights(tmp_path, monkeypatch):
+    import money_flow as M
+    import money_flow_store as store
+    import moneyflow_fixture as F
+    monkeypatch.setattr(store, 'DB_PATH', str(tmp_path / 'up.db'))
+    monkeypatch.setitem(M._members, 'map', F.members())
+    monkeypatch.setitem(M._names, 'map', {})
+    M._cache.update(at=0.0, payload=None)
+    M._recompute_guard.update(at=0.0)
+    F.seed(store)
+    monkeypatch.setattr(M, '_panel', lambda: F.panel())
+    # Seed a legacy pre-v2 snapshot without insights (exactly like live production before upgrade)
+    store.save_snapshot(F.TODAY.isoformat(), {'available': True, 'as_of': F.TODAY.isoformat()}, [], [])
+    page = M.overview()
+    assert page['schema_version'] == M.SNAPSHOT_VERSION
+    assert page['insights']['verdict']['headline']
+    assert len(page['insights']['daily_sectors']) == 3
+    assert page['insights']['daily_sectors'][0]['sector'] == F.IT
+    assert page['insights']['daily_sectors'][0]['net_5d_cr'] > 0
+    assert page['insights']['daily_sectors'][0]['confluence'] == 'Confirmed Inflow'
+    assert page['insights']['leaders']
+    assert page['insights']['recent_deals']
+    # Sector detail also carries daily tape flow and 20D dates
+    detail = M.sector_detail('information-technology')
+    assert detail['daily']['sector'] == F.IT
+    assert len(detail['daily']['spark_20d']) > 5
+    assert len(detail['daily_dates']) == len(detail['daily']['spark_20d'])
+
