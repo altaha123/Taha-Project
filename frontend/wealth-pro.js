@@ -323,6 +323,7 @@
             '<div class="wd-land-cta">' +
               '<a class="wd-btn primary" href="signin.html?next=wealth.html">Open Wealth Desk ' + ic('trade') + '</a>' +
               '<a class="wd-btn" href="wealth.html?demo=1">Explore sample desk</a>' +
+              '<button class="wd-btn ghost" type="button" data-ws="tour">' + ic('play') + 'Watch tour</button>' +
             '</div><p class="wd-note">Free for up to three clients. No card required.</p>' +
           '</div>' +
           '<div class="wr-preview"><div class="wr-head"><span class="wr-overline">Sample portfolio</span><span>5 clients</span></div>' +

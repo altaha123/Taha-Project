@@ -185,6 +185,9 @@
   }
 
   var IC = {
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
+    play: '<circle cx="12" cy="12" r="9"/><path d="m10 8 6 4-6 4Z"/>',
+    pie: '<path d="M10 3a9 9 0 1 0 11 11H10ZM14 2v8h8a9 9 0 0 0-8-8Z"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     eyeoff: '<path d="M3 3l18 18"/><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6A17.4 17.4 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -297,7 +300,7 @@
       S.view = 'client';
       S.cid = parseInt(h[1], 10);
       S.ctab = CTABS.some(function (t) { return t[0] === h[2]; }) ? h[2] : 'holdings';
-    } else if (['overview', 'action', 'insights', 'clients', 'calls', 'models', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
+    } else if (['overview', 'portfolio', 'reports', 'action', 'insights', 'clients', 'calls', 'models', 'news', 'fees', 'settings', 'mine'].indexOf(v) >= 0) {
       S.view = v;
     } else {
       S.view = 'overview';
@@ -389,6 +392,7 @@
 
   /* Switch to another desk (an owner id), or back to my own (null). */
   function openDesk(ownerId, quiet) {
+    ST.reset();
     ADV.reset();
     S.desk = ownerId || null;
     setLocal(DESK_KEY, S.desk ? String(S.desk) : '');
@@ -627,8 +631,8 @@
     root.classList.toggle('wd-work', S.mode !== 'portal');
     if (S.mode === 'portal') { root.innerHTML = portalFrame(); after(root); return; }
     if (!S.book) return;
-    root.innerHTML = deskBar() + P.banners() + demoBanner() + '<div class="wr-frame"><nav class="wd-tabs" id="wd-tabs" aria-label="Wealth desk">' + tabsHTML() + '</nav>' +
-      '<section id="wd-view" aria-live="polite">' + viewHTML() + '</section></div>';
+    root.innerHTML = '<div class="wr-frame"><nav class="wd-tabs" id="wd-tabs" aria-label="Wealth desk">' + tabsHTML() + '</nav>' +
+      '<div class="ws-main">' + deskBar() + P.banners() + '<section id="wd-view" aria-live="polite">' + viewHTML() + '</section></div></div>';
     after(root);
     document.title = (S.view === 'client' && clientById(S.cid) ? clientById(S.cid).name + ' | ' : '') + 'Wealth desk | Altaha Screener';
   }
@@ -637,6 +641,7 @@
      form being typed into in the settings is not wiped. */
   function patch() {
     if (S.view === 'action' && document.activeElement && document.activeElement.closest('.wr-search,[data-wr-body] form')) { ADV.paint(); return; }
+    if (S.view === 'portfolio' && document.querySelector('[data-simulation], [data-funds]:focus-within')) return;
     if (S.view === 'settings' && document.activeElement && $('wd-view') && $('wd-view').contains(document.activeElement)) return;
     var v = $('wd-view');
     if (!v) { render(); return; }
@@ -658,26 +663,23 @@
     P.after(root);
     PRO.after(root);
     ADV.after(root);
+    if (root.closest('.wd-work')) ST.after();
   }
 
   function paintTabs() {
     var t = $('wd-tabs');
-    if (t) t.innerHTML = tabsHTML();
+    if (t) { t.innerHTML = tabsHTML(); ST.refreshJournal(); }
   }
 
   function deskBar() {
-    var b = S.book, d = b.desk || {};
-    var reg = d.reg_short ? '<span class="wd-reg">' + ic('shield') + esc(d.reg_short) + (d.registration ? ' ' + esc(d.registration) : '') + '</span>'
-      : '<span class="wd-reg none">Not registered</span>';
+    var b = S.book;
     var pend = b.pending && b.pending.length
       ? '<span class="wd-pending"><i></i>Fetching prices for ' + plural(b.pending.length, 'stock') + '…</span>' : '';
     var acc = b.access || { role: 'owner', owner: true, can_write: true };
     var write = acc.can_write !== false;
-    return '<header class="wd-bar">' +
-      '<span class="wd-mono" aria-hidden="true">' + esc((d.display_name || 'W').trim().charAt(0).toUpperCase()) + '</span>' +
-      '<div class="wd-who"><p class="wd-kick">Wealth desk' + (b.demo ? '<span class="wr-sample-mark"> · sample</span>' : '') + (acc.owner === false ? ' · ' + esc(acc.role === 'partner' ? 'you are a partner' : 'view only') : '') + '</p>' +
-        '<h1>' + esc(d.display_name || 'Your desk') + '</h1>' +
-        '<small>' + esc(d.firm || '') + (d.firm ? ' · ' : '') + reg + '</small></div>' +
+    return '<header class="wd-bar">' + ST.breadcrumb() +
+      '<div class="ws-spacer"></div>' + (acc.owner === false ? '<small>'+esc(acc.role === 'partner' ? 'Partner' : 'View only')+'</small>' : '') +
+      demoBanner() +
       '<div class="wd-bar-r">' + pend + PRO.planPill() + P.deskPicker() +
         '<button type="button" class="wd-find" data-act="palette" aria-label="Search the desk" title="Search clients, stocks and actions">' + ic('search') + '<span>Search</span><kbd>' + P.modKey() + 'K</kbd></button>' +
         '<button type="button" class="wd-ic" data-act="privacy" aria-pressed="' + S.priv + '" title="' + (S.priv ? 'Show amounts and names' : 'Hide amounts and names (for screen-sharing)') +
@@ -685,38 +687,30 @@
         (acc.owner !== false ? '<button type="button" class="wd-btn" data-act="desk-share" aria-label="Share desk" title="Share this desk, move it to another email, or back it up">' + ic('share') + 'Share</button>' : '') +
         (write ? '<button type="button" class="wd-btn" data-act="new-rec">' + ic('call') + 'New call</button>' +
           '<button type="button" class="wd-btn primary" data-act="add-client">' + ic('plus') + 'Add client</button>' : '') +
+        '<button class="wd-ic" data-ws="theme" title="Switch theme" aria-label="Switch theme">'+ic('sun')+'</button>' +
       '</div></header>';
   }
 
   function demoBanner() {
     if (!S.book.demo) return '';
-    return '<div class="wd-demo wr-sample"><span><b>Sample desk</b> · Changes won’t be saved.</span>' +
-      '<a href="' + (signedIn() ? 'wealth.html' : 'signin.html?next=wealth.html') + '">Set up my desk ' + ic('trade') + '</a></div>';
+    return '<a class="wd-demo wr-sample" title="Changes stay in this tab. Set up my desk" href="' +
+      (signedIn() ? 'wealth.html' : 'signin.html?next=wealth.html') + '">Sample data</a>';
   }
 
-  function tabsHTML() {
-    var tabs = [['overview', 'Overview', 'grid', 'Workspace'], ['action', 'Research', 'search'], ['clients', 'Clients', 'users'],
-      ['calls', 'Calls', 'target'], ['news', 'News & filings', 'news'], ['insights', 'Insights', 'pulse', 'Portfolio'],
-      ['models', 'Rebalance', 'swap'], ['fees', 'Fees', 'coins', 'Practice'], ['settings', 'Settings', 'gear']];
-    if (S.shared && S.shared.length) tabs.push(['mine', 'Shared with me', 'share']);
-    var cur = S.view === 'client' ? 'clients' : S.view;
-    var more = '<select class="wr-more" aria-label="More desk sections"><option value="">More</option>' + tabs.slice(3).map(function (t) {
-      return '<option value="' + t[0] + '"' + (cur === t[0] ? ' selected' : '') + '>' + t[1] + '</option>';
-    }).join('') + '</select>';
-    return tabs.map(function (t) {
-      return (t[3] ? '<span class="wr-nav-label">' + t[3] + '</span>' : '') +
-        '<button type="button" class="wd-tab' + (cur === t[0] ? ' on' : '') + '" data-go="' + t[0] + '"' + (cur === t[0] ? ' aria-current="page"' : '') + '>' +
-        ic(t[2]) + t[1] + '</button>';
-    }).join('') + more;
-  }
+  function tabsHTML() { return ST.nav(); }
 
   document.addEventListener('change', function (event) {
-    if (event.target.matches('.wr-more') && event.target.value) go(event.target.value);
+    if (event.target.matches('.wr-more') && event.target.value) {
+      if (event.target.value==='tour') { event.target.value=''; ST.tour(); }
+      else go(event.target.value);
+    }
   });
 
   function viewHTML() {
     switch (S.view) {
       case 'action': return ADV.actionDeskView();
+      case 'portfolio': return ST.portfolio();
+      case 'reports': return ST.reports();
       case 'clients': return clientsView();
       case 'client': return clientView(clientById(S.cid));
       case 'calls': return callsView();
@@ -724,7 +718,7 @@
       case 'news': return newsView();
       case 'fees': return feesView();
       case 'insights': return P.insightsView();
-      case 'settings': return settingsView();
+      case 'settings': return settingsView() + (signedIn() ? '<button class="wd-btn" data-ws="logout">Sign out of Altaha</button>' : '');
       case 'mine': return mineView();
       default: return overviewView();
     }
@@ -732,12 +726,11 @@
 
   function overviewView() {
     var b = S.book, t = b.totals, series = b.spark || {}, dates = series.dates || [];
-    if (!b.clients.length) return firstClientEmpty();
+    if (!b.clients.length) return ST.today() + firstClientEmpty();
     var mix = t.asset_mix, items = mix
       ? [{label:'Equity', value:mix.equity, color:'var(--wr-teal)'}, {label:'Funds', value:mix.mf, color:'var(--wr-gold)'}, {label:'Cash', value:mix.cash, color:'var(--wr-slate)'}]
       : b.sectors.map(function (s) { return { label:s.sector, value:s.value }; });
-    var html = '<div class="wr-title"><h2>Portfolio overview</h2><span>' + esc(day(b.as_of)) +
-      ' · ' + (b.market_open ? 'Market open' : 'Market closed') + '</span></div>' +
+    var html = ST.today() +
       '<div class="wr-grid">' +
       '<section class="wd-hero wr-value"><div><p class="wr-overline">Total portfolio value</p>' +
       '<p class="wd-big pv">' + esc(inr(t.aum, 0)) + '</p>' +
@@ -750,7 +743,7 @@
       '<div>Active clients<b>' + num(t.active) + '</b></div></div></section>' +
       '<section class="wr-box wr-allocation"><div class="wr-head"><h3>Allocation</h3><button class="wr-link" data-go="models">Rebalance ' + ic('trade') + '</button></div>' +
         donut(items, String(P.xrows().length), 'holdings') + '</section></div>' +
-      '<div class="wr-grid">' + ADV.overviewStrip() +
+      ST.priorities() + '<div class="wr-grid">' + ADV.overviewStrip() +
       '<section class="wr-box wr-attention"><div class="wr-head"><h3>Needs attention</h3><small>' + b.alerts.length + '</small></div>' +
         alertsHTML(b.alerts.slice(0, 4)) + (b.alerts.length > 4 ? '<details><summary>Show ' + (b.alerts.length - 4) + ' more</summary>' + alertsHTML(b.alerts.slice(4)) + '</details>' : '') + '</section></div>';
     var top = b.clients.filter(function (c) { return c.status !== 'closed'; }).sort(function (x, y) { return num(y.value) - num(x.value); }).slice(0, 6);
@@ -1102,8 +1095,8 @@
     var b = S.book;
     if (!b.clients.length) return firstClientEmpty();
     var segs = [['live', 'Current'], ['active', 'Active'], ['paused', 'Paused'], ['closed', 'Closed'], ['all', 'All']];
-    return '<div class="wd-sec" style="margin-top:4px"><div><h2>Clients</h2><p>' + plural(b.clients.length, 'client') + ' · ' + pv(esc(inr(b.totals.aum, 0))) + ' under management.</p></div>' +
-      '<button type="button" class="wd-btn primary" data-act="add-client">' + ic('plus') + 'Add client</button></div>' +
+    return '<div class="wd-sec wr-title"><div><h2>Clients</h2><p>' + plural(b.clients.length, 'client') + ' · ' + pv(esc(inr(b.totals.aum, 0))) + ' under management.</p></div>' +
+      (b.access && !b.access.can_write ? '' : '<button type="button" class="wd-btn primary ws-add" data-act="add-client">' + ic('plus') + 'Add client</button>') + '</div>' + ST.clientHeader() +
       '<div class="wd-tools"><label class="wd-search">' + ic('users') + '<span class="wd-sr">Find a client</span><input id="wd-q" type="search" placeholder="Find a client by name, code, city or tag" value="' + esc(S.q) + '" autocomplete="off"></label>' +
       '<div class="wd-seg" role="group" aria-label="Status">' + segs.map(function (s) {
         return '<button type="button" data-act="status" data-v="' + s[0] + '" class="' + (S.status === s[0] ? 'on' : '') + '" aria-pressed="' + (S.status === s[0]) + '">' + s[1] + '</button>';
@@ -1592,6 +1585,7 @@
   /* ── Landing, setup, failure ─────────────────────────────────────────── */
 
   function landing() {
+    ST.reset();
     ADV.reset();
     closeModal();
     $('wd-modal').replaceChildren();
@@ -3080,6 +3074,7 @@
   }
   KIT.runProModel = function (id) { return PRO.runModelNow(id); };
 
+  var ST = window.AltahaStudio(KIT, ADV);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 })();

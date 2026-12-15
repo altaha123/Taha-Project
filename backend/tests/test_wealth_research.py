@@ -109,3 +109,70 @@ def test_batch_checks_leave_the_original_evidence_untouched(desk, monkeypatch):
     assert current["quarter"] == quote
     assert current["original"]["evidence"] == record["data"]["evidence"]
     assert WR.archive(uid)["items"][0]["data"] == record["data"]
+
+
+def test_projection_replay_validation_and_export(desk, monkeypatch):
+    _, uid = desk
+    monkeypatch.setattr(W, "_now_iso", lambda: "2026-07-31T22:30:00+00:00")
+    row = revision()
+    row["action"] = "Projection"
+    with pytest.raises(ValueError):
+        WR.save(uid, "Analyst", row)
+    inputs = dict(sales=100, cash=2, debt=30, equity=75, growth=10, margin=20,
+                  tax=25, capex=6, depreciation=4, working=10, interest=8, payout=20,
+                  anchor="FY26 consolidated", notes="Annual report")
+    row["data"].update(projection=inputs, conviction="Medium", catalyst="Capacity ramp")
+    first = WR.save(uid, "Analyst", row)
+    assert WR.archive(uid, on="2026-07-30")["items"] == []
+    assert WR.archive(uid, on="2026-07-31")["items"][0]["data"]["projection"] == inputs
+    assert WR.export(uid)[0]["data"]["conviction"] == "Medium"
+    with pytest.raises(ValueError):
+        WR.archive(uid, on="2026-02-30")
+    row["base"] = first["id"]
+    inputs["tax"] = 101
+    with pytest.raises(ValueError):
+        WR.save(uid, "Analyst", row)
+
+
+def test_document_search_only_uses_local_public_sources(monkeypatch):
+    import announcements
+    import concalls
+    import filings_text
+
+    transcript, release = "https://example.org/transcript", "https://example.org/release"
+    monkeypatch.setattr(concalls, "remembered", lambda symbol: [
+        {"quarter": "Q2", "pdf": transcript, "digest": {"guidance": [{"said": "Margin recovery"}]}},
+        {"pdf": "javascript:void(0)"}])
+
+    def local(symbol, limit, ask):
+        assert symbol == "XYZ" and not ask and limit <= 60
+        return {"rows": [{"pdf": release, "headline": "Capital expenditure"},
+                         {"pdf": transcript, "headline": "Call"}]}
+
+    monkeypatch.setattr(announcements, "for_company", local)
+    monkeypatch.setattr(filings_text, "cached", lambda url: {
+        transcript: "Capital expenditure and margin recovery", release: None}[url])
+    assert WR.evidence("xyz")["calls"][0]["lines"] == ["Margin recovery"]
+    result = WR.evidence("xyz.NS", "What about margin and capital?")
+    assert result["indexed"] == 1 and result["documents"] == 2
+    assert [r["url"] for r in result["matches"]] == [transcript, release]
+    assert result["matches"][0]["excerpt"] and not result["matches"][1]["excerpt"]
+
+
+def test_segments_require_disclosure_and_survive_restore(desk):
+    _, uid = desk
+    row = revision()
+    row["action"] = "Segments"
+    row["data"]["segments"] = {
+        "period": "FY26 consolidated", "source": "javascript:bad",
+        "rows": [{"name": "Retail", "sales": 110, "prior": 100, "profit": -4}]}
+    with pytest.raises(ValueError):
+        WR.save(uid, "Analyst", row)
+    row["data"]["segments"]["source"] = "https://example.org/notes"
+    WR.save(uid, "Analyst", row)
+    _, other = person("segments@example.com")
+    W.save_desk(other["id"], {"display_name": "Analyst B"})
+    with W._tx_immediate(W._conn()):
+        WR.restore(W._conn(), other["id"], WR.export(uid))
+    saved = WR.archive(other["id"])["items"][0]["data"]
+    assert saved["segments"] == row["data"]["segments"]

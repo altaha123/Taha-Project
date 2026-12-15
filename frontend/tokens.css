@@ -299,3 +299,19 @@ html.theme-switching *::before, html.theme-switching *::after{
   --fs-wrprintheading:23pt;
 }
 :root[data-theme=dark] .wd-page { --wr-teal:#61cbb8; --wr-slate:#8294b0; }
+
+/* Wealth Desk shell and performance visualisations. */
+.wd-page {
+  --ws-navy:#0c192d; --ws-nav:#13243d; --ws-select:#253852;
+  --ws-ink:#f7f8fd; --ws-muted:#b9c6da; --ws-gilt:#ebc37f; --ws-rule:#ffffff23;
+  --ws-canvas:#f8f9fb; --ws-sheet:#fff; --ws-edge:#dfe3e8; --ws-text:#101d35;
+  --ws-green:#006b55; --ws-curve:#02765f; --ws-index:#b67c21; --ws-secondary:#596579;
+  --ws-paper:#f0f5f4; --ws-tag:#e3f3eb; --ws-amber:#986114;
+  --fs-wsbrand:36px; --fs-wscompany:clamp(26px,2.55vw,40px); --fs-wshead:clamp(30px,3vw,44px);
+  --fs-wsmetric:clamp(17px,1.55vw,26px);
+}
+:root[data-theme=dark] .wd-page {
+  --ws-canvas:#0f1929; --ws-sheet:#142136; --ws-edge:#2e405a; --ws-text:#edf3ff;
+  --ws-green:#7edbbd; --ws-curve:#69d5b3; --ws-index:#d7a94b; --ws-secondary:#b1bed1;
+  --ws-paper:#1b2e3d; --ws-tag:#1d413d; --ws-amber:#f1c47e;
+}

@@ -306,14 +306,20 @@ def wealth_delete_desk(payload: dict = Body(default={}), authorization: Optional
     return {"deleted": _do(W.delete_desk, user["id"])}
 
 
+@router.get("/wealth/evidence")
+def company_evidence(symbol: str, terms: str = ""):
+    """Public company documents, with no desk or portfolio information."""
+    return _do(WR.evidence, symbol, terms)
+
+
 @router.get("/wealth/research")
 def wealth_research(authorization: Optional[str] = Header(None)):
     return _do(WR.latest, _manager(authorization)["id"])
 
 
 @router.get("/wealth/research/archive")
-def research_archive(q: str = "", symbol: str = "", before: int = 0, authorization: Optional[str] = Header(None)):
-    return _do(WR.archive, _manager(authorization)["id"], q, symbol, before)
+def research_archive(q: str = "", symbol: str = "", before: int = 0, authorization: Optional[str] = Header(None), on: str = ""):
+    return _do(WR.archive, _manager(authorization)["id"], q, symbol, before, on)
 
 
 @router.post("/wealth/research")

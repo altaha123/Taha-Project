@@ -18,7 +18,7 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
   function selected() {
     const parts = location.hash.split('/').slice(1, 3);
     if (['watch','archive','attribution'].includes(parts[0])) return [];
-    if (['earnings','valuation','fit'].includes(parts[1])) parts.pop();
+    if (['earnings','valuation','fit','financials','ownership','risks','notes','committee'].includes(parts[1])) parts.pop();
     try {
       return [...new Set(parts.map(s => decodeURIComponent(s).toUpperCase().replace(/\.(NS|BO)$/, ''))
         .filter(s => /^[A-Z0-9&.:-]{1,32}$/.test(s)))];
@@ -252,22 +252,26 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
 
   function detail(x) {
     const {symbol, d, position:p, fund, source} = x;
-    const links = fund ? '' : '<div class="wr-links">' + [['chart','Chart'],['funda','Financials'],['peers','Peers'],['owners','Ownership'],['news','Filings']].map(([id, label]) => stock(symbol, id, label)).join('') + '</div>';
+    const model = d ? '<section class="wr-box"><div class="wr-head"><h3>Model view</h3><small>' + esc(day(advisor().radar.as_of)) + '</small></div>' +
+        '<b>' + esc(d.verdict_label) + '</b><p>' + esc(d.reasons?.[0] || d.action_headline) + '</p>' +
+        '<button class="wr-link" data-act="adv-report" data-sym="' + esc(symbol) + '">Full report &amp; memo ' + ic('trade') + '</button></section>' : '';
+    if (!fund) {
+      const links = '<div class="wr-links">' + [['info','Company page'],['chart','Chart'],['funda','Financials'],['peers','Peers'],['owners','Ownership'],['news','Filings']].map(([id, label]) => stock(symbol, id, label)).join('') + '</div>';
+      const update = !source.pending && (!source.analyze || !x.filings?.rows?.length)
+        ? '<p class="wr-warning">' + (!source.analyze ? 'Stock analysis unavailable. ' : '') +
+          (!x.filings?.rows?.length ? 'Quarterly filings unavailable. ' : '') + 'Check the symbol or refresh data.</p>' : '';
+      return lab.summary(x) + '<div class="wr-grid wr-detail"><div class="wr-stack">' +
+        update + results(x) + evidence(x) + '</div><div class="wr-stack">' +
+        exposure(x) + calls(x) + model + links + '</div></div>';
+    }
     const note = '<button type="button" class="wr-link" data-wr-note' + (source.pending || !lab.ready() ? ' disabled' : '') + '>' + ic('edit') + 'Research note</button>';
-    const metrics = fund ? [['Plan',d?.plan_type || 'Unknown'],['NAV date',p?.navDate || '—'], ['Average cost',px(p?.avg)],['Units',K.qty(p?.qty)]] : x.metrics;
-    const update = !fund && !source.pending && (!source.analyze || !x.filings?.rows?.length)
-      ? '<p class="wr-warning">' + (!source.analyze ? 'Stock analysis unavailable. ' : '') +
-        (!x.filings?.rows?.length ? 'Quarterly filings unavailable. ' : '') + 'Check the symbol or refresh data.</p>' : '';
+    const metrics = [['Plan',d?.plan_type || 'Unknown'],['NAV date',p?.navDate || '—'], ['Average cost',px(p?.avg)],['Units',K.qty(p?.qty)]];
     const news = (d?.news || []).map(n => '<p><small>' + esc(n.category) + '</small><br>' + sourceLink(n.url, n.headline) + '</p>').join('');
     return '<div class="wr-grid wr-detail"><div class="wr-stack"><section class="wr-box"><div class="wr-head"><div class="wr-id">' +
       K.logo(symbol) + '<span><h3>' + esc(symbol) + '</h3><small>' + esc(x.name) + '</small></span></div><strong>' + x.quote + '</strong></div>' +
       '<small>' + esc([p?.sector || x.a.profile?.sector, p?.priced ? p.source : '', p?.priced ? day(S.book.as_of) : x.score.as_of].filter(Boolean).join(' · ')) + '</small>' +
       (p?.spark?.length > 1 && p.priced ? '<div class="wr-price">' + K.spark(p.spark) + '<small>Last ' + p.spark.length + ' sessions</small></div>' : '') +
-      facts(metrics) + (source.pending ? '<small role="status">Checking market data and filings…</small>' : '') + update + '<div class="wr-actions">' + note + (fund ? '' : stock(symbol, 'info','Company page')) + '</div>' + links + '</section>' +
-      (fund ? '' : results(x) + evidence(x)) + '</div><div class="wr-stack">' + lab.thesis(x) + exposure(x) + calls(x) +
-      (d ? '<section class="wr-box"><div class="wr-head"><h3>Model view</h3><small>' + esc(day(advisor().radar.as_of)) + '</small></div>' +
-        '<b>' + esc(d.verdict_label) + '</b><p>' + esc(d.reasons?.[0] || d.action_headline) + '</p>' +
-        '<button class="wr-link" data-act="adv-report" data-sym="' + esc(symbol) + '">Full report &amp; memo ' + ic('trade') + '</button></section>' : '') +
+      facts(metrics) + (source.pending ? '<small role="status">Checking market data and filings…</small>' : '') + '<div class="wr-actions">' + note + '</div></section></div><div class="wr-stack">' + lab.thesis(x) + exposure(x) + model +
       (news ? '<section class="wr-box"><h3>News &amp; filings</h3>' + news + '</section>' : '') + '</div></div>';
   }
 
@@ -309,8 +313,7 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     }
     if (scroll && target.querySelector('.wr-scroll')) target.querySelector('.wr-scroll').scrollLeft = scroll;
     if (active) target.querySelector('[data-wr="' + active + '"]')?.focus({preventScroll:true});
-    const note = target.querySelector('[data-wr-note]');
-    if (note) note.onclick = () => lab.note(xs[0]);
+    target.querySelectorAll('[data-wr-note]').forEach(el=>el.onclick = () => lab.note(xs[0]));
     const draft = target.querySelector('[data-wr-draft]');
     if (draft) draft.onclick = () => K.recModal(null, false, xs[0].symbol);
 
@@ -369,6 +372,6 @@ window.AltahaWealthResearch = function (K, advisor, printHtml) {
     paint();
   }
 
-  return {view, after, paint, overview, invalidate() { cache.clear(); lab.invalidate(); },
+  return {view, after, paint, overview, journal:lab.journal, invalidate() { cache.clear(); lab.invalidate(); },
     reset() { cache.clear(); lab.reset(); asset = 'all'; verdict = ''; order = 'value'; shock = -10; }};
 };

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 148" fill="none">
+<title>Mumbai, Bandra–Worli Sea Link</title>
+<defs>
+ <linearGradient id="haze" x2="0" y2="1"><stop stop-color="#d9b272" stop-opacity=".7"/><stop offset="1" stop-color="#debf7e" stop-opacity=".08"/></linearGradient>
+ <linearGradient id="city"><stop stop-color="#8195a9" stop-opacity=".12"/><stop offset=".5" stop-color="#8195a9" stop-opacity=".4"/><stop offset="1" stop-color="#8195a9" stop-opacity=".22"/></linearGradient>
+ <pattern id="windows" width="6" height="7" patternUnits="userSpaceOnUse"><path d="M0 0v5M3 0v5" stroke="#8394a5" stroke-opacity=".45"/></pattern>
+ <linearGradient id="ink"><stop stop-color="#fff" stop-opacity="0"/><stop offset=".16" stop-color="#fff"/><stop offset=".84" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+ <mask id="edge"><path d="M0 0h800v148H0z" fill="url(#ink)"/></mask>
+ <g id="tower"><path d="M0 81V0h3l8 81m19 0L33 0h3v81M8 32h22M10 49h18M8 72h20" stroke="#587085" stroke-width="2.2"/>
+ <path d="M1 2-88 79M1 9-77 79M2 17-65 79M3 25-53 79M5 32-41 79M6 41-29 79M7 49-18 79M35 2l89 77M35 9l78 70M34 17l67 62M33 25l56 54M31 32l46 47M30 41l35 38M29 49l25 30" stroke="#51728b" stroke-width=".85" opacity=".85"/></g>
+</defs>
+<g mask="url(#edge)">
+<circle cx="526" cy="56" r="49" fill="url(#haze)"/>
+<path d="M0 123V95h14V67h8V50h8v46h12V77h9V51h16v42h15V69h14V39h13v34h8V31h24v65h12V53h11v33h9V71h23v26h19V78h20v20h13V73h13v17h15V51h14v24h13V40h9v55h8V82h52v11h15V48h15v25h8V61h19v37h14V85h37v18h18V82h12v-8h16v21h18V52h20v42h17V32h19v31h12V47h10v28h12V34h11v34h8V10h7v65h12V42h18v41h15V66h9V18h14v68h8V44h22v48h14V70h23v53Z" fill="url(#city)"/>
+<path d="M32 123V92h20V55h18v63h22V74h8V45h11v33h14V21h20v90h11V50h16v67h44V86h20v33h224V75h13v45h79V70h28v50h14V42h16v76h21V64h17v50h13V32h19v85h19V50h15v73Z" fill="url(#windows)" stroke="#8c9daa" stroke-width=".7"/>
+<g transform="translate(185 30) scale(.99)"><use href="#tower"/><use href="#tower" x="218"/></g>
+<path d="M0 114 173 107h285l342 10M0 118 173 111h285l342 10" stroke="#516e86" stroke-width="2.5"/>
+<path d="M0 121H800" stroke="#628298" stroke-width="16" stroke-dasharray="4 33"/>
+<path d="M0 130h800m-731 4h500m50 1h44M184 138h212m22 1h48m29 0h54m-489 1h48m10 3h152m166 0h83" stroke="#87a4b1" opacity=".65"/>
+<path d="m335 31 7 3 6-5m3-8 6 2 5-4m113 26 6 3 5-5" stroke="#435971" stroke-linecap="round"/>
+</g></svg>

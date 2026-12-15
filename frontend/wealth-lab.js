@@ -25,6 +25,7 @@ window.AltahaWealthLab = function (K, H) {
   let generation = 0, loaded = false, busy = false, loadError = '', history, sample, fit, attribution, watchScope;
   function reset() {
     generation++;
+    companyUI?.reset();
     for (const m of [latest, drafts, models, feeds]) m.clear();
     loaded = busy = false;
     loadError = '';
@@ -34,7 +35,9 @@ window.AltahaWealthLab = function (K, H) {
     fit = {target:'5', risk:'', months:'36'};
     attribution = {client:'',group:'stock',period:'daily',index:''};
   }
+  let companyUI;
   reset();
+  const notify=()=>document.dispatchEvent(new Event("wealth-journal"));
 
   async function start() {
     if (loaded || busy || loadError) return;
@@ -51,7 +54,7 @@ window.AltahaWealthLab = function (K, H) {
     } catch (e) {
       if (token === generation) loadError = e.message;
     } finally {
-      if (token === generation) { busy = false; paint(); }
+      if (token === generation) { busy = false; paint(); notify(); }
     }
   }
 
@@ -71,7 +74,10 @@ window.AltahaWealthLab = function (K, H) {
       .catch(() => {}).finally(() => {
         clearTimeout(timer);
         entry.pending = false;
-        if (feeds.get(url) === entry) paint();
+        if (feeds.get(url) === entry) {
+          paint();
+          if (url.startsWith('/watchlist/quotes?')) notify();
+        }
       });
     return entry;
   }
@@ -109,7 +115,9 @@ window.AltahaWealthLab = function (K, H) {
     r.quarter = latest.get(x.symbol)?.quarter;
     r.original = latest.get(x.symbol)?.original || (action === 'Thesis' ?
       {at:r.at,thesis:r.data.thesis,decision:r.data.decision,evidence:r.data.evidence} : null);
+    companyUI.saved(x.symbol,action,base,r.id);
     latest.set(x.symbol,r);
+    notify();
     history = {...history,state:'idle',rows:[]};
     if (action === 'Thesis') drafts.delete(x.symbol);
     for (const map of [drafts,models]) {
@@ -140,12 +148,14 @@ window.AltahaWealthLab = function (K, H) {
       <b>${esc(r.symbol)} · ${esc(e.price)} ${esc(e.as_of)} &nbsp; / &nbsp; ${esc(d.decision)} · ${esc(d.status)}</b>
       ${e.flags.length ? '<p>'+esc(e.flags.join(' · '))+'</p>' : ''}
       <div class="sum">${Object.entries(e.metrics).map(([label,val])=>`<div><small>${esc(label)}</small><b>${esc(val)}</b></div>`).join('')}</div>
-      ${text('thesis','Investment thesis') + text('risks','Risks and contrary evidence') + text('next','What to check next')}
+      ${d.conviction && d.conviction!=='Unrated'?'<p>Conviction · '+esc(d.conviction)+'</p>':''}${text('catalyst','Catalyst or invalidation event')}${text('thesis','Investment thesis') + text('risks','Risks and contrary evidence') + text('next','What to check next')}
       ${d.review || finite(d.growth) || finite(d.margin) ? `<p>Review ${esc(d.review || 'unscheduled')} · Minimum revenue growth ${fmt(d.growth)} · Minimum net margin ${fmt(d.margin)}</p>` : ''}
       ${v ? `<section><h2>Equity valuation · ${esc(m.as_of)}</h2>
         <p>Five-year DCF · FCFE per share ${px(m.flow)} · Cost of equity ${fmt(m.rate)} · Perpetual growth ${fmt(m.terminal)} · Reference ${px(m.price)}</p>
         ${table(['Scenario','Growth','Fair value','Upside'],v.cases.map((c,i)=>[scenario[i],fmt(m[scenario[i].toLowerCase()]),px(c.value),pct((c.value/m.price-1)*100,1)]))}
         <p>Implied growth ${fmt(v.implied)} · Terminal share of base value ${fmt(v.cases[1].share)}. ${esc(m.rationale)}</p></section>` : ''}
+      ${companyUI.segmentTable(d.segments)}
+      ${d.projection?companyUI.projected(d.projection,true):''}
       ${e.changes.length ? '<h2>Material changes</h2><p>'+esc(e.changes.join('\n'))+'</p>' : ''}
       ${d.guidance.length ? '<h2>Management commitments</h2>'+d.guidance.map(g=>guidanceLine(g)).join('') : ''}
       ${b.footer_note ? '<p class="fine">'+esc(b.footer_note)+'</p>' : ''}
@@ -159,7 +169,7 @@ window.AltahaWealthLab = function (K, H) {
     const base = d.baseRevision ?? r?.id ?? 0;
     const read = form => {
       const fd = new FormData(form);
-      return {thesis:fd.get('note0'),risks:fd.get('note1'),next:fd.get('note2'),status:fd.get('status'),
+      return {thesis:fd.get('note0'),risks:fd.get('note1'),next:fd.get('note2'),status:fd.get('status'),conviction:fd.get('conviction'),catalyst:fd.get('catalyst'),
         decision:fd.get('decision'),review:fd.get('review') || null,growth:num(fd.get('growth')),margin:num(fd.get('margin'))};
     };
     K.modal({
@@ -168,6 +178,8 @@ window.AltahaWealthLab = function (K, H) {
         ${select('Thesis status','status',choices(['Researching','Intact','Under review','Broken']),d.status)}
         ${select('Decision','decision',choices(['Observe','Buy','Hold','Reduce','Exit','Pass']),d.decision)}
         ${noteFields.map(([key,label],i)=>field(label,`<textarea rows="2" maxlength="1500" name="note${i}">${esc(d[key] || '')}</textarea>`,'','full')).join('')}
+        ${select('Conviction','conviction',choices(['Unrated','Low','Medium','High']),d.conviction||'Unrated')}
+        ${input('Catalyst or invalidation event','catalyst',d.catalyst,'text','maxlength="1000"')}
         ${input('Review on','review',d.review,'date')}
         ${x.fund ? '' : input('Min. revenue YoY (%)','growth',d.growth) + input('Min. net margin (%)','margin',d.margin)}
       </fieldset>`,
@@ -189,13 +201,16 @@ window.AltahaWealthLab = function (K, H) {
 
   function thesis(x) {
     const d = current(x.symbol);
-    if (!d.thesis && !d.model && !d.guidance.length) return '';
+    if (!d.thesis && !d.model && !d.projection && !d.segments && !d.guidance.length) return '';
     const flags = capture(x,{}).evidence.flags;
     const v = M.valuation(d.model);
     return `<section class="wr-box wl-thesis"><div class="wr-head"><h3>${esc(d.status)} · ${esc(d.decision)}</h3>
       ${action('history','History')}</div>
       ${flags.length ? '<p class="wr-warning">'+esc(flags.join(' · '))+'</p>' : ''}
       ${d.thesis ? '<p class="pv">'+esc(d.thesis)+'</p>' : ''}
+      ${d.risks ? '<p class="pv">Contrary evidence · '+esc(d.risks)+'</p>' : ''}
+      ${d.catalyst ? '<p class="pv">Catalyst · '+esc(d.catalyst)+'</p>' : ''}
+      ${d.projection || d.segments ? '<p><a class="wr-link" href="'+path(x.symbol)+'/financials">View saved financials</a></p>' : ''}
       ${d.next ? '<small class="pv">Next · '+esc(d.next)+'</small>' : ''}
       ${v ? '<p>Base value '+px(v.cases[1].value)+' · '+esc(day(d.model.as_of))+'</p>' : ''}
       ${d.review ? '<p>Review '+esc(day(d.review))+'</p>' : ''}${originalCase(x)}</section>`;
@@ -238,14 +253,7 @@ window.AltahaWealthLab = function (K, H) {
       ${due.length>4 ? action('reviews','See all') : ''}</div>`;
   }
 
-  // Batch the quote requests, including names outside any client portfolio.
-  function watchlist() {
-    const all = [...latest.values()];
-    const rows = all.filter(r=>watchScope === 'all' ? r.data.thesis || r.data.watch || r.data.model || r.data.guidance.length :
-      watchScope === 'due' ? needsReview(r) : r.data.watch)
-      .sort((a,b)=>(a.data.review || '9999').localeCompare(b.data.review || '9999'));
-    const held = new Map(K.positions().map(p=>[p.symbol,p]));
-    const symbols = rows.map(r=>r.symbol).filter(s=>!held.has(s) && !s.startsWith('MF:')).sort();
+  function quotesFor(symbols) {
     const quotes = new Map();
     let pending = false;
     for (let i=0; i<symbols.length; i+=100) {
@@ -253,6 +261,18 @@ window.AltahaWealthLab = function (K, H) {
       pending ||= batch.pending || !!batch.data?.pending?.length;
       batch.data?.rows?.forEach(q=>quotes.set(q.symbol,q));
     }
+    return {quotes,pending};
+  }
+
+  // Batch the quote requests, including names outside any client portfolio.
+  function watchlist() {
+    const all = [...latest.values()];
+    const rows = all.filter(r=>watchScope === 'all' ? r.data.thesis || r.data.watch || r.data.model || r.data.projection || r.data.segments || r.data.guidance.length :
+      watchScope === 'due' ? needsReview(r) : r.data.watch)
+      .sort((a,b)=>(a.data.review || '9999').localeCompare(b.data.review || '9999'));
+    const held = new Map(K.positions().map(p=>[p.symbol,p]));
+    const symbols = rows.map(r=>r.symbol).filter(s=>!held.has(s) && !s.startsWith('MF:')).sort();
+    const {quotes,pending}=quotesFor(symbols);
     return `<section class="wr-box"><div class="wr-head"><h3>Watchlist · ${rows.length}</h3>
       <div class="wr-controls"><small>${session()}</small>
       <select data-scope aria-label="Research to show">${options([['watch','Watching'],['all','All research'],['due','Review due']],watchScope)}</select></div></div>
@@ -277,9 +297,9 @@ window.AltahaWealthLab = function (K, H) {
     const h = history;
     h.state = 'loading';
     const before = more && h.rows.length ? h.rows[h.rows.length-1].id : 0;
-    const params = new URLSearchParams({q:h.q,symbol:h.symbol,before});
+    const params = new URLSearchParams({q:h.q,symbol:h.symbol,before,on:h.on||''});
     try {
-      const result = demo() ? {items:sample.filter(r => (!h.symbol || r.symbol===h.symbol) &&
+      const result = demo() ? {items:sample.filter(r => (!h.on || r.at.slice(0,10)<=h.on) && (!h.symbol || r.symbol===h.symbol) &&
         JSON.stringify(r).toLowerCase().includes(h.q.toLowerCase()))} : await K.api('/wealth/research/archive?'+params);
       if (history !== h) return;
       if (!Array.isArray(result.items)) throw new Error('Missing archive.');
@@ -295,7 +315,7 @@ window.AltahaWealthLab = function (K, H) {
     if (h.state === 'idle') queueMicrotask(()=>{ if (h === history && h.state === 'idle') searchArchive(); });
     return `<section class="wr-box"><div class="wr-head"><h3>${esc(h.symbol)} Research archive</h3>
       <form class="wl-query"><input aria-label="Search research history" name="query" type="search" maxlength="150" placeholder="Ticker, thesis, author or date" value="${esc(h.input ?? h.q)}">
-      <button class="wd-btn sm">Search</button>${action('clear','Reset')}</form></div>
+      <input name="on" aria-label="Decisions through date" title="Show decisions through this date (UTC)" type="date" value="${esc(h.through??h.on??'')}"><button class="wd-btn sm">Search</button>${action('clear','Reset')}</form></div>
       ${h.rows.map(r=>`<button class="wl-entry" type="button" data-revision="${r.id}">
         <span>${esc(day(r.at.slice(0,10)))}<small>${esc(r.action)} ${r.imported ? '· Imported' : ''}</small></span>
         <span><b>${esc(r.symbol)} · ${esc(r.data.decision)}</b><small class="pv">${esc(r.data.thesis || r.data.evidence.name)}</small></span>
@@ -492,6 +512,7 @@ window.AltahaWealthLab = function (K, H) {
   }
 
   function bind(target,x) {
+    if (x) companyUI.bind(target,x);
     const form = target.querySelector('[data-model]');
     if (form) {
       const base = models.get(x.symbol)?.baseRevision ?? latest.get(x.symbol)?.id ?? 0;
@@ -533,12 +554,12 @@ window.AltahaWealthLab = function (K, H) {
     }
     const scope = target.querySelector('[data-scope]');
     if (scope) scope.onchange = () => { watchScope = scope.value; paint(); };
-    const query = target.querySelector('.wl-query');
+    const query = target.querySelector('.wl-query:not([data-evidence])');
     if (query) {
-      query.oninput = () => { history.input = query.querySelector('input').value; };
+      query.oninput = () => { history.input = query.elements.query.value; history.through = query.elements.on.value; };
       query.onsubmit = e => {
         e.preventDefault();
-        history = {q:query.querySelector('input').value.trim(),symbol:history.symbol,rows:[],state:'idle'};
+        history = {q:query.querySelector('input').value.trim(),on:query.elements.on.value,symbol:history.symbol,rows:[],state:'idle'};
         paint();
       };
     }
@@ -585,18 +606,22 @@ window.AltahaWealthLab = function (K, H) {
     if (view === 'watch') return ready() ? watchlist() : loadError ? '' : '<p>Reading watchlist…</p>';
     return attention()+holdings();
   }
+  companyUI=window.AltahaCompany(K,{...H,table,feed,latest,current,ready,writable,save,note,thesis,capture,change,input,action,session});
   function company(x, detail) {
     const tab = location.hash.split('/')[2] || '';
-    const views = {'': ['Overview',detail], earnings:['Earnings',earnings], valuation:['Valuation',valuation], fit:['Client fit',clientFit]};
+    const views = {'': ['Overview',detail], financials:['Financials',companyUI.financials],
+      earnings:['Earnings',x=>earnings(x)+companyUI.management(x)], valuation:['Valuation',valuation],
+      ownership:['Ownership',companyUI.ownership], risks:['Risks',companyUI.risks], committee:['Committee',companyUI.committee],
+      fit:['Client fit',clientFit], notes:['Notes',companyUI.notes]};
     const selected = !x.fund && Object.hasOwn(views,tab) ? tab : '';
     const watch = current(x.symbol).watch;
-    return `<div class="wl-tabs">
+    return companyUI.header(x,watch)+`<div class="wl-tabs">
       ${x.fund ? '' : Object.entries(views).map(([k,[label]])=>`<a href="${path(x.symbol)+(k ? '/'+k : '')}" ${k === selected ? 'aria-current="page"' : ''}>${label}</a>`).join('')}
-      ${writable() ? action('watch',watch ? '✓ Watching' : '+ Watch',false,!ready() || x.source.pending) : ''}
-    </div>${selected ? `<div class="wr-head"><h3>${esc(x.symbol)} · ${x.quote}</h3>${action('history','History')}</div>` : ''}
+
+    </div>
     ${selected && (x.source.pending || busy) ? '<p>Reading company data…</p>' : views[selected][1](x)}`;
   }
-  return {start,status,bind,company,list,thesis,note,reset,ready,
+  return {start,status,bind,company,list,thesis,note,reset,ready,summary:companyUI.summary,journal:{start,status,attention,quotesFor,showDue(){watchScope='due';location.hash='#action/watch';},retry(){loadError='';start();},rows:()=>[...latest.values()]},
     invalidate() {
       feeds.clear();
       if (!demo()) {

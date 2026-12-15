@@ -143,6 +143,7 @@
       AD.tab = ['timing', 'tax', 'stress', 'mri'].indexOf(path) >= 0 ? path : 'radar';
       var section = ['watch','archive','attribution'].indexOf(path) >= 0 ? path : AD.tab;
       var company = path && section === 'radar';
+      if (company) return '<div data-adv-desk>'+actionDeskBody()+'</div>';
       return '<div class="wr-title"><h2>Research</h2>' +
         '<button type="button" class="wr-link" data-act="adv-refresh">' + ic('swap') + 'Refresh data</button></div>' +
         (company ? '' : '<nav class="wr-tools" aria-label="Research tools">' +
@@ -874,7 +875,7 @@
 
     return {
       paint: research.paint, reset: reset,
-      overviewStrip: research.overview,
+      overviewStrip: research.overview, journal: research.journal,
       actionDeskView: actionDeskView,
       openDossier: openDossier,
       emptyModelsTemplatesHTML: emptyModelsTemplatesHTML,

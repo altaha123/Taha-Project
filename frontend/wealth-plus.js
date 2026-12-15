@@ -181,7 +181,7 @@
           '<small>' + ic(CAL_ICON[e.kind] || 'cal') + (e.days === 0 ? 'Today' : e.days === 1 ? 'Tomorrow' : 'In ' + e.days + ' days') + '</small></span></button></li>';
       }).join('');
       return '<div class="wd-glance">' + tiles + '</div>' +
-        (cal ? '<div class="wd-panel wd-next"><h3><span>' + ic('cal') + 'Coming up</span></h3><ul class="wd-cals">' + cal + '</ul></div>' : '');
+        (cal ? '<div class="wd-panel wd-next"><h3><span>' + ic('cal') + 'Fee and year-end dates</span></h3><ul class="wd-cals">' + cal + '</ul></div>' : '');
     }
 
     /* Every stock on the desk, added up across clients. */
@@ -800,7 +800,7 @@
       xrows().forEach(function (r) {
         add('Stock', r.symbol, (r.name || '') + ' · ' + plural(r.holders.length, 'client') + ' · ' + short(r.value), 'trade', function () { go('action/' + encodeURIComponent(r.symbol)); }, r.sector);
       });
-      [['overview', 'Overview', 'home'], ['action', 'Stock research', 'search'], ['clients', 'Clients', 'users'], ['calls', 'Recommendations', 'target'], ['news', 'News', 'news'], ['fees', 'Commission', 'coins'],
+      [['overview', 'Today', 'home'], ['portfolio','Portfolio','pie'], ['clients', 'Clients', 'users'], ['action', 'Stock research', 'search'], ['reports','Reports','file'], ['calls', 'Recommendations', 'target'], ['news', 'News', 'news'], ['fees', 'Commission', 'coins'],
        ['insights', 'Insights: sectors, ideas, losses to book', 'pulse'], ['settings', 'Desk settings', 'gear']].forEach(function (t) {
         add('Go to', t[1], '', t[2], function () { go(t[0]); });
       });

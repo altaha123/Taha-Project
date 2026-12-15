@@ -52,15 +52,19 @@ registration (PMS `INP…`, RIA `INA…`, RA `INH…`, AMFI `ARN-…`, or none).
 
 ## Reviewing a position
 
-The desktop sidebar groups research, portfolio tools and practice management.
-On phones, Overview, Research and Clients are always visible. More opens the
-other sections.
+The same five destinations lead the desktop sidebar and the compact phone
+navigation. More on a phone opens the other sections. The 28-second **Desk
+tour** on Today and the landing page uses illustrative data. Reduced motion
+keeps the video paused until the user starts it and disables chart and page
+animations.
 
 | Section | What you can do |
 |---|---|
-| Overview | Check total value, daily change, allocation and the largest holdings. Open a holding, investigate an alert or review the news, heat map and practice summary below. |
-| Research | Search for a stock by name or ticker, filter current holdings, compare two equities and review client exposure. Additional tools cover charts, tax and fund costs, stress tests and reports. |
-| Clients | Open a portfolio, then select a holding to see its research across the desk. The client portal stays limited to that client’s own portfolio. |
+| Today | Review portfolio value, allocation, the largest daily contributions, upcoming events and theses due for review. Open a holding or inspect the news and heat map. |
+| Portfolio | Pick a client, review the mandate and holdings, simulate a trade or check indirect exposure through funds. |
+| Clients | Check risk mismatches, cash and goals. Open a portfolio and select a holding for cross-desk research. The client portal stays limited to that client’s own portfolio. |
+| Research | Search by name or ticker, compare stocks, check financials and filings, value a business and record a decision. |
+| Reports | Review analyst performance, replay a decision, see attribution or prepare client statements. |
 | Calls | Record a recommendation and thesis, track the return and check fills. |
 | News & filings | Check press coverage and exchange announcements for the companies held. |
 | Insights | Review sector exposure, ideas and potential tax losses. |
@@ -88,6 +92,37 @@ client as position value times percentage change. Other prices stay fixed.
 Taxes and costs are excluded. The scenario does not modify holdings or create
 orders. Positions still valued at cost have no scenario control.
 
+### Portfolio analysis
+
+**Trade simulator** at `#portfolio/simulate` accepts a target weight as a
+percentage of the selected portfolio including cash. A buy uses cash or
+one other holding. A reduction returns cash. Trades are theoretical, allow
+fractional quantities and never create ledger entries. The gross estimate
+excludes charges. The FIFO tax illustration uses open equity lots, remaining
+exemption and the client's tax rates. Fund sales have no tax estimate.
+
+Risk compares the same dates before and after the trade. It uses the most
+recent 126 common closes up to the desk date, with at least 21 closes and
+up to 35 stocks. Returns assume constant weights. Annualised volatility
+uses 252 sessions. Variance shares use weighted covariance with the
+portfolio. Cash and any fund holdings are held flat. A separate warning
+appears when the figures describe only the direct stock exposure.
+
+**X-ray** at `#portfolio/xray` accepts tab-separated or comma-separated
+scheme disclosures such as `MF:122639, TCS, 4.2`. Use one line per scheme
+and issuer. The calculation combines direct and indirect issuer values
+and reports unmapped fund exposure separately. Mappings stay in memory
+until the user switches client or desk or reloads the page.
+
+**Analyst performance** at `#reports/performance` uses recorded entry and
+exit prices or the current mark for open calls. The optional benchmark
+calculation uses up to five years of closing prices and checks target dates
+and adverse moves for the most recent 30 distinct symbols. It uses the
+first and last available closes inside the call window, each within five
+calendar days of the corresponding endpoint. Gaps can hide intraperiod
+moves. This measures recorded calls, excludes trading costs and dividends,
+and reverses price direction for sell calls.
+
 ### Stock research workflow
 
 Research opens on **Holdings**. Search by company or ticker to open an equity
@@ -97,14 +132,38 @@ scheduled reviews, flagged checks and broken theses. Unheld stock quotes come
 from `/watchlist/quotes` in batches of up to 100. A saved price is marked as
 such when a fresh quote is unavailable.
 
-**Overview** shows the company, latest filings, peer evidence and exposure.
-Use **Research note** to record a thesis, contrary evidence, next checks, a
+**Overview** compares price returns with the Nifty 50 over common sessions.
+Benchmark coverage must reach 80% of available stock closes. The chart
+labels a short holdings-feed fallback separately. The updates panel uses
+the latest results and up to 60 cached exchange announcements since the
+last save. Use **Create report** or the thesis edit button to record a thesis, contrary evidence, next checks, a
 decision and a review date. Optional floors test revenue growth and net
 margin. Expand **Original case** for the first thesis and its figures beside
 the latest data. The watchlist checks the local quarterly statement store
 when the journal loads. If unavailable, the saved checks stay visible.
 **Refresh data** reads the journal again. Opening a company checks its
 available filings. No background notifications are sent.
+
+**Financials** matches up to ten annual periods by reporting basis and
+period end. The five-year operating-company model links profit, dividends,
+working capital, cash flow and the balance sheet with constant debt. Negative
+cash identifies a funding gap. The starting rates are illustrative. Review
+each assumption and save sources. Lenders require a different capital model.
+**Business segments** accepts up to 20 analyst-entered rows with a period
+and source URL. Use the prior year's sales, current sales and operating profit
+in ₹ crore. Sales mix is calculated on the sum entered before eliminations.
+
+**Ownership** covers reported holder groups and changes, named holders
+and selected governance disclosures when available. **Risks** opens the
+forensic checks with the evidence behind each flag. **Committee** assembles
+the recorded cases, guidance, valuation, risks and open questions.
+
+**Notes** can search cached public documents by keyword and link extracts
+to their source. The server considers up to 20 remembered calls and 60
+announcements. It scans up to 150,000 characters per document, with an
+overall budget of two million cached text characters. Headlines and call
+extracts provide a fallback. Only use public keywords in this search.
+Archived analyst notes have their own authenticated search.
 
 **Earnings** compares the filing's year-ago period and the consecutive quarter.
 Dots indicate a change of at least 10%, a margin movement of 1 percentage
@@ -142,6 +201,8 @@ answer different questions. Neither computes a time-weighted performance
 series.
 
 **Archive** searches dated desk revisions by symbol, author, date and text.
+The through-date filter shows stored revisions up to that UTC date. Replay
+covers saved evidence only and cannot reconstruct an unsaved market state.
 Open a revision to print or save a PDF with its recorded evidence, analyst
 assumptions, commitments and current desk branding. A draft printout uses
 the open note and the last saved model. Client positions and names are
@@ -158,7 +219,7 @@ backup with a symbol already researched on that desk fails atomically to
 protect both histories. Imported revisions are labelled.
 
 The screens use `frontend/wealth-lab.js` and `frontend/wealth-models.js`.
-Run `node frontend/wealth-models.test.js` for calculation checks,
+Run `node frontend/wealth-models.test.js` and `node frontend/wealth-analysis.test.js` for calculation checks,
 `node frontend/tests/wealth-browser.cjs` for desktop and phone workflows,
 and `python -m pytest tests/test_wealth_research.py` from `backend` for
 permission, revision and recovery tests.

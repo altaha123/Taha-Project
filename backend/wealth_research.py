@@ -2,6 +2,7 @@
 from datetime import date, datetime
 import json
 import os
+import re
 import sqlite3
 from typing import Literal
 
@@ -64,7 +65,41 @@ class Evidence(_Fields):
     flags: list[str] = Field(max_length=12)
 
 
+class Projection(_Fields):
+    sales: float = Field(gt=0, le=1e10)
+    debt: float = Field(ge=0, le=1e10)
+    cash: float = Field(ge=0, le=1e10)
+    equity: float = Field(ge=-1e10, le=1e10)
+    growth: float = Field(gt=-100, le=200)
+    margin: float = Field(ge=-100, le=100)
+    tax: float = Field(ge=0, le=100)
+    capex: float = Field(ge=0, le=100)
+    depreciation: float = Field(ge=0, le=100)
+    working: float = Field(ge=0, le=100)
+    interest: float = Field(ge=0, le=100)
+    payout: float = Field(ge=0, le=100)
+    anchor: str = Field(max_length=120)
+    notes: str = Field(default="", max_length=1000)
+
+
+class Segment(_Fields):
+    name: str = Field(min_length=1, max_length=80)
+    prior: float = Field(ge=0, le=1e10)
+    sales: float = Field(ge=0, le=1e10)
+    profit: float = Field(ge=-1e10, le=1e10)
+
+
+class SegmentTable(_Fields):
+    period: str = Field(min_length=1, max_length=80)
+    source: str = Field(max_length=1500, pattern=r"^https?://[^\s]+$")
+    rows: list[Segment] = Field(min_length=1, max_length=20)
+
+
 class Revision(_Fields):
+    segments: SegmentTable | None = None
+    projection: Projection | None = None
+    conviction: Literal["Unrated", "Low", "Medium", "High"] = "Unrated"
+    catalyst: str = Field(default="", max_length=1000)
     watch: bool = False
     thesis: str = Field(default="", max_length=1500)
     risks: str = Field(default="", max_length=1500)
@@ -81,7 +116,7 @@ class Revision(_Fields):
 
 class Entry(_Fields):
     symbol: str = Field(min_length=1, max_length=32)
-    action: Literal["Watch", "Unwatch", "Thesis", "Valuation", "Guidance"]
+    action: Literal["Watch", "Unwatch", "Thesis", "Valuation", "Guidance", "Projection", "Segments"]
     data: Revision
 
 
@@ -137,11 +172,15 @@ def latest(uid):
     return {"items": items}
 
 
-def archive(uid, q="", symbol="", before=0):
+def archive(uid, q="", symbol="", before=0, on=""):
     filters, params = ["user_id=?"], [uid]
     if symbol:
         filters.append("symbol=?")
         params.append(W.clean_symbol(symbol))
+    if on:
+        # UTC dates throughout the revision log. Backfilled imports keep their own date.
+        filters.append("substr(at,1,10)<=?")
+        params.append(date.fromisoformat(on).isoformat())
     if before < 0 or before > 2**63 - 1:
         raise ValueError("Invalid archive cursor.")
     if before:
@@ -163,6 +202,10 @@ def _parse(cls, payload):
     entry.symbol = W.clean_symbol(entry.symbol)
     if entry.action == "Thesis" and not entry.data.thesis:
         raise ValueError("Add a thesis before saving.")
+    if entry.action == "Segments" and not entry.data.segments:
+        raise ValueError("Missing reported segments.")
+    if entry.action == "Projection" and not entry.data.projection:
+        raise ValueError("Missing forecast assumptions.")
     if entry.action == "Valuation" and not entry.data.model:
         raise ValueError("Missing valuation assumptions.")
     if entry.action == "Guidance" and not entry.data.guidance:
@@ -207,3 +250,51 @@ def restore(conn, uid, rows):
         if entry.symbol in existing:
             raise ValueError(f"Research for {entry.symbol} already exists. Restore to an empty desk to keep both histories.")
         _insert(conn, uid, entry, entry.at.isoformat(), entry.author, imported=True)
+
+
+def evidence(symbol, terms=""):
+    """Return extracts from locally held public documents. No user-supplied URLs."""
+    import announcements
+    import concalls
+    import filings_text
+
+    symbol = W.clean_symbol(symbol)
+    calls = []
+    documents = {}
+    for call in concalls.remembered(symbol)[:20]:
+        url = call.get("pdf") or ""
+        if not url.startswith(("https://", "http://")):
+            continue
+        lines = [str(g["said"])[:520] for g in ((call.get("digest") or {}).get("guidance") or [])[:8]
+                 if isinstance(g, dict) and g.get("said")]
+        calls.append({"quarter": call.get("quarter"), "at": call.get("at"), "url": url, "lines": lines})
+        documents[url] = ("Earnings call " + str(call.get("quarter")), " ".join(lines))
+    for filing in announcements.for_company(symbol, limit=60, ask=False).get("rows", []):
+        url = filing.get("pdf") or ""
+        if url.startswith(("https://", "http://")) and url not in documents:
+            documents[url] = (filing.get("category") or "Filing", filing.get("headline") or "")
+    words = set(re.findall(r"[a-z0-9]{3,}", terms.lower()[:160])) - {
+        "the", "and", "does", "what", "how", "are", "for", "was", "company", "about", "this", "has", "from"}
+    matches = []
+    count = 0
+    budget = 2_000_000
+    if words:
+        for url, (title, fallback) in documents.items():
+            text = filings_text.cached(url) if budget else None
+            if text:
+                text = text[:min(budget, 150000)]
+                budget -= len(text)
+                count += 1
+            body = re.sub(r"\s+", " ", (text or fallback)[:150000])
+            best = 0
+            snippet = ""
+            for start in range(0, len(body), 320):
+                excerpt = body[start:start+430].strip()
+                score = len(words.intersection(re.findall(r"[a-z0-9]{3,}", excerpt.lower())))
+                if score > best:
+                    best, snippet = score, excerpt
+            if best:
+                matches.append({"url": url, "title": title, "text": snippet,
+                                "score": best, "excerpt": bool(text)})
+    matches.sort(key=lambda m: -m["score"])
+    return {"calls": calls, "matches": matches[:8], "documents": len(documents), "indexed": count}

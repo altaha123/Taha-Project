@@ -54,6 +54,9 @@ const server = http.createServer((req, res) => {
       file.endsWith('.js') ? 'text/javascript; charset=utf-8'
       : file.endsWith('.css') ? 'text/css; charset=utf-8'
       : file.endsWith('.html') ? 'text/html; charset=utf-8'
+      : file.endsWith('.svg') ? 'image/svg+xml'
+      : file.endsWith('.mp4') ? 'video/mp4'
+      : file.endsWith('.jpg') ? 'image/jpeg'
       : 'application/octet-stream');
     res.end(fs.readFileSync(file));
   } catch (_) { res.writeHead(404).end(); }
@@ -153,6 +156,40 @@ async function wire(context, state) {
     return route.fulfill({ json: { ok: true } });
   });
 }
+
+// Synthetic matching daily prices and statements for interaction tests.
+async function studioData(page) {
+  const filing = require('./fixtures/fundamentals-reliance.json');
+  const url = filing.rows[0].source;
+  await page.route('**/chart?**',route=>{
+    const s=new URL(route.request().url()).searchParams.get('ticker');
+    const benchmark=s==='^NSEI', n=252;
+    let seed=[...s].reduce((v,c)=>v*7+c.charCodeAt(0),12)%2147483647;
+    const random=()=>((seed=seed*16807%2147483647)/2147483647)-.5;
+    const days=[];
+    for(let t=Date.parse(BOOK.as_of);days.length<n;t-=86400000) if (![6,0].includes(new Date(t).getUTCDay())) days.unshift(t/1000);
+    let px=100;
+    const candles=days.map((d,i)=>[d,0,0,0,px*=1+(benchmark?.0005:.00095)+Math.cos(i/11)*.0016+random()*(benchmark?.014:.029)]);
+    const factor=(benchmark?24500:1568.03)/px;
+    candles.forEach(r=>r[4]*=factor);
+    return route.fulfill({json:{candles}});
+  });
+  await page.route('**/fundamentals?**',route=>route.fulfill({json:filing}));
+  await page.route('**/analyze?**',route=>route.fulfill({json:{name:'Reliance Industries',profile:{industry:'Large cap'},ratios:{market_cap:21220000000000,pe:24.6,roce:11.8,debt_to_equity:.41}}}));
+  await page.route('**/stock/filings?**',route=>route.fulfill({json:{rows:[
+    {at:'2026-11-04',pdf:url,category:'Presentation',headline:'Investor presentation on retail expansion and digital services'},
+    {at:'2026-10-28',pdf:url,category:'Transcript',headline:'Earnings call transcript for the September quarter'},
+    {at:'2026-10-26',pdf:url,category:'Results',headline:'Consolidated financial results for Q2 FY27'}
+  ]}}));
+  await page.route('**/fundamentals/table?**',route=>route.fulfill({json:{rows:Array.from({length:8},(_,i)=>({
+    period_end:(2026-i)+'-03-31',months:12,basis:filing.basis,label:'FY'+(26-i),source_url:url,
+    revenue_cr:1034500-i*76000,ebitda_cr:155000-i*9000,pat_cr:83000-i*4700,cash_and_equivalents_cr:105000-i*3200,total_equity_cr:918000-i*54000,
+    total_borrowings_cr:374000-i*3900,opm_pct:15,cfo_cr:147500-i*7200,capex_cr:104000-i*4100,fcf_cr:43500-i*3100,
+    dividends_paid_cr:9100-320*i,trade_receivables_cr:38500-1750*i,total_assets_cr:1870000-i*102000,net_debt_cr:269000-i*700
+  }))}}));
+  await page.route('**/wealth/evidence?**',route=>route.fulfill({json:{documents:2,indexed:1,calls:[],matches:[{title:'Earnings call',excerpt:true,url,text:'Capital spending <script> and retail expansion.'}]}}));
+}
+
 
 async function noSideways(page, label) {
   const sw = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -403,6 +440,98 @@ async function clean(page, label) {
       await page.click('#wd-modal [data-close]');
       await page.click('[data-revision="2"]');
       assert.doesNotMatch(await page.innerText('.wl-preview'),/Equity valuation/);
+      await ctx.close();
+    }
+
+
+    // New desk workflow, with identical data and controls on a phone.
+    for (const width of [1440,390]) {
+      const ctx = await browser.newContext({viewport:{width,height:920},reducedMotion:'reduce'});
+      const state = fresh();
+      await wire(ctx,state);
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(8500);
+      watch(page,'studio');
+      await studioData(page);
+      async function view(hash, selector) {
+        await page.evaluate(h=>{location.hash=h;},hash);
+        await page.locator(selector).first().waitFor();
+        await clean(page,hash);
+        await noSideways(page,hash);
+      }
+      await page.goto(base+'/wealth.html?demo=1');
+      await page.waitForSelector('.ws-city');
+      assert.deepEqual((await page.locator('.wd-tabs > .wd-tab').allTextContents()).map(s=>s.trim()),
+        ['Today','Portfolio','Clients','Research','Reports']);
+      assert.ok(await page.evaluate(()=>document.querySelector('.ws-city').naturalWidth>0));
+      await page.click('.ws-welcome [data-ws=tour]');
+      await page.waitForSelector('#wd-modal video');
+      const video = page.locator('#wd-modal video');
+      assert.equal(await video.evaluate(v=>v.paused),true);
+      if (width===1440 && await video.evaluate(v=>v.canPlayType('video/mp4; codecs="avc1.42E01E"'))) {
+        await video.evaluate(v=>v.play());
+        await page.waitForFunction(()=>document.querySelector('#wd-modal video').currentTime>0);
+        assert.equal(await video.evaluate(v=>v.duration),28);
+      }
+      await page.click('#wd-modal [data-close]');
+      await view('portfolio','select[name=portfolio]');
+      await view('portfolio/simulate','[data-simulation]');
+      await page.fill('[name=target]','RELIANCE');
+      await page.fill('[name=weight]','12');
+      await page.click('[data-simulation] button');
+      await page.waitForSelector('[data-risk] table');
+      assert.match(await page.innerText('[data-risk]'), /Direct stock risk only/);
+      await noSideways(page,'risk results');
+      await page.fill('[name=weight]','100');
+      await page.click('[data-simulation] button');
+      assert.match(await page.innerText('[data-sim-results]'),/fund the full trade/);
+      await view('portfolio/xray','summary:text("Add scheme")');
+      await page.click('summary:text("Add scheme")');
+      await page.fill('[data-funds] textarea','MF:122639, RELIANCE, 110');
+      await page.click('[data-funds] button');
+      assert.match(await page.innerText('[data-funds] [role=alert]'),/100%/);
+      await page.fill('[data-funds] textarea','MF:122639, RELIANCE, 12');
+      await page.click('[data-funds] button');
+      assert.equal(await page.locator('.wr-facts dd').nth(1).innerText(),'1');
+      await view('clients','.ws-client-summary');
+      await view('action/RELIANCE','.ws-index');
+      await page.click('[data-range="1M"]');
+      await page.locator('.ws-plot').press('Home');
+      assert.equal(await page.getAttribute('.ws-plot','aria-valuemax'),'22');
+      assert.equal(await page.getAttribute('.ws-plot','aria-valuenow'),'1');
+      await view('action/RELIANCE/financials','[data-projection] table');
+      await page.fill('[data-forecast] [name=growth]','19');
+      await page.click('[data-forecast] button');
+      await page.click('.ws-segments summary');
+      await page.fill('[data-segments] [name=period]','FY26 consolidated');
+      await page.fill('[data-segments] [name=source]','https://example.org/report');
+      await page.fill('[data-segments] textarea','Retail,100,125,15');
+      await page.click('[data-segments] button');
+      await page.locator('[data-segment-report] table').waitFor();
+      assert.match(await page.innerText('[data-segment-report]'),/12%/);
+      await view('action/RELIANCE/ownership','h3:text("Ownership")');
+      await view('action/RELIANCE/risks','h3:text("Forensic accounting")');
+      await view('action/RELIANCE/financials','[data-projection] table');
+      assert.equal(await page.inputValue('[data-forecast] [name=growth]'),'19');
+      await view('action/RELIANCE/committee','h3:text("Investment committee")');
+      await view('action/RELIANCE/notes','[data-evidence]');
+      await page.fill('[data-evidence] input','capital spending');
+      await page.click('[data-evidence] button');
+      await page.waitForSelector('[data-answers] a');
+      assert.match(await page.innerText('[data-answers]'),/<script>/);
+      assert.equal(await page.locator('[data-answers] script').count(),0);
+      await view('reports','.ws-report-grid');
+      await view('reports/performance','[data-performance]');
+      await page.click('[data-ws=benchmark]');
+      await page.waitForSelector('[data-ws=benchmark]:enabled');
+      await view('action/archive','[data-revision]');
+      await page.click('[data-revision]');
+      assert.match(await page.innerText('.wl-preview'),/Five-year projection/);
+      await page.click('#wd-modal [data-close]');
+      await page.fill('.wl-query [name=on]','2000-01-01');
+      await page.click('.wl-query button[type=submit], .wl-query button:text("Search")');
+      await page.waitForSelector('p:text("No matching revisions")');
+      assert.equal(state.writes.length,0);
       await ctx.close();
     }
 
