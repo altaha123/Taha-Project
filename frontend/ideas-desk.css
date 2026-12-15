@@ -257,7 +257,7 @@
 
 /* ── Strategy cards ───────────────────────────────────────────────────── */
 .idk-strats{ display:grid; gap:var(--sp-2) }
-.idk-strats.is-three{ grid-template-columns:repeat(3, minmax(0, 1fr)) }
+.idk-strats.is-four{ grid-template-columns:repeat(2, minmax(0, 1fr)) }
 /* Five setups: three over two on desktop so every name, sketch and proof has breathing room. */
 .idk-strats.is-five{ grid-template-columns:repeat(6, minmax(0, 1fr)) }
 .idk-strats.is-five .idk-strat{ grid-column:span 2 }
@@ -347,6 +347,14 @@
   padding-bottom:var(--sp-3); border-bottom:1px solid var(--border-strong) }
 .idk-picks-title{ margin:2px 0 0; font-family:var(--font-display); font-weight:500; font-size:var(--fs-h2); line-height:var(--lh-h2); letter-spacing:var(--ls-heading) }
 .idk-picks-meta{ margin:0; font-size:var(--fs-small); color:var(--text-muted) }
+.idk-change{ display:grid; gap:var(--sp-1); padding:var(--sp-3) 0; color:var(--text-secondary);
+  font-size:var(--fs-small); line-height:var(--lh-small); overflow-wrap:anywhere }
+.idk-change a{ color:var(--highlight-text); text-underline-offset:3px }
+.idk-change .idk-peek-open{ font-size:var(--fs-body); width:fit-content }
+.idk-change-state strong{ color:var(--gain) }
+.idk-change-watch{ border-top:1px solid var(--border); padding-top:var(--sp-2) }
+.idk-change-watch summary{ cursor:pointer; font-weight:600; font-size:var(--fs-small); padding:var(--sp-2) 0; color:var(--text-primary) }
+.idk-strat[data-list="transformation"] .idk-strat-name{ white-space:normal }
 .idk-rows{ list-style:none; margin:0; padding:0; display:grid }
 .idk-rows > li + li{ border-top:1px solid var(--border) }
 .idk-rows.is-fresh > li{ animation:idk-row-in 380ms var(--ease-out) both; animation-delay:calc(var(--r, 0) * 38ms) }
@@ -757,7 +765,7 @@
   .idk-hero-art{ display:none }
   .idk-door-body{ grid-template-columns:minmax(0, 1fr) }
   .idk-door-art{ display:none }
-  .idk-strats.is-three{ grid-template-columns:repeat(3, minmax(0, 1fr)) }
+  .idk-strat[data-list="transformation"] .idk-strat-row{ flex-wrap:wrap; gap:0 var(--sp-2) }
   .idk-call-grid{ grid-template-columns:minmax(0, 1fr) }
   .idk-call-grid.is-guest > .idk-call:first-child:not(.is-blur){ grid-column:auto }
   .idk-row{ grid-template-columns:24px minmax(0, 1fr) 96px 46px; gap:var(--sp-3) }
@@ -792,10 +800,12 @@
   .idk-door-name{ font-family:var(--font-sans); font-size:var(--fs-small); line-height:var(--lh-small); font-weight:500; letter-spacing:0; text-align:center }
   .idk-door.on .idk-door-name{ font-weight:600 }
 
-  .idk-strats.is-three, .idk-strats.is-five{ grid-template-columns:minmax(0, 1fr) }
+  .idk-strats.is-four, .idk-strats.is-five{ grid-template-columns:minmax(0, 1fr) }
   .idk-strats.is-five .idk-strat, .idk-strats.is-five .idk-strat:nth-child(n+4){ grid-column:auto }
   .idk-panel, .idk-picks{ gap:var(--sp-2) }
   .idk-strats{ gap:var(--sp-1) }
+  .idk-strats.is-four .idk-strat{ padding-block:2px }
+  .idk-strat[data-list="transformation"] .idk-fsketch{ display:none }
   .idk-strat{ padding:var(--sp-1) var(--sp-3); min-height:44px }
   .idk-strat .idk-sketch, .idk-strat .idk-fsketch{ order:2; width:48px; height:32px }
 
