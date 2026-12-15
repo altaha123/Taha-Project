@@ -90,6 +90,11 @@ async function wire(context) {
       // A · the chart cards are there, under their own heading, after the business ones
       if (width === 390) await tap('.qz-group:has(.qz-sub) summary');
       assert.equal(await page.locator('.qz-sub').count(), 1);
+      for (const key of ['breakout', 'setup']) {
+        const figure = page.locator('.qz-wish-main[data-wish="' + key + '"] .qz-pattern');
+        assert.ok(await figure.isVisible(), key + ' should illustrate resistance');
+        assert.equal(await figure.locator('path').count(), 2);
+      }
       assert.match(await page.locator('.qz-sub').innerText(), /share price and its chart[\s\S]*last market scan/i);
       const order = await page.locator('#qz-wishes .qz-wish, #qz-wishes .qz-sub').evaluateAll(ns => ns.map(n =>
         n.classList.contains('qz-sub') ? '—' : n.dataset.wishbox));

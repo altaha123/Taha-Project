@@ -1202,7 +1202,11 @@
     window.addEventListener('altaha:market', paintMegaLive);
     window.addEventListener('resize', function () { if (narrow()) closeMega(); else if (megaOpen) placeMega(); });
     var q = document.getElementById('sh-q');
-    if (q) q.addEventListener('focus', function () { closeMega(); });
+    if (q) {
+      q.addEventListener('focus', function () { closeMega(); });
+      var phone = window.matchMedia('(max-width:720px)');
+      phone.addEventListener('change', function () { q.placeholder = searchHint(); });
+    }
     paintMegaLive();
     paintMegaCurrent();
   }

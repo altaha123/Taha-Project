@@ -2,18 +2,9 @@
    Altaha — the Ideas desk (the home page)
 
    WHAT THIS IS
-   The first screen of the site. A visitor should understand the whole app in
-   two seconds, so it asks one question ("Where do you want to look today?")
-   and offers three answers, each a door with the same shape:
-
-     01 Fundamentals         four lists read off the company's filings
-     02 Technicals & Charts  the five lists read off the chart or the money
-     03 Intraday Alerts      today's calls, in two lanes: ★ Select and Classic
-
-   A door opens its own workspace under the three (4 → 5 → 2). Fundamentals
-   and Technicals show one card per list and, under the cards, the chosen
-   list's top-ranked picks. Intraday shows the day's tape, a switch between
-   the two lanes, and the calls.
+   Fundamentals and Technicals share a strategy selector, an illustrated
+   example and the ranked results. Intraday shows today's tape and alerts.
+   The example is independent of quotes, market data and the signal chart.
 
    It always opens on Fundamentals with the first list's picks already
    showing. It does not change door with the time of day: a page that moves
@@ -78,12 +69,9 @@
   /* ── The three doors and what is behind them ──────────────────────────── */
 
   var PILLARS = [
-    { id: 'fundamentals', num: '01', name: 'Fundamentals', short: 'Fundamentals', pill: '4 Strategies',
-      sub: 'Months to 1 year · Quality & earnings', lists: ['month', 'results', 'long', 'transformation'], unit: 'active picks' },
-    { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Tape Setups',
-      sub: 'Daily signals · up to five per setup', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
-    { id: 'intraday', num: '03', name: 'Intraday Alerts', short: 'Alerts', pill: 'Live',
-      sub: 'Live · Select, Swing & Classic', lists: [], unit: '' }
+    { id: 'fundamentals', name: 'Fundamentals', short: 'Fundamentals', lists: ['month', 'results', 'long', 'transformation'], unit: 'active picks' },
+    { id: 'technicals', name: 'Technicals & Charts', short: 'Charts', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
+    { id: 'intraday', name: 'Intraday Alerts', short: 'Alerts', lists: [], unit: '' }
   ];
   var IDS = PILLARS.map(function (p) { return p.id; });
   /* The removed Stock picks page's addresses: #ideas, #ideas/<list>, #research/ideas[/<list>]. */
@@ -95,11 +83,11 @@
      "Technicals" shows as Trend Pullbacks, so a door called Technicals never
      has a list called Technicals inside it; its key is unchanged. */
   var STRATS = {
-    transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'Companies reporting expansion, new capacity, production or an incentive approval qualify only if a volume breakout confirms within 20 trading sessions.' },
-    month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in industries money favours, ranked higher after a pullback this month.' },
+    transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'A company reports expansion, production or an incentive approval, then breaks out on high volume within 20 sessions.' },
+    month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
-    breakout:  { label: 'Breakouts', hold: '1–5 days', line: 'Contracting ranges, volume breakouts and retests of resistance.' },
+    breakout:  { label: 'Breakouts', hold: '1–5 days', line: 'Price breaks above resistance on strong volume, or returns to test that level.' },
     technical: { label: 'Trend Pullbacks', hold: '2–7 days', line: 'Strong trends pausing on quieter volume or turning up from support.' },
     quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Sharp 3–5 day flushes in active trends with a confirmed green reversal candle.' },
     flow:      { label: 'Money Flow', hold: '1–5 days', line: 'Quiet accumulation, fresh inflows and sustained activity. Volume alone cannot identify buyers.' },
@@ -134,7 +122,7 @@
       '<circle class="k-dot" cx="58" cy="10" r="2.6"/>'
   };
 
-  /* Matching mini-pictures for the 3 Fundamentals lists (uses .idk-fsketch so
+  /* Matching mini-pictures for the 4 Fundamentals lists (uses .idk-fsketch so
      every strategy tile across both desks carries a systematic visual cue). */
   var FSKETCH = {
     transformation:
@@ -156,58 +144,81 @@
       '<circle class="k-dot" cx="58" cy="7" r="2.6"/>'
   };
 
-  /* Bespoke multi-layered animated pictures for the 3 main doors (82×58 slot,
-     owned by its own grid column so artwork never overlaps door copy). */
-  var DOOR_ART = {
-    fundamentals:
-      '<svg viewBox="0 0 88 60" aria-hidden="true">' +
-        '<path class="da-area" d="M6 52C26 48 46 32 79 11V54H6Z"/>' +
-        '<rect class="da-pillar" x="10" y="36" width="11" height="18" rx="3"/>' +
-        '<rect class="da-pillar p2" x="26" y="29" width="11" height="25" rx="3"/>' +
-        '<rect class="da-pillar p3" x="42" y="21" width="11" height="33" rx="3"/>' +
-        '<rect class="da-pillar p4" x="58" y="13" width="11" height="41" rx="3"/>' +
-        '<path class="da-arc" d="M6 52C26 48 46 32 79 11"/>' +
-        '<circle class="da-ring" cx="79" cy="11" r="6"/>' +
-        '<circle class="da-beacon" cx="79" cy="11" r="3.4"/>' +
-      '</svg>',
-    technicals:
-      '<svg viewBox="0 0 88 60" aria-hidden="true">' +
-        '<rect class="da-box" x="7" y="24" width="40" height="18" rx="4"/>' +
-        '<rect class="da-vol" x="11" y="47" width="4" height="7" rx="1"/>' +
-        '<rect class="da-vol" x="21" y="49" width="4" height="5" rx="1"/>' +
-        '<rect class="da-vol" x="31" y="48" width="4" height="6" rx="1"/>' +
-        '<rect class="da-vol" x="41" y="46" width="4" height="8" rx="1"/>' +
-        '<rect class="da-vol is-hi" x="54" y="39" width="5" height="15" rx="1.2"/>' +
-        '<rect class="da-vol is-hi2" x="65" y="33" width="5" height="21" rx="1.2"/>' +
-        '<path class="da-break" d="M9 38l8-9 7 8 8-8 7 6 9-10 14-12 16-6"/>' +
-        '<path class="da-break" d="M72 6l7 1-3 6"/>' +
-        '<circle class="da-pivot" cx="48" cy="25" r="3"/>' +
-      '</svg>',
-    intraday:
-      '<svg viewBox="0 0 88 60" aria-hidden="true">' +
-        '<circle class="da-radar" cx="44" cy="30" r="23"/>' +
-        '<circle class="da-radar-in" cx="44" cy="30" r="14"/>' +
-        '<circle class="da-sonar" cx="44" cy="30" r="14"/>' +
-        '<circle class="da-sonar s2" cx="44" cy="30" r="14"/>' +
-        '<circle class="da-core" cx="44" cy="30" r="4.8"/>' +
-        '<path class="da-star" d="M62 12l1.6 3.3 3.6.5-2.7 2.5.7 3.6-3.2-1.7-3.2 1.7.7-3.6-2.7-2.5 3.6-.5z"/>' +
-        '<path class="da-star s2" d="M23 36l1.3 2.7 3 .4-2.2 2 .5 3-2.6-1.4-2.6 1.4.5-3-2.2-2 3-.4z"/>' +
-        '<circle class="da-ping" cx="64" cy="42" r="2.6"/>' +
-      '</svg>'
+  /* Pattern illustrations, deliberately independent of quotes and daily
+     candles. The small drawings in the menu stay visible in both themes. */
+  var PATTERNS = {
+    // Heights in the illustration, never used for prices or ranking.
+    month: { caption: 'Pullback', mark: 13,
+      line: [14,22,18,32,28,35,46,42,51,63,56,51,42,38,53,51,64,69,65,77,82] },
+    results: { caption: 'Results', mark: 11,
+      line: [14,23,18,20,31,26,27,33,28,35,32,62,57,54,65,70,67,73,68,77,83] },
+    long: { caption: 'Growth', mark: 14,
+      line: [7,11,10,14,19,15,22,25,21,32,36,29,38,44,41,52,50,62,70,67,85] },
+    transformation: { caption: '20-day high', level: 48, mark: 15,
+      line: [19,25,20,29,38,29,24,31,40,28,26,34,38,33,40,62,68,64,71,80,83] },
+    breakout: { caption: 'Resistance', level: 52, mark: 15,
+      line: [13,23,31,46,32,24,34,45,32,38,46,39,44,40,45,68,62,72,76,68,84] },
+    technical: { caption: 'Support', level: 38, mark: 14,
+      line: [6,13,16,27,23,35,48,42,56,68,62,53,50,43,44,53,60,58,70,78,81] },
+    quick: { caption: 'Reversal', mark: 13,
+      line: [33,42,39,46,51,50,63,65,56,44,28,17,11,34,48,54,51,62,69,66,77] },
+    flow: { caption: 'Volume', mark: 13,
+      line: [18,24,20,31,22,28,37,34,29,38,37,45,39,49,55,53,57,64,67,75,72] },
+    emerging: { caption: 'Base', level: 37, mark: 14,
+      line: [53,35,28,18,24,19,27,21,15,24,28,21,25,28,43,61,55,49,57,73,82] }
   };
 
-  /* Compact editorial horizon graphic in the hero right column (desktop only). */
-  var HERO_ART =
-    '<div class="idk-hero-art" aria-hidden="true"><svg viewBox="0 0 156 52">' +
-      '<path class="ha-grid" d="M4 46h148M4 28h148M4 10h148"/>' +
-      '<rect class="ha-bar" x="16" y="30" width="10" height="16" rx="2.5"/>' +
-      '<rect class="ha-bar b2" x="32" y="22" width="10" height="24" rx="2.5"/>' +
-      '<rect class="ha-bar b3" x="48" y="14" width="10" height="32" rx="2.5"/>' +
-      '<path class="ha-arc" d="M8 42C44 40 72 28 110 22T146 11"/>' +
-      '<path class="ha-arc2" d="M66 39C90 34 114 22 146 11"/>' +
-      '<circle class="ha-halo" cx="146" cy="11" r="6"/>' +
-      '<circle class="ha-node" cx="146" cy="11" r="3.4"/>' +
-    '</svg></div>';
+  function exampleHTML(key) {
+    var model = PATTERNS[key], values = model.line, x = function (i) { return 10 + 15 * i; };
+    var candles = !!SKETCH[key] || key === 'transformation';
+    var coords = values.map(function (v, i) { return x(i) + ',' + (98 - v); });
+    var mark = model.mark, guide = model.level ? 98 - model.level : 98 - values[mark];
+    var path = 'M' + coords.join(' L');
+    var plot = values.map(function (v, i) {
+      var prior = i ? values[i - 1] : v - 5;
+      var top = 98 - Math.max(prior, v), h = Math.max(2, Math.abs(prior - v));
+      var height = i === mark ? 28 : 3 + (i * 7 % 9) + (i > mark ? 6 : 0);
+      if (key === 'flow') height = 3 + i + (i * 3 % 7);
+      if (key === 'long' || key === 'results') height = 3 + Math.round(v / 4);
+      var wick = 3 + (i % 3);
+      return '<g class="idk-print' + (v < prior ? ' down' : '') + '" style="--at:' + (i * 65) + 'ms">' +
+        '<rect class="idk-volume" x="' + (x(i)-4) + '" y="' + (133-height) + '" width="8" height="' + height + '" rx="1"/>' +
+        (candles ? '<path stroke="currentColor" stroke-width="1.4" d="M' + x(i) + ' ' + (top-wick) + 'v' + (h+2*wick) + '"/>' +
+          '<rect x="' + (x(i)-4) + '" y="' + top + '" width="8" height="' + h + '" rx="1"/>' : '') +
+        '</g>';
+    }).join('');
+    var labelY = model.level && key !== 'emerging' ? guide - 9 : 18;
+    var guidePath = model.level ? 'M3 ' + guide + ' H317' : 'M' + x(mark) + ' 14V133';
+    return '<div class="idk-example">' +
+      '<svg viewBox="0 0 322 140" role="img" aria-label="' + esc(STRATS[key].label) + ' illustration with volume bars. Example only.">' +
+        '<defs><pattern id="idk-grid" width="30" height="24" patternUnits="userSpaceOnUse">' +
+          '<path d="M30 0H0V24" fill="none" stroke="var(--flow-line)" stroke-width=".75"/></pattern>' +
+          '<linearGradient id="idk-fill" x2="0" y2="1"><stop stop-color="var(--flow-positive)" stop-opacity=".35"/>' +
+          '<stop offset="1" stop-color="var(--flow-positive)" stop-opacity="0"/></linearGradient></defs>' +
+        '<rect width="322" height="134" fill="url(#idk-grid)"/>' +
+        '<path class="idk-guide" d="' + guidePath + '"/>' +
+        '<text x="' + (model.level ? 6 : x(mark)-8) + '" y="' + labelY + '" text-anchor="' + (model.level ? 'start' : 'end') + '">' + model.caption + '</text>' +
+        (candles ? '' : '<path d="' + path + 'V103H10Z" fill="url(#idk-fill)"/>' +
+          '<path class="idk-trace" d="' + path + '" pathLength="1"/>') +
+        plot + '<circle class="idk-ripple" cx="' + x(mark) + '" cy="' + guide + '" r="10"/>' +
+        '<circle cx="' + x(mark) + '" cy="' + guide + '" r="4" fill="var(--flow-gold)" stroke="var(--flow-depth)" stroke-width="1.5"/>' +
+      '</svg><div class="idk-caption">Illustration' +
+      '<button type="button" data-replay aria-label="Replay ' + esc(STRATS[key].label) + ' animation">' +
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7"/></svg>Replay</button></div></div>';
+  }
+
+  function featureHTML(key) {
+    var s = STRATS[key];
+    return '<div class="idk-copy"><span class="idk-period">' + esc(s.hold.replace(/^~ /, 'About ')) + '</span>' +
+      '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
+      '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' + exampleHTML(key);
+  }
+
+  var TAB_ICONS = {
+    fundamentals: '<path d="M3 9l9-5 9 5H3zm3 3v6m6-6v6m6-6v6M3 21h18"/>',
+    technicals: '<path d="M5 4v3m0 8v4m7-12v4m0 7v3m7-18v2m0 8v4"/><rect x="3" y="7" width="4" height="8" rx="1"/><rect x="10" y="11" width="4" height="7" rx="1"/><rect x="17" y="5" width="4" height="8" rx="1"/>',
+    intraday: '<path d="M5 10a7 7 0 1 1 14 0q0 5 2 7H3q2-2 2-7m4 10q3 3 6 0"/>'
+  };
 
   var TOOLS = [
     ['query', 'Screener', '<path d="M3.5 5h17l-6.6 7.8V19l-3.8 1.6v-7.8z"/>'],
@@ -408,17 +419,11 @@
   }
   var KEY_REFUSED = 'That admin key was not accepted. Press Owner at the foot of the page to enter it again.';
 
-  /* When the lists were ranked, for everybody; the scan button, for the owner. */
+  /* Owner controls for running a new scan. */
   function scanBarHTML(p) {
-    var P = picks(), first = null;
-    p.lists.forEach(function (k) { var d = S.lists[k]; if (!first && d && d.scanned_at) first = d; });
-    var when = S.chosen[p.id] !== 'transformation' && first && P && P.updatedText ? P.updatedText(first) : '';
     var sc = S.scan, run = sc.status === 'running';
     var pct = run && sc.total ? Math.round(sc.done / sc.total * 100) : 0;
     return '<div class="idk-scanbar" id="idk-scanbar" aria-live="polite">' +
-      '<p class="idk-scan-when">' + p.lists.length + ' strategies · ' +
-        (p.id === 'technicals' ? 'up to five per list · updated after close + live breaks' : 'checked after the close') +
-        (when ? ' · ' + esc(when) : '') + '</p>' +
       (isOwner() ? '<div class="idk-owner-tools">' +
         (run
           ? '<span class="idk-scan-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>' +
@@ -532,19 +537,14 @@
   function shell() {
     return '<div class="idk">' +
       '<header class="idk-hero">' +
-        '<div class="idk-hero-copy">' +
-          '<p class="idk-eyebrow">Altaha Ideas Desk</p>' +
-          '<h1 class="idk-title"><span class="idk-long">Where do you want to look today?</span><span class="idk-short">Stock ideas</span></h1>' +
-          '<p class="idk-lede">Three desks. Lists are ranked after every close; alerts fire live through the session.</p>' +
-        '</div>' +
+        '<h1 class="idk-title">Stock ideas</h1>' +
+        '<div id="idk-regime"></div>' +
         '<button type="button" class="idk-screen" data-goto="research/query">' +
           '<svg viewBox="0 0 24 24" aria-hidden="true">' + TOOLS[0][2] + '</svg>Screener</button>' +
-        HERO_ART +
       '</header>' +
-      '<div id="idk-regime"></div>' +
-      '<div id="idk-spot"></div>' +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
+      '<div id="idk-spot"></div>' +
       toolsHTML() +
       '<p class="idk-disc">Lists and alerts are measurements, not recommendations. The past does not promise the future. ' +
         '<button type="button" class="idk-ownerlink" data-own="owner">Owner</button></p>' +
@@ -626,33 +626,27 @@
     }
     var lbl = r.traffic_label || (light === 'green' ? 'Risk-On · Full Conviction'
       : (light === 'red' ? 'Defensive · Capital Preservation' : 'Selective · Half Size'));
+    var brief = lbl.split(' · ')[0];
     var note = r.sizing_note || r.label || '';
     var pills = [];
     if (p50 !== null) pills.push('Nifty ' + signed(p50, 1) + ' vs 50-DMA');
     if (p200 !== null) pills.push(signed(p200, 1) + ' vs 200-DMA');
     if (finite(r.change_5d_pct)) pills.push('5d ' + signed(Number(r.change_5d_pct), 1));
-    return '<div class="idk-regime is-' + esc(light) + '" role="status" aria-label="Market regime">' +
-      '<span class="idk-tl" aria-hidden="true">' +
-        '<i class="tl-r' + (light === 'red' ? ' on' : '') + '"></i>' +
-        '<i class="tl-a' + (light === 'amber' ? ' on' : '') + '"></i>' +
-        '<i class="tl-g' + (light === 'green' ? ' on' : '') + '"></i>' +
-      '</span>' +
-      '<div class="idk-reg-copy">' +
-        '<div class="idk-reg-top">' +
-          '<span class="idk-reg-k">Market Regime</span>' +
-          '<b class="idk-reg-v">' + esc(lbl) + '</b>' +
-        '</div>' +
-        (note ? '<p class="idk-reg-n">' + esc(note) + '</p>' : '') +
-      '</div>' +
-      (pills.length
-        ? '<div class="idk-reg-pills">' + pills.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div>'
-        : '') +
-    '</div>';
+    return '<details class="idk-regime is-' + esc(light) + '">' +
+      '<summary><span class="idk-reg-k">Market</span><b>' + esc(brief) +
+        '<span class="idk-reg-detail">' + esc(lbl.slice(brief.length)) + '</span></b>' + CHEV + '</summary>' +
+      '<div class="idk-reg-copy"><strong>' + esc(lbl) + '</strong>' + (note ? '<p>' + esc(note) + '</p>' : '') +
+      pills.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div></details>';
   }
   function paintRegime(r) {
     if (r) S.regime = r;
     var box = $('idk-regime');
-    if (box && S.regime) box.innerHTML = regimeHTML(S.regime);
+    if (!box || !S.regime) return;
+    var html = regimeHTML(S.regime);
+    if (html === box._html) return;
+    var open = box.querySelector('details[open]');
+    box.innerHTML = box._html = html;
+    if (open && box.firstChild) box.firstChild.open = true;
   }
 
   function toolsHTML() {
@@ -702,37 +696,13 @@
     };
   }
 
-  /* What is inside a door's button: its number and pill, its name and picture
-     in a clean two-column slot (zero overlap), and its count. */
   function doorInner(p) {
-    var on = p.id === S.pillar;
-    var pill = '<span class="idk-door-pill">' + esc(p.pill) + '</span>', foot, artCalm = false;
-    if (p.id === 'intraday') {
-      var c = alertCounts();
-      artCalm = !(c && c.live);
-      pill = c && c.live
-        ? '<span class="idk-door-pill is-live"><i class="idk-pulse" aria-hidden="true"></i>Live · ' + c.fired + ' calls</span>'
-        : c ? '<span class="idk-door-pill" title="Unique calls today (paired Select + Classic setups counted once)">Market closed · ' + c.fired + ' calls</span>'
-        : '<span class="idk-door-pill">' + (S.alertsTried ? 'Not reachable' : 'Connecting') + '</span>';
-      foot = c ? '<span class="idk-door-count"><span class="idk-st-mini">★</span> ' + c.select + ' Select' +
-                   (c.swing ? ' · ' + c.swing + ' Swing' : '') + ' · ' + c.classic + ' Classic</span>'
-               : '<span class="idk-door-count">★ Select · Swing · Classic</span>';
-    } else {
-      var n = listTotal(p);
-      foot = '<span class="idk-door-count">' + (n === null ? '<i class="idk-wait" aria-hidden="true"></i>' : n) + ' ' + p.unit + '</span>';
-    }
-    var longName = esc(p.name).replace('&amp;', '<span class="idk-amp">&amp;</span>');
-    var art = DOOR_ART[p.id] ? '<span class="idk-door-art' + (artCalm ? ' is-calm' : '') + '" aria-hidden="true">' + DOOR_ART[p.id] + '</span>' : '';
-    return '<span class="idk-door-top"><span class="idk-door-num" aria-hidden="true">' + p.num + '</span>' + pill + '</span>' +
-      '<span class="idk-door-body">' +
-        '<span class="idk-door-text">' +
-          '<span class="idk-door-name"><span class="idk-long">' + longName + '</span>' +
-            '<span class="idk-short">' + (p.id === 'intraday' ? '<i class="idk-pulse' + (artCalm ? ' is-off' : '') + '" aria-hidden="true"></i>' : '') + esc(p.short) + '</span></span>' +
-          '<span class="idk-door-sub">' + esc(p.sub) + '</span>' +
-        '</span>' +
-        art +
-      '</span>' +
-      '<span class="idk-door-foot">' + foot + '<span class="idk-door-open">Open ' + (on ? '↓' : '→') + '</span></span>';
+    var c = p.id === 'intraday' ? alertCounts() : null;
+    var n = p.lists.length ? listTotal(p) : c && c.fired;
+    return '<svg class="idk-tab-icon" viewBox="0 0 24 24" aria-hidden="true">' + TAB_ICONS[p.id] + '</svg>' +
+      '<span class="idk-long">' + esc(p.name) + '</span><span class="idk-short">' + esc(p.short) + '</span>' +
+      (c && c.live ? '<i class="idk-pulse" aria-label="Live"></i>' : '') +
+      (n == null ? '' : '<span class="idk-total" title="' + esc(p.unit || 'Calls today') + '">' + n + '</span>');
   }
 
   /* The three buttons are made once and then kept: a count that arrives, or
@@ -766,8 +736,10 @@
     if (d.available === false) return '<span class="idk-proof is-quiet">No scan yet</span>';
     if (P && P.isTested && !P.isTested(d)) return '<span class="idk-proof is-quiet">Ranked the old way</span>';
     if (d.engine === 'tape') {
-      return '<span class="idk-proof is-tape" title="Price and volume patterns with supporting evidence">' +
-        '<b>Chart signals</b> · up to 5</span>';
+      var signals = (d.rows || []).filter(function (r) { return r.timing; });
+      if (!signals.length) return '';
+      var confirmed = signals.filter(function (r) { return stateOf(r) === 'confirmed'; }).length;
+      return '<span class="idk-proof is-tape"><b>' + confirmed + ' confirmed</b></span>';
     }
     var t = d.tested;
     /* Withheld, and why: a scan ranked before a recipe changed carries the
@@ -1015,6 +987,10 @@
     var price = q && finite(q.ltp) ? q.ltp : r.price;
     var chg = q && finite(q.change_pct) ? q.change_pct : null;
     var why = (r.why || []).filter(function (w) { return !(r.pattern && w === r.pattern); })[0] || '';
+    // Tape summaries often include the pattern, volume and live status verbatim.
+    var pattern = String(r.pattern || '').replace(/^LIVE NOW · /, '');
+    if (r.live_now) why = String(why).replace(/^📈 LIVE SWING · /, '');
+    if (pattern && why.indexOf(pattern) === 0) pattern = '';
     var score = finite(r.conviction) ? Math.round(r.conviction) : null;
     var isOpen = S.peek === sym;
     var story = r.story
@@ -1026,7 +1002,7 @@
     var livePill = r.live_now
       ? '<span class="idk-live-pill" title="Firing live in the current session"><i class="idk-pulse" aria-hidden="true"></i>LIVE NOW</span>'
       : '';
-    var volPill = (r.tape_engine && finite(r.rvol) && Number(r.rvol) >= 1.8)
+    var volPill = (r.tape_engine && !/× vol/i.test(why) && finite(r.rvol) && Number(r.rvol) >= 1.8)
       ? '<span class="idk-vol-pill" title="Volume multiple vs normal baseline">' + Number(r.rvol).toFixed(1) + '× vol</span>'
       : '';
     var qTag = (r.quality_tag && r.quality_tag.tone === 'gain')
@@ -1049,10 +1025,12 @@
           '<span class="idk-row-id">' +
             '<span class="idk-row-top"><span class="idk-row-sym">' + esc(label.title) + '</span>' + livePill + badge + callAgeHTML(r) +
               (owned && owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') + '</span>' +
-            (label.subtitle ? '<span class="idk-row-name">' + esc(label.subtitle) + '</span>' : '') +
+            (label.subtitle || r.sector ? '<span class="idk-industry">' +
+              (label.subtitle ? '<span class="idk-row-name">' + esc(label.subtitle) + '</span>' : '') +
+              (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') + '</span>' : '') +
           '</span>' +
-          '<span class="idk-row-why">' + (r.sector ? '<span class="idk-sector">' + esc(r.sector) + '</span>' : '') +
-            (r.pattern ? '<span class="idk-sector is-hl">' + esc(r.pattern) + '</span>' : '') +
+          '<span class="idk-row-why">' +
+            (pattern ? '<span class="idk-pattern">' + esc(pattern) + '</span>' : '') +
             volPill + qTag + paPill +
             (why ? '<span class="idk-thesis">' + esc(why) + '</span>' : '') +
             story + caution +
@@ -1139,7 +1117,6 @@
   }
 
   function transformationHTML(d) {
-    var s = STRATS.transformation;
     function when(day) {
       return new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
     }
@@ -1172,14 +1149,12 @@
         '<p class="idk-note">A close above the previous 20 sessions’ high needs at least 1.5× their average volume. ' +
         'Minimum close ₹20 and median daily turnover ₹2 crore. Each company can confirm once in 63 sessions.</p>';
     }
-    return '<section class="idk-picks" aria-labelledby="idk-picks-t"><header class="idk-picks-h"><div>' +
-      '<p class="idk-kicker">Volume breakout</p><h2 class="idk-picks-title" id="idk-picks-t">' + s.label + '</h2>' +
-      '<p class="idk-picks-idea">' + s.line + '</p></div></header>' + body + '</section>';
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + body + '</section>';
   }
 
   function picksHTML(key, animate) {
     if (key === 'transformation') return transformationHTML(S.lists[key]);
-    var s = STRATS[key], d = S.lists[key], P = picks(), owned = portfolioSet();
+    var d = S.lists[key], P = picks(), owned = portfolioSet();
     var allRows = (d && d.rows) || [];
     var isTape = d && d.engine === 'tape';
     var readyRows = allRows.filter(function (r) {
@@ -1196,11 +1171,9 @@
       readyBtn += '<button type="button" class="idk-peek-btn'+(S.primaryOnly?' on':'')+
         '" data-primary-only aria-pressed="'+!!S.primaryOnly+'">Primary only ('+primaryRows.length+')</button>';
     }
-    var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
-      '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
-      '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' +
-      '<div class="idk-picks-meta" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">' + readyBtn +
-      '<span>' + (d && P && P.updatedText ? esc(P.updatedText(d)) + ' · ' : '') + 'Held ' + esc(s.hold.replace(/^~ /, 'about ')) + '</span></div></header>';
+    var head = '<header class="idk-picks-h"><div><h3>' + (isTape ? 'Chart signals' : 'Ranked picks') + '</h3>' +
+      (d && P && P.updatedText ? '<span class="idk-picks-meta">' + esc(P.updatedText(d)) + '</span>' : '') +
+      '</div>' + (readyBtn ? '<div class="idk-filters">' + readyBtn + '</div>' : '') + '</header>';
     var body, shownRows = [];
     if (d === undefined || d === null) {
       body = '<ol class="idk-rows is-skel" aria-hidden="true">' + [0, 1, 2, 3, 4].map(function () { return '<li><span class="idk-skel"></span></li>'; }).join('') + '</ol>';
@@ -1238,10 +1211,24 @@
 
   function listPanel(p) {
     var key = S.chosen[p.id];
-    var grid = p.id === 'technicals' ? 'idk-strats is-five' : 'idk-strats is-four';
-    return scanBarHTML(p) + '<div class="' + grid + '" role="group" aria-label="' + esc(p.name) + ' strategies">' +
-      p.lists.map(function (k, i) { return stratHTML(k, i, p.id); }).join('') + '</div>' +
-      '<div id="idk-picks">' + picksHTML(key, true) + '</div>';
+    return scanBarHTML(p) +
+      '<div class="idk-workspace">' +
+        '<div class="idk-selector">' +
+          '<button type="button" id="idk-switch" aria-controls="idk-options" aria-expanded="false">Change strategy ' + CHEV + '</button>' +
+          '<div id="idk-options" class="idk-strats" role="group" aria-label="' + esc(p.name) + ' strategies">' +
+            '<h2>Strategies</h2>' +
+            p.lists.map(function (k, i) { return stratHTML(k, i, p.id); }).join('') +
+          '</div>' +
+        '</div>' +
+        '<div class="idk-feature">' + featureHTML(key) + '</div>' +
+        '<div id="idk-picks">' + picksHTML(key, true) + '</div>' +
+      '</div>';
+  }
+
+  function showOptions(open, restoreFocus) {
+    var button = $('idk-switch');
+    button.setAttribute('aria-expanded', String(open));
+    if (!open && restoreFocus !== false && button.offsetWidth) button.focus({ preventScroll: true });
   }
 
   /* ── Intraday ─────────────────────────────────────────────────────────── */
@@ -1530,9 +1517,17 @@
   function paintPicks(animate) {
     var host = $('idk-picks');
     if (!host || S.pillar === 'intraday') return;
+    var active = document.activeElement;
+    var focus = host.contains(active) && active.closest('[data-timing-only], [data-primary-only], [data-peek]');
     var watchOpen = host.querySelector('.idk-change-watch[open]');
     host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
     drawSignal(host);
+    if (focus) {
+      var button = focus.hasAttribute('data-peek')
+        ? Array.from(host.querySelectorAll('[data-peek]')).find(function (b) { return b.dataset.peek === focus.dataset.peek; })
+        : host.querySelector(focus.hasAttribute('data-primary-only') ? '[data-primary-only]' : '[data-timing-only]');
+      if (button) button.focus({ preventScroll: true });
+    }
     if (watchOpen && host.querySelector('.idk-change-watch')) host.querySelector('.idk-change-watch').open = true;
     var fresh = host.querySelector('.idk-rows.is-fresh');
     clearTimeout(host._idkFresh);
@@ -1555,6 +1550,20 @@
     });
   }
 
+  // Quotes can invalidate a setup or move it beyond its trigger. Keep
+  // the selector counts in step with the filters without replacing buttons.
+  function updateSignals() {
+    if (S.pillar !== 'technicals') return;
+    S.host.querySelectorAll('.idk-strat').forEach(function (card) {
+      var key = card.dataset.list, list = S.lists[key];
+      if (list && list.engine === 'tape') {
+        var meta = card.querySelector('.idk-strat-meta');
+        var old = meta.querySelector('.idk-proof');
+        if (old) old.outerHTML = proofHTML(list);
+      }
+    });
+  }
+
   function loadQuotesList(syms) {
     var now = Date.now();
     var want = (syms || []).filter(function (s) { return s && !(S.quoteAsked[s] && now - S.quoteAsked[s] < 60000); });
@@ -1563,6 +1572,7 @@
     getJSON('/watchlist/quotes?symbols=' + encodeURIComponent(want.join(',')), 30000).then(function (q) {
       ((q && q.rows) || []).forEach(function (r) { if (r && r.symbol) S.quotes[String(r.symbol).toUpperCase()] = r; });
       paintSpot();
+      updateSignals();
       paintPicks();
     });
   }
@@ -1608,6 +1618,7 @@
     want.forEach(function (s) { S.quoteAsked[s] = now; });
     getJSON('/watchlist/quotes?symbols=' + encodeURIComponent(want.join(',')), 30000).then(function (q) {
       ((q && q.rows) || []).forEach(function (r) { if (r && r.symbol) S.quotes[String(r.symbol).toUpperCase()] = r; });
+      updateSignals();
       if (S.chosen[S.pillar] === key) paintPicks();
     });
   }
@@ -1650,12 +1661,23 @@
 
   /* ── Choosing ─────────────────────────────────────────────────────────── */
 
+  // A sticky tab or strategy can be reached far below the selected example.
+  // Reveal the new panel only if its start is already behind the navigation.
+  function revealPanel() {
+    var panel = $('idk-panel'), doors = $('idk-doors');
+    var top = panel.getBoundingClientRect().top;
+    if (top < doors.getBoundingClientRect().bottom || top < 0) {
+      panel.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+  }
+
   function choosePillar(id, focusTab) {
     if (IDS.indexOf(id) < 0) return;
     var changed = id !== S.pillar;
     S.pillar = id;
     if (changed) { S.peek = null; S.primaryOnly = S.timingOnly = false; }
     paintAll(changed);
+    revealPanel();
     if (focusTab) { var t = $('idk-tab-' + id); if (t) t.focus(); }
     if (id === 'intraday') { if (!S.alerts || Date.now() - S.alerts.at > 15000) loadAlerts().then(schedule); else schedule(); }
     else { loadPillar(id); loadQuotes(S.chosen[id]); }
@@ -1668,6 +1690,8 @@
     var p = pillar(S.pillar);
     if (p.lists.indexOf(key) < 0) return;
     S.chosen[p.id] = key;
+    S.host.querySelector('.idk-feature').innerHTML = featureHTML(key);
+    showOptions(false);
     S.primaryOnly = S.timingOnly = false;
     S.peek = null;
     S.host.querySelectorAll('.idk-strat').forEach(function (b) {
@@ -1676,6 +1700,7 @@
       b.setAttribute('aria-pressed', String(on));
     });
     paintPicks(true);
+    revealPanel();
     paintScan();
     loadList(key);
     loadQuotes(key);
@@ -1700,6 +1725,15 @@
 
   function wire(host) {
     if (window.AltahaTiming) window.AltahaTiming.wire(host);
+    function dismiss(e) {
+      var market = host.querySelector('.idk-regime[open]');
+      if (market && !market.contains(e.target)) market.open = false;
+      if (e.target.closest && !e.target.closest('.idk-selector') && host.querySelector('#idk-switch[aria-expanded=true]')) {
+        showOptions(false, false);
+      }
+    }
+    document.addEventListener('click', dismiss);
+    document.addEventListener('focusin', dismiss);
     host.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
@@ -1713,6 +1747,15 @@
         S.timingOnly = !S.timingOnly;
         S.peek = null;
         paintPicks();
+        return;
+      }
+      if (t.closest('#idk-switch')) {
+        showOptions($('idk-switch').getAttribute('aria-expanded') !== 'true');
+        return;
+      }
+      if (t.closest('[data-replay]')) {
+        var illustration = t.closest('.idk-example').querySelector('svg');
+        if (illustration.getAnimations) illustration.getAnimations({ subtree: true }).forEach(function (a) { a.currentTime = 0; a.play(); });
         return;
       }
       var door = t.closest('.idk-door');
@@ -1759,6 +1802,11 @@
     /* A tablist moves with the arrow keys, Home and End, and the tab it
        lands on opens (automatic activation: each panel is quick to draw). */
     host.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && e.target.closest('.idk-regime')) {
+        e.target.closest('.idk-regime').open = false;
+        return;
+      }
+      if (e.key === 'Escape' && e.target.closest('.idk-selector')) { showOptions(false); return; }
       var tab = e.target.closest && e.target.closest('[role="tab"]');
       if (!tab || !host.contains(tab)) return;
       var list = tab.closest('[role="tablist"]');
