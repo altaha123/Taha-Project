@@ -5,18 +5,11 @@
    tokens.css, so the dark theme needs nothing of its own; the results
    table reuses .ln-table from lenses.css.
 
-   TYPE. Every size here is a token from the scale in tokens.css: 30 for the
-   page title, 22 for a section heading, 16 for a card title, 14 body, 13
-   small, 11 label, and 40 for the one count. Headings of 22 and up are
-   Fraunces; everything read as text, figures and field names included, is
-   Inter.
    ═══════════════════════════════════════════════════════════════════════════ */
 
-.qs-head{ margin:0 0 var(--sp-6); padding-top:20px }
-.qs-head h2{ font:500 var(--fs-h1)/var(--lh-h1) var(--font-display);
-  letter-spacing:var(--ls-heading); margin:0 0 12px }
-.qs-head p{ max-width:62ch; margin:0; font-size:var(--fs-body); line-height:var(--lh-body); color:var(--text-secondary) }
-.qs-head p.ln-kicker{ margin:0 0 var(--sp-2); font-size:var(--fs-label); line-height:var(--lh-label); color:var(--text-muted) }
+.qs-head{ margin:0 0 var(--sp-4); padding-top:var(--sp-5) }
+.qs-head h2{ font:500 var(--fs-display)/var(--lh-title) var(--font-display);
+  letter-spacing:var(--ls-heading); margin:0 }
 
 /* ── The two sections ──────────────────────────────────────────────────────
    Pick what you want, or make your own query: two tabs. The chosen one is
@@ -29,11 +22,7 @@
   transition:border-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease) }
 .qs-mode:hover{ color:var(--text-primary) }
 .qs-mode.on{ color:var(--highlight-text); border-bottom-color:var(--highlight) }
-.qs-mode-ic{ flex:none; display:grid; place-items:center; width:40px; height:40px; border-radius:var(--r-control);
-  background:var(--surface-raised); border:1px solid var(--border); font-size:var(--fs-h3); line-height:var(--lh-none) }
-.qs-mode-t{ display:block; min-width:0 }
-.qs-mode-t b{ display:block; font:600 var(--fs-h3)/var(--lh-h3) var(--font-sans) }
-.qs-mode-t span{ display:block; margin-top:3px; font:400 var(--fs-small)/var(--lh-h3) var(--font-sans); color:var(--text-muted) }
+.qs-mode-t b{ display:block; font:600 var(--fs-body)/var(--lh-h3) var(--font-sans) }
 .qs-mode:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px }
 
 .qs-examples{ display:flex; flex-wrap:wrap; align-items:center; gap:8px }
@@ -325,7 +314,7 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
 
 .qz, .qs-adv{ position:relative; margin:var(--sp-8) 0 0 }
 .qz[hidden], .qs-adv[hidden]{ display:none }
-.qz-step{ margin:0 0 var(--sp-12) }
+.qz-step{ margin:0 0 var(--sp-8) }
 .qz-h{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 16px;
   font:500 var(--fs-h2)/var(--lh-h2) var(--font-display); letter-spacing:var(--ls-heading); color:var(--text-primary) }
 .qz-h small{ font:400 var(--fs-body)/var(--lh-h3) var(--font-sans); letter-spacing:0; color:var(--text-muted) }
@@ -333,27 +322,33 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
 .qz-num{ flex:none; display:grid; place-items:center; width:28px; height:28px; border-radius:50%;
   background:var(--highlight-subtle); color:var(--highlight-text); font:600 var(--fs-small)/var(--lh-none) var(--font-sans); letter-spacing:normal }
 
-.qz-emoji{ flex:none; display:grid; place-items:center; width:44px; height:44px; border-radius:var(--r-control);
-  background:color-mix(in srgb, var(--tint, var(--highlight)) 14%, transparent); font-size:var(--fs-h3); line-height:var(--lh-none);
-  transition:background-color .2s ease }
+.qz-mark{ flex:none; width:24px; height:24px; display:block; color:var(--highlight-text);
+  stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; fill:none }
+.qz-pattern{ width:36px; height:36px; color:var(--gain) }
+.qz-resistance{ stroke:var(--highlight-text); stroke-dasharray:2 2; stroke-width:1.1 }
+@media (prefers-reduced-motion:no-preference){
+  html:not([data-motion="off"]) :is(.qz-pattern,.qz-recipe.on .qz-mark) path:last-child{
+    stroke-dasharray:1; animation:qz-line .75s var(--ease-out) both
+  }
+  @keyframes qz-line{ from{ stroke-dashoffset:1 } to{ stroke-dashoffset:0 } }
+}
 
-/* Step 1 · ready-made ideas: three across, two across on a phone.
-   Three and not four: at four the titles broke over two lines in some cards
-   and not others, and a row of cards came out at three different heights. */
-.qz-recipes{ display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:var(--sp-3) }
-.qz-recipe{ display:flex; align-items:center; gap:16px; min-height:84px; padding:12px 16px 12px 12px; text-align:left; cursor:pointer;
+/* Eight presets stay in even rows at both breakpoints. */
+.qz-recipes{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:var(--sp-3) }
+@media (max-width:1020px){ .qz-recipes{ grid-template-columns:repeat(2,minmax(0,1fr)) } }
+.qz-recipe{ display:flex; align-items:flex-start; gap:var(--sp-3); min-height:94px; padding:var(--sp-4); text-align:left; cursor:pointer;
   border:1px solid var(--border); border-radius:var(--r-card); background:var(--surface); color:var(--text-primary);
   font:inherit; -webkit-tap-highlight-color:transparent;
   transition:border-color .2s ease, background-color .2s ease }
 .qz-recipe:hover{ border-color:var(--border-strong); background:var(--surface-raised) }
 .qz-recipe.on{ border-color:var(--highlight); background:var(--highlight-subtle) }
 .qz-recipe-t, .qz-wish-t{ display:block; min-width:0 }
-.qz-recipe-t b, .qz-wish-t b{ display:block; font:600 var(--fs-h3)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
+.qz-recipe-t b, .qz-wish-t b{ display:block; font:600 var(--fs-body)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
 .qz-recipe-t span, .qz-wish-t span{ display:block; margin-top:3px; font:400 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-secondary) }
 
 /* Step 2 · the things to ask for. A closed card is as tall as two lines of
    its description need, so a row is one height whether a line wraps or not. */
-.qz-wishes{ display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:var(--sp-3); align-items:start }
+.qz-wishes{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2) var(--sp-3); align-items:start }
 .qz-sub{ grid-column:1 / -1; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:var(--sp-3) 0 0;
   font:600 var(--fs-body)/var(--lh-h3) var(--font-sans); color:var(--text-primary) }
 .qz-sub small{ font:400 var(--fs-small)/var(--lh-label) var(--font-sans); color:var(--text-muted) }
@@ -361,7 +356,7 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
   transition:border-color .2s ease, background-color .25s ease }
 .qz-wish:hover{ border-color:var(--border-strong) }
 .qz-wish.on{ border-color:var(--highlight); background:var(--highlight-subtle) }
-.qz-wish-main{ display:flex; align-items:center; gap:16px; width:100%; min-height:84px; padding:12px 16px 12px 12px; text-align:left;
+.qz-wish-main{ display:flex; align-items:center; gap:var(--sp-3); width:100%; min-height:70px; padding:var(--sp-3) var(--sp-4); text-align:left;
   border:0; border-radius:var(--r-card); background:none; color:var(--text-primary); font:inherit; cursor:pointer;
   -webkit-tap-highlight-color:transparent }
 .qz-wish-t{ flex:1 1 auto }
@@ -369,7 +364,6 @@ td.qs-n{ width:1%; text-align:right; padding:0 var(--sp-1) 0 var(--sp-4); color:
 .qz-tick{ flex:none; display:grid; place-items:center; width:26px; height:26px; border-radius:50%;
   border:1px solid var(--border-strong); color:transparent; transition:background-color .2s ease, border-color .2s ease }
 .qz-wish.on .qz-tick{ border-color:var(--highlight); background:var(--highlight); color:var(--surface) }
-.qz-wish.on .qz-emoji{ background:color-mix(in srgb, var(--tint, var(--highlight)) 22%, transparent) }
 .qz-more{ padding:0 16px 16px; animation:qzOpen .28s cubic-bezier(.2,.8,.2,1) }
 @keyframes qzOpen{ from{ opacity:0; transform:translateY(-6px) } to{ opacity:1; transform:none } }
 .qz-levels{ display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:4px; padding:4px; border-radius:var(--r-card);
@@ -451,19 +445,16 @@ button.qz-bar-x:hover{ background:var(--wash-strong); color:var(--text-primary) 
 #qz-more-ideas{ display:none }
 @media (max-width:720px){
   .qs-head{ padding-top:var(--sp-4); margin-bottom:var(--sp-4) }
-  .qs-head h2{ margin:0 }
-  .qs-head p, .qs-mode-ic, .qs-mode-t span{ display:none }
-  .qs-modes{ flex-wrap:nowrap; gap:var(--sp-1); background:var(--surface); padding:var(--sp-1);
-    border:1px solid var(--border); border-radius:var(--r-card) }
-  .qs-mode{ flex:1 1 0; justify-content:center; padding:var(--sp-1); margin:0; text-align:center;
-    min-width:0; min-height:44px; border:0; border-radius:var(--r-control) }
-  .qs-mode.on{ background:var(--accent); color:var(--on-accent) }
+  .qs-head h2{ font-size:var(--fs-h1) }
+  .qs-modes{ flex-wrap:nowrap; gap:var(--sp-3); justify-content:space-between }
+  .qs-mode{ flex:1 1 0; justify-content:center; padding:var(--sp-1); text-align:center;
+    min-width:0; min-height:44px }
   .qs-mode-t b{ font-size:var(--fs-small); text-wrap:balance }
   .qz, .qs-adv{ margin-top:var(--sp-5) }
   .qz-step{ margin-bottom:var(--sp-5) }
   .qz-h{ gap:var(--sp-2); margin-bottom:var(--sp-3);
     font:600 var(--fs-h3)/var(--lh-h3) var(--font-sans); letter-spacing:normal }
-  .qz-h small{ font-size:var(--fs-small); flex-basis:100%; padding-left:36px }
+  .qz-h small{ font-size:var(--fs-small); margin-left:auto }
   .qz-h .qz-num{ align-self:flex-start }
   /* 16px in a field stops iOS zooming the page when it is tapped. */
   .qs-lab select, .qs-lab input, .qs-find, .qs-editor textarea{ font-size:var(--fs-input) }
@@ -476,10 +467,14 @@ button.qz-bar-x:hover{ background:var(--wash-strong); color:var(--text-primary) 
   .qs-examples, .qz-recipes{ display:grid; align-items:stretch; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--sp-2) }
   .qs-examples .qs-chip{ min-height:48px; border-radius:var(--r-control); line-height:var(--lh-label); text-align:left }
   .qs-examples .qs-chip:last-child:nth-child(odd){ grid-column:1 / -1 }
-  .qz-recipe{ align-items:flex-start; min-height:0; padding:var(--sp-3) }
+  .qz-recipe{ display:grid; align-content:start; grid-template-columns:20px minmax(0,1fr); align-items:center;
+    gap:var(--sp-1) var(--sp-2); min-height:0; padding:var(--sp-3) }
+  .qz-recipe-t{ display:contents }
+  .qz-recipe .qz-mark{ width:20px; height:20px }
+  .qz-recipe-t span{ grid-column:1/-1 }
   .qz-recipe-t b, .qz-wish-t b{ font-size:var(--fs-body) }
   .qz-recipe-t span{ margin-top:var(--sp-1) }
-  .qz-emoji, .qz-recipes:not(.expanded) .qz-recipe:nth-child(n+5){ display:none }
+  .qz-recipes:not(.expanded) .qz-recipe:nth-child(n+5){ display:none }
   #qz-more-ideas{ display:block; margin:var(--sp-1) auto 0; min-height:44px; padding:0 var(--sp-3);
     font:600 var(--fs-small)/var(--lh-small) var(--font-sans); color:var(--highlight-text);
     background:none; border:0; cursor:pointer }
@@ -515,10 +510,10 @@ button.qz-bar-x:hover{ background:var(--wash-strong); color:var(--text-primary) 
   .qs-head h2{ font-size:var(--fs-h2) }
 }
 @media (prefers-reduced-motion: reduce){
-  .qz-emoji, .qz-recipe, .qz-wish, .qz-wish-main, .qz-tick, .qz-level, .qz-bar-fill, .qz-board{ transition:none }
+  .qz-recipe, .qz-wish, .qz-wish-main, .qz-tick, .qz-level, .qz-bar-fill, .qz-board{ transition:none }
   .qz-more, .qz-float{ animation:none }
 }
-html[data-motion="off"] .qz-emoji, html[data-motion="off"] .qz-recipe, html[data-motion="off"] .qz-wish, html[data-motion="off"] .qz-wish-main,
+html[data-motion="off"] .qz-recipe, html[data-motion="off"] .qz-wish, html[data-motion="off"] .qz-wish-main,
 html[data-motion="off"] .qz-tick, html[data-motion="off"] .qz-level, html[data-motion="off"] .qz-bar-fill, html[data-motion="off"] .qz-board{ transition:none }
 html[data-motion="off"] .qz-more, html[data-motion="off"] .qz-float{ animation:none }
 

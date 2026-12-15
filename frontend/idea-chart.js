@@ -39,7 +39,9 @@
       return;
     }
     const set = all.slice(-span), n = set.length, x = row.signals || {}, t = row.timing || {};
-    const W = 720, right = 604, step = (right-12)/n, X = i => 10+(i+.5)*step;
+    // Reserve a fixed column for the labels even when the chart is in a phone drawer.
+    const W = Math.max(300, Math.min(720, host.clientWidth - 16)), right = W - 94;
+    const step = (right-12)/n, X = i => 10+(i+.5)*step;
     const flow = row.list === 'flow', dip = row.list === 'quick', emerging = row.list === 'emerging';
     const trend = row.list === 'technical', breakout = row.list === 'breakout';
     const levels = [[t.trigger, flow ? 'Reference' : 'Trigger', colour.accent], [t.invalidation,'Invalid',colour.loss]];
@@ -122,8 +124,6 @@
     chart.onpointerleave = () => select(n-1);
     select(n-1);
     host.querySelectorAll('button').forEach(b => { b.onclick = () => draw(host,row,data,Number(b.dataset.span)); });
-    const pan = host.querySelector('.idk-chart-pan');
-    pan.scrollLeft = pan.scrollWidth;
   }
   window.AltahaIdeaChart = function (host, row, getJSON) {
     const url = '/chart?range=1D&ticker='+encodeURIComponent(row.symbol);

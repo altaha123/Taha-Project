@@ -324,37 +324,31 @@
   function skeleton(host) {
     host.innerHTML =
       '<header class="qs-head">' +
-        '<p class="ln-kicker">Ideas · Screener</p>' +
-        '<h2>Find stocks your way</h2>' +
-        '<p>Two ways to do it. Pick what you want from ready-made choices, or write your own query. ' +
-          'Either way the list updates as you go.</p>' +
+        '<h2>Stock screener</h2>' +
       '</header>' +
       '<div class="qs-modes" id="qs-modes" role="tablist" aria-label="How to find stocks">' +
         '<button type="button" class="qs-mode on" id="qs-mode-pick" role="tab" data-mode="pick" ' +
           'aria-selected="true" aria-controls="qz">' +
-          '<span class="qs-mode-ic" aria-hidden="true">👆</span>' +
-          '<span class="qs-mode-t"><b>Pick what you want</b><span>Tap cards. Nothing to type.</span></span></button>' +
+          '<span class="qs-mode-t"><b>Pick what you want</b></span></button>' +
         '<button type="button" class="qs-mode" id="qs-mode-write" role="tab" data-mode="write" ' +
           'aria-selected="false" aria-controls="qs-adv" tabindex="-1">' +
-          '<span class="qs-mode-ic" aria-hidden="true">✍️</span>' +
-          '<span class="qs-mode-t"><b>Make your own query</b><span>Write the exact rules and numbers.</span></span></button>' +
+          '<span class="qs-mode-t"><b>Make your own query</b></span></button>' +
       '</div>' +
       '<div class="qs-saved" id="qs-saved" aria-label="Your saved screens" hidden></div>' +
       '<div id="qs-rulebar" hidden><span id="qs-rules"></span><button type="button" id="qs-edit-rules" class="qs-btn qs-btn-ghost">Edit rules</button></div>' +
       '<section class="qz" id="qz" role="tabpanel" aria-labelledby="qs-mode-pick">' +
         '<div class="qz-step">' +
-          '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">1</span>Start with a ready-made idea' +
-            '<small>or skip straight to step 2</small></h3>' +
+          '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">1</span>Choose a preset' +
+            '<small>Optional</small></h3>' +
           '<div class="qz-recipes" id="qz-recipes"></div>' +
           '<button type="button" id="qz-more-ideas" aria-controls="qz-recipes" aria-expanded="false">Show all ' + RECIPES.length + ' ideas</button>' +
         '</div>' +
         '<div class="qz-step">' +
-          '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">2</span>Pick what matters to you' +
-            '<small>as many as you like</small></h3>' +
+          '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">2</span>Choose filters</h3>' +
           '<div class="qz-wishes" id="qz-wishes"></div>' +
         '</div>' +
         '<div class="qz-step qz-result" id="qz-result">' +
-          '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">3</span>See who fits</h3>' +
+          '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">3</span>Matching companies</h3>' +
           '<div class="qz-board" id="qz-board" aria-live="polite"></div>' +
           '<div class="qz-acts" id="qz-acts" hidden>' +
             '<button type="button" class="qs-btn qs-btn-ghost" id="qz-reset">Start over</button>' +
@@ -368,7 +362,7 @@
       '<section class="qs-adv" id="qs-adv" role="tabpanel" aria-labelledby="qs-mode-write" hidden>' +
         '<div class="qz-step">' +
           '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">1</span>Start from an example' +
-            '<small>or skip straight to step 2</small></h3>' +
+            '<small>Optional</small></h3>' +
           '<div class="qs-examples" id="qs-examples" aria-label="Example queries"></div>' +
         '</div>' +
         '<div class="qz-step">' +
@@ -500,50 +494,50 @@
      exactly what it chose, and each can be changed. */
 
   var WISHES = [
-    { id: 'profit', icon: '💰', tint: 'var(--chart-1)', title: 'Makes good money', say: 'Earns well on what its owners put in', def: 0,
+    { id: 'profit', tint: 'var(--chart-1)', title: 'Makes good money', say: 'Earns well on what its owners put in', def: 0,
       levels: [
         { tag: 'Good',  q: ['ROE > 12'], num: 'ROE above 12%', note: 'Earns more than ₹12 a year on every ₹100 of its owners’ money.' },
         { tag: 'Great', q: ['ROE > 18'], num: 'ROE above 18%', note: 'Earns more than ₹18 a year on every ₹100 of its owners’ money.' },
         { tag: 'Top',   q: ['ROE > 25'], num: 'ROE above 25%', note: 'Earns more than ₹25 a year on every ₹100 of its owners’ money.' }] },
-    { id: 'growth', icon: '🌱', tint: 'var(--chart-3)', title: 'Growing fast', say: 'Sells more and earns more every year', def: 0,
+    { id: 'growth', tint: 'var(--chart-3)', title: 'Growing fast', say: 'Sells more and earns more every year', def: 0,
       levels: [
         { tag: 'Steady', q: ['Sales growth 3Y > 10', 'Profit growth 3Y > 10'], num: 'Sales and profit up 10% a year, 3 years', note: 'Sales and profit both grew more than 10% a year over three years.' },
         { tag: 'Fast',   q: ['Sales growth 3Y > 15', 'Profit growth 3Y > 15'], num: 'Sales and profit up 15% a year, 3 years', note: 'Sales and profit both grew more than 15% a year over three years.' },
         { tag: 'Racing', q: ['Sales growth 3Y > 25', 'Profit growth 3Y > 25'], num: 'Sales and profit up 25% a year, 3 years', note: 'Sales and profit both grew more than 25% a year over three years.' }] },
-    { id: 'debt', icon: '🕊️', tint: 'var(--chart-5)', title: 'Owes little', say: 'Has not borrowed much', def: 1,
+    { id: 'debt', tint: 'var(--chart-5)', title: 'Owes little', say: 'Has not borrowed much', def: 1,
       levels: [
         { tag: 'Some',        q: ['Debt to equity < 1'],   num: 'Debt to equity under 1',   note: 'Has borrowed less than its own money: under ₹100 for every ₹100 it owns.' },
         { tag: 'Little',      q: ['Debt to equity < 0.5'], num: 'Debt to equity under 0.5', note: 'Has borrowed less than ₹50 for every ₹100 of its own money.' },
         { tag: 'Almost none', q: ['Debt to equity < 0.1'], num: 'Debt to equity under 0.1', note: 'Has borrowed less than ₹10 for every ₹100 of its own money.' }] },
-    { id: 'cheap', icon: '🏷️', tint: 'var(--chart-6)', title: 'Not too pricey', say: 'The share price is low for what it earns', def: 1,
+    { id: 'cheap', tint: 'var(--chart-6)', title: 'Not too pricey', say: 'The share price is low for what it earns', def: 1,
       levels: [
         { tag: 'Fair',       q: ['PE > 0', 'PE < 30'], num: 'PE under 30', note: 'You pay less than ₹30 for every ₹1 it earns in a year. Loss-makers are left out.' },
         { tag: 'Cheap',      q: ['PE > 0', 'PE < 20'], num: 'PE under 20', note: 'You pay less than ₹20 for every ₹1 it earns in a year. Loss-makers are left out.' },
         { tag: 'Very cheap', q: ['PE > 0', 'PE < 12'], num: 'PE under 12', note: 'You pay less than ₹12 for every ₹1 it earns in a year. Loss-makers are left out.' }] },
-    { id: 'dividend', icon: '🎁', tint: 'var(--chart-4)', title: 'Pays you every year', say: 'Shares its profit as dividends', def: 0,
+    { id: 'dividend', tint: 'var(--chart-4)', title: 'Pays you every year', say: 'Shares its profit as dividends', def: 0,
       levels: [
         { tag: 'A little', q: ['Dividend yield > 1'], num: 'Dividend yield above 1%', note: 'Pays more than ₹1 a year on every ₹100 of its shares.' },
         { tag: 'Good',     q: ['Dividend yield > 2'], num: 'Dividend yield above 2%', note: 'Pays more than ₹2 a year on every ₹100 of its shares.' },
         { tag: 'A lot',    q: ['Dividend yield > 4'], num: 'Dividend yield above 4%', note: 'Pays more than ₹4 a year on every ₹100 of its shares.' }] },
-    { id: 'size', icon: '🏢', tint: 'var(--chart-2)', title: 'How big?', say: 'Choose the size of company', def: 2, kind: 'choice',
+    { id: 'size', tint: 'var(--chart-2)', title: 'How big?', say: 'Choose the size of company', def: 2, kind: 'choice',
       levels: [
         { tag: 'Small',  q: ['Market cap < 5000'], num: 'Market cap under ₹5,000 cr', note: 'All its shares together are worth less than ₹5,000 crore.' },
         { tag: 'Medium', q: ['Market cap >= 5000', 'Market cap < 50000'], num: 'Market cap ₹5,000 to ₹50,000 cr', note: 'All its shares together are worth ₹5,000 to ₹50,000 crore.' },
         { tag: 'Big',    q: ['Market cap >= 50000'], num: 'Market cap above ₹50,000 cr', note: 'All its shares together are worth more than ₹50,000 crore.' }] },
-    { id: 'owners', icon: '🔑', tint: 'var(--chart-1)', title: 'Founders still own a lot', say: 'The people who run it hold a big share', def: 1,
+    { id: 'owners', tint: 'var(--chart-1)', title: 'Founders still own a lot', say: 'The people who run it hold a big share', def: 1,
       levels: [
         { tag: 'A fair share', q: ['Promoter holding > 40'], num: 'Promoter holding above 40%', note: 'The founders and their family own more than 40 of every 100 shares.' },
         { tag: 'Half',         q: ['Promoter holding > 50'], num: 'Promoter holding above 50%', note: 'The founders and their family own more than half the company.' },
         { tag: 'Most of it',   q: ['Promoter holding > 65'], num: 'Promoter holding above 65%', note: 'The founders and their family own more than 65 of every 100 shares.' }] },
-    { id: 'clean', icon: '🔒', tint: 'var(--chart-3)', title: 'No shares pawned', say: 'The owners have not pledged shares for loans', def: 0,
+    { id: 'clean', tint: 'var(--chart-3)', title: 'No shares pawned', say: 'The owners have not pledged shares for loans', def: 0,
       levels: [
         { tag: 'None', q: ['Pledged percentage = 0'], num: 'Pledged shares: 0%', note: 'The owners have not handed over any of their shares as security for a loan.' }] },
-    { id: 'cash', icon: '💵', tint: 'var(--chart-5)', title: 'Brings in real cash', say: 'Profit that turns up in the bank', def: 1,
+    { id: 'cash', tint: 'var(--chart-5)', title: 'Brings in real cash', say: 'Profit that turns up in the bank', def: 1,
       levels: [
         { tag: 'Some',   q: ['Operating cash flow > 0'], num: 'Operating cash flow positive', note: 'The business itself brought in cash last year.' },
         { tag: 'Plenty', q: ['Operating cash flow > 0', 'Free cash flow 3Y > 0'], num: 'Free cash flow positive over 3 years', note: 'It brought in cash, and had some left after paying for its own growth, over three years.' },
         { tag: 'All of it', q: ['Operating cash flow > 0', 'Free cash flow 3Y > 0', 'Cash conversion > 1'], num: 'Cash conversion above 1', note: 'It had cash left over, and every rupee of profit arrived as a rupee of cash or more.' }] },
-    { id: 'hot', icon: '🔥', tint: 'var(--chart-6)', title: 'Had a strong last quarter', say: 'The newest results were clearly better', def: 0,
+    { id: 'hot', tint: 'var(--chart-6)', title: 'Had a strong last quarter', say: 'The newest results were clearly better', def: 0,
       levels: [
         { tag: 'Better',      q: ['Sales growth YoY quarter > 10', 'Profit growth YoY quarter > 10'], num: 'Latest quarter up 10% on last year', note: 'Sales and profit were both more than 10% higher than in the same three months last year.' },
         { tag: 'Much better', q: ['Sales growth YoY quarter > 20', 'Profit growth YoY quarter > 20'], num: 'Latest quarter up 20% on last year', note: 'Sales and profit were both more than 20% higher than in the same three months last year.' },
@@ -551,12 +545,12 @@
     /* The share price, not the business (side: 'chart'). These read the
        last universe scan, so a company it did not reach is left out as
        "figure missing", the same as a company with no ROE. */
-    { id: 'trend', side: 'chart', icon: '📈', tint: 'var(--chart-3)', title: 'Price is climbing', say: 'Trades above its own long-run average', def: 0,
+    { id: 'trend', side: 'chart', tint: 'var(--chart-3)', title: 'Price is climbing', say: 'Trades above its own long-run average', def: 0,
       levels: [
         { tag: 'Up',            q: ['Price vs DMA 200 > 0'], num: 'Above the 200-day average', note: 'The share costs more today than it did on average over the last 200 trading days.' },
         { tag: 'Firmly up',     q: ['Price vs DMA 200 > 0', 'Price vs DMA 50 > 0', 'DMA 50 > DMA 200'], num: 'Above the 50-day, which is above the 200-day', note: 'Above its average price of the last 50 days and of the last 200, with the shorter average on top.' },
         { tag: 'Near its high', q: ['Price vs DMA 200 > 0', 'Price vs DMA 50 > 0', 'DMA 50 > DMA 200', 'Down from 52W high < 10'], num: 'And within 10% of its 52-week high', note: 'All of that, and less than ₹10 on every ₹100 below its highest price of the past year.' }] },
-    { id: 'leader', side: 'chart', icon: '🏅', tint: 'var(--chart-1)', title: 'Rising faster than most', say: 'Has beaten other shares over the past year', def: 0,
+    { id: 'leader', side: 'chart', tint: 'var(--chart-1)', title: 'Rising faster than most', say: 'Has beaten other shares over the past year', def: 0,
       levels: [
         { tag: 'Top 30%', q: ['Relative strength rank > 70'], num: 'Relative strength rank above 70', note: 'Rose more than 70 of every 100 shares scanned, over the last three, six and twelve months. In ten years of prices this is the chart measure that held up.' },
         { tag: 'Top 20%', q: ['Relative strength rank > 80'], num: 'Relative strength rank above 80', note: 'Rose more than 80 of every 100 shares scanned, over the last three, six and twelve months. In ten years of prices this is the chart measure that held up.' },
@@ -565,12 +559,12 @@
        found no upward breakout that beat shares of the same strength, and
        each note says so: backend/tests/test_technicals.py fails if a new
        replay finds otherwise, so this wording cannot quietly go stale. */
-    { id: 'breakout', side: 'chart', icon: '🚪', tint: 'var(--chart-6)', title: 'Just broke out', say: 'Closed above a level that had held it back', def: 0, kind: 'choice',
+    { id: 'breakout', side: 'chart', tint: 'var(--chart-6)', title: 'Just broke out', say: 'Closed above a level that had held it back', def: 0, kind: 'choice',
       levels: [
         { tag: 'New high',      q: ['Breakout contains "52-week high"'], num: 'New 52-week high in the last 5 sessions', note: 'Closed at its highest price in a year, for the first time in a month. These shares did well, but no better than other shares that were just as strong.' },
         { tag: 'Out of a range', q: ['Breakout contains "tight range"'], num: 'Broke up out of a tight 8-week range', note: 'Closed above everything in a narrow eight-week range. In ten years of these the share did no better than similar shares.' },
         { tag: 'Chart pattern', q: ['Breakout contains "broke up"'], num: 'A chart pattern completed upward', note: 'A flag, double bottom, triangle, cup or range closed through its trigger in the last 5 sessions and is still above it. A description of the chart: none of these beat similar shares.' }] },
-    { id: 'setup', side: 'chart', icon: '🔺', tint: 'var(--chart-2)', title: 'Close to breaking out', say: 'A pattern is forming and the price is near its trigger', def: 0,
+    { id: 'setup', side: 'chart', tint: 'var(--chart-2)', title: 'Close to breaking out', say: 'A pattern is forming and the price is near its trigger', def: 0,
       levels: [
         { tag: 'Within 5%', q: ['Chart pattern contains "from trigger"', 'Distance to trigger < 5'], num: 'Under 5% below a pattern’s trigger', note: 'A pattern is forming and the price is less than ₹5 on every ₹100 from the level that would complete it. A chart to watch, not a forecast.' },
         { tag: 'Within 3%', q: ['Chart pattern contains "from trigger"', 'Distance to trigger < 3'], num: 'Under 3% below a pattern’s trigger', note: 'A pattern is forming and the price is less than ₹3 on every ₹100 from the level that would complete it. A chart to watch, not a forecast.' },
@@ -578,14 +572,14 @@
   ];
 
   var RECIPES = [
-    { id: 'steady',  icon: '🛡️', name: 'Safe and steady',     say: 'Big, earns well, owes little',           set: [['size', 2], ['profit', 0], ['debt', 1]] },
-    { id: 'growers', icon: '🚀', name: 'Fast growers',        say: 'Sales and profit climbing quickly',      set: [['growth', 1], ['profit', 0]] },
-    { id: 'bargain', icon: '🛍️', name: 'Good and not pricey', say: 'Earns well, and the price is low',       set: [['cheap', 1], ['profit', 0], ['debt', 0]] },
-    { id: 'income',  icon: '🏦', name: 'Pays you to hold',    say: 'Dividends from a healthy business',      set: [['dividend', 1], ['profit', 0], ['debt', 1]] },
-    { id: 'nodebt',  icon: '🧘', name: 'Debt-free winners',   say: 'Owes almost nothing, earns a lot',       set: [['debt', 2], ['profit', 1]] },
-    { id: 'owner',   icon: '👑', name: 'Run by its owners',   say: 'Founders hold most of it, none pawned',  set: [['owners', 1], ['clean', 0], ['profit', 0]] },
-    { id: 'strong',  icon: '💪', name: 'Strong and rising',   say: 'Beating most shares, price firmly up',   set: [['leader', 1], ['trend', 1]] },
-    { id: 'both',    icon: '🎯', name: 'Good business, strong share', say: 'Earns well, owes little, beating most', set: [['profit', 0], ['debt', 1], ['leader', 0]] }
+    { id: 'steady',  name: 'Safe and steady',     say: 'Large, profitable and low on debt',           set: [['size', 2], ['profit', 0], ['debt', 1]] },
+    { id: 'growers', name: 'Fast growers',        say: 'Sales and profits growing quickly',      set: [['growth', 1], ['profit', 0]] },
+    { id: 'bargain', name: 'Quality value', say: 'Strong earnings at a low price',       set: [['cheap', 1], ['profit', 0], ['debt', 0]] },
+    { id: 'income',  name: 'Dividend payers',    say: 'Healthy businesses paying dividends',      set: [['dividend', 1], ['profit', 0], ['debt', 1]] },
+    { id: 'nodebt',  name: 'Debt-free winners',   say: 'Owes almost nothing, earns a lot',       set: [['debt', 2], ['profit', 1]] },
+    { id: 'owner',   name: 'Run by its owners',   say: 'Founders own most shares, none pledged',  set: [['owners', 1], ['clean', 0], ['profit', 0]] },
+    { id: 'strong',  name: 'Strong and rising',   say: 'Beating most shares, price firmly up',   set: [['leader', 1], ['trend', 1]] },
+    { id: 'both',    name: 'Quality and strength', say: 'Earns well, owes little, beating most', set: [['profit', 0], ['debt', 1], ['leader', 0]] }
   ];
 
   var pick = [];        // what the reader chose: [{ id, level }], in the order chosen
@@ -683,13 +677,34 @@
     paintFloat();
   }
 
+  // A single line style at every size. The two chart filters show where
+  // the last point is in relation to the dashed resistance level.
+  var marks = {
+    steady: 'M12 2 4 5v6q0 7 8 11 8-4 8-11V5z M8 12l3 3 5-6',
+    growers: 'M3 20h18 M5 16v-3 M11 16V9 M17 16V6 M3 9l6-5 4 1 5-3',
+    bargain: 'M3 3h9l9 9-9 9-9-9z M8 7a1 1 0 1 1 0 2 1 1 0 1 1 0-2',
+    income: 'M2 8l10-5 10 5H2 M5 11v7m5-7v7m4-7v7m5-7v7M3 21h18',
+    nodebt: 'M4 20 16 8 M6 17C2 6 13 6 21 3c0 11-5 19-15 14Z',
+    owner: 'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M2 21q0-6 8-6t8 6 M17 4q6 4 0 8 M19 15q3 1 3 5',
+    strong: 'M2 18l7-8 4 4 8-10 M14 4h7v7',
+    both: 'M12 2a10 10 0 1 0 10 10 M12 7a5 5 0 1 0 5 5 M12 12 22 2 M17 2v5h5',
+    breakout: 'M1 20 6 12 10 17 15 11 18 14 23 3',
+    setup: 'M1 20 6 11 10 18 15 11 18 15 23 10'
+  };
+  function markHTML(id) {
+    var chart = id === 'breakout' || id === 'setup';
+    return '<svg class="qz-mark' + (chart ? ' qz-pattern' : '') + '" viewBox="0 0 24 24" aria-hidden="true">' +
+      (chart ? '<path class="qz-resistance" d="M1 8h22"/>' : '') +
+      '<path pathLength="1" d="' + marks[id] + '"/></svg>';
+  }
+
   function paintFinder() {
     var rec = $('qz-recipes'), box = $('qz-wishes');
     if (!rec || !box) return;
     rec.innerHTML = RECIPES.map(function (r) {
       var on = recipeOn(r);
       return '<button type="button" class="qz-recipe' + (on ? ' on' : '') + '" data-recipe="' + esc(r.id) +
-        '" aria-pressed="' + on + '"><span class="qz-emoji" aria-hidden="true">' + r.icon + '</span>' +
+        '" aria-pressed="' + on + '">' + markHTML(r.id) +
         '<span class="qz-recipe-t"><b>' + esc(r.name) + '</b><span>' + esc(r.say) + '</span></span></button>';
     }).join('');
     if (phone && phone.matches) {
@@ -717,7 +732,7 @@
     var p = picked(w.id), on = !!p, lv = on ? p.level : w.def, L = w.levels[lv];
     return '<div class="qz-wish' + (on ? ' on' : '') + '" data-wishbox="' + esc(w.id) + '" style="--tint:' + w.tint + '">' +
       '<button type="button" class="qz-wish-main" data-wish="' + esc(w.id) + '" aria-pressed="' + on + '">' +
-        '<span class="qz-emoji" aria-hidden="true">' + w.icon + '</span>' +
+        (marks[w.id] ? markHTML(w.id) : '') +
         '<span class="qz-wish-t"><b>' + esc(w.title) + '</b><span>' + esc(w.say) + '</span></span>' +
         '<span class="qz-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" ' +
           'stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' +
@@ -810,7 +825,7 @@
     if (!any) {
       shownCount = 0;
       board.className = 'qz-board is-empty';
-      board.innerHTML = '<p class="qz-wait"><span aria-hidden="true">👆</span> Tap a card above and the companies that fit appear here.</p>';
+      board.innerHTML = '<p class="qz-wait">Tap a card above to see matching companies.</p>';
       paintFloat();
       return;
     }
@@ -829,14 +844,14 @@
       board.innerHTML = '<p class="qz-wait">Counting the companies that fit…</p>';
       return;
     }
-    var steps = [{ label: 'Every company we have figures for', icon: '', q: null, n: d.screened }];
+    var steps = [{ label: 'Every company we have figures for', q: null, n: d.screened }];
     pick.forEach(function (p, i) {
       var w = wishById(p.id), L = w.levels[p.level];
-      steps.push({ label: w.title, tag: w.levels.length > 1 ? L.tag : '', icon: w.icon, tint: w.tint,
+      steps.push({ label: w.title, tag: w.levels.length > 1 ? L.tag : '', tint: w.tint,
                    q: buildQuery(i + 1), drop: p.id });
     });
     if (custom.length) steps.push({ label: 'Your own rules', tag: custom.length + (custom.length === 1 ? ' line' : ' lines'),
-                                    icon: '✍️', q: buildQuery(), drop: '*' });
+                                    q: buildQuery(), drop: '*' });
     steps[steps.length - 1].n = steps.length > 1 ? d.count : d.screened;
     steps.forEach(function (st) { if (st.q && st.n == null && counts[st.q]) st.n = counts[st.q].count; });
     var none = d.count === 0;
@@ -850,7 +865,7 @@
         var known = st.n != null, pct = known && d.screened ? Math.max(st.n ? 1.5 : 0, 100 * st.n / d.screened) : 0;
         return '<li class="qz-bar' + (i === steps.length - 1 && i > 0 ? ' is-last' : '') + (i === 0 ? ' is-all' : '') +
           '"' + (st.tint ? ' style="--tint:' + st.tint + '"' : '') + '>' +
-          '<span class="qz-bar-l">' + (st.icon ? '<span aria-hidden="true">' + st.icon + '</span>' : '') +
+          '<span class="qz-bar-l">' +
             '<b>' + esc(st.label) + '</b>' + (st.tag ? '<i>' + esc(st.tag) + '</i>' : '') + '</span>' +
           '<span class="qz-bar-track"><span class="qz-bar-fill" style="width:' + pct.toFixed(2) + '%"></span></span>' +
           '<span class="qz-bar-n">' + (known ? nf(st.n) : '…') + '</span>' +

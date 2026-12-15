@@ -111,7 +111,7 @@ const DOORS = ['Ideas', 'Market', 'Portfolio'];
   /* ── 0 · The site opens on Ideas, not on a banner ───────────────────────── */
 
   await page.locator('#view-ideahub .idk-title').waitFor();
-  assert.equal((await page.locator('#view-ideahub .idk-title').innerText()).trim(), 'Where do you want to look today?');
+  assert.equal((await page.locator('#view-ideahub .idk-title').innerText()).trim(), 'Stock ideas');
   assert.equal(await page.locator('#view-today').isVisible(), false, 'Market is not the landing view any more');
   assert.equal(await page.locator('header.wrap').isVisible(), false, 'the old landing banner is gone');
   /* ?go= opens the tool it names, every time. index.html clicks the named tab

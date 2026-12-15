@@ -201,6 +201,24 @@ async function checkRows(desk, key) {
 }
 /* The one-line record on a strategy card. */
 const proof = (desk, key) => desk.locator(`.idk-strat[data-list="${key}"] .idk-proof`).innerText();
+async function checkExample(page, label) {
+  const art = page.locator('.idk-example > svg');
+  const box = await art.boundingBox();
+  assert.ok(box.width >= 240 && box.height >= 100, 'the strategy illustration disappeared or became too small');
+  assert.equal(await art.locator('text').textContent(), label);
+  assert.equal(await art.locator('.idk-volume').count(), 21);
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+  await page.locator('[data-replay]').click({timeout:3000});
+  assert.ok(await art.evaluate(n => n.getAnimations({subtree:true}).some(a => a.playState === 'running')));
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  assert.equal(await art.evaluate(n => n.getAnimations({subtree:true}).length), 0);
+  assert.ok(await art.isVisible());
+  assert.equal(await page.locator('[data-replay]').isVisible(), false);
+  const highlighted = await page.locator('.idk-door').evaluateAll(tabs => tabs
+    .filter(n => getComputedStyle(n, '::after').opacity !== '0').map(n => n.getAttribute('aria-selected')));
+  assert.deepEqual(highlighted, ['true'], 'only the active tab should be underlined with reduced motion');
+}
+
 const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttribute('data-list');
 
 (async () => {
@@ -223,14 +241,16 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   assert.deepEqual((await holdRow.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_HOLD);
   assert.deepEqual((await holdRow.locator('.idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
   const cards = await boxes(holdRow);
-  assert.equal(cards[0].top, cards[1].top);
-  assert.equal(cards[2].top, cards[3].top);
-  assert.ok(cards[2].top > cards[0].top && cards[1].left >= cards[0].right);
+  const feature = await panel.locator('.idk-feature').boundingBox();
+  cards.forEach((card, i) => {
+    assert.ok(card.left === cards[0].left && card.right < feature.x);
+    if (i) assert.ok(card.top >= cards[i-1].top + cards[i-1].h - 1);
+  });
   assert.equal(await pressed(panel), 'month', 'a first visit should open on Swing / This month');
 
   // Picks on the first screen.
   const firstPick = await panel.locator('.idk-row').first().boundingBox();
-  assert.ok(firstPick.y < 900, `the first pick is ${Math.round(firstPick.y)}px down: not on the first screen`);
+  assert.ok(firstPick.y < 650, `the first pick is ${Math.round(firstPick.y)}px down: not on the first screen`);
 
   // Where each list's record stands, in one line.
   for (const key of HOLD) {
@@ -253,6 +273,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   await page.screenshot({ path: path.join(output, 'door-desktop.png') });
 
   await panel.locator('[data-list="transformation"]').click();
+  await checkExample(page, '20-day high');
   const combined = panel.locator('#idk-picks');
   await combined.locator('.idk-change-watch').waitFor();
   assert.match(page.url(), /#ideas\/fundamentals\/transformation$/);
@@ -271,6 +292,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   await panel.locator('.idk-strat[data-list="breakout"]').waitFor();
   assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), SETUPS);
   assert.deepEqual((await panel.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_SETUPS);
+  await checkExample(page, 'Resistance');
   assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 5, 'a setup lost its sketch');
   assert.match(page.url(), /#ideas\/technicals$/);
   await panel.locator('#idk-tab-fundamentals').click();
@@ -471,8 +493,14 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
     });
     assert.deepEqual((await page.locator('#view-ideahub .idk-door .idk-short').allInnerTexts()).map(t => t.trim()),
                      ['Fundamentals', 'Charts', 'Alerts']);
-    // The four lists stack, each with its holding time, and a pick is on the first screen.
+    // The selected strategy and first pick take priority over the closed list.
+    const toggle = page.locator('#idk-switch');
+    assert.equal(await page.locator('#idk-options').isVisible(), false);
+    await toggle.click();
+    assert.equal(await page.locator('#idk-options').isVisible(), true);
     assert.deepEqual((await page.locator('#view-ideahub .idk-strat .idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
+    await page.keyboard.press('Escape');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
     const first = (await page.locator('#view-ideahub .idk-row').first().boundingBox()).y;
     const dock = await page.locator('.ux-bottom').boundingBox();
     if (first + 48 > dock.y) await page.screenshot({ path: path.join(output, 'oversize.png'), fullPage: true });
@@ -480,10 +508,14 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, `${mode}: the home page scrolls sideways on a phone`);
     if (mode === 'picks') {
       await page.screenshot({ path: path.join(output, 'door-phone.png') });
+      await toggle.click();
       await page.locator('#view-ideahub [data-list="transformation"]').click();
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+      await checkExample(page, '20-day high');
       await page.locator('#idk-picks summary').click();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
       await page.screenshot({ path: path.join(output, 'transformation-phone.png'), fullPage: true });
+      await toggle.click();
       await page.locator('#view-ideahub [data-list="month"]').click();
       // The whole list, and the five setups, fit a phone too.
       await page.locator('#view-ideahub .idk-seeall[data-see="month"]').click();
@@ -491,7 +523,13 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the whole list scrolls sideways on a phone');
       const badges = await page.locator('#view-ideahub .idk-row .idk-badge, #view-ideahub .idk-row .idk-thesis').evaluateAll(ns => ns.map(n => n.getBoundingClientRect().right));
       badges.forEach((r, i) => assert.ok(r <= 390, `fact ${i + 1} runs off a phone screen`));
+      await page.evaluate(() => window.scrollTo(0, 820));
       await page.locator('#view-ideahub #idk-tab-technicals').click();
+      const nav = await page.locator('#idk-doors').boundingBox();
+      assert.ok((await page.locator('.idk-feature').boundingBox()).y >= nav.y + nav.height,
+        'the new strategy is hidden behind the sticky navigation');
+      await checkExample(page, 'Resistance');
+      await toggle.click();
       await page.locator('#view-ideahub .idk-strat[data-list="emerging"]').waitFor();
       const tiles = await boxes(page.locator('#view-ideahub .idk-strat'));
       assert.equal(tiles.length, 5);
@@ -508,6 +546,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
     await page.goto(url('#ideas/technicals/breakout'));
     await page.locator('#idk-tab-technicals').click();
     for (const k of SETUPS) {
+      if (width === 390) await page.locator('#idk-switch').click();
       await page.locator('.idk-strat[data-list="'+k+'"]').click();
       const picks = page.locator('#idk-picks');
       await picks.locator('.idk-history summary').click();
@@ -518,6 +557,8 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       const chart = picks.locator('.idk-chart');
       await chart.locator('svg').waitFor({timeout:5000});
       assert.match(await chart.innerText(), /Invalid/);
+      assert.ok(await chart.locator('.idk-chart-pan').evaluate(n => n.scrollWidth <= n.clientWidth + 1),
+        'the price chart clips its first candles or last label');
       await chart.locator('[data-span="30"]').click();
       assert.equal(await chart.locator('[data-span="30"]').getAttribute('aria-pressed'), 'true');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width);
