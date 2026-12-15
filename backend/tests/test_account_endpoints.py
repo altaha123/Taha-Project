@@ -660,6 +660,24 @@ def test_the_code_signs_you_in_without_leaving_the_page(main_mod, fresh):
     assert main_mod.auth_me(authorization=auth(out["token"]))["email"] == "reader@example.com"
 
 
+def test_login_includes_managed_portfolio_destination_without_exposing_client_data(main_mod, fresh):
+    import wealth
+    owner = A.complete_oauth_login("manager@example.com")["user"]
+    wealth.save_desk(owner["id"], {"display_name": "Adviser"})
+    wealth.create_client(owner["id"], {"name": "Client One", "email": "client@example.com", "portal": True})
+    main_mod.auth_request_link({"email": "client@example.com"})
+    result = main_mod.auth_verify({"token": link_token(fresh)})
+    profile = result["user"]
+    assert profile["wealth_shared"] == 1 and not profile["wealth_desk"]
+    assert "Client One" not in str(profile)
+    assert main_mod.auth_me(authorization=auth(result["token"]))["wealth_shared"] == 1
+    user = A.user_for_session(result["token"])
+    wealth.save_desk(user["id"], {"display_name": "Also an adviser"})
+    main_mod.auth_request_link({"email": "client@example.com"})
+    result = main_mod.auth_verify_code({"email": "client@example.com", "code": code_from(fresh)})
+    assert result["user"]["wealth_desk"] and result["user"]["wealth_shared"] == 1
+
+
 def test_a_wrong_code_is_refused(main_mod, fresh):
     from fastapi import HTTPException
     main_mod.auth_request_link({"email": "reader@example.com"})

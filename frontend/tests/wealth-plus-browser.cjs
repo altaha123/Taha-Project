@@ -189,6 +189,7 @@ async function clean(page, label) {
     {
       const state = fresh();
       const { ctx, page } = await open(state, 'overview');
+      await page.click('.wv-extra > summary');
       await page.waitForSelector('.wd-glance');
       const tiles = await page.locator('.wd-glance .wd-gt').allInnerTexts();
       assert.equal(tiles.length, 4, 'four tiles under the hero');
@@ -243,6 +244,7 @@ async function clean(page, label) {
 
       // A tile of the heat map names who holds the stock.
       await page.click('.wd-tab[data-go=overview]');
+      await page.click('.wv-extra > summary');
       await page.waitForSelector('#wd-heat .wd-tile');
       await page.click('#wd-heat .wd-tile[data-sym="HAL"]');
       await page.waitForSelector('#wd-modal[open]');
@@ -423,6 +425,7 @@ async function clean(page, label) {
       const state = fresh();
       const ayesha = BOOK.clients.find(c => c.name === 'Ayesha Kapoor');
       const { ctx, page } = await open(state, 'overview');
+      await page.click('.wv-extra > summary');
       await page.waitForSelector('.wd-glance');
       await page.keyboard.press('Control+k');
       await page.waitForSelector('#wd-pal[open]');

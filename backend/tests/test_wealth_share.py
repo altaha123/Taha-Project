@@ -393,6 +393,8 @@ def test_a_backup_restored_on_a_new_account_is_the_same_desk():
     _, owner = person("nadia@example.com")
     _, other = person("new@example.com")
     a_desk(owner["id"])
+    first = W.load(owner["id"])["clients"][0]
+    W.update_client(owner["id"], first["id"], {"stock_limit_pct": 13.25, "report_comment": "Client review."})
     doc = json.loads(json.dumps(WS.export_desk(owner["id"])))     # as it would travel: through a file
     out = WS.import_desk(other["id"], doc)
     assert out == {"clients": 2, "entries": 4, "calls": 1, "settlements": 1, "prices": 1, "desk_created": True}
@@ -402,6 +404,9 @@ def test_a_backup_restored_on_a_new_account_is_the_same_desk():
     assert len(W.load(owner["id"])["clients"]) == 2
     # The copy's trades point at the copy's calls, not the original's.
     mine, theirs = W.load(other["id"]), W.load(owner["id"])
+    restored = next(c for c in mine["clients"] if c["code"] == first["code"])
+    assert restored["stock_limit_pct"] == 13.25
+    assert restored["report_comment"] == {"text": "Client review.", "on": W.today().isoformat()}
     assert {r["id"] for r in mine["recs"]}.isdisjoint({r["id"] for r in theirs["recs"]})
     assert all(e["rec_id"] in {r["id"] for r in mine["recs"]}
                for evs in mine["events"].values() for e in evs if e["rec_id"])

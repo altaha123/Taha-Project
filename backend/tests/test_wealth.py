@@ -85,6 +85,34 @@ def test_profit_is_the_same_number_whichever_way_it_is_added_up():
     assert lv["total"] == pytest.approx(lv["realised"] + lv["unrealised"] + 900 - 110)
 
 
+def test_journey_reconciles_topups_sales_and_income_across_financial_years():
+    events = [ev("buy", "2024-03-29", symbol="AAA", qty=10, price=100, charges=5, id=1),
+              ev("sell", "2024-04-01", symbol="AAA", qty=4, price=125, charges=2, id=2),
+              ev("dividend", "2024-04-02", amount=40, id=3),
+              ev("withdrawal", "2024-04-03", amount=100, id=4)]
+    st = W.replay(events)
+    result = W._journey(st, events, "2024-04-04", {}, {})
+    assert result["first"] == "2024-03-29"
+    assert result["limited_history"] and not result["check_ledger"]
+    assert result["years"] == [
+        dict(start=2023, added=1005, withdrawn=0, realised=0, income=0, costs=5),
+        dict(start=2024, added=0, withdrawn=100, realised=100, income=40, costs=2)]
+    assert sum(r["added"] - r["withdrawn"] for r in result["years"]) == st.capital
+
+
+def test_single_stock_limit_is_optional_and_survives_partial_updates():
+    _, u = person("nadia@example.com")
+    uid = u["id"]
+    desk(uid)
+    c = client(uid, stock_limit_pct=12.5)
+    assert c["stock_limit_pct"] == 12.5
+    assert W.update_client(uid, c["id"], {"city": "Mumbai"})["stock_limit_pct"] == 12.5
+    for value in (-1, 0, 101, "nan"):
+        with pytest.raises(ValueError, match="Single-stock limit"):
+            W.update_client(uid, c["id"], {"stock_limit_pct": value})
+    assert W.update_client(uid, c["id"], {"stock_limit_pct": ""})["stock_limit_pct"] is None
+
+
 def test_a_buy_with_no_money_recorded_tops_the_capital_up_by_exactly_the_shortfall():
     """Most managers record trades, not money. Capital is then what the client
     had to put in: sale proceeds are spent before anything new is added."""
@@ -382,17 +410,59 @@ def test_a_client_sees_their_own_portfolio_only_when_the_manager_switches_it_on(
                                        note="Talked her into it")])
     client(m["id"], name="Someone Else", email="else@example.com", portal=True)
     assert routes.wealth_shared(authorization=tc)["portfolios"] == []
-    W.update_client(m["id"], c["id"], {"portal": True})
+    W.update_client(m["id"], c["id"], {"portal": True, "report_comment": "Review sizing at the next meeting."})
     got = routes.wealth_shared(authorization=tc)["portfolios"]
     assert len(got) == 1
+    assert got[0]["accepted"] is False and got[0]["client"] == {"id": c["id"]}
+    assert "TCS" not in json.dumps(got)
+    with pytest.raises(HTTPException) as refused:
+        routes.wealth_accept_shared(c["id"], authorization=tm)
+    assert refused.value.status_code == 404
+    routes.wealth_accept_shared(c["id"], authorization=tc)
+    got = routes.wealth_shared(authorization=tc)["portfolios"]
+    assert got[0]["accepted"]
     view = got[0]["client"]
     assert view["name"] == "Ayesha Kapoor" and "notes" not in view
+    assert view["report_comment"]["text"] == "Review sizing at the next meeting."
+    with pytest.raises(ValueError):
+        W.update_client(m["id"], c["id"], {"report_comment": "x" * 361})
+    W.update_client(m["id"], c["id"], {"report_comment": ""})
+    assert not routes.wealth_shared(authorization=tc)["portfolios"][0]["client"]["report_comment"]
     # The manager's own working on a trade is not part of the client's statement.
     assert "Talked her into it" not in json.dumps(view)
     assert all("note" not in e for e in view["events"] if not e.get("auto"))
     assert got[0]["desk"]["display_name"] == "Nadia Rahman"
+    W.update_client(m["id"], c["id"], {"portal": False})
+    assert routes.wealth_shared(authorization=tc)["portfolios"] == []
+    W.update_client(m["id"], c["id"], {"portal": True})
+    assert not routes.wealth_shared(authorization=tc)["portfolios"][0]["accepted"]
     with pytest.raises(ValueError, match="email address"):
         W.update_client(m["id"], c["id"], {"email": "", "portal": True})
+
+
+def test_shared_invoice_requires_approval_and_is_revoked_on_close_or_email_change():
+    import wealth_billing as billing
+    _, u = person("nadia@example.com")
+    uid = u["id"]
+    cid = _settled_client(uid, {"share_pct": 20})["id"]
+    invoice_id = W.settle(uid, cid, {"AAA": quote("AAA", 1100)})["id"]
+    email = "ayesha@example.com"
+    W.update_client(uid, cid, {"portal": True, "email": email})
+    assert W.client_view(W.shared_with(email)[0], {})["client"] == {"id": cid}
+    with pytest.raises(LookupError):
+        billing.get_client_invoice(email, invoice_id)
+    W.accept_shared(email, cid)
+    assert billing.get_client_invoice(email, invoice_id)["note"] == ""
+    W.update_client(uid, cid, {"email": "new@example.com"})
+    assert not W.shared_with(email)
+    with pytest.raises(LookupError):
+        billing.get_client_invoice("new@example.com", invoice_id)
+    W.accept_shared("new@example.com", cid)
+    W.update_client(uid, cid, {"status": "closed"})
+    with pytest.raises(LookupError):
+        W.accept_shared("new@example.com", cid)
+    W.update_client(uid, cid, {"status": "active"})
+    assert not W.shared_with("new@example.com")[0]["client"]["portal_accepted"]
 
 
 def test_a_desk_and_everything_on_it_can_be_deleted(routes):

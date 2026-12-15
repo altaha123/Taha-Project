@@ -25,7 +25,8 @@ verdicts, NSE XBRL fundamentals, SEBI MF ownership, 365-day LTCG Tax Clock,
 Regular→Direct MF leakage detector, Market Stress Test Lab, Client Portfolio MRI
 audit & AI research memos),
 `backend/wealth_routes.py` (HTTP only), `frontend/wealth.html`,
-`frontend/wealth.js` (the book), `frontend/wealth-plus.js` (insights, sharing &
+`frontend/wealth.js` (the book), `frontend/wealth-review.js` (adviser checks),
+`frontend/wealth-journey.js` (client reports and access), `frontend/wealth-plus.js` (insights, sharing &
 congratulations), `frontend/wealth-pro.js` (B2B SaaS landing, ROI simulator,
 AMFI MF picker, CAS PDF importer, GST Invoice Studio + pure-SVG UPI QR,
 Model Rebalancer, White-Label Studio, Boardroom Mode),
@@ -60,11 +61,11 @@ animations.
 
 | Section | What you can do |
 |---|---|
-| Today | Review portfolio value, allocation, the largest daily contributions, upcoming events and theses due for review. Open a holding or inspect the news and heat map. |
+| Today | Start with price triggers, missing prices and client limits. Open a stock or a client report. Expand market moves and practice details for the calendar and heat map. |
 | Portfolio | Pick a client, review the mandate and holdings, simulate a trade or check indirect exposure through funds. |
 | Clients | Check risk mismatches, cash and goals. Open a portfolio and select a holding for cross-desk research. The client portal stays limited to that client’s own portfolio. |
 | Research | Search by name or ticker, compare stocks, check financials and filings, value a business and record a decision. |
-| Reports | Review analyst performance, replay a decision, see attribution or prepare client statements. |
+| Reports | Open a client portfolio review, publish commentary or save a PDF. Review analyst performance, attribution and earlier decisions. |
 | Calls | Record a recommendation and thesis, track the return and check fills. |
 | News & filings | Check press coverage and exchange announcements for the companies held. |
 | Insights | Review sector exposure, ideas and potential tax losses. |
@@ -91,6 +92,20 @@ and advisor signals.
 client as position value times percentage change. Other prices stay fixed.
 Taxes and costs are excluded. The scenario does not modify holdings or create
 orders. Positions still valued at cost have no scenario control.
+
+### From a flag to a decision
+
+**Review first** ranks a current stop, unavailable price, saved position limit,
+current target and past price crossings separately. It shows the highest
+priority check for each holding. A past crossing describes the available
+price history. The current check compares the latest quote with the open
+call, reversing the comparison for a sell. Illustrative risk profile checks
+are in an expandable list.
+
+Open a stock for its latest results, valuation and client impact. **Simulate**
+opens the selected client’s position with the limit filled in when the weight
+is above it. **Record decision** saves a research revision. **Draft call**
+opens the separate recommendation form. No check places a trade.
 
 ### Portfolio analysis
 
@@ -186,7 +201,9 @@ The stored model includes a dated reference price.
 stock risk to each open portfolio. It tests cash, profile, measured risk,
 goal date and post-trade concentration. Illustrative single-stock and sector
 limits are 5% and 20% for conservative profiles, 10% and 30% for moderate
-profiles and 15% and 40% for aggressive profiles. Review each mandate
+profiles and 15% and 40% for aggressive profiles. A single-stock limit
+saved under **Clients → Profile** overrides the stock guide for that client
+and excludes mutual funds. Review each mandate
 independently. No orders or recommendations are created by this check.
 
 **Attribution** shows price contributions by stock or sector for one client
@@ -372,12 +389,36 @@ period already settled says so; the settled amount stays as billed.
 screen-sharing in a client meeting. Hover over a figure to read it. It is
 remembered on that browser.
 
-**A client's own view.** Switch on *Show the client* and give their email.
-When they sign in with that address they see their own portfolio, read-only:
-holdings, ledger, fees and the working behind them, and a statement to print.
-They never see the manager's notes, a note on any trade, or anybody else's
-portfolio. The Me menu says "Your portfolio manager" for them and "Your
-wealth desk" for a manager.
+### Sharing a portfolio with a client
+
+1. Open **Clients → Client access**, confirm the login email, enable
+   read-only access and save. Copy the sign-in link (`wealth.html#mine`)
+   and give it to the client. Saving access sends no email. The link
+   contains no credentials or account identifiers.
+2. The client signs in with the matching address and approves the adviser.
+   Until then the API returns only the invitation ID and adviser identity.
+   Clients without an adviser desk land on this view after a normal sign-in.
+   People with both roles can use **Shared with me** or the direct link.
+3. Clients can view their holdings, journey, ledger, fees, invoices and
+   printable report. They can hide a portfolio. Switching off access,
+   closing the client or changing the email clears approval. Access then
+   requires a fresh approval.
+
+### Preparing a portfolio report
+
+Open **Portfolio report** beside a client or in **Reports**. **Add commentary**
+publishes a dated client-facing message to the report and approved portfolio.
+Publish a blank message to remove it. Private client notes, trade notes and
+research stay on the adviser desk. Use **Print / Save PDF** for an A4 copy.
+The sample report is at `wealth.html?demo=1#client/1/report`.
+
+The journey uses the full ledger for funding milestones and April–March
+financial years. Inflows include automatic top-ups. Booked results include
+realised gains, income and trading charges. Open gains are shown separately.
+Attribution combines open and realised gains per security, including partial
+sales. The value chart covers up to 30 available sessions and includes cash
+flows. Missing prices can cause the chart to use earlier closes, manual
+prices or cost. XIRR uses dated cash flows and requires at least 90 days.
 
 ## Commission on booked profit, and telling the client
 
@@ -684,7 +725,9 @@ shows a 50% loss.
 | `POST /wealth/corporate-action` `{symbol, factor, on_date}` | a bonus or split for every holder |
 | `GET /wealth/news` | the week's filings and press on the stocks the book holds, with briefs; the briefs still to be written are queued |
 | `GET /wealth/demo/news` | the same, for the sample desk (public) |
-| `GET /wealth/shared` | the portfolios managers show me, read-only |
+| `GET /wealth/shared` | pending invitation summaries and approved read-only portfolios |
+| `POST /wealth/shared/{id}/accept` | approve a portfolio linked to my login |
+| `POST /wealth/shared/{id}/dismiss` | hide a portfolio and revoke approval |
 | `GET /wealth/export.csv?what=holdings\|ledger\|fees\|gains` | spreadsheets |
 | `GET /wealth/share` | who has access, any move on offer (owner) |
 | `POST /wealth/share/members` `{email, role}` · `PUT`/`DELETE /wealth/share/members/{id}` | let an email in, change their access, take it away |

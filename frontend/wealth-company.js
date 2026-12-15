@@ -21,7 +21,7 @@ window.AltahaCompany = function(K,H) {
     return `<div class="ws-company"><div class="wr-id">${K.logo(x.symbol)}<div>
       <h2>${esc(x.name)}</h2><small>${esc([x.symbol,x.position?.sector||x.a.profile?.sector,x.a.profile?.industry].filter(Boolean).join(' · '))}</small></div></div>
       <div class="ws-actions">${writable()?action('watch',watch?'✓ Watching':'+ Watch',false,!ready()||x.source.pending):''}
-      <button class="wd-btn sm primary" data-wr-note ${!ready()||x.source.pending?'disabled':''}>${ic('file')} Create report</button>
+      <button class="wd-btn sm primary" data-wr-note ${!ready()||x.source.pending?'disabled':''}>${ic('edit')} ${writable()?'Record decision':'Read decision'}</button>
       <button class="wd-ic" aria-label="Refresh data" title="Refresh data" data-act="adv-refresh">${ic('swap')}</button></div></div>`;
   }
   function performance(x) {
@@ -121,21 +121,25 @@ window.AltahaCompany = function(K,H) {
   }
   function summary(x) {
     const d=current(x.symbol), e=H.capture(x,{}).evidence, ratio=x.a.ratios||{}, v=M.valuation(d.model);
-    const rev=latest.get(x.symbol), prior=(S.book.recs||[]).find(r=>r.symbol===x.symbol && r.status==='open');
-    const value=v?.cases[1].value;
+    const value=v?.cases[1].value, review=K.review.company(x);
+    const rev=latest.get(x.symbol), prior=review.call||(S.book.recs||[]).find(r=>r.symbol===x.symbol && r.status==='open');
     const lender=(x.score.business_model||x.a.business_model)==='lender';
     const headline=[['Market price',x.quote],['Market cap',x.a.currency==='USD'?'—':finite(ratio.market_cap)?'₹'+fmt(ratio.market_cap/1e7,' Cr',0):'—'],
       ['P/E ratio',fmt(ratio.pe??x.d?.fundamentals?.pe,'×')],lender?['ROE',x.metrics[4][1]]:['ROCE',fmt(ratio.roce)],['Debt / equity',x.metrics[7][1]]];
     return `<div class="ws-numbers">${headline.map(([k,n],i)=>`<div><small>${k}</small><b>${esc(n)}</b>${i===0 && finite(x.position?.change_pct)?`<span class="${K.tone(x.position.change_pct)}">${pct(x.position.change_pct)}</span>`:''}</div>`).join('')}</div>
       <div class="ws-focus"><section class="wr-box ws-chart">${performance(x)}</section>
-      <section class="wr-box ws-case"><div class="wr-head"><h3>Investment thesis</h3><button class="wr-link" data-wr-note aria-label="Edit thesis" ${!ready()||x.source.pending?'disabled':''}>${ic('edit')}</button></div>
-      <div><b class="ws-tag">${esc(d.thesis?d.status:prior?'Open call':'Researching')}</b> <small>${rev?'Saved '+esc(label(rev.at)):prior?esc(label(prior.on_date)):''}</small></div>
-      <p class="pv">${esc(d.thesis||prior?.thesis||'Record what must go right, the evidence against it and when to review.')}</p>
+      <section class="wr-box ws-case wv-case">
+      <div class="wr-head"><h3>${esc(review.title)}</h3></div>
+      <p class="pv">${esc(review.why)} ${esc(review.next)}</p>
+      <div class="wv-intent"><b class="ws-tag">${esc(rev?'Your view · '+d.decision:prior?'Open '+prior.action+' call':'No view saved')}</b>
+        <small>${rev?esc(label(rev.at)):prior?esc(label(prior.on_date)):''}</small></div>
+      ${d.thesis||prior?.thesis&&prior.thesis!=='Sample call.'?`<p class="pv">${esc(d.thesis||prior.thesis)}</p>`:''}
       ${e.flags.length?`<p class="wr-warning">${esc(e.flags.join(' · '))}</p>`:''}
       ${d.next?`<p class="pv">Next · ${esc(d.next)}</p>`:''}
       <div class="ws-base"><small>${v?'Base case fair value':prior?.target?'Open call target':'Base case fair value'}</small>
       <div><strong>${px(value??prior?.target)}</strong> ${v&&price(x)>0?`<b class="${K.tone(value-price(x))}">${pct((value/price(x)-1)*100,1)} vs price</b>`:''}</div>
       ${more(x,'valuation',v?'Open valuation':'Build valuation')}</div></section></div>
+      ${K.review.evidence(x)}${K.review.fit(review)}
       ${changes(x)}
       <section class="wr-box ws-company-info">
       <div class="wr-head"><h3>Business and fundamentals</h3>${more(x,'committee','Investment committee')}</div>

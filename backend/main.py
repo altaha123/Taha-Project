@@ -5681,6 +5681,31 @@ def auth_request_link(payload: dict = Body(...), request: Request = None):
     return out
 
 
+def _wealth_access(user):
+    """Navigation hints after authentication. All portfolio reads check access separately."""
+    out = {}
+    # Whether this account runs a wealth desk, and how many managers show it a
+    # portfolio — so the header can offer the way in. Never a reason to fail.
+    try:
+        import wealth
+        out["wealth_desk"] = wealth.has_desk(user["id"])
+        out["wealth_shared"] = len(wealth.shared_with(user["email"]))
+        if not out["wealth_desk"]:
+            # A seat on somebody else's desk is a desk to open, too.
+            import wealth_share
+            out["wealth_desk"] = bool(wealth_share.desks_for(user["email"]))
+    except Exception:
+        out["wealth_desk"], out["wealth_shared"] = False, 0
+    return out
+
+
+def _signed_in(done, *, minimal=False):
+    user = done["user"]
+    profile = {k: user[k] for k in ("email", "digest_opt_in")} if minimal else dict(user)
+    profile.update(_wealth_access(user))
+    return {"token": done["session"], "user": profile}
+
+
 @app.post("/auth/verify")
 def auth_verify(payload: dict = Body(...)):
     """Spend the link, receive a session token to keep."""
@@ -5688,8 +5713,7 @@ def auth_verify(payload: dict = Body(...)):
     done = accounts.complete_login(str(payload.get("token") or ""))
     if done.get("error"):
         raise HTTPException(400, done["error"])
-    return {"token": done["session"], "user": {"email": done["user"]["email"],
-                                               "digest_opt_in": done["user"]["digest_opt_in"]}}
+    return _signed_in(done, minimal=True)
 
 
 @app.post("/auth/verify-code")
@@ -5708,7 +5732,7 @@ def auth_verify_code(payload: dict = Body(...), request: Request = None):
                                         str(payload.get("code") or ""))
     if done.get("error"):
         raise HTTPException(400, done["error"])
-    return {"token": done["session"], "user": done["user"]}
+    return _signed_in(done)
 
 
 # ---------------------------------------------------------------------------
@@ -5781,7 +5805,7 @@ def auth_google(payload: dict = Body(...)):
     done = accounts.complete_oauth_login(str(claims.get("email") or ""))
     if done.get("error"):
         raise HTTPException(400, done["error"])
-    return {"token": done["session"], "user": done["user"]}
+    return _signed_in(done)
 
 
 @app.get("/auth/me")
@@ -5792,18 +5816,7 @@ def auth_me(authorization: Optional[str] = Header(None)):
            "created_at": user["created_at"],
            "holdings": len(accounts.get_holdings(user["id"])),
            "watchlist": len(accounts.get_watchlist(user["id"]))}
-    # Whether this account runs a wealth desk, and how many managers show it a
-    # portfolio — so the header can offer the way in. Never a reason to fail.
-    try:
-        import wealth
-        out["wealth_desk"] = wealth.has_desk(user["id"])
-        out["wealth_shared"] = len(wealth.shared_with(user["email"]))
-        if not out["wealth_desk"]:
-            # A seat on somebody else's desk is a desk to open, too.
-            import wealth_share
-            out["wealth_desk"] = bool(wealth_share.desks_for(user["email"]))
-    except Exception:
-        out["wealth_desk"], out["wealth_shared"] = False, 0
+    out.update(_wealth_access(user))
     # Whether this account has paid Pro, and whether Pro is being asked for
     # at all yet, so a page can offer the plans instead of a feature that
     # would be refused. Never a reason to fail.

@@ -254,6 +254,7 @@ def test_a_client_looking_at_their_own_portfolio_does_not_see_the_managers_readi
     c = W.create_client(uid, {"name": "Ayesha", "email": "a@example.com", "portal": True, "since": ago(400),
                               "goal": {"amount": 5000000, "by": "2040-01-01"}})
     W.add_events(uid, c["id"], [ev("buy", ago(30), symbol="TCS", qty=10, price=3000)])
+    W.accept_shared("a@example.com", c["id"])
     view = W.client_view(W.shared_with("a@example.com")[0], {})["client"]
     for k in ("health", "risk_fit", "notes", "alerts", "_series", "_flows"):
         assert k not in view

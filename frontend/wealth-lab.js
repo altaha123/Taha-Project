@@ -472,7 +472,7 @@ window.AltahaWealthLab = function (K, H) {
       </form>
       <div data-fit-output aria-live="polite">${fitOutput(x)}</div>
       <details><summary>How the limits work</summary>
-      <p>Illustrative maximum stock / sector weights · ${Object.entries(M.limits).map(([k,v])=>k+' '+v.join('% / ')+'%').join(', ')}%. Stock risk must fit the profile. The check uses current portfolio risk, goal date, available cash and proposed concentration. Set target to zero for an exit. Trades are estimates before rounding, tax and costs. Confirm the client’s mandate independently.</p></details></section>`;
+      <p>A saved single-stock limit overrides the profile guide. Illustrative maximum stock / sector weights · ${Object.entries(M.limits).map(([k,v])=>k+' '+v.join('% / ')+'%').join(', ')}%. Stock risk must fit the profile. The check uses current portfolio risk, goal date, available cash and proposed concentration. Set target to zero for an exit. Trades are estimates before rounding, tax and costs. Confirm the client’s mandate independently.</p></details></section>`;
   }
 
   function attributionView() {

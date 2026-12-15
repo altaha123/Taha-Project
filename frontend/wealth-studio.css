@@ -1,5 +1,4 @@
-/* The stand-alone desk owns its navigation. The public site and client
-   portal retain the standard site chrome. */
+/* The adviser desk and client portal each own their navigation. */
 body.wd-page:has(#wd.wd-work) { margin:0; padding:0; background:var(--ws-canvas) }
 body.wd-page:has(#wd.wd-work) :is(.sh-chrome,.sh-footer) { display:none!important }
 .wd.wd-work {
@@ -240,3 +239,79 @@ body.wd-page:has(#wd.wd-work) :is(.sh-chrome,.sh-footer) { display:none!importan
 .wd-modal.wide:has(.ws-tour) { width:min(1180px,calc(100vw - 24px),calc((100dvh - 170px) * 1.385 + 48px)); min-width:min(88vw,380px) }
 .ws-tour { aspect-ratio:18/13 }
 .ws-tour+.wd-note { margin-bottom:0 }
+
+/* Morning review and portfolio decisions */
+.ws-welcome { min-height:73px; margin-bottom:12px }
+.wd-work .wv-summary.wd-hero { grid-template-columns:minmax(224px,1fr) minmax(325px,1.8fr) minmax(196px,1fr); padding:19px 24px; margin:0 0 18px; gap:20px; border-radius:14px }
+.wv-summary .wr-totals { grid-column:2; grid-row:1; padding:4px 0 4px 24px; border:0; border-left:1px solid var(--flow-line); gap:14px; grid-template-columns:1fr 1fr }
+.wv-summary .wr-totals b { margin:1px 0 0; font-size:var(--fs-h3) }
+.wv-summary .wr-series .wd-area { height:62px }
+.wv-summary .wd-big { font-size:var(--fs-wscompany); margin:4px 0 }
+.wv-daily { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(318px,1fr); gap:18px; margin:0 0 18px }
+.wv-row,.wv-person,.wv-client { display:grid; grid-template-columns:auto minmax(0,1fr) minmax(84px,24%) auto; align-items:center; gap:12px; padding:14px 0; border-top:1px solid var(--border); color:inherit; text-decoration:none; font-size:var(--fs-small); line-height:var(--lh-body); overflow-wrap:anywhere }
+.wv-row:hover,.wv-person:hover { background:var(--surface-raised) }
+.wv-row>svg:last-child { width:16px; height:16px; color:var(--ws-green) }
+.wv-row strong { font-size:var(--fs-body); font-weight:600 }
+.wv-row strong i { color:var(--text-secondary); padding:0 3px }
+.wv-row strong span { color:var(--ws-green); font-weight:500 }
+.wv-row[data-review=stop] strong span,.wv-row[data-review=price] strong span { color:var(--dn) }
+.wv-row small,.wv-person small,.wv-client small { display:block; margin-top:3px; font-size:var(--fs-caption); color:var(--text-secondary) }
+.wv-queue .wv-row:not(:has(.pv)) { grid-template-columns:auto minmax(0,1fr) auto }
+.wv-queue,.wv-clients { display:flex; flex-direction:column }
+.wv-daily :is(.wv-queue,.wv-clients)>small,.wv-fit>small { margin-top:auto; padding-top:10px; font-size:var(--fs-caption); color:var(--text-secondary) }
+.wv-queue summary,.wv-extra>summary { font-size:var(--fs-small); color:var(--ws-green); font-weight:500; padding:10px 0; cursor:pointer }
+.wv-queue details {border-top:1px solid var(--border)}
+#wd-view>.wv-queue,.wv-extra,.wv-fit { margin-bottom:18px }
+.wv-extra { background:var(--surface); padding:5px 18px; border:1px solid var(--border); border-radius:12px }
+.wv-extra>summary span {float:right; color:var(--text-secondary)}
+.wv-extra .wr-attention {margin:12px 0}
+.wv-clients .wd-cards {display:block}
+.wv-person {grid-template-columns:minmax(0,1fr) auto; padding:0}
+.wv-person button.wd-card {display:flex; flex-direction:row; align-items:center; gap:10px; color:inherit; background:none; padding:9px 0; border:0; box-shadow:none; font-size:var(--fs-small); border-radius:0}
+.wv-person .wd-card>span:first-child {background:var(--ws-tag); color:var(--ws-green); font-size:var(--fs-caption); height:34px; flex:0 0 34px; border-radius:50%; display:grid; place-items:center}
+.wv-person .wd-card>span:last-child {min-width:0}
+.wv-person b { font-weight:600 }
+.wv-person .wr-link {font-size:var(--fs-caption)}
+.wv-fit .wv-client {grid-template-columns:minmax(120px,1fr) minmax(90px,.55fr) minmax(0,1.5fr) auto}
+.wv-client a {color:inherit;text-decoration:none}
+.wv-client a:hover {text-decoration:underline}
+.wv-case .wv-intent {border-top:1px solid var(--border); padding-top:12px}
+.wv-case.ws-case .wr-head {margin-bottom:0}
+.wv-case.ws-case p {font-size:var(--fs-small); margin:10px 0 13px}
+@media(max-width:1100px) {
+  .wv-daily {grid-template-columns:minmax(0,1.5fr) minmax(258px,1fr); gap:12px}
+  .wv-person .wd-card>span:first-child {display:none}
+  .wd-work .wv-summary.wd-hero {grid-template-columns:1fr 1fr; gap:12px; padding:18px}
+  .wv-summary .wr-totals {grid-column:1/-1; grid-row:auto; grid-template-columns:repeat(4,1fr); border:0; border-top:1px solid var(--flow-line); padding:12px 0 0}
+  .wv-row {grid-template-columns:auto minmax(0,1fr) auto; gap:4px 9px}
+  .wv-row>.pv {grid-column:2; color:var(--text-secondary); font-size:var(--fs-caption)}
+  .wv-row>svg:last-child {grid-row:1;grid-column:3}
+}
+@media(max-width:760px){
+  .wv-daily {grid-template-columns:minmax(0,1fr)}
+  .wv-row {padding:10px 0}
+  .wv-row strong {font-size:var(--fs-small)}
+  .wv-fit .wv-client {grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  .wv-fit .wv-client>span:nth-child(2) {text-align:right}
+  .wv-person .wd-card>span:first-child {display:grid}
+  .wd-work .wv-summary.wd-hero {grid-template-columns:minmax(0,1fr) 32%; gap:10px; padding:15px}
+  .wv-summary .wr-totals {grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px}
+  .wv-summary .wr-totals div:last-child,.wd-work .wd-bar-r .wdp-plan-pill {display:none}
+  .wv-summary .wr-totals b {font-size:var(--fs-small)}
+  .wv-summary .wd-big {font-size:var(--fs-wrcompact)}
+  .wv-summary .wr-series .wd-area {height:42px}
+  .wv-summary .wr-move {font-size:var(--fs-caption)}
+  .wv-extra {padding:6px 9px}
+  .wv-extra>summary span {float:none;display:block}
+  .ws-focus .wv-case {grid-row:1}
+  .wv-daily .wv-queue .wv-row:nth-of-type(n+4) {padding-block:8px}
+}
+
+.wv-evidence { display:flex; align-items:center; gap:14px; justify-content:space-between; border-radius:12px; border:1px solid var(--border); padding:15px 20px; margin-bottom:18px; background:var(--surface); flex-wrap:wrap }
+.wv-evidence small {display:block;color:var(--text-secondary); font-size:var(--fs-caption); margin-bottom:4px}
+.wv-evidence b {display:flex; gap:5px; align-items:center; font-size:var(--fs-small); font-weight:600}
+.wv-evidence a {color:var(--ws-green);text-decoration:none}
+.wv-evidence a:hover b {text-decoration:underline}
+.wv-evidence svg {width:15px; height:15px}
+.wv-fund {border-left:3px solid var(--ws-green); margin-top:18px; padding:12px 16px; background:var(--surface-raised)}
+.wv-fund p {margin-bottom:0}
