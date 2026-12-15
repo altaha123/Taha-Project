@@ -146,6 +146,17 @@ async function wire(context) {
       assert.doesNotMatch(await page.locator('#qz').innerText(), /\bquery\b|\bfield\b|\bcondition\b/i,
                           'the words of the editor are on the page a newcomer meets');
 
+      if (width === 390) {
+        assert.equal(await page.locator('.qz-recipe:visible').count(), 4);
+        assert.equal(await page.locator('.qz-group[open]').count(), 1);
+        assert.equal(await page.locator('.qz-wish-main:visible').count(), 3);
+        assert.ok(await page.locator('.qz-recipes').evaluate(el => el.scrollWidth <= el.clientWidth));
+        await page.locator('#qz-more-ideas').click();
+        assert.equal(await page.locator('.qz-recipe:visible').count(), 8);
+        await act('#qz-more-ideas');
+        assert.equal(await page.locator('.qz-recipe:visible').count(), 4);
+      }
+
       // B · one tap is a question asked: the count, the bars, the table, the address
       await page.locator('.qz-wish-main[data-wish="profit"]').click();
       await page.waitForSelector('.qs-table');
@@ -218,6 +229,7 @@ async function wire(context) {
       await page.waitForFunction(() => document.getElementById('qs-saved').hidden);
       await act('#qz-reset');
 
+      if (width === 390) await act('#qz-more-ideas');
       // F · a ready-made idea is cards switched on together; nobody fitting is said in words
       await page.locator('.qz-recipe[data-recipe="nodebt"]').click();
       await count(0);
