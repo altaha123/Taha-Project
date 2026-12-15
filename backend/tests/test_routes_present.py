@@ -364,6 +364,7 @@ POST    /wealth/demo/teardown
 DELETE  /wealth/desk
 GET     /wealth/desk
 PUT     /wealth/desk
+GET     /wealth/evidence
 GET     /wealth/export.csv
 GET     /wealth/invoices/{settlement_id}
 POST    /wealth/invoices/{settlement_id}/paylink
@@ -382,6 +383,9 @@ POST    /wealth/recs
 DELETE  /wealth/recs/{rec_id}
 PUT     /wealth/recs/{rec_id}
 POST    /wealth/recs/{rec_id}/apply
+GET     /wealth/research
+POST    /wealth/research
+GET     /wealth/research/archive
 POST    /wealth/restore
 DELETE  /wealth/settlements/{settlement_id}
 POST    /wealth/settlements/{settlement_id}
