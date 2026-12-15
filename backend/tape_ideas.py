@@ -1,33 +1,8 @@
-"""
-Altaha Screener — Pure-Tape Momentum & Swing Engine (Engine A)
+"""Five daily technical lists with optional intraday alerts.
 
-WHY THIS EXISTS
----------------
-The three fundamental lists (Swing / This Month, After Results, Long Term) live
-in leaders.py and hunt high-quality businesses over months to a year.
-
-Fast 1–5 day / 1–2 week +5% to +12% swing moves obey different physics. A
-low-score or recently listed small/mid-cap can sit dead quiet for two weeks on
-₹1 Cr/day turnover, then explode +12% to +40% in days on a 10×–100× volume
-shock and high-tight flag breakout. Fundamental score floors, 200-DMA locks,
-6-month listing locks and "drop top 20% volatile" filters blindly delete those
-moves before they happen.
-
-This module powers the five Technicals & Charts lists (Breakouts, Trend
-Pullbacks, Swing Dips, Money Flow, Emerging) with pure tape physics:
-  · ZERO fundamental, forensic or low-score vetoes (fundamentals are attached
-    strictly as an honest quality/risk badge so a trader knows when a pick is
-    pure momentum and requires a tight stop).
-  · Works on as few as 25 trading sessions (catches young listings & IPOs).
-  · Admits dormant stocks whose recent 5-day turnover just exploded (>= ₹1.5 Cr)
-    even if their 60-day average was quiet.
-  · Strictly capped at 2–5 elite setups per list, max 2 per sector, with tight
-    swing exit levels (3.5%–6.5%) and realistic 5–12% first target zones.
-  · Blends live intraday UP breakouts into Breakouts / Money Flow during market
-    hours (9:15 AM – 3:30 PM IST) with a LIVE NOW flag.
-
-Pure stdlib math (no numpy/pandas required at runtime, though pandas DataFrames
-are accepted directly from scan.py Phase 1).
+Price and liquidity determine eligibility. Dated delivery, sector participation,
+relative strength and available filings provide supporting evidence. A
+fundamental score alone never excludes a candidate.
 """
 
 import datetime as dt
@@ -38,6 +13,7 @@ import statistics
 import threading
 
 import listings
+import setup_signals as signals
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("DATA_DIR", "").strip() or HERE
@@ -54,43 +30,49 @@ MIN_PRICE = 15.0
 MIN_TURNOVER_CR = 1.5      # 20D median OR max of last 5 sessions >= ₹1.5 Cr
 DEFAULT_LIMIT = 5
 DEFAULT_SECTOR_CAP = 2
-MAX_STORED = 220           # compact on-disk tape feed (~120 KB)
+MAX_STORED = 220           # bound the on-disk candidate feed
 
 TAPE_LISTS = ("breakout", "technical", "quick", "flow", "emerging")
+
+
+def _replay():
+    try:
+        with open(os.path.join(HERE, "tape_replay.json"), encoding="utf-8") as f:
+            study = json.load(f)
+        if study.get("recipe") == signals.RECIPE:
+            return {key: {**stats, "start": study["start"], "end": study["end"],
+                          "scans": study["scans"]} for key, stats in study["outcomes"].items()}
+    except (OSError, ValueError, KeyError):
+        pass
+    return {}
+
+
+HISTORICAL = _replay()
 
 TAPE_SPECS = {
     "breakout": {
         "label": "Breakouts",
-        "setup": "Tape Breakout",
+        "setup": "Ranges, flags and retests",
         "setup_key": "pick_breakout",
         "hold_sessions": 5,
         "hold_days": 7,
         "hold_text": "1–5 days",
         "exit_pct": 5.5,
-        "idea": "Tight coils and high-tight flags launching on heavy volume shock — zero fundamental blocks.",
-        "empty": "No stock is breaking out of a tight coil or flag on strong volume right now.",
-        "method": (
-            "Pure tape scan across NSE stocks (25+ sessions, no 200-DMA or fundamental score veto). "
-            "Hunts tight 3–12 session coils or post-thrust flags breaking upward on ≥ 2.2× volume "
-            "with a strong close in the upper range. Strictly capped at the top 5 setups (max 2 per sector) "
-            "with tight 3.5%–6.5% swing exit zones."
-        ),
+        "idea": "Contracting bases, resistance breaks and retests.",
+        "empty": "No qualifying base, breakout or retest today.",
+        "method": "Checks 5, 10 and 15-session bases, 20-session highs and flags. Three contracting ranges can qualify for the watchlist. A retest must revisit a prior breakout and close back above resistance.",
     },
     "technical": {
         "label": "Trend Pullbacks",
-        "setup": "High-Tight Flag / Pullback",
+        "setup": "Trend continuation",
         "setup_key": "pick_technical",
         "hold_sessions": 5,
         "hold_days": 7,
         "hold_text": "2–7 days",
         "exit_pct": 5.0,
-        "idea": "Strong recent movers resting 1–5 sessions on sharply shrinking volume, coiled for wave two.",
-        "empty": "No strong leader is resting in a clean low-volume flag or EMA pullback right now.",
-        "method": (
-            "Pure tape scan for wave-2 launchpads: stocks with a recent +10%+ power thrust that pulled back "
-            "1–5 sessions on sharply shrinking volume (≤ 50% of thrust volume) while holding EMA-20, or tight "
-            "EMA-10/20 pocket pivots closing green. Top 5 setups max, zero fundamental blocks."
-        ),
+        "idea": "Strong trends pausing on lighter volume or recovering from support.",
+        "empty": "No qualifying flag or moving average recovery today.",
+        "method": "Flags follow a 6% one-day, 10% three-day or 14% five-day rise. The alternative is a recovery near EMA 10 or 20. Rising averages, higher lows and contracting volume strengthen the rank.",
     },
     "quick": {
         "label": "Swing Dips",
@@ -100,45 +82,33 @@ TAPE_SPECS = {
         "hold_days": 7,
         "hold_text": "2–5 days",
         "exit_pct": 4.5,
-        "idea": "Sharp 3–5 day flushes in strong trends that printed a confirmed green reversal candle.",
-        "empty": "No oversold uptrending stock has printed a confirmed green bounce candle yet today.",
-        "method": (
-            "Fixes falling-knife dip catching: requires a sharp 3–5 day flush in an uptrending stock PLUS "
-            "a confirmed green reversal candle reclaiming prior midpoint/high with volume pickup. "
-            "Top 5 bounces max, tight exit below the reversal low."
-        ),
+        "idea": "Oversold stocks recovering in an established trend.",
+        "empty": "No qualifying reversal candle today.",
+        "method": "A five-day decline or low RSI must be followed by a green candle reclaiming the previous midpoint with improving volume. Support, divergence and reversal shape affect ranking.",
     },
     "flow": {
         "label": "Money Flow",
-        "setup": "Smart-Money Shock",
+        "setup": "Money Flow",
         "setup_key": "pick_flow",
         "hold_sessions": 5,
         "hold_days": 7,
         "hold_text": "1–5 days",
         "exit_pct": 5.5,
-        "idea": "Individual stocks hit by sudden 2.5×+ rupee turnover shocks, delivery surges or net bulk deals.",
-        "empty": "No stock printed a clean individual turnover shock or institutional accumulation footprint today.",
-        "method": (
-            "Stock-level smart-money scanner: hunts individual NSE stocks with ≥ 2.5× rupee turnover expansion "
-            "(≥ ₹5 Cr today) closing green, boosted by fresh NSE non-prop bulk/block inflows and delivery surges. "
-            "Top 5 names max (max 2 per sector), zero fundamental score blocks."
-        ),
+        "idea": "Quiet accumulation, fresh inflows and sustained participation.",
+        "empty": "No qualifying participation signal today.",
+        "method": "Examines turnover, active up days over 3, 5 and 10 sessions, delivered shares and dated disclosures. Above-average turnover cannot establish who traded.",
     },
     "emerging": {
         "label": "Emerging",
-        "setup": "Young / Awakening Rocket",
+        "setup": "Emerging",
         "setup_key": "pick_emerging",
         "hold_sessions": 10,
         "hold_days": 14,
         "hold_text": "1–2 weeks",
         "exit_pct": 6.0,
-        "idea": "Recent listings and newly awakened small/mid-caps surging near highs on fresh volume.",
-        "empty": "No recent listing or dormant small/mid-cap is breaking near highs on fresh volume today.",
-        "method": (
-            "Removes the 6-month listing lock and quarterly profit veto: surfaces recent listings (25–380 sessions) "
-            "holding near highs with strong momentum, plus previously quiet small/mid-caps waking up on ≥ 3× "
-            "turnover expansion. Top 5 names max."
-        ),
+        "idea": "Recent listings, long bases and first pullbacks after a breakout.",
+        "empty": "No qualifying emerging setup today.",
+        "method": "Recent listings require 25–380 sessions. Also considers quiet stocks, long consolidations and first pullbacks. Sales and profit growth are optional bonuses. Size bands use ₹5,000 Cr and ₹20,000 Cr thresholds.",
     },
 }
 
@@ -293,6 +263,8 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     prev_c = c[-2]
     if any(not _finite(x) or x <= 0 for x in v[-MIN_BARS:]):
         return None
+    if any(not math.isfinite(z) or z <= 0 for col in (o, h, lo, c) for z in col):
+        return None
     if px < MIN_PRICE or prev_c <= 0:
         return None
 
@@ -354,6 +326,12 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     prev_low = lo[-2]
     prev_mid = (prev_high + prev_low) / 2.0
 
+    m = meta or {}
+    x = signals.features(o, h, lo, c, v, t_series, _ema, _rsi, m, asof)
+    delivery = m.get("delivery")
+    if delivery and delivery.get("asof") != asof:
+        delivery = None
+
     # Prior coils (before today)
     def _coil_width(bars_back):
         s_idx = max(0, n - 1 - bars_back)
@@ -371,8 +349,6 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     coil15_w, coil15_hi, coil15_lo = _coil_width(15)
 
     # ── 1. Tight-Coil → Volume Shock Breakout ──────────────────────────────
-    # Checks BOTH today's breakout AND a breakout from 1 session ago still
-    # holding cleanly above the coil top (so a Friday ignition is visible all weekend).
     coil_break = None
     best_coil = None
     for span, w_pct, c_hi, c_lo in ((5, coil5_w, coil5_hi, coil5_lo),
@@ -557,7 +533,10 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
         and px >= prev_mid
         and (vol_vs_prev >= 1.05 or rvol >= 1.10)
     )
-    if was_oversold and uptrend_ok and green_confirm and t_today >= 3.0:
+    # A single green candle in a persistent decline is insufficient.
+    prior_trend = c[-6] >= c[-25] * 1.05 and c[-6] > _ema(c[-65:-5], 20)
+    trend_holds = px >= sma50 * .98 and (x["rising"] or prior_trend or (ret20d > 0 and x["near_support"]))
+    if was_oversold and uptrend_ok and trend_holds and green_confirm and t_today >= 3.0:
         confirmed_dip = {
             "label": "Confirmed Green Bounce",
             "prior_drop_pct": round(min(prior_5d, ret5d), 1),
@@ -568,23 +547,25 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
 
     # ── 5. Individual Smart-Money Turnover Shock ───────────────────────────
     money_shock = None
-    # Huge 8×+ institutional ignition (like IVALUE Dec 4: +5.3% on 495 Cr / 220× vol)
+    # An 8×+ activity surge (like IVALUE Dec 4: +5.3% on 495 Cr / 220× vol)
     # is captured even if intraday volatility left an upper wick; moderate 2.4–8×
     # shocks must close firmly in the upper half.
     shock_ok = (
         (t_mult >= 8.0 and chg1d >= 4.0 and close_pos >= 0.22 and t_today >= 10.0)
         or (t_mult >= 2.4 and chg1d >= 1.5 and close_pos >= 0.54 and t_today >= 5.0)
     )
-    if shock_ok:
+    active = (x["silent"] or x["sustained"]) and t_today >= 3 and chg1d >= -0.5
+    if shock_ok or active:
         money_shock = {
-            "label": "Massive Turnover Shock" if t_mult >= 6.0 else "Smart-Money Volume Surge",
+            "label": ("Silent accumulation" if x["silent"] else "Sustained accumulation"
+                      if x["sustained"] else "Fresh inflow"),
             "turnover_mult": round(t_mult, 1),
             "turnover_today_cr": round(t_today, 1),
             "turnover_20d_cr": round(t_20d, 1),
             "stop_anchor": round(max(lo[-1], low5, px * 0.935), 2),
         }
 
-    # ── 6. Emerging Rocket (Young Listing OR Dormant-to-Awake Small/Mid-Cap) ──
+    # ── 6. Recent listings, long bases and awakening stocks ──
     emerging_rocket = None
     # A truncated fallback slice (e.g. 45-bar price_action feed) does NOT know
     # the real listing age — never mislabel established stocks as young listings.
@@ -602,10 +583,15 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
             pass
     is_young = age is not None and MIN_BARS <= age <= 380
     is_awakening = (t_20d <= 25.0 and t_today >= 5.0 and t_mult >= 3.0 and chg1d >= 2.5)
+    ipo_base = is_young and px > high20 and coil15_w <= 25 and vol_shock >= 1.8
     if ((is_young and from_high_pct <= 14.0 and (ret20d >= 6.0 or vol_shock >= 2.0) and chg1d >= -2.5 and t_today >= 2.5)
-            or (is_awakening and from_high_pct <= 18.0)):
+            or (is_awakening and from_high_pct <= 18.0)
+            or ((x["long_base"] or x["first_pullback"]) and t_today >= 3 and from_high_pct <= 15)):
         emerging_rocket = {
-            "label": "Awakening Small/Mid Rocket" if is_awakening else "Young Listing Breakout",
+            "label": ("First post-breakout pullback" if x["first_pullback"] else
+                      "IPO base breakout" if ipo_base else "Long base breakout" if x["long_base"]
+                      else "Awakening stock" if is_awakening else "Recent listing"),
+            "young": is_young,
             "sessions": age if is_young else sessions,
             "awakening": bool(is_awakening),
             "from_high_pct": round(from_high_pct, 1),
@@ -613,12 +599,23 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
             "stop_anchor": round(max(low5, px * 0.935), 2),
         }
 
+    if not coil_break and not (htf and htf["state"] == "breakout"):
+        rt = x["retest"]
+        if rt or x["watch"]:
+            coil_break = dict(kind="retest" if rt else "watch",
+                              label="Breakout retest" if rt else "VCP forming",
+                              coil_days=20 if rt else 15, coil_width_pct=round(coil15_w, 1),
+                              trigger=rt["trigger"] if rt else x["top"],
+                              stop_anchor=round(min(lo[-3:]), 2), vol_mult=vol_shock)
+    delivery_signal = delivery and delivery["mult"] >= 1.5 and chg1d >= 1
     # Only keep rows that matched at least one tape setup (keeps feed compact!)
-    if not any((coil_break, htf, ema_pullback, confirmed_dip, money_shock, emerging_rocket)):
+    if not any((coil_break, htf, ema_pullback, confirmed_dip, money_shock, emerging_rocket, delivery_signal,
+                m.get("deal_candidate") and chg1d >= .5)):
         return None
 
-    m = meta or {}
     return {
+        "recipe": signals.RECIPE,
+        "signals": x, "delivery": delivery, "turnover_base_cr": round(max(t_base, .25), 2),
         "symbol": str(symbol or m.get("symbol") or "").strip().upper(),
         "name": m.get("name") or symbol or "",
         "sector": m.get("sector") or None,
@@ -662,7 +659,7 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
 
 def _swing_plan(px, stop_anchor, atr14_pct, called_on=None, hold_days=7, hold_text="1–5 days"):
     """
-    Tight 5–12% swing geometry:
+    Daily swing geometry:
       · Exit / stop anchored at swing/flag low, clamped strictly to 3.5%–6.5%
       · First target zone = max(+8%, 2.0 × risk), capped at +14% so it matches
         realistic 1–5 day / 1–2 week bursts without overpromising.
@@ -773,8 +770,8 @@ def _score_candidate(key, snap, deal=None, deliv=None):
                 f"Turnover ₹{t_cr:,.1f} Cr ({t_mult:.1f}× normal)",
             ]
             add_ev("High-tight flag", f"+{htf['thrust_pct']:.0f}% prior thrust paused {htf['flag_days']} sessions with volume shrinking to {int(htf['dry_ratio']*100)}%.")
-            add_ev("Launch bar", f"Closed +{chg:.1f}% above ₹{htf['trigger']:,.2f} on {htf['vol_expand']:.1f}× volume (upper {int(cpos*100)}% of range).")
-            add_ev("Turnover", f"₹{t_cr:,.1f} Cr traded today ({t_mult:.1f}× 20D baseline).")
+            add_ev("Launch bar", f"Closed up {chg:.1f}%, clearing ₹{htf['trigger']:,.2f} on {htf['vol_expand']:.1f}× volume (top {max(1, 100 - int(cpos*100))}% of range).")
+            add_ev("Turnover", f"₹{t_cr:,.1f} Cr traded today ({t_mult:.1f}× baseline).")
         else:
             pat = cb["label"]
             stop_anchor = cb["stop_anchor"]
@@ -792,7 +789,12 @@ def _score_candidate(key, snap, deal=None, deliv=None):
             ]
             add_ev("Tight coil", f"{cb['coil_days']}-session base {cb['coil_width_pct']:.1f}% wide before breaking ₹{cb['trigger']:,.2f}.")
             add_ev("Volume shock", f"{vol_shock:.1f}× usual volume (₹{t_cr:,.1f} Cr today), closing +{chg:.1f}%.")
-            add_ev("Near high", f"{from_hi:.1f}% below 52-week high.")
+            add_ev("Near high", f"{from_hi:.1f}% below the available high.")
+        if cb and pat == cb["label"] and cb.get("kind") in ("watch", "retest"):
+            why = [f"{pat} · resistance ₹{cb['trigger']:,.2f} · {vol_shock:.1f}× volume"]
+            ev = []
+            add_ev("Resistance", "Await a volume breakout." if cb["kind"] == "watch"
+                   else "Price revisited a previously cleared 20-day high and closed above it.")
         return round(min(99.0, score), 1), pat, why, ev, stop_anchor
 
     if key == "technical":
@@ -812,10 +814,10 @@ def _score_candidate(key, snap, deal=None, deliv=None):
             if htf["state"] == "ready":
                 why = [
                     f"{pat} · vol dried to {int(htf['dry_ratio']*100)}% of thrust · watch above ₹{htf['trigger']:,.2f}",
-                    f"Follows +{htf['thrust_pct']:.0f}% power surge · holding above EMA-20 (₹{snap['ema20']:,.2f})",
+                    f"Follows +{htf['thrust_pct']:.0f}% power surge · EMA-20 ₹{snap['ema20']:,.2f}",
                 ]
                 add_ev("Power thrust", f"Surged +{htf['thrust_pct']:.0f}% recently on heavy volume.")
-                add_ev("Volume dry-up", f"Rested {htf['flag_days']} sessions with volume shrinking to {int(htf['dry_ratio']*100)}% of peak — weak hands flushed.")
+                add_ev("Volume dry-up", f"Rested {htf['flag_days']} sessions with volume shrinking to {int(htf['dry_ratio']*100)}% of peak.")
                 add_ev("Launch trigger", f"Watch for a volume break above ₹{htf['trigger']:,.2f}.")
             else:
                 why = [
@@ -839,7 +841,7 @@ def _score_candidate(key, snap, deal=None, deliv=None):
                 f"{pat} · +{chg:.1f}% green bounce off moving average",
                 f"20D gain +{snap.get('ret20d_pct', 0):.0f}% · {ep['dist_ema20_pct']:+.1f}% vs EMA-20 · {vol_shock:.1f}× vol",
             ]
-            add_ev("Active trend", f"+{snap.get('ret20d_pct', 0):.1f}% over 20 sessions, holding above EMA-20 (₹{snap['ema20']:,.2f}).")
+            add_ev("Active trend", f"+{snap.get('ret20d_pct', 0):.1f}% over 20 sessions, EMA-20 ₹{snap['ema20']:,.2f}.")
             add_ev("Green turn-up", f"Closed +{chg:.1f}% in upper {int(cpos*100)}% of day's range.")
             return round(min(98.0, score), 1), pat, why, ev, stop_anchor
         return None
@@ -848,11 +850,11 @@ def _score_candidate(key, snap, deal=None, deliv=None):
         cd = snap.get("confirmed_dip")
         if not cd:
             return None
-        pat = "Engulfing Reversal" if cd.get("reclaimed_high") else cd["label"]
+        pat = (snap.get("signals") or {}).get("candle", cd["label"])
         stop_anchor = cd["stop_anchor"]
         score = (
             58.0
-            + min(14.0, abs(cd["prior_drop_pct"]) * 1.6)
+            + min(14.0, max(0, 7 - abs(abs(cd["prior_drop_pct"]) - 5)) * 1.6)
             + min(10.0, max(0.0, chg) * 1.8)
             + (8.0 if cd.get("reclaimed_high") else 3.0)
             + min(8.0, cpos * 8.0)
@@ -873,7 +875,7 @@ def _score_candidate(key, snap, deal=None, deliv=None):
         has_deliv = deliv_mult >= 1.5 and chg >= 1.0
         if not ms and not (has_buy_deal and chg >= 0.5) and not has_deliv:
             return None
-        pat = (ms["label"] if ms else ("Bulk / Block Inflow" if has_buy_deal else "Delivery Surge"))
+        pat = ms["label"] if ms else "Fresh inflow"
         stop_anchor = (ms["stop_anchor"] if ms else max(snap.get("low5") or px * 0.94, px * 0.94))
         deal_bonus = 10.0 if has_buy_deal else 0.0
         deliv_bonus = min(10.0, (deliv_mult - 1.0) * 5.0) if has_deliv else 0.0
@@ -883,18 +885,18 @@ def _score_candidate(key, snap, deal=None, deliv=None):
             + min(10.0, max(0.0, chg) * 0.9)
             + deal_bonus + deliv_bonus
         )
-        bits = [f"{t_mult:.1f}× turnover shock (₹{t_cr:,.1f} Cr today, +{chg:.1f}%)"]
+        bits = [f"{t_mult:.1f}× turnover (₹{t_cr:,.1f} Cr today, {chg:+.1f}%)"]
         if has_buy_deal:
             bits.append(f"Net {'block' if deal.get('block') else 'bulk'} inflow ₹{float(deal['net_cr']):,.1f} Cr")
         if has_deliv:
             bits.append(f"Delivery {deliv_pct:.0f}% ({deliv_mult:.1f}× usual)")
-        why = bits + [f"20D baseline ₹{snap.get('turnover_20d_cr', 0):,.1f} Cr → ₹{t_cr:,.1f} Cr today"]
-        add_ev("Turnover shock", f"₹{t_cr:,.1f} Cr traded today vs ₹{snap.get('turnover_20d_cr', 0):,.1f} Cr baseline ({t_mult:.1f}×).")
+        why = bits + [f"Baseline ₹{snap.get('turnover_base_cr', snap.get('turnover_20d_cr', 0)):,.1f} Cr → ₹{t_cr:,.1f} Cr today"]
+        add_ev("Turnover", f"₹{t_cr:,.1f} Cr traded today vs ₹{snap.get('turnover_base_cr', snap.get('turnover_20d_cr', 0)):,.1f} Cr baseline ({t_mult:.1f}×).")
         if has_buy_deal:
             add_ev("Large deal", f"Net {'block' if deal.get('block') else 'bulk'} inflow ₹{float(deal['net_cr']):,.1f} Cr ({deal.get('client') or 'disclosed client'}).")
         if has_deliv:
-            add_ev("Delivery surge", f"Delivery {deliv_pct:.0f}% ({deliv_mult:.1f}× average quantity).")
-        add_ev("Price action", f"Closed +{chg:.1f}% (upper {int(cpos*100)}% of range).")
+            add_ev("Delivery surge", f"Delivery {deliv_pct:.0f}% ({deliv_mult:.1f}× prior 20-day median quantity).")
+        add_ev("Price action", f"Session {chg:+.1f}% (top {max(1, 100 - int(cpos*100))}% of range).")
         return round(min(99.0, score), 1), pat, why, ev, stop_anchor
 
     if key == "emerging":
@@ -910,7 +912,9 @@ def _score_candidate(key, snap, deal=None, deliv=None):
             + max(0.0, 10.0 - from_hi * 0.6)
             + (4.0 if em.get("awakening") else 0.0)
         )
-        if em.get("awakening"):
+        if pat in ("Long base breakout", "First post-breakout pullback", "IPO base breakout"):
+            why = [f"{pat} · {vol_shock:.1f}× volume · {from_hi:.1f}% below high"]
+        elif em.get("awakening"):
             why = [
                 f"Quiet stock awakening · {t_mult:.1f}× turnover shock (₹{t_cr:,.1f} Cr, +{chg:.1f}%)",
                 f"Within {from_hi:.1f}% of high · 20D move {snap.get('ret20d_pct', 0):+.0f}%",
@@ -968,6 +972,9 @@ def _live_alert_row(key, a, fund_idx=None, called_on=None):
         "horizon": spec["hold_text"],
         "pattern": f"LIVE NOW · {setup_lbl}",
         "live_now": True,
+        "timing": dict(state="extended" if price > entry * 1.06 else "confirmed",
+                       trigger=entry, invalidation=stop, distance_pct=round((entry/price-1)*100, 2)),
+        "primary_setup": key, "matches": [key],
         "live_lane": lane,
         "live_time": a.get("time"),
         "tape_engine": True,
@@ -1003,7 +1010,7 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
               deals_idx=None, delivery_idx=None, live_alerts=None,
               fundamental_idx=None, exclude_adverse=None, called_on=None):
     """
-    Build the top 2–5 pure-tape picks for one Engine-A list key.
+    Rank up to five picks for each technical list on the Ideas page.
     Zero fundamental/score vetoes. Max `sector_cap` per sector.
     """
     if key not in TAPE_SPECS:
@@ -1045,9 +1052,19 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
             sym = str(a["symbol"]).strip().upper()
             if sym in seen:
                 continue
+            # An upward price alert alone is insufficient evidence for Money Flow.
+            daily = snaps.get(sym) if isinstance(snaps, dict) else None
+            if key == "flow" and (not daily or not _score_candidate(
+                    key, daily, deals_idx.get(sym), delivery_idx.get(sym) or daily.get("delivery"))):
+                continue
             row = _live_alert_row(key, a, fund_idx=fund_idx, called_on=called_on)
             if not row:
                 continue
+            row["primary_setup"] = "breakout"
+            if daily:
+                row["matches"] = [k for k in TAPE_LISTS if k == "breakout" or _score_candidate(
+                    k, daily, deals_idx.get(sym), delivery_idx.get(sym) or daily.get("delivery"))]
+                row["delivery"] = delivery_idx.get(sym) or daily.get("delivery")
             sec = row.get("sector") or "Unknown"
             if sec != "Unknown" and per_sector.get(sec, 0) >= cap:
                 continue
@@ -1064,15 +1081,45 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
         sym = str(raw.get("symbol") or "").strip().upper()
         if not sym or sym in seen or sym in adverse_set:
             continue
-        res = _score_candidate(key, raw, deal=deals_idx.get(sym), deliv=delivery_idx.get(sym))
+        delivery = delivery_idx.get(sym) or raw.get("delivery")
+        if delivery and delivery.get("asof") and delivery["asof"] != raw.get("asof"):
+            delivery = None
+        deal = deals_idx.get(sym)
+        res = _score_candidate(key, raw, deal=deal, deliv=delivery)
         if res is None:
             continue
         score, pat, why, ev, stop_anchor = res
-        scored.append((score, -(raw.get("turnover_today_cr") or 0.0), sym, raw, pat, why, ev, stop_anchor))
+        choices = {}
+        for other in TAPE_LISTS:
+            candidate = res if other == key else _score_candidate(other, raw, deal, delivery)
+            if not candidate:
+                continue
+            base, label, _, _, anchor = candidate
+            adjust, reasons, warnings, size = signals.assess(raw, other, label, fund_idx.get(sym) or {}, delivery, deal)
+            timing = signals.timing(raw, other, label, anchor)
+            if timing["state"] == "extended":
+                adjust -= 15
+                warnings.append("More than 6% above reference")
+            points = round(min(99., max(0., base + adjust)), 1)
+            choices[other] = (points, timing, reasons, warnings, size)
+        primary = max(choices, key=lambda k: (choices[k][1]["state"] == "confirmed", choices[k][0]))
+        score, timing, reasons, warnings, size = choices[key]
+        extra = dict(primary_setup=primary, matches=list(choices), timing=timing,
+                     signals=raw.get("signals"), delivery=delivery, size_band=size,
+                     high=raw.get("high252"), ema20=raw.get("ema20"), ema10=raw.get("ema10"))
+        flag = raw.get("htf") or {}
+        if flag.get("label") == pat:
+            extra.update(flag_days=flag["flag_days"], dry_ratio=flag["dry_ratio"])
+        elif key == "breakout":
+            extra["base_days"] = (raw.get("coil_break") or {}).get("coil_days")
+        elif key == "quick":
+            extra["prior_drop_pct"] = raw["confirmed_dip"]["prior_drop_pct"]
+        why.extend(reasons)
+        scored.append((score, -(raw.get("turnover_today_cr") or 0.0), sym, raw, pat, why, ev, stop_anchor, extra, warnings))
 
     scored.sort(key=lambda t: (-t[0], t[1], t[2]))
 
-    for score, _nt, sym, raw, pat, why, ev, stop_anchor in scored:
+    for score, _nt, sym, raw, pat, why, ev, stop_anchor, extra, warnings in scored:
         if len(chosen) >= lim:
             break
         fund = fund_idx.get(sym) or {}
@@ -1087,8 +1134,13 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
                            called_on=called_on, hold_days=spec["hold_days"],
                            hold_text=spec["hold_text"])
         vol_mult = max(raw.get("rvol") or 1.0, raw.get("rvol_quiet") or 1.0)
+        extra["timing"]["invalidation"] = plan["stop"]
+        if extra["timing"]["state"] in ("developing", "near_trigger"):
+            plan["style"] = "watch"
+            plan["note"] = "Await confirmation above the marked level."
         band = "High" if score >= 82 else ("Moderate" if score >= 68 else "Speculative")
         chosen.append({
+            **extra,
             "symbol": sym,
             "name": listings.company_name(sym, raw.get("name"), fund.get("name")),
             "sector": None if sec == "Unknown" else sec,
@@ -1096,7 +1148,7 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
             "price_asof": raw.get("asof"),
             "listed": raw.get("listed"),
             "composite": fund.get("composite"),
-            "avg_turnover_cr": raw.get("turnover_today_cr"),
+            "avg_turnover_cr": raw.get("turnover_20d_cr"),
             "list": key,
             "setup": spec["setup"],
             "setup_key": spec["setup_key"],
@@ -1114,13 +1166,14 @@ def rank_list(key, snaps, *, limit=DEFAULT_LIMIT, sector_cap=DEFAULT_SECTOR_CAP,
             "conviction": score,
             "rank_score": score,
             "conviction_band": band,
-            "conviction_why": f"Pure-tape rank #{len(chosen) + 1} on {spec['label']}.",
+            "conviction_why": f"Setup rank #{len(chosen) + 1} on {spec['label']}.",
             "why": why,
             "thesis": spec["idea"],
             "evidence": ev,
             "plan": plan,
             "quality_tag": qbadge,
-            "cautions": [qbadge] if qbadge["tone"] == "warn" else [],
+            "cautions": ([dict(tone="warn", label=w, detail="") for w in warnings]
+                         + ([qbadge] if qbadge["tone"] == "warn" else [])),
             "pick_rank": len(chosen) + 1,
         })
 
@@ -1147,6 +1200,9 @@ def _trim_feed(reads):
             power += 5.0
         if r.get("coil_break"):
             power += 4.0
+        if r.get("confirmed_dip") or r.get("ema_pullback"):
+            power += 4.0
+        power = max(power, (r.get("delivery") or {}).get("mult", 0))
         items.append((power, r["symbol"], r))
     items.sort(key=lambda t: (-t[0], t[1]))
     return {sym: r for _, sym, r in items[:MAX_STORED]}

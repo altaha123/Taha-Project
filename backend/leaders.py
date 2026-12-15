@@ -1729,7 +1729,8 @@ FACTOR_LABELS = {
     "trendq": "The year-long trend",
 }
 # The figures each block carries from the filings for the page.
-FUNDAMENTALS_SHOWN = ("quarter", "revenue_yoy_pct", "opm_yoy_chg", "pat_yoy_pct", "earnings_quality_ok",
+FUNDAMENTALS_SHOWN = ("market_cap_cr", "capital_growth_pct", "prev_pat_yoy_pct",
+                      "quarter", "revenue_yoy_pct", "opm_yoy_chg", "pat_yoy_pct", "earnings_quality_ok",
                       "roce_pct", "roe_pct", "cfo_to_pat", "fcf_pos_years_3y", "debt_equity_x", "pe", "peg",
                       "pledge_pct", "f_score", "is_financial", "sector_mf_quadrant")
 WHY_MAX = 4                        # facts printed beside a pick

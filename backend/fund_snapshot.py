@@ -457,6 +457,10 @@ def _annual(ann, cfs, sheets, asof, fin):
             debt = _f(bs.get("total_borrowings_cr"))
             pat = _f(a0.get("pat_cr"))
             prior = _balance_at(s, (a1 or {}).get("period_end")) if a1 is not None else None
+            capital = _f(bs.get("equity_capital_cr"))
+            prior_capital = _f((prior or {}).get("equity_capital_cr"))
+            if capital and prior_capital and prior_capital > 0:
+                out["capital_growth_pct"] = _r(_pct(capital, prior_capital))
             eq_prior = _f((prior or {}).get("total_equity_cr"))
             avg_eq = (equity + eq_prior) / 2 if (equity and eq_prior and eq_prior > 0) else equity
             if pat is not None and avg_eq and avg_eq > 0:

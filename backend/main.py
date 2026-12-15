@@ -1673,7 +1673,8 @@ def _attach_calls(horizon, rows, p):
 
 
 def _forward_recipe(key):
-    return "tape-v1" if key in idea_outcomes.TAPE else _running_recipe()
+    from setup_signals import RECIPE
+    return RECIPE if key in idea_outcomes.TAPE else _running_recipe()
 
 
 def _log_scan_calls(p):

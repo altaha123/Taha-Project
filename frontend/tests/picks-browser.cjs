@@ -94,10 +94,30 @@ async function open(browser, size, mode) {
     if (u.hostname === '127.0.0.1') return route.continue();
     if (['script', 'font', 'stylesheet', 'image'].includes(route.request().resourceType())) return route.abort();
     const cors = { 'access-control-allow-origin': '*' };
+    if (u.pathname === '/chart' && mode === 'signals') {
+      const candles = Array.from({length:80}, (_,i) => {
+        const c = 100 + Math.sin(i/4)*3 + i/4;
+        return [Date.UTC(2026,0,1+i)/1000,c-.4,c+1,c-1,c,200000+i*500];
+      });
+      return route.fulfill({ json: {candles}, headers: cors });
+    }
     if (u.pathname === '/ideas') {
       const h = u.searchParams.get('horizon');
       state.asked.push(h);
       const fix = FIX[h] || FIX.month;
+      if (mode === 'signals' && SETUPS.includes(h)) {
+        const rows = ['confirmed','near_trigger','extended','developing','invalidated'].map((status, i) => ({
+          symbol: 'CHART'+i, price: 120, tape_engine: true, list: h, pattern: 'Test setup',
+          why: ['Signal details'], matches: [h,'flow'], primary_setup: i ? 'flow' : h,
+          signals: { support: 114, rsi14: 55, resistance: 125, listing_open: 97 },
+          timing: { state: status, trigger: i ? 122 : 119, invalidation: 113 },
+          delivery: {qty: 85000, mult: 1.6, pct: 43, history: {'2026-03-21':85000}},
+          plan: {style:'hold', entry:120, stop:113, aim:134}
+        }));
+        const historical = {start:'2025-09-25',end:'2025-11-14',scans:34,closed:12,win_pct:50,
+          avg_win:2,avg_loss:-3,avg_net:-0.5,unresolved:1,cost_pct:0.49,max_drawdown_pct:-8};
+        return route.fulfill({json:{...fix,engine:'tape',rows,count:rows.length,historical},headers:cors});
+      }
       if (state.mode === 'names' && h === 'emerging') {
         const base = FIX.month.rows[0];
         const rows = [
@@ -460,6 +480,35 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
     await context.close();
   }
 
+  for (const width of [390, 1280]) {
+    const { context, page, state } = await open(browser, { width, height: 900 }, 'signals');
+    await page.goto(url('#ideas/technicals/breakout'));
+    await page.locator('#idk-tab-technicals').click();
+    for (const k of SETUPS) {
+      await page.locator('.idk-strat[data-list="'+k+'"]').click();
+      const picks = page.locator('#idk-picks');
+      await picks.locator('.idk-history summary').click();
+      assert.match(await picks.locator('.idk-history').innerText(), /34 daily scans/);
+      await picks.locator('[data-timing-only]').click();
+      assert.equal(await picks.locator('.idk-row').count(), 1);
+      await picks.locator('[data-peek]').click();
+      const chart = picks.locator('.idk-chart');
+      await chart.locator('svg').waitFor({timeout:5000});
+      assert.match(await chart.innerText(), /Invalid/);
+      await chart.locator('[data-span="30"]').click();
+      assert.equal(await chart.locator('[data-span="30"]').getAttribute('aria-pressed'), 'true');
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= width);
+      if (k === 'flow') await chart.screenshot({path:path.join(output,'flow-'+width+'.png')});
+      await picks.locator('[data-timing-only]').click();
+      assert.equal(await picks.locator('.idk-row').count(), 5);
+      if (k !== 'flow') {
+        await picks.locator('[data-primary-only]').click();
+        assert.equal(await picks.locator('.idk-row').count(), 1);
+      }
+    }
+    assert.deepEqual(state.errors, []);
+    await context.close();
+  }
   await browser.close();
   server.close();
   console.log('picks: the Ideas home page, three lists and five setups, See all in place, the removed page’s addresses, ' +

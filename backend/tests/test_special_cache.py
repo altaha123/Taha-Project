@@ -164,3 +164,12 @@ def test_not_ready_reports_progress_rather_than_a_dead_end(cache, monkeypatch):
     assert out["building"] is True
     assert out["needed"] == special.MIN_SESSIONS
     assert out["sessions"] == 0
+
+
+def test_holiday_duplicate_is_not_a_fresh_delivery_report():
+    day = dt.date(2025, 11, 5)
+    stale = types.SimpleNamespace(get=lambda *_a, **_k: _Reply(200, _csv(day-dt.timedelta(days=1))))
+    assert special._bhav(stale, day) == (None, "blank")
+    frame, state = special._bhav(_Archive(), day)
+    assert state == "ok"
+    assert special._to_panels(frame)["filed_qty"]["SYM001"].iloc[0] == 3000000

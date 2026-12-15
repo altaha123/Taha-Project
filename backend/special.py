@@ -172,12 +172,22 @@ def _bhav(sess, day):
         df["SERIES"] = df["SERIES"].astype(str).str.strip()
         df = df[df["SERIES"] == "EQ"]
         df["SYMBOL"] = df["SYMBOL"].astype(str).str.strip()
+        if "DELIV_QTY" in df:
+            df["DELIV_QTY"] = pd.to_numeric(df["DELIV_QTY"], errors="coerce")
+        else:
+            df["DELIV_QTY"] = float("nan")
+        # A holiday URL can serve the previous session's report with HTTP 200.
+        if "DATE1" in df:
+            reported = pd.to_datetime(df["DATE1"].astype(str).str.strip(), format="%d-%b-%Y", errors="coerce")
+            if not (reported.dt.date == day).any():
+                return None, "blank"
+            df = df[reported.dt.date == day]
         for c in ("DELIV_PER", "TTL_TRD_QNTY", "AVG_PRICE", "CLOSE_PRICE",
                   "HIGH_PRICE", "LOW_PRICE"):
             df[c] = pd.to_numeric(df[c], errors="coerce")
         df = df.dropna(subset=["DELIV_PER", "CLOSE_PRICE"])
         df["date"] = pd.Timestamp(day)
-        return df[["date", "SYMBOL", "DELIV_PER", "TTL_TRD_QNTY", "AVG_PRICE",
+        return df[["date", "SYMBOL", "DELIV_QTY", "DELIV_PER", "TTL_TRD_QNTY", "AVG_PRICE",
                    "CLOSE_PRICE", "HIGH_PRICE", "LOW_PRICE"]], "ok"
     except Exception:
         # A timeout or a half-read file is a day to come back for, not a
@@ -422,6 +432,9 @@ def _to_panels(long_df):
          "vwap": piv("AVG_PRICE"), "close": piv("CLOSE_PRICE"),
          "high": piv("HIGH_PRICE"), "low": piv("LOW_PRICE")}
     out = {k: v.tail(RETAIN_SESSIONS).astype("float32") for k, v in P.items()}
+    if "DELIV_QTY" in long_df and long_df["DELIV_QTY"].notna().any():
+        # Only the Ideas chart needs this optional, exact quantity. Keep 60 days.
+        out["filed_qty"] = piv("DELIV_QTY").tail(60).astype("float64")
     out["schema"] = WIDE_SCHEMA
     return out
 
@@ -542,6 +555,10 @@ def _merge(old, new_long):
         m = pd.concat([a, b])
         m = m[~m.index.duplicated(keep="last")].sort_index()
         out[k] = m.tail(RETAIN_SESSIONS).astype("float32")
+    exact = [p["filed_qty"] for p in (old, fresh) if p.get("filed_qty") is not None]
+    if exact:
+        combined = pd.concat(exact)
+        out["filed_qty"] = combined[~combined.index.duplicated(keep="last")].sort_index().tail(60)
     out["schema"] = WIDE_SCHEMA
     return out
 
@@ -604,7 +621,7 @@ def status():
         try:
             out["resident_mb"] = round(sum(
                 P[k].memory_usage(deep=True).sum()
-                for k in PANEL_FIELDS if P.get(k) is not None) / 1e6, 1)
+                for k in (*PANEL_FIELDS, "filed_qty") if P.get(k) is not None) / 1e6, 1)
         except Exception:
             pass
         out["ready"] = out["cached_sessions"] >= LOOKBACK + SKIP

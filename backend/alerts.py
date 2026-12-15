@@ -1154,9 +1154,9 @@ def format_ideas_whatsapp(lists_map: dict, scanned_at: str = "") -> str:
     order = (
         ("breakout", "🚀 Breakouts (Coil / Flag Launch)"),
         ("technical", "🏁 Trend Pullbacks (Dry-Up Flags)"),
-        ("flow", "💸 Smart Money Flow (Turnover Shock)"),
+        ("flow", "💸 Money Flow"),
         ("quick", "🔄 Swing Dips (Confirmed Bounce)"),
-        ("emerging", "⚡ Emerging Rockets"),
+        ("emerging", "⚡ Emerging"),
     )
     sections = []
     total = 0
@@ -1175,12 +1175,16 @@ def format_ideas_whatsapp(lists_map: dict, scanned_at: str = "") -> str:
             pat = r.get("pattern") or r.get("setup") or ""
             qtag = " ⚠️PureMom" if (r.get("quality_tag") or {}).get("tone") == "warn" else ""
             vol_s = f" {float(rvol):.1f}×vol" if rvol else ""
-            block.append(f"• *{sym}* ₹{px}{vol_s} ({pat}){qtag}\n  Exit ₹{stop} | Zone ₹{aim}")
+            timing = r.get("timing") or {}
+            status = timing.get("state", "confirmed")
+            detail = (f"Exit ₹{stop} | Zone ₹{aim}" if status == "confirmed"
+                      else f"{status.replace('_', ' ').title()} · Level ₹{_money(timing.get('trigger'))}")
+            block.append(f"• *{sym}* ₹{px}{vol_s} ({pat}){qtag}\n  {detail}")
             total += 1
         sections.append("\n".join(block))
     if not sections:
         return ""
-    head = "*ALTAHA · Top Tape Setups (5–12% Swing)*"
+    head = "*ALTAHA · Chart Setups*"
     if scanned_at:
         head += f"\n_{scanned_at}_"
     foot = "\nOpen full cards: https://altahascreener.in/#ideas/technicals\n_Data-driven setups, not advice._"
@@ -1278,7 +1282,7 @@ def send_whatsapp(a: dict) -> bool:
 
 def send_ideas_digest(lists_map: dict, scanned_at: str = "", force: bool = False) -> dict:
     """
-    Deliver the daily Top Tape Setups (5–12% Swing) alert to WhatsApp (and
+    Deliver the daily Chart Setups alert to WhatsApp (and
     owner Telegram when configured). Deduplicates identical payloads unless force=True.
     """
     text = format_ideas_whatsapp(lists_map, scanned_at=scanned_at)

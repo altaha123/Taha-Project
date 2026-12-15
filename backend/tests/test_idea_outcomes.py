@@ -147,3 +147,10 @@ def test_canonical_scan_reaches_track_record_and_attaches_plan(monkeypatch):
     item, = main.ideas("quick")["rows"]
     assert item["plan"]["entry"] == 100 and item["plan"]["stop"] == 95
     assert item["plan"]["aim"] == 110 and item["call"]["move_pct"] == 1
+
+
+def test_watch_and_extended_signals_do_not_open_paper_positions():
+    rows = [dict(ROW, symbol=state, timing={"state": state})
+            for state in ("near_trigger", "developing", "extended", "invalidated", "confirmed")]
+    book.publish("quick", "tape-v2", rows, SCAN, now=FRI)
+    assert [r["symbol"] for r in book.records("quick")] == ["CONFIRMED"]

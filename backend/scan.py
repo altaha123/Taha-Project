@@ -647,6 +647,20 @@ def _recent(df, days):
         return df
 
 
+def tape_delivery(symbols, day=None):
+    """Read the existing NSE panel without starting network work inside a scan."""
+    try:
+        import special
+        if special._state.get("panel") is None:
+            head = headroom_mb()
+            if not os.path.exists(special.CACHE) or (head is not None and head < DELIVERY_LOAD_HEADROOM_MB):
+                return {}
+        return tape_ideas.signals.panel_delivery(special._load_cache(), symbols, day)
+    except Exception as exc:
+        print(f"[tape] delivery unavailable: {exc}", flush=True)
+        return {}
+
+
 def phase1(symbols, progress, state, chunk_size=None):
     """
     Returns (candidates, skipped_illiquid, skipped_nodata, stopped).
@@ -658,6 +672,12 @@ def phase1(symbols, progress, state, chunk_size=None):
     candidates, skipped_illiquid, skipped_nodata = [], 0, 0
     _TAPE_READS.clear()
     _IDEA_DATES.clear()
+    deliveries = tape_delivery(symbols) if tape_ideas else {}
+    try:
+        import deals
+        deal_symbols = {r.get("symbol") for r in ((deals._cache.get("today") or (0, {}))[1] or {}).get("rows", [])}
+    except Exception:
+        deal_symbols = set()
     today_ist = dt.datetime.now(dt.timezone(dt.timedelta(hours=5, minutes=30))).date().isoformat()
     stopped = None
     size = int(chunk_size or CHUNK)
@@ -726,7 +746,11 @@ def phase1(symbols, progress, state, chunk_size=None):
                 if tape_ideas is not None and df is not None and len(df) >= tape_ideas.MIN_BARS:
                     try:
                         tp = tape_ideas.read_daily(df, drop_partial=bo_partial, today=today_ist,
-                                                   symbol=s, meta={"listed": _LISTED.get(s)})
+                                                   symbol=s, meta={"listed": _LISTED.get(s),
+                                                   "first_day": str(df.index[0])[:10],
+                                                   "listing_open": (float(df["Open"].iloc[0]) if
+                                                       str(df.index[0])[:10] == _LISTED.get(s) else None),
+                                                   "delivery": deliveries.get(s), "deal_candidate": s in deal_symbols})
                         if tp:
                             _TAPE_READS[str(s).strip().upper()] = tp
                     except Exception:
@@ -1914,6 +1938,10 @@ def run_scan(progress=None, names=None, checkpoint=None):
             main_tape = {sym: r for sym, r in _TAPE_READS.items() if not listings.is_sme(sym)}
             sec_m = sector_map()
             names_m = _idea_directory()
+            for sym, snap in main_tape.items():
+                block = blocks.get(sym) or {}
+                snap["sector_shift"] = (block.get("sector_flow") or {}).get("shift")
+                snap["financials"] = block.get("fundamentals")
             meta_t = {
                 sym: {
                     "sector": (blocks.get(sym) or {}).get("sector") or sec_m.get(sym),

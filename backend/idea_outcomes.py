@@ -67,6 +67,8 @@ def publish(key, recipe, rows, payload, now=None):
             plan = row.get("plan") or {}
             risk = log._num(plan.get("risk_pct"))
             reward = log._num(plan.get("aim_pct")) if key in TAPE else None
+            if key in TAPE and (row.get("timing") or {}).get("state", "confirmed") != "confirmed":
+                continue
             if (not symbol or row.get("live_now") or plan.get("style") != "hold"
                     or row.get("price_asof") != day or not risk or not 0 < risk < 100
                     or (log._num(plan.get("entry")) or 0) <= 0
@@ -128,6 +130,8 @@ def evaluate(p, dates, prices, minutes):
     """Replay from the first eligible open. Missing evidence blocks later exits."""
     result = {"state": "pending", "held": 0}
     symbol = p["symbol"]
+    snapshot = json.loads(p["snapshot"]) if "snapshot" in p.keys() else {}
+    trigger = (snapshot.get("timing") or {}).get("trigger") if snapshot.get("list") == "breakout" else None
     for n, day in enumerate(dates, 1):
         bar = prices.get((day, symbol))
         if not valid(bar):
@@ -163,6 +167,9 @@ def evaluate(p, dates, prices, minutes):
         gross = log._pct(mark, entry)
         result.update(state="active", held=n, mark=mark, mark_date=day,
                       move_pct=gross, high_pct=log._pct(best, entry), low_pct=log._pct(worst, entry))
+        # Observe through the first three sessions or exit, whichever is earlier.
+        if trigger and n <= 3:
+            result["false_breakout"] = bool(result.get("false_breakout") or mark < trigger)
         if not event and n == p["sessions"]:
             event = "expiry_gain" if c > entry else "expiry_loss" if c < entry else "expiry_flat"
             source = "NSE close"
@@ -334,7 +341,19 @@ def summary(rows):
     net = [r["net_pct"] for r in closed]
     edge = [r["excess_pct"] for r in closed if "excess_pct" in r]
     wins = sum(x > 0 for x in net)
-    return dict(calls=len(rows), closed=len(closed), open=len(active),
+    # A sequential, compounded trade series. Overlapping trades are not a portfolio NAV.
+    balance = peak = 1.0
+    drawdown = 0.
+    for trade in sorted(closed, key=lambda r: (r.get("mark_date", ""), r.get("id", 0))):
+        balance *= 1 + trade["net_pct"]/100
+        peak = max(peak, balance)
+        drawdown = min(drawdown, balance/peak-1)
+    breaks = [r["false_breakout"] for r in closed if "false_breakout" in r]
+    return dict(calls=len(rows), avg_win=average([r for r in net if r > 0]),
+                avg_loss=average([r for r in net if r < 0]),
+                max_drawdown_pct=round(100*drawdown, 2) if closed else None,
+                false_breakouts=sum(breaks), breakouts_measured=len(breaks),
+                cost_pct=COST, closed=len(closed), open=len(active),
                 pending=sum(r["state"] == "pending" for r in rows),
                 unresolved=sum(r["state"] == "unresolved" for r in rows),
                 open_up=sum(x > 0 for x in active), open_avg_pct=average(active),
@@ -409,6 +428,10 @@ def attach(key, recipe, rows, scan):
             continue
         entry = item.get("entry", item["called_price"])
         stop, target = levels(item, entry)
+        if row.get("timing"):
+            row["timing"] = dict(row["timing"], invalidation=stop)
+            if item.get("outcome") == "stop" or row.get("price", entry) <= stop:
+                row["timing"]["state"] = "invalidated"
         count = item["sessions"]
         row["call"] = dict(item, days=item.get("held", 0))
         note = f"Track for {count} sessions. " + ("Exit on first stop or target touch."

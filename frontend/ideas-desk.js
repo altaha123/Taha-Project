@@ -81,7 +81,7 @@
     { id: 'fundamentals', num: '01', name: 'Fundamentals', short: 'Fundamentals', pill: '3 Strategies',
       sub: 'Months to 1 year · Quality & earnings', lists: ['month', 'results', 'long'], unit: 'active picks' },
     { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Tape Setups',
-      sub: '1–10 days · 5–12% tape setups · top 2–5', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
+      sub: 'Daily signals · up to five per setup', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
     { id: 'intraday', num: '03', name: 'Intraday Alerts', short: 'Alerts', pill: 'Live',
       sub: 'Live · Select, Swing & Classic', lists: [], unit: '' }
   ];
@@ -98,11 +98,11 @@
     month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in industries money favours, ranked higher after a pullback this month.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
-    breakout:  { label: 'Breakouts', hold: '1–5 days', line: 'Tight coils & high-tight flags launching on heavy volume shock — zero fundamental blocks.' },
-    technical: { label: 'Trend Pullbacks', hold: '2–7 days', line: 'Strong recent movers resting on shrinking volume, coiled for a wave-two launch.' },
+    breakout:  { label: 'Breakouts', hold: '1–5 days', line: 'Contracting ranges, volume breakouts and retests of resistance.' },
+    technical: { label: 'Trend Pullbacks', hold: '2–7 days', line: 'Strong trends pausing on quieter volume or turning up from support.' },
     quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Sharp 3–5 day flushes in active trends with a confirmed green reversal candle.' },
-    flow:      { label: 'Money Flow', hold: '1–5 days', line: 'Individual stocks hit by sudden turnover shocks, delivery surges or net large deals.' },
-    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings & newly awakened small/mid-caps surging near highs on fresh volume.' }
+    flow:      { label: 'Money Flow', hold: '1–5 days', line: 'Quiet accumulation, fresh inflows and sustained activity. Volume alone cannot identify buyers.' },
+    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings, long bases and first pullbacks after a breakout.' }
   };
 
   /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn
@@ -412,7 +412,7 @@
     var pct = run && sc.total ? Math.round(sc.done / sc.total * 100) : 0;
     return '<div class="idk-scanbar" id="idk-scanbar" aria-live="polite">' +
       '<p class="idk-scan-when">' + p.lists.length + ' strategies · ' +
-        (p.id === 'technicals' ? 'pure-tape 2–5 elite setups · updated after close + live breaks' : 'top 2–5 elite picks · ranked after every close') +
+        (p.id === 'technicals' ? 'up to five per list · updated after close + live breaks' : 'top 2–5 elite picks · ranked after every close') +
         (when ? ' · ' + esc(when) : '') + '</p>' +
       (isOwner() ? '<div class="idk-owner-tools">' +
         (run
@@ -759,8 +759,8 @@
     if (d.available === false) return '<span class="idk-proof is-quiet">No scan yet</span>';
     if (P && P.isTested && !P.isTested(d)) return '<span class="idk-proof is-quiet">Ranked the old way</span>';
     if (d.engine === 'tape') {
-      return '<span class="idk-proof is-tape" title="Pure-tape momentum scanner — zero fundamental blocks, top 2–5 setups">' +
-        '<b>Pure tape</b> · top 2–5</span>';
+      return '<span class="idk-proof is-tape" title="Price and volume patterns with supporting evidence">' +
+        '<b>Chart signals</b> · up to 5</span>';
     }
     var t = d.tested;
     /* Withheld, and why: a scan ranked before a recipe changed carries the
@@ -865,6 +865,61 @@
 
   /* Inline Quick-Peek drawer: story, reasons, score drivers, and honest risks
      without jumping away from the Ideas desk. */
+  var STATES = { developing: 'Developing', near_trigger: 'Near trigger', confirmed: 'Confirmed',
+    extended: 'Extended', invalidated: 'Invalidated' };
+  function stateOf(r) {
+    var t = r.timing, q = S.quotes[r.symbol], price = q && q.ltp;
+    if (!t) return null;
+    if (finite(price) && price > 0) {
+      if (price <= t.invalidation) return 'invalidated';
+      if (price > t.trigger * 1.06 && t.state === 'confirmed') return 'extended';
+    }
+    return t.state;
+  }
+  function signalDetails(r, price) {
+    var t = r.timing, x = r.signals || {}, bits = [];
+    if (!t) return '';
+    var gap = price > t.trigger ? (1-price/t.trigger)*100 : (t.trigger/price - 1)*100;
+    bits.push(STATES[stateOf(r)], (r.list === 'flow' ? 'Reference ' : 'Trigger ') + px(t.trigger),
+      (gap >= 0 ? 'Distance ' : 'Above level ') + Math.abs(gap).toFixed(2)+'%',
+      'Invalidation ' + px(t.invalidation));
+    if (r.list === 'technical' || r.list === 'quick') {
+      if (x.support) bits.push('Support ' + px(x.support));
+      if (r.ema10) bits.push('EMA 10 ' + px(r.ema10), 'EMA 20 ' + px(r.ema20));
+      if (finite(r.prior_drop_pct)) bits.push('Five-session move ' + signed(r.prior_drop_pct));
+      if (r.list === 'quick' && finite(x.rsi14)) bits.push('RSI 14 · ' + x.rsi14);
+      if (r.dry_ratio != null) bits.push('Volume contraction ' + Math.round(100*(1-r.dry_ratio)) + '%');
+    }
+    if (r.list === 'emerging') {
+      bits.push(x.listing_open ? 'Listing open ' + px(x.listing_open) : 'Listing open unavailable',
+        r.size_band ? r.size_band + ' cap' : 'Market cap unavailable');
+      if (r.high) bits.push('High in available history ' + px(r.high));
+      if (x.resistance) bits.push('Next prior high ' + px(x.resistance));
+    }
+    if (r.list === 'flow' || r.list === 'breakout') {
+      bits.push(r.delivery ? ('Delivery ' + (r.delivery.filed ? '' : '≈ ')) + r.delivery.qty.toLocaleString('en-IN') + ' · ' +
+        r.delivery.pct + '% · ' + r.delivery.mult + '× median' : 'Delivery unavailable for this session');
+    }
+    if (r.deal) bits.push('◆ Disclosed deal');
+    if (finite(r.conviction)) bits.push('Setup score ' + Number(r.conviction).toFixed(1) + ' / 100');
+    if (r.list === 'emerging' && x.first_pullback) bits.push('Prior breakout ' + px(x.first_pullback));
+    var matches = (r.matches || []).filter(function(k){return k !== r.primary_setup && STRATS[k];});
+    var legend = (r.list === 'quick' || r.list === 'technical' ? 'Gold EMA 10 · Ink EMA 20 · Green support zone' :
+      r.list === 'flow' ? 'Turnover estimated from close × volume' : 'Shaded range marks the base or flag');
+    return '<div class="idk-peek-stats">'+bits.map(function(v){return '<span>'+esc(v)+'</span>';}).join('')+'</div>' +
+      (matches.length ? '<p class="idk-note">Primary · '+esc(STRATS[r.primary_setup].label)+' &nbsp; Also matches · '+
+        esc(matches.map(function(k){return STRATS[k].label;}).join(' · '))+' · Signals can overlap.</p>' : '') +
+      '<div class="idk-chart">Loading daily candles…</div><div class="idk-note">' + (r.live_now ? 'Live level over daily history' : legend) +
+      ' · Last candle highlighted' + (r.delivery ? ' · Ink bars show delivery. ≈ marks estimated quantities.' : '') + '</div>';
+  }
+  function drawSignal(host) {
+    var chart = host.querySelector('.idk-chart');
+    if (!chart || !S.peek) return;
+    var list = S.lists[S.chosen[S.pillar]];
+    var row = list && list.rows.find(function(r){return r.symbol === S.peek;});
+    if (row && window.AltahaIdeaChart) window.AltahaIdeaChart(chart, row, getJSON);
+    else chart.textContent = 'Chart unavailable.';
+  }
   function peekHTML(r, price) {
     var whys = (r.why || []).filter(function (w) { return !(r.pattern && w === r.pattern); });
     var evs = (r.evidence || []).slice(0, 4).map(function (e) {
@@ -913,7 +968,7 @@
       if (finite(f.f_score)) stats.push('F-score ' + Number(f.f_score).toFixed(0) + '/9');
     }
     var tracked = r.call && r.call.rules;
-    var paTicket = (!tracked && r.price_action && window.AltahaTiming)
+    var paTicket = (!r.timing && !tracked && r.price_action && window.AltahaTiming)
       ? window.AltahaTiming.ticket(r.price_action, { heading: 'Price Action · Entry, Stop-Loss & Target Timing' })
       : '';
     return '<div class="idk-peek">' +
@@ -922,8 +977,8 @@
         : 'Indicative levels until the next NSE open is confirmed. ') +
         esc(r.plan.note) + (r.call.reason ? ' ' + esc(r.call.reason) + '.' : '') + '</p>' : '') +
       (r.price_asof ? '<p class="idk-note">Signal prices through ' + esc(r.price_asof) + '</p>' : '') +
-      paTicket +
-      (paTicket ? '' : pickRailHTML(r, price)) +
+      signalDetails(r, price) + paTicket +
+      (paTicket || (r.timing && stateOf(r) !== 'confirmed') ? '' : pickRailHTML(r, price)) +
       (stats.length ? '<div class="idk-peek-stats">' + stats.map(function (st) { return '<span>' + esc(st) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="idk-peek-cols">' +
         '<div><p class="idk-peek-h">Why it is on this list</p>' +
@@ -967,17 +1022,22 @@
     var qTag = (r.quality_tag && r.quality_tag.tone === 'gain')
       ? '<span class="idk-qtag is-gain" title="' + esc(r.quality_tag.detail || '') + '">' + esc(r.quality_tag.label) + '</span>'
       : '';
-    var paPill = (r.price_action && window.AltahaTiming)
+    var paPill = (!r.timing && r.price_action && window.AltahaTiming)
       ? window.AltahaTiming.pill(r.price_action, { compact: true })
       : '';
     var pa = r.price_action;
-    var showPaPlan = !held && pa && pa.available && pa.side !== 'bearish' && finite(pa.stop);
+    var state = stateOf(r);
+    if (state && state !== 'confirmed') held = false;
+    var badge = state ? '<span class="idk-state is-'+esc(state)+'">'+esc(STATES[state])+'</span>' : '';
+    if (r.matches && r.matches.length > 1) badge += '<span class="idk-note">'+r.matches.length+
+      ' matches · Primary '+esc(STRATS[r.primary_setup].label)+'</span>';
+    var showPaPlan = !r.timing && !held && pa && pa.available && pa.side !== 'bearish' && finite(pa.stop);
     return '<li class="idk-item' + (isOpen ? ' is-open' : '') + (r.live_now ? ' is-live-row' : '') + '" style="--r:' + Math.min(i, 8) + '">' +
       '<div class="idk-row-wrap">' +
         '<a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
           '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
           '<span class="idk-row-id">' +
-            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(label.title) + '</span>' + livePill + callAgeHTML(r) +
+            '<span class="idk-row-top"><span class="idk-row-sym">' + esc(label.title) + '</span>' + livePill + badge + callAgeHTML(r) +
               (owned && owned[sym] ? '<span class="idk-own-pill">Owned</span>' : '') + '</span>' +
             (label.subtitle ? '<span class="idk-row-name">' + esc(label.subtitle) + '</span>' : '') +
           '</span>' +
@@ -991,6 +1051,7 @@
             '<small class="' + tone(chg) + '">' + (chg === null ? (q ? '—' : 'at the scan') : arrowed(chg) + ' today') + '</small></span>' +
           scoreRingHTML(score) +
           '<span class="idk-row-plan">' +
+            (state && !held ? '<span class="idk-note">'+(state === 'invalidated' ? 'Invalidation '+px(r.timing.invalidation) : 'Level '+px(r.timing.trigger))+'</span>' : '') +
             (held && finite(plan.aim) ? '<span class="idk-badge is-aim">' + (r.tape_engine ? 'Target ' : 'Reference ') + px(plan.aim) + (finite(plan.aim_pct) ? ' <i>+' + Number(plan.aim_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
             (held && finite(plan.stop) ? '<span class="idk-badge is-exit">Exit ' + px(plan.stop) + (finite(plan.risk_pct) ? ' <i>−' + Number(plan.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
             (showPaPlan && finite(pa.target) ? '<span class="idk-badge is-aim">Target ' + px(pa.target) + '</span>' : '') +
@@ -998,13 +1059,26 @@
           '</span>' +
         '</a>' +
         '<button type="button" class="idk-peek-btn' + (isOpen ? ' on' : '') + '" data-peek="' + esc(sym) + '" aria-expanded="' + isOpen + '" title="Quick peek at chart levels, Entry/Stop/Target, Position Sizer &amp; risks">' +
-          (isOpen ? 'Hide' : 'Peek') + '<i>▾</i></button>' +
+          (isOpen ? 'Hide' : r.timing ? 'Chart' : 'Peek') + '<i>▾</i></button>' +
       '</div>' +
       (isOpen ? peekHTML(r, price) : '') +
     '</li>';
   }
 
   /* Live scoreboard printed under the rows once this recipe has logged calls. */
+  function replayHTML(h) {
+    if (!h || !h.closed) return '';
+    var metrics = ['Avg win '+signed(h.avg_win, 2), 'Avg loss '+signed(h.avg_loss, 2),
+      'Closed-trade drawdown '+signed(h.max_drawdown_pct, 2), h.unresolved+' unresolved'];
+    if (h.breakouts_measured) metrics.push(h.false_breakouts+'/'+h.breakouts_measured+' false breaks');
+    return '<details class="idk-history"><summary>Historical replay · '+esc(h.closed)+' closed · '+
+      esc(h.win_pct)+'% positive · '+signed(h.avg_net, 2)+' avg net</summary>' +
+      '<p>'+esc(h.start)+' to '+esc(h.end)+' · '+esc(h.scans)+' daily scans · '+esc(h.cost_pct)+'% assumed round trip</p>' +
+      '<p>'+esc(metrics.join(' · '))+'</p><p>Short NSE sample using price, volume and delivery. Excludes live alerts, '+
+      'listing dates, sector caps, filings and deals. Drawdown compounds individual exits in sequence. Positions can overlap, so this is not portfolio performance.'+
+      (h.breakouts_measured ? ' A false break fell below its trigger at a close or exit within three sessions.' : '') +
+      '</p></details>';
+  }
   function liveStripHTML(d) {
     var l = d && d.live;
     if (!l || d.study_current === false || d.recipe_current === false || !finite(l.calls) || Number(l.calls) < 1) return '';
@@ -1019,11 +1093,19 @@
     } else if (finite(l.closed) && Number(l.closed) > 0) {
       bits.push(l.closed_up + '/' + l.closed + ' closed up' + (finite(l.closed_avg_pct) ? ' (' + signed(l.closed_avg_pct) + ' avg)' : ''));
     }
+    if (d.engine === 'tape' && l.closed) {
+      if (finite(l.win_pct)) bits.push(l.win_pct+'% positive');
+      if (finite(l.avg_win)) bits.push('Avg win ' + signed(l.avg_win));
+      if (finite(l.avg_loss)) bits.push('Avg loss ' + signed(l.avg_loss));
+      if (finite(l.max_drawdown_pct)) bits.push('Closed-trade drawdown ' + signed(l.max_drawdown_pct));
+      if (l.breakouts_measured) bits.push(l.false_breakouts+'/'+l.breakouts_measured+' false breaks');
+      if (finite(l.cost_pct)) bits.push(l.cost_pct+'% assumed round trip');
+    }
     if (l.best_open && l.best_open.symbol && finite(l.best_open.move_pct)) {
       bits.push('top active: ' + window.AltahaStockLabel(l.best_open).title + ' ' + signed(l.best_open.move_pct));
     }
     if (!bits.length) return '';
-    return '<p class="idk-live-strip"><span class="idk-live-tag">Live record</span>' +
+    return '<p class="idk-live-strip"><span class="idk-live-tag">'+(d.engine === 'tape' ? 'Forward paper record' : 'Live record')+'</span>' +
       (l.since ? 'Since ' + esc(l.since) + ' · ' : '') + esc(bits.join(' · ')) + '</p>';
   }
 
@@ -1049,14 +1131,21 @@
   function picksHTML(key, animate) {
     var s = STRATS[key], d = S.lists[key], P = picks(), owned = portfolioSet();
     var allRows = (d && d.rows) || [];
+    var isTape = d && d.engine === 'tape';
     var readyRows = allRows.filter(function (r) {
       var st = r && r.price_action && r.price_action.state;
+      if (isTape) return stateOf(r) === 'confirmed';
       return st === 'enter_now' || st === 'watch_trigger' || st === 'near_support';
     });
-    var readyBtn = readyRows.length
+    var primaryRows = allRows.filter(function(r){return !r.primary_setup || r.primary_setup === key;});
+    var readyBtn = readyRows.length || S.timingOnly || (isTape && allRows.length)
       ? '<button type="button" class="idk-peek-btn' + (S.timingOnly ? ' on' : '') + '" data-timing-only="1" aria-pressed="' + (!!S.timingOnly) + '">' +
-          'Entry ready (' + readyRows.length + ')</button>'
+          (isTape ? 'Confirmed (' : 'Entry ready (') + readyRows.length + ')</button>'
       : '';
+    if (isTape && primaryRows.length !== allRows.length) {
+      readyBtn += '<button type="button" class="idk-peek-btn'+(S.primaryOnly?' on':'')+
+        '" data-primary-only aria-pressed="'+!!S.primaryOnly+'">Primary only ('+primaryRows.length+')</button>';
+    }
     var head = '<header class="idk-picks-h"><div><p class="idk-kicker">Top ranked picks</p>' +
       '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
       '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' +
@@ -1073,17 +1162,21 @@
     } else if (!allRows.length) {
       body = '<p class="idk-quiet">' + esc(d.empty_text || 'Nothing passed every test in this scan.') + '</p>';
     } else {
-      var pool = S.timingOnly && readyRows.length ? readyRows : allRows;
+      var pool = S.timingOnly ? readyRows : allRows;
+      if (S.primaryOnly) pool = pool.filter(function(r){return primaryRows.indexOf(r) >= 0;});
       shownRows = S.expanded[key] ? pool : pool.slice(0, 5);
       body = (d.staleness && d.staleness.warn ? '<p class="idk-stale">' + esc(d.staleness.text || 'This list is old.') + '</p>' : '') +
         '<ol class="idk-rows' + (animate && !calm() ? ' is-fresh' : '') + '">' + shownRows.map(function (r, i) { return rowHTML(r, i, owned); }).join('') + '</ol>' +
-        liveStripHTML(d);
+        (!pool.length ? '<p class="idk-quiet">No matches for these filters.</p>' : '');
     }
     var n = d && d.rows ? d.rows.length : 0, open = !!S.expanded[key];
     var hasAim = shownRows.some(function (r) { return r && r.plan && r.plan.style === 'hold' && finite(r.plan.aim); });
     var note = shownRows.some(function (r) { return r.price_asof; })
       ? 'Daily picks use the next open. Levels are indicative until confirmed. Tap Peek for the plan.'
       : (hasAim ? 'Tap Peek for levels, story &amp; risks.' : 'Tap Peek for the exit plan and risks.');
+    if (isTape) note = 'Near trigger · within 3% of the level. Extended · over 6% above it. Only daily confirmations enter the paper record at the next open.';
+    body += liveStripHTML(d);
+    if (isTape && d.historical) body += replayHTML(d.historical);
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + head + body + watchStripHTML(key, d) +
       (n ? '<footer class="idk-picks-f">' +
         (n > 5 ? '<button type="button" class="idk-seeall" data-see="' + key + '" aria-expanded="' + open + '">' +
@@ -1372,6 +1465,7 @@
     panel.setAttribute('aria-labelledby', 'idk-tab-' + p.id);
     panel.className = 'idk-panel is-' + p.id + (animate && !calm() ? ' is-enter' : '');
     panel.innerHTML = p.id === 'intraday' ? intradayPanel() : listPanel(p);
+    drawSignal(panel);
     if (focus) { var f = panel.querySelector(focus); if (f) f.focus(); }
     /* An entrance starts at opacity 0. If something pauses animations (an
        extension, a browser setting the media query misses), that start
@@ -1387,6 +1481,7 @@
     var host = $('idk-picks');
     if (!host || S.pillar === 'intraday') return;
     host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
+    drawSignal(host);
     var fresh = host.querySelector('.idk-rows.is-fresh');
     clearTimeout(host._idkFresh);
     if (fresh) host._idkFresh = setTimeout(function () { fresh.classList.remove('is-fresh'); }, 950);
@@ -1501,7 +1596,7 @@
     if (IDS.indexOf(id) < 0) return;
     var changed = id !== S.pillar;
     S.pillar = id;
-    if (changed) S.peek = null;
+    if (changed) { S.peek = null; S.primaryOnly = S.timingOnly = false; }
     paintAll(changed);
     if (focusTab) { var t = $('idk-tab-' + id); if (t) t.focus(); }
     if (id === 'intraday') { if (!S.alerts || Date.now() - S.alerts.at > 15000) loadAlerts().then(schedule); else schedule(); }
@@ -1515,6 +1610,7 @@
     var p = pillar(S.pillar);
     if (p.lists.indexOf(key) < 0) return;
     S.chosen[p.id] = key;
+    S.primaryOnly = S.timingOnly = false;
     S.peek = null;
     S.host.querySelectorAll('.idk-strat').forEach(function (b) {
       var on = b.dataset.list === key;
@@ -1548,6 +1644,12 @@
     host.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
+      if (t.closest('[data-primary-only]')) {
+        S.primaryOnly = !S.primaryOnly;
+        S.peek = null;
+        paintPicks();
+        return;
+      }
       if (t.closest('[data-timing-only]')) {
         S.timingOnly = !S.timingOnly;
         S.peek = null;
