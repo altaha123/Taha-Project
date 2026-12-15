@@ -1988,10 +1988,31 @@ def _watch_with_catalysts(rows, news_idx):
 
 
 def _price_day(payload):
-    if "idea_dates" in (payload or {}):
-        import idea_outcomes
-        return idea_outcomes.latest(idea_outcomes.market.now()).isoformat()
-    return None
+    """
+    The session a scan priced its picks on: rows priced on any other day
+    (a suspended stock, a feed that lagged) are left off its lists.
+
+    Anchored to when the scan ran, not to the clock now. Anchoring to now
+    emptied every list at 15:30 IST each trading day: the morning's scan,
+    priced on the previous session, matched nothing once today's close made
+    today the latest session, and the page said "Nothing passed every test"
+    until an evening scan finished an hour or more later. The paper record
+    (idea_outcomes.publish) keeps its own guard, so an old scan shown here is
+    still never recorded as today's call; the staleness line says its age.
+    """
+    dates = (payload or {}).get("idea_dates")
+    if dates is None:
+        return None
+    import idea_outcomes
+    now = idea_outcomes.market.now()
+    at = idea_outcomes.log._parse(payload.get("scanned_at_ist"))
+    day = idea_outcomes.latest(min(at, now) if at else now).isoformat()
+    seen = [d for d in dates.values() if d]
+    if day in seen or not seen:
+        return day
+    # No row carries that session (the price feed had not settled when the
+    # scan read it): the session most rows were priced on, not an empty page.
+    return max(set(seen), key=lambda d: (seen.count(d), d))
 
 
 def select_picks(payload: dict, key: str, limit: int = 15) -> dict:

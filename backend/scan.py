@@ -1879,6 +1879,10 @@ def run_scan(progress=None, names=None, checkpoint=None):
     if prefiltered:
         state["done"] = prefiltered
         state["total"] = universe_all + n2
+    # Report now, not after the first chunk of histories: until then the
+    # page showed "0 of N" for a minute and the scan looked like it had hung.
+    if progress:
+        progress(state["done"], state["total"], 0)
 
     # Size the scan to the room there is, once, up front. Reading it here
     # rather than at import time matters: the process is a different size at

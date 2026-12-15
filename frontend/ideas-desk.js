@@ -428,7 +428,11 @@
       (isOwner() ? '<div class="idk-owner-tools">' +
         (run
           ? '<span class="idk-scan-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + pct + '"><i style="width:' + pct + '%"></i></span>' +
-            '<span class="idk-owner-msg">Scanning' + (sc.total ? ' ' + sc.done.toLocaleString('en-IN') + ' of ' + sc.total.toLocaleString('en-IN') : '') + '…</span>'
+            '<span class="idk-owner-msg">' + (sc.done && sc.total
+              ? 'Scanning ' + sc.done.toLocaleString('en-IN') + ' of ' + sc.total.toLocaleString('en-IN') + '…'
+              // Nothing counted yet: the universe list and the day's quotes
+              // are being read, which takes about a minute.
+              : 'Starting the scan: reading the stock list and today’s quotes…') + '</span>'
           : '<button type="button" class="idk-ownbtn" data-own="scan">' + RUN + 'Run a fresh scan</button>' +
             (p.id === 'technicals' ? '<button type="button" class="idk-ownbtn is-quiet" data-own="wa-digest">Send WhatsApp digest</button>' : '')) +
         (sc.note ? '<span class="idk-owner-msg">' + esc(sc.note) + '</span>' : '') +
