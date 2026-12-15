@@ -346,6 +346,7 @@
           '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">1</span>Start with a ready-made idea' +
             '<small>or skip straight to step 2</small></h3>' +
           '<div class="qz-recipes" id="qz-recipes"></div>' +
+          '<button type="button" id="qz-more-ideas" aria-controls="qz-recipes" aria-expanded="false">Show all ' + RECIPES.length + ' ideas</button>' +
         '</div>' +
         '<div class="qz-step">' +
           '<h3 class="qz-h"><span class="qz-num" aria-hidden="true">2</span>Pick what matters to you' +
@@ -646,6 +647,42 @@
     });
   }
 
+  // The phone shows the same choices in groups. Keep the open groups
+  // through repaints, including the second paint when the count arrives.
+  var phone = window.matchMedia && window.matchMedia('(max-width:720px)');
+  // Each heading begins a run of cards in WISHES. New cards follow the
+  // same order on both layouts and cannot fall out of the mobile list.
+  var groupHeadings = {
+    profit: 'Earnings and debt', cheap: 'Valuation, dividends and size',
+    owners: 'Ownership', cash: 'Cash flow and results', trend: 'Price and chart'
+  };
+
+  function phoneGroups() {
+    var groups = [];
+    WISHES.forEach(function (w) {
+      if (!groups.length || groupHeadings[w.id]) groups.push([]);
+      groups[groups.length - 1].push(w);
+    });
+    return groups.map(function (cards, i) {
+      var first = cards[0], id = 'qz-group-' + first.id, previous = $(id);
+      var open = previous ? previous.open : i === 0;
+      var selected = cards.filter(function (w) { return picked(w.id); }).length;
+      return '<details class="qz-group" id="' + id + '"' + (open ? ' open' : '') + '>' +
+        '<summary>' + esc(groupHeadings[first.id] || 'Company') +
+        (selected ? '<span>' + selected + ' selected</span>' : '') + '</summary>' +
+        (first.side === 'chart' ? chartHeading() : '') +
+        cards.map(wishHTML).join('') + '</details>';
+    }).join('');
+  }
+
+  function expandIdeas(open) {
+    var button = $('qz-more-ideas');
+    button.setAttribute('aria-expanded', String(open));
+    button.textContent = open ? 'Show fewer ideas' : 'Show all ' + RECIPES.length + ' ideas';
+    $('qz-recipes').classList.toggle('expanded', open);
+    paintFloat();
+  }
+
   function paintFinder() {
     var rec = $('qz-recipes'), box = $('qz-wishes');
     if (!rec || !box) return;
@@ -655,34 +692,46 @@
         '" aria-pressed="' + on + '"><span class="qz-emoji" aria-hidden="true">' + r.icon + '</span>' +
         '<span class="qz-recipe-t"><b>' + esc(r.name) + '</b><span>' + esc(r.say) + '</span></span></button>';
     }).join('');
+    if (phone && phone.matches) {
+      if (rec.querySelector('.qz-recipe.on:nth-child(n+5)')) expandIdeas(true);
+      box.innerHTML = phoneGroups();
+      return;
+    }
     var chartHead = false;
     box.innerHTML = WISHES.map(function (w) {
-      var p = picked(w.id), on = !!p, lv = on ? p.level : w.def, L = w.levels[lv];
-      /* The chart cards sit under their own line, said once: they are about
-         the share price, and a reader choosing a business should know that. */
+      /* The chart cards sit under their own heading, after the accounts. */
       var sub = '';
       if (w.side === 'chart' && !chartHead) {
         chartHead = true;
-        sub = '<p class="qz-sub">The share price and its chart<small>read from the last market scan</small></p>';
+        sub = chartHeading();
       }
-      return sub + '<div class="qz-wish' + (on ? ' on' : '') + '" data-wishbox="' + esc(w.id) + '" style="--tint:' + w.tint + '">' +
-        '<button type="button" class="qz-wish-main" data-wish="' + esc(w.id) + '" aria-pressed="' + on + '">' +
-          '<span class="qz-emoji" aria-hidden="true">' + w.icon + '</span>' +
-          '<span class="qz-wish-t"><b>' + esc(w.title) + '</b><span>' + esc(w.say) + '</span></span>' +
-          '<span class="qz-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" ' +
-            'stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' +
-        '</button>' +
-        (on ? '<div class="qz-more">' +
-          (w.levels.length > 1 ? '<div class="qz-levels" role="group" aria-label="' + esc(w.title) + ': ' +
-              (w.kind === 'choice' ? 'which' : 'how much') + '">' +
-            w.levels.map(function (l, i) {
-              return '<button type="button" class="qz-level' + (i === lv ? ' on' : '') + '" data-wish="' + esc(w.id) +
-                '" data-level="' + i + '" aria-pressed="' + (i === lv) + '">' + esc(l.tag) + '</button>';
-            }).join('') + '</div>' : '') +
-          '<p class="qz-note">' + esc(L.note) + ' <span class="qz-numtag">' + esc(L.num) + '</span></p>' +
-        '</div>' : '') +
-      '</div>';
+      return sub + wishHTML(w);
     }).join('');
+  }
+
+  function chartHeading() {
+    return '<p class="qz-sub">The share price and its chart<small>read from the last market scan</small></p>';
+  }
+
+  function wishHTML(w) {
+    var p = picked(w.id), on = !!p, lv = on ? p.level : w.def, L = w.levels[lv];
+    return '<div class="qz-wish' + (on ? ' on' : '') + '" data-wishbox="' + esc(w.id) + '" style="--tint:' + w.tint + '">' +
+      '<button type="button" class="qz-wish-main" data-wish="' + esc(w.id) + '" aria-pressed="' + on + '">' +
+        '<span class="qz-emoji" aria-hidden="true">' + w.icon + '</span>' +
+        '<span class="qz-wish-t"><b>' + esc(w.title) + '</b><span>' + esc(w.say) + '</span></span>' +
+        '<span class="qz-tick" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" ' +
+          'stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>' +
+      '</button>' +
+      (on ? '<div class="qz-more">' +
+        (w.levels.length > 1 ? '<div class="qz-levels" role="group" aria-label="' + esc(w.title) + ': ' +
+            (w.kind === 'choice' ? 'which' : 'how much') + '">' +
+          w.levels.map(function (l, i) {
+            return '<button type="button" class="qz-level' + (i === lv ? ' on' : '') + '" data-wish="' + esc(w.id) +
+              '" data-level="' + i + '" aria-pressed="' + (i === lv) + '">' + esc(l.tag) + '</button>';
+          }).join('') + '</div>' : '') +
+        '<p class="qz-note">' + esc(L.note) + ' <span class="qz-numtag">' + esc(L.num) + '</span></p>' +
+      '</div>' : '') +
+    '</div>';
   }
 
   /* A choice changed: write the query it amounts to, show the cards as they
@@ -1613,6 +1662,11 @@
     });
     $('qs-run').addEventListener('click', function () { clearTimeout(runTimer); state.sort = ''; run(false); });
     $('qs-clear').addEventListener('click', function () { clearAll(); t.focus(); });
+    if (phone && phone.addEventListener) phone.addEventListener('change', function () { paintFinder(); paintFloat(); });
+    $('qz-wishes').addEventListener('toggle', paintFloat, true);
+    $('qz-more-ideas').addEventListener('click', function () {
+      expandIdeas(this.getAttribute('aria-expanded') !== 'true');
+    });
     $('qz-reset').addEventListener('click', function () {
       clearAll();
       var first = host.querySelector('.qz-recipe');
@@ -1638,7 +1692,9 @@
        only has to show it. */
     $('qz-edit').addEventListener('click', function () {
       setMode('write');
-      window.scrollTo({ top: Math.max(0, $('qs-modes').getBoundingClientRect().top + window.scrollY - 90),
+      var chrome = document.querySelector('.sh-chrome');
+      var offset = phone && phone.matches && chrome ? chrome.offsetHeight + 12 : 90;
+      window.scrollTo({ top: Math.max(0, $('qs-modes').getBoundingClientRect().top + window.scrollY - offset),
                         behavior: still() ? 'auto' : 'smooth' });
       try { t.focus({ preventScroll: true }); } catch (err) { t.focus(); }
     });

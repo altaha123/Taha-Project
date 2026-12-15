@@ -454,8 +454,9 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
     // The four lists stack, each with its holding time, and a pick is on the first screen.
     assert.deepEqual((await page.locator('#view-ideahub .idk-strat .idk-hold').allInnerTexts()).map(t => t.trim()), CHIPS);
     const first = (await page.locator('#view-ideahub .idk-row').first().boundingBox()).y;
-    if (first >= 800) await page.screenshot({ path: path.join(output, 'oversize.png'), fullPage: true });
-    assert.ok(first < 800, `${mode}: the first pick is ${Math.round(first)}px down a phone`);
+    const dock = await page.locator('.ux-bottom').boundingBox();
+    if (first + 48 > dock.y) await page.screenshot({ path: path.join(output, 'oversize.png'), fullPage: true });
+    assert.ok(first + 48 <= dock.y, `${mode}: the first pick is ${Math.round(first)}px down a phone`);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, `${mode}: the home page scrolls sideways on a phone`);
     if (mode === 'picks') {
       await page.screenshot({ path: path.join(output, 'door-phone.png') });

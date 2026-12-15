@@ -88,9 +88,10 @@ async function wire(context) {
       };
 
       // A · the chart cards are there, under their own heading, after the business ones
+      if (width === 390) await tap('.qz-group:has(.qz-sub) summary');
       assert.equal(await page.locator('.qz-sub').count(), 1);
       assert.match(await page.locator('.qz-sub').innerText(), /share price and its chart[\s\S]*last market scan/i);
-      const order = await page.locator('#qz-wishes > *').evaluateAll(ns => ns.map(n =>
+      const order = await page.locator('#qz-wishes .qz-wish, #qz-wishes .qz-sub').evaluateAll(ns => ns.map(n =>
         n.classList.contains('qz-sub') ? '—' : n.dataset.wishbox));
       assert.deepEqual(order.slice(order.indexOf('—')), ['—', 'trend', 'leader', 'breakout', 'setup']);
       assert.equal(order.indexOf('—'), 10, 'a chart card sits among the business cards');
@@ -162,6 +163,7 @@ async function wire(context) {
 
       // G · a ready-made idea made of chart cards
       await act('#qz-reset');
+      if (width === 390) await tap('#qz-more-ideas');
       await page.locator('.qz-recipe[data-recipe="strong"]').evaluate(n => n.scrollIntoView({ block: 'center', inline: 'center' }));
       await page.locator('.qz-recipe[data-recipe="strong"]').click();
       await count(1);

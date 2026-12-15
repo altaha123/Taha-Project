@@ -419,7 +419,7 @@
      which reads as broken. A short one that fits says the same thing. */
   function searchHint() {
     var phone = window.matchMedia && window.matchMedia('(max-width:720px)').matches;
-    return phone ? 'Search a stock or tool' : 'Search stocks, tools, or what you want to do';
+    return phone ? 'Search' : 'Search stocks, tools, or what you want to do';
   }
 
   /* ── The footer ──────────────────────────────────────────────────────────

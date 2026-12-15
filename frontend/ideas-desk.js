@@ -534,9 +534,11 @@
       '<header class="idk-hero">' +
         '<div class="idk-hero-copy">' +
           '<p class="idk-eyebrow">Altaha Ideas Desk</p>' +
-          '<h1 class="idk-title">Where do you want to look today?</h1>' +
+          '<h1 class="idk-title"><span class="idk-long">Where do you want to look today?</span><span class="idk-short">Stock ideas</span></h1>' +
           '<p class="idk-lede">Three desks. Lists are ranked after every close; alerts fire live through the session.</p>' +
         '</div>' +
+        '<button type="button" class="idk-screen" data-goto="research/query">' +
+          '<svg viewBox="0 0 24 24" aria-hidden="true">' + TOOLS[0][2] + '</svg>Screener</button>' +
         HERO_ART +
       '</header>' +
       '<div id="idk-regime"></div>' +
