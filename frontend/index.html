@@ -9,6 +9,19 @@
 <link rel="preload" as="font" type="font/woff2" href="fonts/inter-latin.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/fraunces-latin.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="fonts/jetbrains-mono-latin.woff2" crossorigin>
+<script>
+/* A missed critical stylesheet can leave the whole page unstyled. Retry
+   once in its original cascade position, with a fresh cache key. */
+document.addEventListener('error', function (e) {
+  var link = e.target;
+  // AltahaBoot counts completion for deferred styles and owns their errors.
+  if (link.tagName !== 'LINK' || link.rel !== 'stylesheet' || link.onerror) return;
+  var url = new URL(link.href);
+  if (url.origin !== location.origin || url.searchParams.has('retry')) return;
+  url.searchParams.set('retry', '1');
+  link.href = url.href;
+}, true);
+</script>
 <link rel="stylesheet" href="tokens.css?v=20261214-flow">
 <script src="clean-url.js"></script>
 <script src="gate.js"></script>

@@ -128,6 +128,26 @@ function picture(){
       assert.equal(laterFiles.some(l=>l.split('?')[0]===f),false,f+' draws the first screen and loads first');
     assert.equal(/<head>[\s\S]*<script[^>]+src="https?:[^"]*lightweight-charts[\s\S]*<\/head>/.test(html),false,'no charting library in the head');
 
+    // Lose the theme and Ideas stylesheet requests, then let the retries
+    // through. A persistent error must stop after the second request.
+    {
+      const hits={};
+      const {context,page,errors}=await open('/#ideas/technicals/breakout',{viewport:{width:390,height:844}},async ctx=>{
+        await ctx.route(/\/(tokens|ideas-desk|home-motion)\.css(\?|$)/, route=>{
+          const file=new URL(route.request().url()).pathname;
+          hits[file]=(hits[file]||0)+1;
+          return (hits[file]===1 || file==='/home-motion.css') ? route.abort() : route.continue();
+        });
+      });
+      await ready(page);
+      await page.waitForFunction(()=>getComputedStyle(document.documentElement).getPropertyValue('--flow-depth') &&
+        getComputedStyle(document.querySelector('.idk-feature')).display==='grid',null,{timeout:6000});
+      assert.deepEqual(hits,{'/tokens.css':2,'/ideas-desk.css':2,'/home-motion.css':2});
+      assert.equal(await page.locator('.idk-example > svg').isVisible(),true);
+      assert.deepEqual(errors,[]);
+      await context.close();
+    }
+
     for(const [url,viewport] of [['/',{width:1280,height:800}],['/?utm_source=newsletter&utm_medium=email',{width:390,height:844}]]){
       /* The homepage: Ideas is shown before a single later file has arrived. */
       const {context,page,errors,asked}=await open(url,{viewport});
