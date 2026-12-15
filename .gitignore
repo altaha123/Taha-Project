@@ -90,3 +90,4 @@ research/.patterns-data/
 ipo.db
 ipo.db-*
 ipo-rhp/
+backend/transformation_cache/

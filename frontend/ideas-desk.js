@@ -6,11 +6,11 @@
    two seconds, so it asks one question ("Where do you want to look today?")
    and offers three answers, each a door with the same shape:
 
-     01 Fundamentals         the three lists read off the company's filings
+     01 Fundamentals         four lists read off the company's filings
      02 Technicals & Charts  the five lists read off the chart or the money
      03 Intraday Alerts      today's calls, in two lanes: ★ Select and Classic
 
-   A door opens its own workspace under the three (3 → 5 → 2). Fundamentals
+   A door opens its own workspace under the three (4 → 5 → 2). Fundamentals
    and Technicals show one card per list and, under the cards, the chosen
    list's top-ranked picks. Intraday shows the day's tape, a switch between
    the two lanes, and the calls.
@@ -42,7 +42,7 @@
    still in play is never written into the page for a signed-out reader.
 
    ADDRESSES (nav.js reads them; this file keeps them current)
-     #ideas/fundamentals[/month|results|long]
+     #ideas/fundamentals[/month|results|long|transformation]
      #ideas/technicals[/breakout|technical|quick|flow|emerging]
      #ideas/intraday[/select|classic]
    and the old ones: #discover/live, #live and ?go=live open Intraday;
@@ -78,8 +78,8 @@
   /* ── The three doors and what is behind them ──────────────────────────── */
 
   var PILLARS = [
-    { id: 'fundamentals', num: '01', name: 'Fundamentals', short: 'Fundamentals', pill: '3 Strategies',
-      sub: 'Months to 1 year · Quality & earnings', lists: ['month', 'results', 'long'], unit: 'active picks' },
+    { id: 'fundamentals', num: '01', name: 'Fundamentals', short: 'Fundamentals', pill: '4 Strategies',
+      sub: 'Months to 1 year · Quality & earnings', lists: ['month', 'results', 'long', 'transformation'], unit: 'active picks' },
     { id: 'technicals', num: '02', name: 'Technicals & Charts', short: 'Charts', pill: '5 Tape Setups',
       sub: '1–10 days · 5–12% tape setups · top 2–5', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
     { id: 'intraday', num: '03', name: 'Intraday Alerts', short: 'Alerts', pill: 'Live',
@@ -95,6 +95,7 @@
      "Technicals" shows as Trend Pullbacks, so a door called Technicals never
      has a list called Technicals inside it; its key is unchanged. */
   var STRATS = {
+    transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'Companies reporting expansion, new capacity, production or an incentive approval qualify only if a volume breakout confirms within 20 trading sessions.' },
     month:     { label: 'Swing / This Month', hold: '~ 2–4 weeks', line: 'Market leaders in industries money favours, ranked higher after a pullback this month.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
@@ -136,6 +137,10 @@
   /* Matching mini-pictures for the 3 Fundamentals lists (uses .idk-fsketch so
      every strategy tile across both desks carries a systematic visual cue). */
   var FSKETCH = {
+    transformation:
+      '<path class="k-mute k-dash" d="M4 17h56"/>' +
+      '<path class="k-hl" d="M5 27l10-7 8 5 9-4 8 2L55 6"/>' +
+      '<rect class="k-bar2" x="51" y="20" width="7" height="15" rx="1.5"/>',
     month:
       '<path class="k-mute k-dash" d="M4 29h56"/>' +
       '<path class="k-hl" d="M5 26Q18 10 31 20T58 9"/>' +
@@ -370,7 +375,7 @@
     if (want.pillar === 'intraday') {
       if (LANES.indexOf(want.sub) >= 0) S.lane = want.sub;
     } else if (want.sub) {
-      var key = picks() && picks().resolve ? picks().resolve(want.sub) : want.sub;
+      var key = want.sub !== 'transformation' && picks() && picks().resolve ? picks().resolve(want.sub) : want.sub;
       if (pillar(want.pillar).lists.indexOf(key) >= 0) S.chosen[want.pillar] = key;
     }
   }
@@ -407,12 +412,12 @@
   function scanBarHTML(p) {
     var P = picks(), first = null;
     p.lists.forEach(function (k) { var d = S.lists[k]; if (!first && d && d.scanned_at) first = d; });
-    var when = first && P && P.updatedText ? P.updatedText(first) : '';
+    var when = S.chosen[p.id] !== 'transformation' && first && P && P.updatedText ? P.updatedText(first) : '';
     var sc = S.scan, run = sc.status === 'running';
     var pct = run && sc.total ? Math.round(sc.done / sc.total * 100) : 0;
     return '<div class="idk-scanbar" id="idk-scanbar" aria-live="polite">' +
       '<p class="idk-scan-when">' + p.lists.length + ' strategies · ' +
-        (p.id === 'technicals' ? 'pure-tape 2–5 elite setups · updated after close + live breaks' : 'top 2–5 elite picks · ranked after every close') +
+        (p.id === 'technicals' ? 'pure-tape 2–5 elite setups · updated after close + live breaks' : 'checked after the close') +
         (when ? ' · ' + esc(when) : '') + '</p>' +
       (isOwner() ? '<div class="idk-owner-tools">' +
         (run
@@ -793,12 +798,15 @@
       count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i> picks'
         : d === false ? '— picks' : plural(rows.length, 'pick', 'picks');
     }
+    if (key === 'transformation') {
+      count = d ? d.rows.length + ' confirmed · ' + d.watch.length + ' watching' : d === false ? 'Unavailable' : 'Checking filings…';
+    }
     var art = SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>'
       : FSKETCH[key] ? '<svg class="idk-fsketch" viewBox="0 0 64 40" aria-hidden="true">' + FSKETCH[key] + '</svg>' : '';
     return art +
       '<span class="idk-strat-main">' +
         '<span class="idk-strat-row"><span class="idk-strat-name">' + esc(s.label) + '</span><span class="idk-hold">' + esc(s.hold) + '</span></span>' +
-        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + proofHTML(d) + '</span>' +
+        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + (key === 'transformation' ? '' : proofHTML(d)) + '</span>' +
       '</span>';
   }
 
@@ -1046,7 +1054,47 @@
       }).join('') + '</div></div>';
   }
 
+  function transformationHTML(d) {
+    var s = STRATS.transformation;
+    function when(day) {
+      return new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    }
+    function amount(x) {
+      return '₹' + Number(x).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function item(r) {
+      var filing = /^https:\/\/(?:nsearchives|archives|www)\.nseindia\.(?:in|com)\//.test(r.source)
+        ? '<a href="' + esc(r.source) + '" target="_blank" rel="noopener noreferrer">NSE filing</a>' : 'NSE filing';
+      var status = r.confirmed
+        ? '<strong>Confirmed ' + when(r.confirmed) + '</strong> · ' + esc(r.volume_x) + '× volume' +
+          '<div>Closed at ' + amount(r.close) + ' above the prior high of ' + amount(r.prior_high) + '</div>'
+        : 'Watching · ' + plural(Number(r.remaining), 'session', 'sessions') + ' left';
+      return '<li class="idk-change">' +
+        '<a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' + esc(r.symbol) + '">' +
+          esc(r.name) + ARROW + '</a>' +
+        '<div><span title="' + esc(r.detail || r.reason) + '">' + esc(r.reason) + '</span> · ' + filing + ' · ' + when(r.filed) + '</div>' +
+        '<div class="idk-change-state">' + status + '</div></li>';
+    }
+    var body = '<p class="idk-quiet">Checking filings and closing prices…</p>';
+    var retry = '<button type="button" class="idk-retry" data-retry="transformation">Try again</button>';
+    if (d === false) body = '<p class="idk-quiet">The latest screen is unavailable. ' + retry + '</p>';
+    if (d) {
+      body = '<p class="idk-picks-meta">NSE close · ' + when(d.asof) + ' · Last ' + Number(d.recent_sessions) + ' sessions</p>' +
+        (d.stale ? '<p class="idk-stale">Showing an older close. Newer data is pending. ' + retry + '</p>' : '') +
+        (d.rows.length ? '<ul class="idk-rows">' + d.rows.map(item).join('') + '</ul>'
+          : '<p class="idk-quiet">No new volume breakouts met both conditions.</p>') +
+        (d.watch.length ? '<details class="idk-change-watch"><summary>Watching ' + plural(d.watch.length, 'company', 'companies') +
+          ' · awaiting a breakout</summary><ul class="idk-rows">' + d.watch.map(item).join('') + '</ul></details>' : '') +
+        '<p class="idk-note">A close above the previous 20 sessions’ high needs at least 1.5× their average volume. ' +
+        'Minimum close ₹20 and median daily turnover ₹2 crore. Each company can confirm once in 63 sessions.</p>';
+    }
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t"><header class="idk-picks-h"><div>' +
+      '<p class="idk-kicker">Volume breakout</p><h2 class="idk-picks-title" id="idk-picks-t">' + s.label + '</h2>' +
+      '<p class="idk-picks-idea">' + s.line + '</p></div></header>' + body + '</section>';
+  }
+
   function picksHTML(key, animate) {
+    if (key === 'transformation') return transformationHTML(S.lists[key]);
     var s = STRATS[key], d = S.lists[key], P = picks(), owned = portfolioSet();
     var allRows = (d && d.rows) || [];
     var readyRows = allRows.filter(function (r) {
@@ -1095,7 +1143,7 @@
 
   function listPanel(p) {
     var key = S.chosen[p.id];
-    var grid = p.id === 'technicals' ? 'idk-strats is-five' : 'idk-strats is-three';
+    var grid = p.id === 'technicals' ? 'idk-strats is-five' : 'idk-strats is-four';
     return scanBarHTML(p) + '<div class="' + grid + '" role="group" aria-label="' + esc(p.name) + ' strategies">' +
       p.lists.map(function (k, i) { return stratHTML(k, i, p.id); }).join('') + '</div>' +
       '<div id="idk-picks">' + picksHTML(key, true) + '</div>';
@@ -1386,7 +1434,9 @@
   function paintPicks(animate) {
     var host = $('idk-picks');
     if (!host || S.pillar === 'intraday') return;
+    var watchOpen = host.querySelector('.idk-change-watch[open]');
     host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
+    if (watchOpen && host.querySelector('.idk-change-watch')) host.querySelector('.idk-change-watch').open = true;
     var fresh = host.querySelector('.idk-rows.is-fresh');
     clearTimeout(host._idkFresh);
     if (fresh) host._idkFresh = setTimeout(function () { fresh.classList.remove('is-fresh'); }, 950);
@@ -1424,7 +1474,12 @@
     var P = picks();
     if (!P || !P.load || (S.asked[key] && !force)) return;
     S.asked[key] = true;
-    P.load(key, !!fresh).then(function (d) {
+    var request = key === 'transformation'
+      ? getJSON('/ideas/transformation').then(function (d) {
+          return d && d.asof && Array.isArray(d.rows) && Array.isArray(d.watch) ? d : null;
+        })
+      : P.load(key, !!fresh);
+    request.then(function (d) {
       S.lists[key] = d || false;
       if (!d) S.asked[key] = false;
       if (d && d.regime) paintRegime(d.regime);
@@ -1446,6 +1501,7 @@
 
   /* The day's price beside the picks on show: one request for them. */
   function loadQuotes(key) {
+    if (key === 'transformation') return;
     var d = S.lists[key];
     if (!d || !d.rows || !d.rows.length) return;
     var now = Date.now();
@@ -1522,6 +1578,7 @@
       b.setAttribute('aria-pressed', String(on));
     });
     paintPicks(true);
+    paintScan();
     loadList(key);
     loadQuotes(key);
     writeAddress();
