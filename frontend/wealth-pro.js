@@ -315,67 +315,55 @@
     }
 
     function landing() {
-      var demoQr = QR.svg('upi://pay?pa=rahmanwealth@icici&pn=Rahman%20Wealth&am=15341.00&cu=INR&tn=Invoice%20RW-2026-27-001');
       return '<div class="wdp-land-wrap">' +
         '<section class="wd-land">' +
-          '<div>' +
-            '<span class="wdp-eyebrow">' + ic('spark') + 'Built for Indian RIAs, PMS desks, MFDs & sub-brokers</span>' +
-            '<h1>Run your entire wealth practice. <em>From CAS import to GST invoice.</em></h1>' +
-            '<p class="lede">Unify every client’s NSE/BSE stocks and AMFI Mutual Funds live. Import CDSL/NSDL CAS PDFs in one click, ' +
-              'rebalance your whole book against model portfolios, present in Boardroom Mode, and collect profit-share or AUM fees with GST invoices and scannable UPI QR codes.</p>' +
+          '<div><p class="wr-overline">Altaha Wealth Desk</p>' +
+            '<h1>Research a stock.<br><em>See who it affects.</em></h1>' +
+            '<p class="lede">Compare quarterly filings, revisit your original thesis and test a price move across client portfolios. Built for research analysts and investment advisers in India.</p>' +
             '<div class="wd-land-cta">' +
-              '<a class="wd-btn primary" href="signin.html?next=wealth.html">' + ic('lock') + 'Start free (up to 3 clients)</a>' +
-              '<a class="wd-btn" href="wealth.html?demo=1">' + ic('spark') + 'Explore live interactive demo</a>' +
-            '</div>' +
-            '<div class="wdp-trust">' +
-              '<span>' + ic('check') + 'No credit card needed</span>' +
-              '<span>' + ic('check') + '14,000+ AMFI Mutual Funds</span>' +
-              '<span>' + ic('check') + 'SEBI-safe private ledger</span>' +
-              '<span>' + ic('check') + '1-Click CDSL/NSDL CAS PDF</span>' +
-            '</div>' +
+              '<a class="wd-btn primary" href="signin.html?next=wealth.html">Open Wealth Desk ' + ic('trade') + '</a>' +
+              '<a class="wd-btn" href="wealth.html?demo=1">Explore sample desk</a>' +
+            '</div><p class="wd-note">Free for up to three clients. No card required.</p>' +
           '</div>' +
-          '<div class="wd-stage" aria-hidden="true">' +
-            '<div class="wd-float f1 dark c-gold"><p class="wd-kick">Book value · Equities + AMFI MFs</p><p class="wd-big">₹7,62,56,240</p>' +
-              '<div class="wd-hero-sub"><span class="wd-pill up">+₹1,24,800 today</span><span class="wd-pill">42 clients</span></div>' +
-              assetMixBar({ equity_pct: 76, mf_pct: 19, cash_pct: 5 }) + '</div>' +
-            '<div class="wd-float f2 c-rose"><div class="wd-card-top"><span class="wd-av">AK</span><span class="wd-card-n"><b>Ayesha Kapoor</b><small>AK-01 · 92% model aligned</small></span></div>' +
-              '<div class="wd-card-v" style="margin-top:10px"><b>₹28.9 L</b><span class="ret up">+15.4%</span></div>' + spark([10, 12, 11, 14, 13, 16, 18, 17, 20, 22]) + '</div>' +
-            '<div class="wd-float f3"><p class="wd-kick">GST Invoice · RW/2026-27/001</p>' +
-              '<div style="display:flex;gap:12px;align-items:center;margin-top:8px">' +
-                '<div style="flex:1"><ol class="wd-steps" style="margin:0">' +
-                  '<li class="wd-step"><span><b>20% share</b><small>above 8% hurdle</small></span><span class="v">₹13,001</span></li>' +
-                  '<li class="wd-step"><span><b>CGST + SGST</b><small>9% + 9%</small></span><span class="v">₹2,340</span></li>' +
-                  '<li class="wd-step total"><span><b>Total due</b></span><span class="v">₹15,341</span></li></ol></div>' +
-                '<div style="width:68px;flex-shrink:0">' + demoQr + '</div>' +
-              '</div></div>' +
+          '<div class="wr-preview"><div class="wr-head"><span class="wr-overline">Sample portfolio</span><span>5 clients</span></div>' +
+            '<p class="wd-big">₹77,74,046</p>' +
+            spark([20,26,24,35,31,36,35,32,25,29,31,39,38,36,43,48,46,48,54,58,49,52,56,63,60,62,67]) +
+            '<div class="wr-head"><h2>Research a holding</h2><small>Portfolio weight</small></div>' +
+            [['HAL','8.43%'],['RELIANCE','7.46%'],['HDFCBANK','7.19%']].map(function (r) {
+              return '<a href="wealth.html?demo=1#action/' + r[0] + '"><b>' + r[0] + '</b><span>' + r[1] + '</span>' + ic('trade') + '</a>';
+            }).join('') +
           '</div>' +
         '</section>' +
-
+        '<div class="wd-feats">' +
+          featCard('file', 'Start with the filing', 'Check revenue, profit, margins and EPS over eight quarters. Open the exchange filing behind each period.') +
+          featCard('users', 'Review client exposure', 'Import a holdings statement or CAS. See who holds a stock, what they paid and how a change in price affects each portfolio.') +
+          featCard('target', 'Keep the investment case', 'Record the price, time horizon and thesis for each call. Revisit the evidence as results arrive.') +
+        '</div>' +
         '<section class="wdp-sim" data-pro-sim>' +
           '<div>' +
-            '<h2>Calculate your practice revenue &amp; ROI</h2>' +
-            '<p class="wdp-sim-sub">Slide to match your client book and see your projected annual fees — and how many Excel hours Wealth Desk gives back every month.</p>' +
+            '<h2>Estimate annual fees</h2>' +
+            '<p class="wdp-sim-sub">An illustration before costs, taxes, hurdles or high-water marks. Use only fee structures allowed for your registration. Investment advisers cannot charge a share of profits.</p>' +
             '<div class="wdp-sliders">' +
               '<label class="wdp-sl"><span>Active clients <b data-sim-v="clients">25</b></span><input type="range" min="3" max="150" step="1" value="25" data-sim="clients"></label>' +
               '<label class="wdp-sl"><span>Avg portfolio <b data-sim-v="avg">₹25 L</b></span><input type="range" min="5" max="200" step="5" value="25" data-sim="avg"></label>' +
               '<label class="wdp-sl"><span>Annual return <b data-sim-v="ret">16%</b></span><input type="range" min="8" max="26" step="1" value="16" data-sim="ret"></label>' +
-              '<label class="wdp-sl"><span>Profit share <b data-sim-v="share">15%</b></span><input type="range" min="0" max="25" step="1" value="15" data-sim="share"></label>' +
+              '<label class="wdp-sl"><span>PMS profit share <b data-sim-v="share">0%</b></span><input type="range" min="0" max="25" step="1" value="0" data-sim="share"></label>' +
               '<label class="wdp-sl" style="grid-column:1/-1"><span>Fixed advisory / AUM fee <b data-sim-v="fixed">0.5% / yr</b></span><input type="range" min="0" max="2" step="0.1" value="0.5" data-sim="fixed"></label>' +
             '</div>' +
           '</div>' +
           '<div class="wdp-sim-out">' +
-            '<div><small>Projected annual practice fees</small><p class="wdp-sim-big" data-sim-out="rev">₹18,12,500</p></div>' +
+            '<div><small>Projected annual practice fees</small><p class="wdp-sim-big" data-sim-out="rev">₹3,12,500</p></div>' +
             '<div class="wdp-sim-grid">' +
               '<div><small>Total AUM managed</small><b data-sim-out="aum">₹6.25 Cr</b></div>' +
-              '<div><small>Hours saved vs Excel</small><b data-sim-out="hrs">37 hrs/mo</b></div>' +
+              '<div><small>Average fee per client</small><b data-sim-out="avgFee">—</b></div>' +
             '</div>' +
-            '<div class="wdp-sim-roi" data-sim-out="roi">Recommended: <b>Advisor (₹2,499/mo)</b> · pays for itself 60× over.</div>' +
+            '<div class="wdp-sim-roi" data-sim-out="roi"></div>' +
           '</div>' +
         '</section>' +
 
         '<section>' +
           '<div class="wdp-price-head">' +
-            '<div><h2>Simple B2B pricing in Rupees</h2><p>Start free with 3 clients. Upgrade as your practice scales — existing client data is never locked or deleted.</p></div>' +
+            '<div><h2>Plans for your practice</h2><p>Start free with 3 clients. Upgrade as your practice scales — existing client data is never locked or deleted.</p></div>' +
             '<div class="wd-seg" role="group" aria-label="Billing cycle">' +
               '<button type="button" data-act="pro-cycle" data-v="monthly" class="' + (PRO.cycle === 'monthly' ? 'on' : '') + '">Monthly</button>' +
               '<button type="button" data-act="pro-cycle" data-v="yearly" class="' + (PRO.cycle === 'yearly' ? 'on' : '') + '">Yearly <span class="wdp-save-tag">Save 2 mo</span></button>' +
@@ -384,14 +372,6 @@
           '<div class="wdp-plans" data-pro-plans>' + plansCardsHTML(false) + '</div>' +
         '</section>' +
 
-        '<div class="wd-feats">' +
-          featCard('pulse', 'Equities + 14,000 AMFI Mutual Funds', 'Track NSE/BSE shares alongside live AMFI Direct & Regular Mutual Fund NAVs in one unified ledger, XIRR and Asset Mix.') +
-          featCard('in', '1-Click CDSL / NSDL / MFCentral CAS PDF', 'Drop a client’s password-protected CAS PDF — decrypted strictly in memory, mapping stocks and mutual funds ready for review.') +
-          featCard('bill', 'GST Tax Invoice Studio + Scannable UPI QR', 'Sequential GST invoices with auto CGST+SGST vs IGST split, Indian rupee words, SAC 997152, embedded UPI QR and Razorpay pay links.') +
-          featCard('swap', 'Model Portfolios & 1-Click Rebalancer', 'Build Equity + MF target models, score every client’s alignment (0–100%), flag STCG/LTCG tax impact and send WhatsApp orders.') +
-          featCard('spark', 'Boardroom Presentation Mode', 'One click turns any client’s portfolio into a 6-slide keyboard-driven executive review deck with live privacy blur.') +
-          featCard('shield', 'White-Label Client Portal', 'Clients sign in to see their portfolio under your firm’s logo, tagline, GSTIN and registration — read-only, zero private notes.') +
-        '</div>' +
       '</div>';
     }
 
@@ -407,12 +387,11 @@
         var n = +(box.querySelector('[data-sim=clients]') || {}).value || 25;
         var avgL = +(box.querySelector('[data-sim=avg]') || {}).value || 25;
         var ret = +(box.querySelector('[data-sim=ret]') || {}).value || 16;
-        var share = +(box.querySelector('[data-sim=share]') || {}).value || 15;
+        var share = +(box.querySelector('[data-sim=share]') || {}).value || 0;
         var fix = +(box.querySelector('[data-sim=fixed]') || {}).value || 0;
         var aum = n * avgL * 100000;
         var profit = aum * (ret / 100);
         var rev = profit * (share / 100) + aum * (fix / 100);
-        var hrs = Math.round(n * 1.5);
         var tier = n <= 3 ? { name: 'Solo (₹0/mo)', yr: 0 }
           : n <= 30 ? { name: 'Advisor (₹2,499/mo)', yr: 24999 }
           : n <= 150 ? { name: 'Firm (₹6,999/mo)', yr: 69999 }
@@ -424,11 +403,8 @@
         box.querySelector('[data-sim-v=fixed]').textContent = fix.toFixed(1) + '% / yr';
         box.querySelector('[data-sim-out=rev]').textContent = inr(rev, 0);
         box.querySelector('[data-sim-out=aum]').textContent = short(aum);
-        box.querySelector('[data-sim-out=hrs]').textContent = hrs + ' hrs/mo';
-        var mult = tier.yr > 0 ? Math.max(1, Math.round(rev / tier.yr)) : 0;
-        box.querySelector('[data-sim-out=roi]').innerHTML = tier.yr === 0
-          ? 'Recommended: <b>' + esc(tier.name) + '</b> — start managing up to 3 clients free.'
-          : 'Recommended: <b>' + esc(tier.name) + '</b>' + (mult > 1 ? ' · pays for itself <b>' + mult + '×</b> over.' : '.');
+        box.querySelector('[data-sim-out=avgFee]').textContent = inr(rev / n, 0);
+        box.querySelector('[data-sim-out=roi]').textContent = 'Plan for ' + n + ' clients · ' + tier.name;
       }
       box.addEventListener('input', update);
       update();

@@ -186,10 +186,10 @@
 
     /* Every stock on the desk, added up across clients. */
     function xrows() {
-      var by = {}, aum = num(S.book && S.book.totals && S.book.totals.aum);
+      var by = Object.create(null), aum = num(S.book && S.book.totals && S.book.totals.aum);
       live().forEach(function (c) {
         (c.holdings || []).forEach(function (h) {
-          var r = by[h.symbol] || (by[h.symbol] = { symbol: h.symbol, name: h.name, sector: h.sector, score: h.score, ltp: h.ltp,
+          var r = by[h.symbol] || (by[h.symbol] = { symbol: h.symbol, name: h.name, sector: h.sector, score: h.score, ltp: h.ltp, spark: h.spark, priced: h.priced, source: h.price_source, navDate: h.nav_date,
             change_pct: h.change_pct, qty: 0, cost: 0, value: 0, pnl: 0, day: 0, holders: [] });
           r.qty += num(h.qty); r.cost += num(h.cost); r.value += num(h.value); r.pnl += num(h.pnl); r.day += num(h.day_change);
           r.holders.push({ id: c.id, name: c.name, color: c.color, qty: h.qty, avg: h.avg, value: h.value, weight: h.weight, pnl: h.pnl, pnl_pct: h.pnl_pct });
@@ -798,9 +798,9 @@
         add('Client', c.name, c.code + (c.city ? ' · ' + c.city : '') + ' · ' + short(c.value), 'user', function () { go('client/' + c.id); }, (c.tags || []).join(' ') + ' ' + (c.email || ''));
       });
       xrows().forEach(function (r) {
-        add('Stock', r.symbol, (r.name || '') + ' · ' + plural(r.holders.length, 'client') + ' · ' + short(r.value), 'trade', function () { xrayModal(r.symbol); }, r.sector);
+        add('Stock', r.symbol, (r.name || '') + ' · ' + plural(r.holders.length, 'client') + ' · ' + short(r.value), 'trade', function () { go('action/' + encodeURIComponent(r.symbol)); }, r.sector);
       });
-      [['overview', 'Overview', 'home'], ['clients', 'Clients', 'users'], ['calls', 'Recommendations', 'target'], ['news', 'News', 'news'], ['fees', 'Commission', 'coins'],
+      [['overview', 'Overview', 'home'], ['action', 'Stock research', 'search'], ['clients', 'Clients', 'users'], ['calls', 'Recommendations', 'target'], ['news', 'News', 'news'], ['fees', 'Commission', 'coins'],
        ['insights', 'Insights: sectors, ideas, losses to book', 'pulse'], ['settings', 'Desk settings', 'gear']].forEach(function (t) {
         add('Go to', t[1], '', t[2], function () { go(t[0]); });
       });

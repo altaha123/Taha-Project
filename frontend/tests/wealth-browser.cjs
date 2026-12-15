@@ -171,7 +171,7 @@ async function clean(page, label) {
 (async () => {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const errors = [];
   const watch = (page, label) => page.on('pageerror', e => errors.push(`${label}: ${e.message}`));
 
@@ -191,9 +191,221 @@ async function clean(page, label) {
       assert.ok(await page.locator('[data-pro-sim]').isVisible(), 'interactive practice revenue simulator renders');
       assert.equal(await page.locator('.wdp-plan').count(), 4, 'all 4 B2B pricing tiers render');
       await clean(page, 'landing');
+      assert.equal(await page.innerText('[data-sim-out=rev]'), '₹3,12,500', 'zero profit share stays zero');
       await page.screenshot({ path: `${output}/landing.png` });
       await ctx.close();
     }
+
+    // The same stock can be opened from the book, search or a client holding.
+    for (const width of [1366, 390]) {
+      const ctx = await browser.newContext({ viewport: {width, height:900}, reducedMotion:'reduce' });
+      const state = fresh();
+      await wire(ctx, state);
+      const page = await ctx.newPage();
+      watch(page, 'research');
+      const filing = require('./fixtures/fundamentals-reliance.json');
+      const bank = require('./fixtures/stock-page.json').analyze;
+      const held = BOOK.clients[0].holdings.find(h => h.symbol === 'RELIANCE');
+      const requests = [];
+      await page.route('**/wealth/demo/radar', route => route.fulfill({json:{
+        as_of: BOOK.as_of, dossiers:[{symbol:'RELIANCE', asset_class:'equity', verdict:'CORE_HOLD',
+          verdict_label:'Core hold', reasons:['Check reported growth'], holders:[], factors:[], tone:'neutral',
+          name:held.name, total_value:held.value, ltp:held.ltp, conviction:60, news:[]}], summary:{}
+      }}));
+      await page.route(/\/(analyze|fundamentals)\?ticker=/, route => {
+        const url = new URL(route.request().url());
+        requests.push(url.href);
+        const stock = url.searchParams.get('ticker');
+        if (stock === 'RELIANCE' && url.pathname === '/fundamentals') return route.fulfill({json:filing});
+        if (stock === 'NORTHBANK' && url.pathname === '/analyze') return route.fulfill({json:bank});
+        return route.fulfill({status:404, json:{}});
+      });
+      await page.goto(`${base}/wealth.html?demo=1`);
+      await page.locator('.wr-value').waitFor();
+      if (width === 390) await page.screenshot({path:output+'/overview-phone.png'});
+      await page.click('.wr-row[href="#action/RELIANCE"]');
+      await page.locator('.wr-scroll').waitFor();
+      assert.match(await page.innerText('.wr-scroll'), /2,69,496/);
+      assert.match(await page.innerText('.wr-facts'), /Back to profit/);
+      assert.equal(await page.locator('.wr-scroll th a').first().getAttribute('href'), filing.rows[0].source);
+      await page.locator('[data-act=adv-report]').waitFor();
+      await page.selectOption('[data-wr=shock]', '5');
+      assert.equal(await page.innerText('.wr-shock b'), '+₹' + Math.round(held.value * 0.05).toLocaleString('en-IN'));
+      assert.equal(await page.locator('a.wr-holder').count(), 1);
+      await noSideways(page, 'research');
+      await clean(page, 'research');
+      await page.screenshot({path:output+'/research-'+width+'.png'});
+      await page.click('[data-wr-note]');
+      const note = 'Review margins <img src=x> next quarter.';
+      await page.fill('#wd-modal [name=note0]', note);
+      await page.click('[data-wr-print]');
+      await page.waitForFunction(() => window.__printed === 1);
+      assert.ok((await page.textContent('#wd-print')).includes(note));
+      assert.equal(await page.locator('#wd-print img').count(), 0);
+      assert.ok(!(await page.textContent('#wd-print')).includes(BOOK.clients[0].name));
+      await page.click('#wd-modal [data-close]');
+      await page.click('[data-wr-note]');
+      assert.equal(await page.inputValue('#wd-modal [name=note0]'), note);
+      await page.click('#wd-modal button[type=submit]');
+      await page.locator('.wl-thesis').getByText(note,{exact:true}).waitFor();
+      await page.click('[data-wr-draft]');
+      assert.equal(await page.inputValue('#wd-modal [name=symbol]'), 'RELIANCE');
+      assert.equal(await page.locator('#wd-modal [name=action]:checked').count(), 0);
+      await page.click('#wd-modal [data-close]');
+      await page.click('[data-act=adv-report]');
+      await page.locator('.wda-dos-wrap').waitFor();
+      await page.click('#wd-modal [data-close]');
+      await page.click('[data-wr-compare]');
+      const search = page.locator('.wr-search input');
+      await search.fill('NORTHBANK');
+      await search.press('Enter');
+      await page.locator('.wr-compare').getByText('11.8×').waitFor();
+      assert.match(await page.innerText('.wr-compare'), /Not held/);
+      await noSideways(page, 'comparison');
+      await page.locator('.wr-compare a').last().click();
+      await page.locator('.wr-evidence').waitFor();
+      assert.match(await page.innerText('.wr-detail'), /No open position/);
+      assert.match(await page.innerText('.wr-detail'), /Quarterly filings unavailable/);
+      await page.click('.wr-searchbar [href="#action"]');
+      await page.selectOption('[data-wr=asset]', 'mf');
+      assert.equal(await page.locator('a.wr-row').count(), BOOK.exposures.filter(r => r.symbol.startsWith('MF:')).length);
+      await page.locator('a.wr-row').first().click();
+      await page.locator('.wr-facts').waitFor();
+      assert.match(await page.innerText('.wr-facts'), /NAV date/);
+      assert.equal(requests.length, 4, 'cached lookups and fund navigation do not refetch stock data');
+      await page.locator('a.wr-holder').first().click();
+      await page.locator('.wr-symbol:visible').first().click();
+      await page.locator('.wr-detail').waitFor();
+      await page.click('.wd-tab[data-go=action]');
+      await page.selectOption('[data-wr=asset]', 'all');
+      await page.selectOption('[data-wr=verdict]', 'CORE_HOLD');
+      assert.equal(await page.locator('a.wr-row').count(), 1);
+      await page.selectOption('[data-wr=verdict]', '');
+      await page.evaluate(() => document.documentElement.dataset.theme = 'dark');
+      await noSideways(page, 'holdings list');
+      await page.screenshot({path:output+'/holdings-'+width+'.png'});
+      await page.click('.wr-tools a[href="#action/mri"]');
+      await page.locator('.wda-mri').waitFor({timeout:5000});
+      await noSideways(page, 'reports');
+      if (width === 390) {
+        await page.selectOption('.wr-more', 'calls');
+        await page.locator('.wd-rec').first().waitFor();
+      }
+      assert.equal(state.writes.length, 0);
+      await ctx.close();
+    }
+
+    // A real-desk session, persisted across reloads by an in-memory route.
+    for (const width of [1366,390]) {
+      const ctx = await browser.newContext({viewport:{width,height:920}, reducedMotion:'reduce'});
+      const state = fresh({user:{email:'analyst@example.com'},desk:true});
+      await wire(ctx,state);
+      const page = await ctx.newPage();
+      watch(page,'research journal');
+      page.setDefaultTimeout(8000);
+      const filing = require('./fixtures/fundamentals-reliance.json');
+      const annual = require('./fixtures/fundamentals-reliance-position.json');
+      let journal = [];
+      await page.route('**/wealth/research**',route=>{
+        const req = route.request(), url = new URL(req.url());
+        if (req.method() === 'POST') {
+          const body = req.postDataJSON();
+          assert.equal(body.base,journal[0]?.id || 0);
+          const record = {...body,id:journal.length+1,at:new Date().toISOString(),author:state.user.email};
+          journal.unshift(record);
+          return route.fulfill({json:record});
+        }
+        const q = url.searchParams.get('q');
+        const first = journal.findLast(row=>row.action === 'Thesis');
+        const current = journal.slice(0,1).map(r=>({...r,quarter:{label:'Q2 FY27',period_end:'2026-09-30',
+          basis:'consolidated',net_margin_pct:8,revenue_yoy_pct:5},original:first &&
+          {at:first.at,thesis:first.data.thesis,decision:'Observe',evidence:first.data.evidence}}));
+        return route.fulfill({json:{items:url.pathname.endsWith('/archive') ?
+          journal.filter(r=>!q || JSON.stringify(r).includes(q)) : current}});
+      });
+      await page.route('**/analyze?**',route=>route.fulfill({json:{price:1568,currency:'INR',ratios:{roe:9,pe:22}}}));
+      await page.route('**/fundamentals?**',route=>route.fulfill({json:filing}));
+      await page.route('**/fundamentals/position?**',route=>route.fulfill({json:annual}));
+      await page.route('**/chart?**',route=>route.fulfill({json:{ticker:'^NSEI',as_of:BOOK.as_of,day_change_pct:.2}}));
+      await page.route('**/concall?**',route=>route.fulfill({json:{pdf:'https://example.org/call',quarter:'Q4 FY26',
+        digest:{guidance:[{said:'For the June quarter, we expect consolidated revenue above ₹2,60,000 crore.',by:'Sample management'}]}}}));
+      await page.goto(base+'/wealth.html#action/RELIANCE');
+      await page.click('[data-lab=watch]');
+      await page.getByText('✓ Watching').waitFor();
+      await page.click('[data-wr-note]');
+      await page.fill('[name=note0]','Revenue recovery depends on stable margins.');
+      await page.fill('[name=note1]','Rising financing costs could offset operating gains.');
+      await page.fill('[name=note2]','Check the next filing against the margin floor.');
+      await page.selectOption('[name=status]','Under review');
+      await page.fill('[name=margin]','9');
+      await page.fill('[name=review]','2027-01-15');
+      await page.click('#wd-modal button[type=submit]');
+      await page.locator('.wl-thesis .wr-warning').waitFor();
+      await page.reload();
+      await page.locator('.wl-thesis').getByText('Revenue recovery depends on stable margins.',{exact:true}).waitFor();
+      await page.click('.wl-original summary');
+      assert.match(await page.innerText('.wl-original'),/Revenue recovery.*Original.*Current/is);
+      await page.click('.wl-tabs a[href$="/earnings"]');
+      await page.click('[data-lab=quote-0]');
+      await page.fill('[name=given]','2026-04-20');
+      await page.fill('[name=period]','2026-06-30');
+      await page.fill('[name=target]','260000');
+      await page.click('#wd-modal button[type=submit]');
+      await page.getByText('1 of 1 met').waitFor();
+      await noSideways(page,'earnings');
+      await clean(page,'earnings');
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.screenshot({path:output+'/earnings-'+width+'.png'});
+      await page.click('.wl-tabs a[href$="/valuation"]');
+      await page.locator('[data-model]').waitFor();
+      await page.getByText('Cash flow evidence').click();
+      await page.getByText('FY26',{exact:true}).first().waitFor();
+      await page.fill('[name=flow]','86');
+      await page.fill('[name=rationale]','Illustrative normalised annual FCFE. Revisit after the next capital spending update.');
+      await page.locator('[data-model-output] strong').waitFor();
+      await noSideways(page,'valuation');
+      await clean(page,'valuation');
+      await page.screenshot({path:output+'/valuation-'+width+'.png'});
+      await page.click('[data-model] button[type=submit]');
+      await page.locator('[data-model]').locator('..').getByText(/Saved .*Reference/).waitFor();
+      await page.click('.wl-tabs a[href$="/fit"]');
+      await page.selectOption('[name=risk]','3');
+      await page.fill('[name=target]','15');
+      assert.match(await page.innerText('[data-fit-output]'),/Stock risk above profile/);
+      await noSideways(page,'client fit');
+      await page.screenshot({path:output+'/fit-'+width+'.png'});
+      await page.click('.wr-searchbar a[href="#action"]');
+      await page.click('.wr-tools a[href="#action/watch"]');
+      await page.locator('.wl-entry').getByText('RELIANCE',{exact:true}).waitFor();
+      await page.getByText(/New results/).waitFor();
+      await noSideways(page,'watchlist');
+      await page.click('.wr-tools a[href="#action/attribution"]');
+      await page.locator('.wr-facts').getByText('+0.20%').waitFor();
+      await page.selectOption('[name=group]','sector');
+      await page.locator('.wr-scroll').getByText('Sector',{exact:true}).waitFor();
+      await noSideways(page,'daily attribution');
+      await clean(page,'attribution');
+      await page.screenshot({path:output+'/attribution-'+width+'.png'});
+      await page.selectOption('[name=period]','lifetime');
+      await page.getByText('Dividends',{exact:true}).waitFor();
+      await page.click('.wr-tools a[href="#action/archive"]');
+      await page.fill('.wl-query input','Revenue recovery');
+      await page.click('.wl-query button.wd-btn');
+      await page.locator('[data-revision="4"]').click();
+      await page.click('[data-report]');
+      await page.waitForFunction(()=>window.__printed===1);
+      const paper = await page.textContent('#wd-print');
+      assert.match(paper,/Rahman Wealth/);
+      assert.match(paper,/Equity valuation/);
+      assert.match(paper,/Management commitments/);
+      assert.ok(!paper.includes(BOOK.clients[0].name));
+      assert.equal(journal.length,4);
+      await page.click('#wd-modal [data-close]');
+      await page.click('[data-revision="2"]');
+      assert.doesNotMatch(await page.innerText('.wl-preview'),/Equity valuation/);
+      await ctx.close();
+    }
+
 
     // ── The sample desk ────────────────────────────────────────────────
     {

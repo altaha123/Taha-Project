@@ -274,6 +274,17 @@ CREATE TABLE IF NOT EXISTS wm_settlements (
   created_at     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_wm_settle_client ON wm_settlements(client_id, period_end, id);
+CREATE TABLE IF NOT EXISTS wm_research (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  symbol TEXT NOT NULL,
+  at TEXT NOT NULL,
+  author TEXT NOT NULL,
+  action TEXT NOT NULL,
+  data TEXT NOT NULL,
+  imported INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_wm_research ON wm_research(user_id,symbol,id);
 CREATE TABLE IF NOT EXISTS wm_prices (
   user_id INTEGER NOT NULL,
   symbol  TEXT NOT NULL,
@@ -609,7 +620,7 @@ def delete_desk(user_id: int) -> dict:
     import wealth_share
     wealth_share._conn()
     with conn:
-        for table in ("wm_events", "wm_settlements", "wm_recs", "wm_prices", "wm_clients", "wm_desks"):
+        for table in ("wm_events", "wm_settlements", "wm_recs", "wm_prices", "wm_research", "wm_clients", "wm_desks"):
             counts[table] = conn.execute(f"DELETE FROM {table} WHERE user_id=?", (user_id,)).rowcount
         # The desk's invoices and model portfolios go with it. wealth_billing
         # makes these tables on first use, so an older database may lack them.

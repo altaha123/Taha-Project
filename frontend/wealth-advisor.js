@@ -1,17 +1,5 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   Altaha Wealth Desk — Advisor Intelligence UI (wealth-advisor.js)
-   Plugs into wealth.js via window.AltahaWealthAdvisor(KIT).
-
-   Features:
-   1. Morning Advisor Command Center strip right on Overview (#overview)
-   2. Flagship "Action Desk" tab (#action) with 4 live sub-modes:
-        · Stock & MF Decisions (5-bucket Action Radar + Conviction Gauges)
-        · India 365-Day LTCG Tax Clock & Regular→Direct MF Commission Leaks
-        · Portfolio Stress Test Lab (4 Crash/Rally presets + custom sector shocks)
-        · Client-Winning Portfolio MRI Audit (A+ to D report card + White-Label PDF)
-   3. Interactive Stock & MF Deep-Dive Dossier Modal + AI Research Memo Copilot
-   4. 1-Click "Auto-Build Model from My Book" + Starter Templates on Rebalance
-   ═══════════════════════════════════════════════════════════════════════════ */
+/* Advisor tools on Wealth Desk. The Research tab keeps the old #action
+   addresses and delegates company research to wealth-research.js. */
 (function () {
   'use strict';
 
@@ -25,58 +13,66 @@
     var AD = {
       radar: null, radarAt: 0, radarBusy: false, radarErr: '',
       tab: 'radar',          // radar | tax | stress | mri
-      filter: 'ALL',         // ALL | EXIT_REVIEW | SWITCH_DIRECT | TRIM_BOOK | TAX_WAIT | ADD_CONVICTION | CORE_HOLD
-      asset: 'all',          // all | equity | mf
       stressPreset: 'crash_20',
       stressCustom: {},
       stressData: null, stressBusy: false,
       mriCid: 0, mriData: null, mriBusy: false,
-      pitchMode: 'prospect',  // prospect | client
+      pitchMode: 'client',  // prospect | client
       tdData: null, tdBusy: false, tdErr: '', tdName: '', tdRisk: 'moderate'
     };
 
-    var VERDICT_FILTERS = [
-      ['ALL', 'All Holdings'],
-      ['EXIT_REVIEW', 'Exit / Review'],
-      ['SWITCH_DIRECT', 'Switch Direct MF'],
-      ['TRIM_BOOK', 'Trim / Profit'],
-      ['TAX_WAIT', 'Hold for LTCG'],
-      ['ADD_CONVICTION', 'Accumulate'],
-      ['CORE_HOLD', 'Core Hold']
-    ];
+    var research = window.AltahaWealthResearch(K, function () { return AD; }, printHtml);
+    function reset() {
+      AD.radar = AD.stressData = AD.mriData = AD.tdData = null;
+      AD.mriCid = 0;
+      AD.tdName = AD.tdErr = AD.stressErr = AD.mriErr = '';
+      AD.stressBusy = AD.tdBusy = AD.mriBusy = false;
+      AD.stressCustom = {};
+      AD.pitchMode = 'client';
+      AD.radarAt = 0;
+      AD.radarBusy = false;
+      AD.radarErr = '';
+      AD.tab = 'radar';
+      research.reset();
+    }
 
     /* ── Loaders ────────────────────────────────────────────────────────── */
     function fetchRadar(force) {
       if (S.mode !== 'desk' && S.mode !== 'demo') return;
       if (AD.radarBusy) return;
       if (!force && AD.radar && (Date.now() - AD.radarAt) < 120000) return;
+      var deskId = S.desk;
       AD.radarBusy = true; AD.radarErr = '';
       var job = S.mode === 'demo'
         ? fetch(API + '/wealth/demo/radar').then(function (r) { if (!r.ok) throw new Error('Radar unavailable (' + r.status + ')'); return r.json(); })
         : api('/wealth/advisor/radar');
       job.then(function (d) {
+        if (deskId !== S.desk || !S.book) return;
         AD.radar = d; AD.radarAt = Date.now(); AD.radarBusy = false; AD.radarErr = '';
         paintRadarSlots();
       }, function (e) {
+        if (deskId !== S.desk || !S.book) return;
         AD.radarBusy = false; AD.radarErr = (e && e.message) || 'Could not load Advisor Radar.';
         paintRadarSlots();
       });
     }
 
     function paintRadarSlots() {
-      var cmd = document.querySelector('[data-adv-cmd]');
-      if (cmd) cmd.innerHTML = overviewStripBody();
       var desk = document.querySelector('[data-adv-desk]');
-      if (desk) desk.innerHTML = actionDeskBody();
-      // Update Action Desk badge count in top tab bar if present
-      var badge = document.querySelector('.wd-tab[data-go="action"] .wd-badge');
-      var cnt = AD.radar && AD.radar.summary ? AD.radar.summary.action_needed : 0;
-      if (badge) { badge.textContent = cnt; badge.hidden = !cnt; }
+      if (!desk) return;
+      if (AD.tab === 'radar' && desk.querySelector('[data-wr-body]')) {
+        research.paint();
+      } else {
+        desk.innerHTML = actionDeskBody();
+        research.after();
+      }
     }
 
     function runStress(presetId, customShocks) {
       AD.stressPreset = presetId || AD.stressPreset || 'crash_20';
       if (customShocks !== undefined) AD.stressCustom = customShocks;
+      var deskId = S.desk;
+      AD.stressErr = '';
       AD.stressBusy = true;
       paintRadarSlots();
       var body = { preset: AD.stressPreset, custom_shocks: AD.stressCustom };
@@ -84,11 +80,13 @@
         ? fetch(API + '/wealth/demo/stress', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); })
         : api('/wealth/advisor/stress', { method: 'POST', body: body });
       job.then(function (d) {
+        if (deskId !== S.desk || !S.book) return;
         AD.stressData = d; AD.stressBusy = false;
         paintRadarSlots();
       }).catch(function (e) {
+        if (deskId !== S.desk || !S.book) return;
         AD.stressBusy = false;
-        toast((e && e.message) || 'Stress test failed.', true);
+        AD.stressErr = 'The stress test could not be completed.';
         paintRadarSlots();
       });
     }
@@ -99,10 +97,12 @@
         if (!live.length) return;
         cid = live[0].id;
       }
+      var deskId = S.desk;
+      AD.mriErr = '';
       AD.mriCid = cid;
       AD.mriBusy = true;
       if (openAsModal) {
-        modal({ title: 'Portfolio MRI Diagnostic', wide: true, cancel: 'Close', noFocus: true,
+        modal({ title: 'Portfolio review', wide: true, cancel: 'Close', noFocus: true,
                 body: '<div class="wd-skel"><i style="height:260px"></i></div>' });
       } else {
         paintRadarSlots();
@@ -111,11 +111,14 @@
         ? fetch(API + '/wealth/demo/mri/' + encodeURIComponent(cid)).then(function (r) { if (!r.ok) throw new Error('Could not build MRI.'); return r.json(); })
         : api('/wealth/advisor/mri/' + encodeURIComponent(cid));
       job.then(function (d) {
+        if (deskId !== S.desk || !S.book || AD.mriCid !== cid) return;
         AD.mriData = d; AD.mriBusy = false;
         if (openAsModal) showMriModal(d);
         else paintRadarSlots();
       }).catch(function (e) {
+        if (deskId !== S.desk || !S.book || AD.mriCid !== cid) return;
         AD.mriBusy = false;
+        AD.mriErr = 'The report could not be loaded.';
         if (openAsModal) closeModal();
         toast((e && e.message) || 'Could not run Portfolio MRI.', true);
         paintRadarSlots();
@@ -134,145 +137,32 @@
         '<b>' + s + '</b><small>/100</small></div>';
     }
 
-    function metricPills(d) {
-      var pills = [];
-      if (d.asset_class === 'mf') {
-        /* "Unknown": AMFI gave no name for the fund, so it is neither praised as Direct nor flagged as Regular. */
-        pills.push(d.plan_type === 'Unknown' ? '<span class="wda-mpill">Plan not known</span>'
-          : '<span class="wda-mpill ' + (d.plan_type === 'Regular' ? 'warn' : 'ok') + '">' + esc(d.plan_type || 'Direct') + ' Plan</span>');
-        if (d.annual_commission_drag > 200) pills.push('<span class="wda-mpill bad">Drag ' + esc(short(d.annual_commission_drag)) + '/yr</span>');
-        if (d.sector) pills.push('<span class="wda-mpill">' + esc(d.sector) + '</span>');
-      } else {
-        if (d.altaha_score != null) pills.push('<span class="wda-mpill ' + (d.altaha_score >= 68 ? 'ok' : d.altaha_score < 42 ? 'bad' : '') + '">Altaha Score ' + Math.round(d.altaha_score) + '</span>');
-        if (d.forensic && window.AltahaForensic) pills.push(window.AltahaForensic.pill(d.forensic, { hideUnrated: true }));
-        if (d.price_action && window.AltahaTiming) pills.push(window.AltahaTiming.pill(d.price_action, { compact: true }));
-        var f = d.fundamentals || {};
-        if (f.revenue_yoy_pct != null) pills.push('<span class="wda-mpill ' + (f.revenue_yoy_pct >= 10 ? 'ok' : f.revenue_yoy_pct < 0 ? 'bad' : '') + '">Rev ' + (f.revenue_yoy_pct > 0 ? '+' : '') + f.revenue_yoy_pct.toFixed(0) + '% YoY</span>');
-        if (f.pat_yoy_pct != null) pills.push('<span class="wda-mpill ' + (f.pat_yoy_pct >= 12 ? 'ok' : f.pat_yoy_pct < 0 ? 'bad' : '') + '">PAT ' + (f.pat_yoy_pct > 0 ? '+' : '') + f.pat_yoy_pct.toFixed(0) + '% YoY</span>');
-        if (f.opm_pct != null) pills.push('<span class="wda-mpill">OPM ' + f.opm_pct.toFixed(0) + '%</span>');
-        if (f.debt_equity_x != null) pills.push('<span class="wda-mpill">D/E ' + f.debt_equity_x.toFixed(1) + 'x</span>');
-        var mo = d.mf_ownership || {};
-        if (mo.schemes) pills.push('<span class="wda-mpill ok">' + mo.schemes + ' MFs hold it</span>');
-      }
-      if (d.tax_clocks && d.tax_clocks.length) {
-        pills.push('<span class="wda-mpill info">LTCG in ' + d.tax_clocks[0].days_left + 'd · save ' + esc(short(d.tax_clocks[0].tax_saved)) + '</span>');
-      }
-      return pills.length ? '<div class="wda-mpills">' + pills.slice(0, 5).join('') + '</div>' : '';
-    }
-
-    function dossierCardHTML(d, compact) {
-      var who = (d.holders || []).slice(0, 4).map(function (h) {
-        return '<span class="wd-av sm c-' + esc(h.color) + '" title="' + esc(h.name + ' · ' + short(h.value)) + '">' + esc(initials(h.name)) + '</span>';
-      }).join('');
-      var title = d.asset_class === 'mf' ? esc(d.name) : esc(d.symbol) + (d.name && d.name !== d.symbol ? ' <small class="wd-muted">' + esc(d.name) + '</small>' : '');
-      return '<article class="wda-card t-' + esc(d.tone) + '">' +
-        '<div class="wda-card-top">' +
-          '<div class="wda-card-id">' + logo(d.symbol, 'sm') + '<div style="min-width:0"><h4>' + title + '</h4>' +
-            '<div class="wda-card-meta">' + verdictPill(d) +
-              '<span class="pv">' + esc(short(d.total_value)) + '</span>' +
-              '<span class="' + tone(d.pnl_pct) + '">' + esc(pct(d.pnl_pct, 1)) + '</span>' +
-              (d.ltp ? '<span class="wd-muted">LTP ' + esc(px(d.ltp)) + '</span>' : '') +
-            '</div></div></div>' +
-          gaugeHTML(d.conviction, d.tone === 'neutral' ? 'gain' : d.tone) +
-        '</div>' +
-        '<p class="wda-headline">' + esc(d.action_headline) + '</p>' +
-        metricPills(d) +
-        (!compact && d.reasons && d.reasons.length
-          ? '<ul class="wda-reasons">' + d.reasons.slice(0, 3).map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('') + '</ul>' : '') +
-        '<div class="wda-card-foot">' +
-          '<span class="wda-who"><span class="wd-stack">' + who + '</span><span>' + plural((d.holders || []).length, 'client') +
-            (d.eligible_non_holders && d.eligible_non_holders.length && d.verdict === 'ADD_CONVICTION'
-              ? ' · <b>+' + d.eligible_non_holders.length + ' ready to add</b>' : '') + '</span></span>' +
-          '<div class="wda-acts">' +
-            '<button type="button" class="wd-btn sm primary" data-act="adv-dossier" data-sym="' + esc(d.symbol) + '">Dossier &amp; Action</button>' +
-            (d.asset_class === 'equity'
-              ? '<button type="button" class="wd-btn sm" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('shield') + 'SEBI Rationale</button>'
-              : '') +
-            (d.asset_class === 'equity' ? '<button type="button" class="wd-btn sm" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'Draft Sell' : 'Draft Call') + '</button>' : '') +
-          '</div>' +
-        '</div>' +
-      '</article>';
-    }
-
-    /* ── 1 · Morning Command Center Strip on Overview (#overview) ───────── */
-    function overviewStrip() {
-      if (!clients().length) return '';
-      return '<section class="wda-cmd wd-rise" data-adv-cmd>' + overviewStripBody() + '</section>';
-    }
-
-    function overviewStripBody() {
-      if (!AD.radar) {
-        if (AD.radarErr) return '<p class="wd-muted" style="margin:0">' + esc(AD.radarErr) + '</p>';
-        return '<div class="wda-cmd-head"><div><p class="wd-kick">Advisor Decision Engine</p><h3>Scanning every stock &amp; mutual fund across your book…</h3></div></div>';
-      }
-      var sm = AD.radar.summary || {}, cnt = sm.counts || {}, pri = AD.radar.priority || [];
-      if (!sm.total_securities) {
-        return '<div class="wda-cmd-head"><div><p class="wd-kick">Advisor Decision Engine</p><h3>Add holdings to unlock live Stock &amp; MF Action Signals</h3>' +
-          '<p class="wd-muted" style="margin:4px 0 0">Altaha scores every stock &amp; mutual fund, tracks India 365-day LTCG tax clocks, catches Regular MF commission leaks, and runs market crash stress tests.</p></div>' +
-          '<button type="button" class="wd-btn primary sm" data-go="action">Open Action Desk ›</button></div>';
-      }
-      return '<div class="wda-cmd-head">' +
-          '<div><p class="wd-kick">Morning Advisor Command Center · Stocks &amp; Mutual Funds</p>' +
-            '<h3>What needs your decision today</h3></div>' +
-          '<div class="wda-cmd-pills">' +
-            (cnt.EXIT_REVIEW ? '<button type="button" class="wda-pill t-loss" data-act="adv-jump" data-v="EXIT_REVIEW"><b>' + cnt.EXIT_REVIEW + '</b> Exit / Review</button>' : '') +
-            (cnt.SWITCH_DIRECT ? '<button type="button" class="wda-pill t-warning" data-act="adv-jump" data-v="SWITCH_DIRECT"><b>' + cnt.SWITCH_DIRECT + '</b> Regular MF Leaks</button>' : '') +
-            (cnt.TRIM_BOOK ? '<button type="button" class="wda-pill t-warning" data-act="adv-jump" data-v="TRIM_BOOK"><b>' + cnt.TRIM_BOOK + '</b> Trim / Profit</button>' : '') +
-            (cnt.TAX_WAIT ? '<button type="button" class="wda-pill t-info" data-act="adv-jump" data-v="TAX_WAIT"><b>' + cnt.TAX_WAIT + '</b> LTCG Clocks</button>' : '') +
-            (cnt.ADD_CONVICTION ? '<button type="button" class="wda-pill t-gain" data-act="adv-jump" data-v="ADD_CONVICTION"><b>' + cnt.ADD_CONVICTION + '</b> Conviction Adds</button>' : '') +
-            (sm.total_savings_spotted > 500 ? '<button type="button" class="wda-pill t-gain" data-act="adv-tab-go" data-v="tax"><b>' + esc(short(sm.total_savings_spotted)) + '</b> tax &amp; fee savings</button>' : '') +
-          '</div>' +
-        '</div>' +
-        '<div class="wda-grid">' + pri.slice(0, 4).map(function (d) { return dossierCardHTML(d, true); }).join('') + '</div>' +
-        '<div class="wda-launch">' +
-          '<button type="button" class="wd-btn primary sm" data-go="action">' + ic('target') + 'Open Full Action Desk (' + sm.total_securities + ' holdings)</button>' +
-          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="timing">' + ic('pulse') + 'Chart Entry &amp; Exit Levels' +
-            (sm.chart_signals && (sm.chart_signals.exit_warnings + sm.chart_signals.buy_zones) > 0
-              ? ' (' + (sm.chart_signals.exit_warnings + sm.chart_signals.buy_zones) + ')' : '') + '</button>' +
-          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="tax">' + ic('clock') + 'LTCG Tax Clock &amp; MF Leaks</button>' +
-          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="stress">' + ic('pulse') + 'Market Crash Stress Lab</button>' +
-          '<button type="button" class="wd-btn sm" data-act="adv-tab-go" data-v="mri">' + ic('shield') + 'White-Label Pitch PDF</button>' +
-          '<button type="button" class="wd-btn sm" data-go="models">' + ic('swap') + '1-Click Rebalancer</button>' +
-        '</div>';
-    }
-
-    /* ── 2 · Flagship "Action Desk" Tab (#action) ───────────────────────── */
     function actionDeskView() {
       fetchRadar(false);
-      return '<div class="wd-sec" style="margin-top:4px"><div>' +
-          '<h2>Advisor Action Desk</h2>' +
-          '<p>Live decision support across every stock &amp; mutual fund your clients own — powered by Altaha Scores, NSE XBRL results, MF ownership, LTCG Tax Clocks &amp; Crash Stress Tests.</p>' +
-        '</div>' +
-        '<button type="button" class="wd-btn" data-act="adv-refresh">' + ic('spark') + 'Refresh signals</button></div>' +
-        '<div data-adv-desk>' + actionDeskBody() + '</div>';
+      var path = location.hash.split('/')[1];
+      AD.tab = ['timing', 'tax', 'stress', 'mri'].indexOf(path) >= 0 ? path : 'radar';
+      var section = ['watch','archive','attribution'].indexOf(path) >= 0 ? path : AD.tab;
+      var company = path && section === 'radar';
+      return '<div class="wr-title"><h2>Research</h2>' +
+        '<button type="button" class="wr-link" data-act="adv-refresh">' + ic('swap') + 'Refresh data</button></div>' +
+        (company ? '' : '<nav class="wr-tools" aria-label="Research tools">' +
+        [['radar','Holdings'], ['watch','Watchlist'], ['attribution','Attribution'], ['archive','Archive'], ['timing','Charts'], ['tax','Tax & costs'], ['stress','Stress test'], ['mri','Reports']].map(function (t) {
+          return '<a href="#action' + (t[0] === 'radar' ? '' : '/' + t[0]) + '"' +
+            (section === t[0] ? ' aria-current="page"' : '') + '>' + t[1] + '</a>';
+        }).join('') + '</nav>') + '<div data-adv-desk>' + actionDeskBody() + '</div>';
     }
 
     function actionDeskBody() {
+      if (AD.tab === 'radar') return research.view();
       if (!AD.radar) {
         return AD.radarErr
-          ? '<div class="wd-empty"><h3>Action Desk did not load</h3><p>' + esc(AD.radarErr) + '</p><button type="button" class="wd-btn primary" data-act="adv-refresh">Try again</button></div>'
+          ? '<div class="wd-empty"><h3>Research data unavailable</h3><p>' + esc(AD.radarErr) + '</p><button type="button" class="wd-btn primary" data-act="adv-refresh">Try again</button></div>'
           : '<div class="wd-skel"><i style="height:140px"></i><i style="height:260px"></i></div>';
       }
-      var r = AD.radar, sm = r.summary || {}, cs = sm.chart_signals || {};
-      var chartN = (cs.exit_warnings || 0) + (cs.buy_zones || 0);
-      var subTabs = [
-        ['radar', 'Stock & MF Decisions (' + (sm.total_securities || 0) + ')'],
-        ['timing', 'Chart Timing' + (chartN ? ' (' + chartN + ')' : '')],
-        ['tax', 'LTCG Tax Clock & MF Leaks (' + ((r.tax_clocks || []).length + (r.mf_leaks || []).length) + ')'],
-        ['stress', 'Market Stress Lab'],
-        ['mri', 'White-Label Pitch PDF']
-      ];
-      var nav = '<div class="wd-tools"><div class="wd-seg" role="tablist">' + subTabs.map(function (t) {
-        return '<button type="button" data-act="adv-sub" data-v="' + t[0] + '" class="' + (AD.tab === t[0] ? 'on' : '') + '" aria-pressed="' + (AD.tab === t[0]) + '">' + t[1] + '</button>';
-      }).join('') + '</div></div>';
-
-      var inner = '';
-      if (AD.tab === 'timing') inner = timingPane(r);
-      else if (AD.tab === 'tax') inner = taxAndLeaksPane(r);
-      else if (AD.tab === 'stress') inner = stressPane(r);
-      else if (AD.tab === 'mri') inner = mriPane();
-      else inner = radarPane(r);
-      return nav + inner + '<p class="wd-note">' + esc(r.note || '') + '</p>';
+      var r = AD.radar;
+      var inner = AD.tab === 'timing' ? timingPane(r) : AD.tab === 'tax' ? taxAndLeaksPane(r) :
+        AD.tab === 'stress' ? stressPane(r) : mriPane();
+      return inner + '<p class="wd-note">' + esc(r.note || '') + '</p>';
     }
 
     /* ── Sub-Tab A2: Advisor Client-Book Chart Entry & Exit Desk ─────────── */
@@ -296,7 +186,7 @@
           T.ticket(d.price_action, { heading: hdr, sizer: mode !== 'exit' }) +
           '<div class="wd-acts" style="margin-top:8px">' +
             '<button type="button" class="wd-btn sm primary" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + side + '">' + ic('call') + (mode === 'exit' ? 'Draft Sell Call (Auto-Filled)' : 'Draft Buy Call (Auto-Filled)') + '</button>' +
-            '<button type="button" class="wd-btn sm" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + side + '">' + ic('shield') + 'SEBI Rationale PDF</button>' +
+            '<button type="button" class="wd-btn sm" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + side + '">' + ic('shield') + 'Rationale PDF</button>' +
             '<button type="button" class="wd-btn sm" data-act="adv-dossier" data-sym="' + esc(d.symbol) + '">Open Full Dossier</button>' +
             '<a class="wd-btn sm wa" href="' + esc(waLink('', d.whatsapp || '')) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + 'WhatsApp Client Note</a>' +
           '</div></div>';
@@ -329,40 +219,6 @@
           '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Stock</th><th>Chart Timing</th><th>Support</th><th>Resistance</th><th>1-ATR Stop</th><th>Target</th><th>Action</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     }
 
-    function radarPane(r) {
-      var sm = r.summary || {}, cnt = sm.counts || {}, list = r.dossiers || [];
-      if (!list.length) {
-        return '<div class="wd-empty"><h3>No holdings to analyze yet</h3><p>Add stocks, mutual funds, or upload a client’s CAS PDF to see live advisor signals here.</p></div>';
-      }
-      var filtered = list.filter(function (d) {
-        if (AD.filter !== 'ALL' && d.verdict !== AD.filter) return false;
-        if (AD.asset !== 'all' && d.asset_class !== AD.asset) return false;
-        return true;
-      });
-      var filters = '<div class="wda-filters">' + VERDICT_FILTERS.map(function (f) {
-        var c = f[0] === 'ALL' ? list.length : (cnt[f[0]] || 0);
-        return '<button type="button" class="wda-fbtn' + (AD.filter === f[0] ? ' on' : '') + '" data-act="adv-filter" data-v="' + f[0] + '">' +
-          esc(f[1]) + ' <b>' + c + '</b></button>';
-      }).join('') +
-        '<div class="wd-seg" style="margin-left:auto">' +
-          [['all', 'All'], ['equity', 'Stocks (' + sm.equities + ')'], ['mf', 'MFs (' + sm.mfs + ')']].map(function (a) {
-            return '<button type="button" data-act="adv-asset" data-v="' + a[0] + '" class="' + (AD.asset === a[0] ? 'on' : '') + '">' + a[1] + '</button>';
-          }).join('') +
-        '</div></div>';
-
-      return '<div class="wd-kpis" style="margin-bottom:16px">' +
-          K.kpi('Action needed', sm.action_needed || 0, 'Exit, Trim, Direct MF switch or LTCG wait', 'alert', 'c-rose', 1) +
-          K.kpi('Conviction leaders', cnt.ADD_CONVICTION || 0, 'High-score winners to accumulate / roll out', 'target', 'c-green', 2) +
-          K.kpi('Tax & fee savings', pv(esc(short(sm.total_savings_spotted || 0))), 'LTCG clock + harvest + Regular MF drag', 'coins', 'c-gold', 3) +
-          K.kpi('Book covered', sm.total_securities || 0, sm.equities + ' stocks · ' + sm.mfs + ' AMFI MFs', 'pulse', 'c-blue', 4) +
-        '</div>' +
-        filters +
-        (filtered.length
-          ? '<div class="wda-grid">' + filtered.map(function (d) { return dossierCardHTML(d, false); }).join('') + '</div>'
-          : '<div class="wd-empty"><p style="margin:0">No holdings in this bucket right now — your book is clean here!</p></div>');
-    }
-
-    /* ── Sub-Tab B: India 365-Day LTCG Tax Clock & Regular MF Leaks ─────── */
     function taxAndLeaksPane(r) {
       var clocks = r.tax_clocks || [], leaks = r.mf_leaks || [], sm = r.summary || {};
       var clockHtml = clocks.length
@@ -400,6 +256,7 @@
 
     /* ── Sub-Tab C: Portfolio Stress Test Lab ───────────────────────────── */
     function stressPane(r) {
+      if (AD.stressErr) return '<p class="wr-warning">' + AD.stressErr + ' <button class="wr-link" data-act="adv-stress-reset">Retry</button></p>';
       if (!AD.stressData && !AD.stressBusy) { runStress(AD.stressPreset, {}); }
       var presets = r.stress_presets || [];
       var cards = '<div class="wda-presets">' + presets.map(function (p) {
@@ -444,7 +301,7 @@
           '<div class="wd-table-wrap"><table class="wd-table"><thead><tr><th>Client</th><th>Now</th><th>After Shock</th><th>Impact</th><th>Your Fee Delta</th><th>#1 Risk Driver</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
     }
 
-    /* ── Sub-Tab D: Client-Winning Portfolio MRI Audit ──────────────────── */
+    /* ── Sub-Tab D: Client-Winning portfolio review ──────────────────── */
     function mriReportHTML(m) {
       var sv = m.savings || {}, d = m.desk || {}, br = d.branding || {};
       var logoImg = safeUrl(br.logo_url) ? '<img class="wdp-inv-logo" src="' + esc(safeUrl(br.logo_url)) + '" alt="">' : '';
@@ -452,17 +309,17 @@
       return '<div class="wda-mri">' +
         '<div class="wda-mri-top">' +
           '<div class="wdp-inv-brand">' + logoImg + '<div>' +
-            '<small class="wd-kick">' + esc(d.firm || 'Wealth Desk') + (d.reg_short ? ' · ' + esc(d.reg_short) + ' ' + esc(d.registration || '') : '') + ' · Portfolio MRI Diagnostic</small>' +
+            '<small class="wd-kick">' + esc(d.firm || 'Wealth Desk') + (d.reg_short ? ' · ' + esc(d.reg_short) + ' ' + esc(d.registration || '') : '') + ' · Portfolio review</small>' +
             '<h3 style="margin:4px 0 2px">' + esc(m.name) + '</h3>' +
             '<p style="margin:0">' + esc(m.risk.toUpperCase()) + ' profile · Value <b class="pv">' + esc(inr(m.value, 0)) + '</b> · Return ' + esc(pct(m.profit_pct, 1)) + (m.xirr != null ? ' · XIRR ' + esc(pct(m.xirr, 1)) : '') + '</p>' +
           '</div></div>' +
           '<div class="wda-grade t-' + gradeCls + '"><b>' + esc(m.grade) + '</b><small>' + m.score + '/100 Health</small></div>' +
         '</div>' +
         '<div class="wda-mri-unlock">' +
-          '<div><small>Immediate Year-1 Value Unlock Spotted</small><b class="pv">' + esc(inr(sv.total_year_one || 0, 0)) + '</b></div>' +
+          '<div><small>Estimated first-year savings</small><b class="pv">' + esc(inr(sv.total_year_one || 0, 0)) + '</b></div>' +
           '<div><small>Regular MF Drag / yr</small><b class="pv">' + esc(inr(sv.annual_mf_leak || 0, 0)) + '</b><span>' + (sv.ten_year_mf_leak ? esc(short(sv.ten_year_mf_leak)) + ' over 10 yrs' : 'Direct plans clean') + '</span></div>' +
           '<div><small>Tax-Loss Harvest</small><b class="pv">' + esc(inr(sv.tax_harvest || 0, 0)) + '</b><span>Before 31 March</span></div>' +
-          '<div><small>LTCG Tax Clock</small><b class="pv">' + esc(inr(sv.ltcg_wait || 0, 0)) + '</b><span>Saved by waiting</span></div>' +
+          '<div><small>LTCG Tax Clock</small><b class="pv">' + esc(inr(sv.ltcg_wait || 0, 0)) + '</b><span>Potential tax savings</span></div>' +
         '</div>' +
         '<div class="wda-pillars">' + (m.pillars || []).map(function (p) {
           var cls = p.status === 'strong' ? 'gain' : p.status === 'warn' ? 'warning' : 'loss';
@@ -470,7 +327,7 @@
             '<div class="wdp-meter"><i class="t-' + cls + '" style="width:' + p.score + '%"></i></div>' +
             '<small>' + esc(p.detail) + '</small></div>';
         }).join('') + '</div>' +
-        '<div class="wda-roadmap"><h4>Advisor Action Roadmap (Top Fixes)</h4><ol>' +
+        '<div class="wda-roadmap"><h4>Review priorities</h4><ol>' +
           (m.roadmap || []).map(function (step) { return '<li>' + esc(step) + '</li>'; }).join('') +
         '</ol></div>' +
       '</div>';
@@ -478,6 +335,7 @@
 
     /* ── Sub-Tab D: White-Label Prospect Teardown & Client MRI Pitch Studio ─ */
     function runTeardown(payload) {
+      var deskId = S.desk;
       AD.tdBusy = true; AD.tdErr = '';
       paintRadarSlots();
       var job = S.mode === 'demo'
@@ -485,9 +343,11 @@
             .then(function (r) { return r.json().then(function (b) { if (!r.ok) throw new Error(b.detail || 'Teardown failed.'); return b; }); })
         : api('/wealth/advisor/teardown', { method: 'POST', body: payload || {} });
       job.then(function (d) {
+        if (deskId !== S.desk || !S.book) return;
         AD.tdData = d; AD.tdBusy = false; AD.tdErr = '';
         paintRadarSlots();
       }).catch(function (e) {
+        if (deskId !== S.desk || !S.book) return;
         AD.tdBusy = false; AD.tdErr = (e && e.message) || 'Could not generate prospect teardown.';
         toast(AD.tdErr, true);
         paintRadarSlots();
@@ -572,18 +432,18 @@
 
     function mriPane() {
       var modeBar = '<div class="wd-tools" style="margin-bottom:12px"><div class="wd-seg" role="tablist">' +
-        '<button type="button" data-act="adv-pitch-mode" data-v="prospect" class="' + (AD.pitchMode === 'prospect' ? 'on' : '') + '">🎯 New Prospect Teardown (Close Clients)</button>' +
-        '<button type="button" data-act="adv-pitch-mode" data-v="client" class="' + (AD.pitchMode === 'client' ? 'on' : '') + '">Existing Client Review PDF</button>' +
+        '<button type="button" data-act="adv-pitch-mode" data-v="prospect" class="' + (AD.pitchMode === 'prospect' ? 'on' : '') + '">Prospect review</button>' +
+        '<button type="button" data-act="adv-pitch-mode" data-v="client" class="' + (AD.pitchMode === 'client' ? 'on' : '') + '">Client review</button>' +
       '</div>' +
       (AD.pitchMode === 'prospect' && AD.tdData ? '<button type="button" class="wd-btn primary sm" data-act="adv-td-print">' + ic('print') + 'Print White-Label Pitch PDF</button>' : '') +
-      (AD.pitchMode === 'client' && AD.mriData ? '<button type="button" class="wd-btn primary sm" data-act="adv-mri-print">' + ic('print') + 'Print Branded MRI PDF</button>' : '') +
+      (AD.pitchMode === 'client' && AD.mriData ? '<button type="button" class="wd-btn primary sm" data-act="adv-mri-print">' + ic('print') + 'Print client report</button>' : '') +
       '</div>';
 
       if (AD.pitchMode === 'prospect') {
         var studio = '<div class="wd-panel wda-td-studio" style="margin-bottom:16px">' +
-          '<div class="wda-td-head"><div><small class="wd-kick">60-Second White-Label Client Closer</small>' +
-            '<h3 style="margin:4px 0 4px">Drop any Prospect’s CAS PDF → Print a Branded Teardown Under Your Logo</h3>' +
-            '<p class="wd-muted" style="margin:0">Quantifies hidden Regular MF commissions (1-yr &amp; 10-yr), STCG tax bombs, Forensic Traps, and −20% crash loss vs your house Model Portfolio. Processed strictly in memory — zero prospect data saved.</p>' +
+          '<div class="wda-td-head"><div><small class="wd-kick">Portfolio review</small>' +
+            '<h3 style="margin:4px 0 4px">Compare a statement with your model portfolio</h3>' +
+            '<p class="wd-muted" style="margin:0">Check fund costs, tax exposure, accounting flags and the impact of a 20% market fall.</p>' +
           '</div></div>' +
           '<div class="wda-td-form">' +
             '<label><span>Prospect Name</span><input type="text" class="wd-in" data-td-name placeholder="e.g. Rajesh &amp; Meera Mehta" value="' + esc(AD.tdName) + '"></label>' +
@@ -597,7 +457,7 @@
           '</div>' +
           '<div class="wd-acts" style="margin-top:12px">' +
             '<button type="button" class="wd-btn primary sm" data-act="adv-td-cas"' + (AD.tdBusy ? ' disabled' : '') + '>' + ic('spark') + (AD.tdBusy ? 'Building Teardown…' : 'Analyze Prospect CAS PDF') + '</button>' +
-            '<button type="button" class="wd-btn sm" data-act="adv-td-sample"' + (AD.tdBusy ? ' disabled' : '') + '>Load ₹84.5L Sample HNI Prospect</button>' +
+            '<button type="button" class="wd-btn sm" data-act="adv-td-sample"' + (AD.tdBusy ? ' disabled' : '') + '>Try a sample statement</button>' +
             (AD.tdErr ? '<span class="wd-err">' + esc(AD.tdErr) + '</span>' : '') +
           '</div>' +
         '</div>';
@@ -611,8 +471,9 @@
       }
 
       var live = clients().filter(function (c) { return c.status !== 'closed'; });
-      if (!live.length) return modeBar + '<div class="wd-empty"><p style="margin:0">Add a client first to run a Portfolio MRI Audit.</p></div>';
-      if (!AD.mriCid) AD.mriCid = live[0].id;
+      if (!live.length) return modeBar + '<div class="wd-empty"><p style="margin:0">Add a client first to run a portfolio review.</p></div>';
+      if (!live.some(function (c) { return c.id === AD.mriCid; })) AD.mriCid = live[0].id;
+      if (AD.mriErr) return modeBar + '<p class="wr-warning">' + AD.mriErr + ' <button class="wr-link" data-act="adv-retry-report">Retry</button></p>';
       if ((!AD.mriData || AD.mriData.client_id !== AD.mriCid) && !AD.mriBusy) { loadMri(AD.mriCid, false); }
       var picker = '<div class="wd-tools">' +
         '<label><span class="wd-sr">Choose client</span><select class="wd-select" data-adv-mri-pick>' +
@@ -713,9 +574,9 @@
 
     function showMriModal(m) {
       modal({
-        title: 'Portfolio MRI · ' + esc(m.name), wide: true, cancel: 'Done', noFocus: true,
+        title: 'Portfolio review · ' + esc(m.name), wide: true, cancel: 'Done', noFocus: true,
         sub: 'Grade ' + esc(m.grade) + ' (' + m.score + '/100) · Print under your firm logo for client reviews & prospect meetings.',
-        body: mriReportHTML(m) + '<div class="wdp-inv-acts"><button type="button" class="wd-btn primary" data-mri-print>' + ic('print') + 'Print Branded MRI PDF</button></div>',
+        body: mriReportHTML(m) + '<div class="wdp-inv-acts"><button type="button" class="wd-btn primary" data-mri-print>' + ic('print') + 'Print client report</button></div>',
         wire: function (form) {
           var b = form.querySelector('[data-mri-print]');
           if (b) b.addEventListener('click', function () { printHtml(mriReportHTML(m)); });
@@ -764,7 +625,7 @@
             : (h.all_long ? '<span class="wd-muted">Long-term (12.5%)</span>' : '<span class="wd-muted">Short-term (20%)</span>');
           return '<tr><td><button type="button" class="wd-link" data-go="client/' + h.client_id + '"><b class="pv">' + esc(h.name) + '</b></button></td>' +
             '<td>' + esc(qty(h.qty)) + '</td><td>' + esc(px(h.avg)) + '</td><td class="pv">' + esc(inr(h.value, 0)) + '</td>' +
-            '<td class="' + tone(h.pnl_pct) + '">' + esc(pct(h.pnl_pct, 1)) + '</td><td>' + h.weight.toFixed(1) + '%</td><td>' + clk + '</td></tr>';
+            '<td class="' + tone(h.pnl_pct) + '">' + esc(pct(h.pnl_pct, 1)) + '</td><td>' + (finite(h.weight) ? Number(h.weight).toFixed(1) + '%' : '—') + '</td><td>' + clk + '</td></tr>';
         }).join('');
 
         var nonHtml = (d.eligible_non_holders || []).length
@@ -803,7 +664,7 @@
             '<div class="wda-memo-box" data-memo-box hidden></div>' +
             '<div class="wdp-inv-acts">' +
               (!isMf ? '<button type="button" class="wd-btn primary" data-act="adv-call" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('call') + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'Draft Sell Call' : 'Draft Buy Call') + '</button>' : '') +
-              (!isMf ? '<button type="button" class="wd-btn" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('shield') + 'SEBI Rationale PDF</button>' : '') +
+              (!isMf ? '<button type="button" class="wd-btn" data-act="adv-rationale" data-sym="' + esc(d.symbol) + '" data-side="' + (d.verdict === 'EXIT_REVIEW' || d.verdict === 'TRIM_BOOK' ? 'sell' : 'buy') + '">' + ic('shield') + 'Rationale PDF</button>' : '') +
               '<button type="button" class="wd-btn" data-dos-memo="' + esc(d.symbol) + '">' + ic('spark') + 'Draft AI Client Memo</button>' +
               '<a class="wd-btn wa" href="' + esc(waLink('', d.whatsapp || '')) + '" target="_blank" rel="noopener noreferrer">' + ic('wa') + 'Share on WhatsApp</a>' +
               (!isMf ? '<a class="wd-btn ghost" href="stock.html?ticker=' + encodeURIComponent(d.symbol) + '" target="_blank" rel="noopener noreferrer">Full Stock Page ↗</a>' : '') +
@@ -815,7 +676,7 @@
               mbtn.addEventListener('click', function () {
                 mbtn.disabled = true;
                 mbox.hidden = false;
-                mbox.innerHTML = '<p class="wd-muted" style="margin:0">Drafting SEBI-safe research memo…</p>';
+                mbox.innerHTML = '<p class="wd-muted" style="margin:0">Drafting research memo…</p>';
                 var job = S.mode === 'demo'
                   ? Promise.resolve({ source: 'quantitative', headline: d.name + ' — ' + d.verdict_label,
                       bullets: [d.action_headline].concat(d.reasons || []).slice(0, 4), whatsapp: d.whatsapp })
@@ -927,13 +788,18 @@
     function act(el, c) {
       var a = el.dataset.act;
       switch (a) {
-        case 'adv-refresh': AD.radarAt = 0; AD.radar = null; fetchRadar(true); paintRadarSlots(); return true;
-        case 'adv-sub': AD.tab = el.dataset.v || 'radar'; paintRadarSlots(); return true;
-        case 'adv-tab-go': AD.tab = el.dataset.v || 'radar'; go('action'); return true;
-        case 'adv-jump': AD.tab = 'radar'; AD.filter = el.dataset.v || 'ALL'; go('action'); return true;
-        case 'adv-filter': AD.filter = el.dataset.v || 'ALL'; paintRadarSlots(); return true;
-        case 'adv-asset': AD.asset = el.dataset.v || 'all'; paintRadarSlots(); return true;
-        case 'adv-dossier': closeModal(); openDossier(el.dataset.sym); return true;
+        case 'adv-retry-report': loadMri(AD.mriCid, false); return true;
+        case 'adv-refresh':
+          AD.radarAt = 0;
+          AD.radar = AD.stressData = AD.mriData = null;
+          AD.mriErr = AD.stressErr = '';
+          research.invalidate();
+          fetchRadar(true);
+          paintRadarSlots();
+          K.loadBook(true).catch(function () { toast('Could not update positions. Showing the previous book.', true); });
+          return true;
+        case 'adv-dossier': closeModal(); go('action/' + encodeURIComponent(el.dataset.sym)); return true;
+        case 'adv-report': openDossier(el.dataset.sym); return true;
         case 'adv-call': {
           closeModal();
           var sym = el.dataset.sym, side = el.dataset.side || 'buy';
@@ -1003,21 +869,15 @@
     function after() {
       if (window.AltahaTiming) window.AltahaTiming.wire(document.body);
       if (window.AltahaForensic) window.AltahaForensic.wire(document.body);
-      if ((S.mode === 'desk' || S.mode === 'demo') && (S.view === 'overview' || S.view === 'action')) {
-        fetchRadar(false);
-      }
-    }
-
-    function actionBadge() {
-      return (AD.radar && AD.radar.summary) ? (AD.radar.summary.action_needed || 0) : 0;
+      research.after();
     }
 
     return {
-      overviewStrip: overviewStrip,
+      paint: research.paint, reset: reset,
+      overviewStrip: research.overview,
       actionDeskView: actionDeskView,
       openDossier: openDossier,
       emptyModelsTemplatesHTML: emptyModelsTemplatesHTML,
-      actionBadge: actionBadge,
       act: act,
       after: after
     };

@@ -29,7 +29,7 @@ audit & AI research memos),
 congratulations), `frontend/wealth-pro.js` (B2B SaaS landing, ROI simulator,
 AMFI MF picker, CAS PDF importer, GST Invoice Studio + pure-SVG UPI QR,
 Model Rebalancer, White-Label Studio, Boardroom Mode),
-`frontend/wealth-advisor.js` (Morning Advisor Command Center, Action Desk,
+`frontend/wealth-advisor.js` (Research tools,
 deep-dive Stock/MF dossiers, LTCG Tax Clock, Regular→Direct MF leaks, Stress
 Lab, Client MRI PDF & 1-click Auto-Build Rebalancer templates),
 `frontend/wealth.css`, `frontend/wealth-plus.css`, `frontend/wealth-pro.css`. Tests:
@@ -50,26 +50,119 @@ registration (PMS `INP…`, RIA `INA…`, RA `INH…`, AMFI `ARN-…`, or none).
 *How you charge* sets the default terms, with a live line: "on a client's
 ₹10,00,000 that makes 15% in a year, you earn ₹X". Then the first client.
 
-**The desk**, seven tabs:
+## Reviewing a position
 
-| Tab | What it answers |
+The desktop sidebar groups research, portfolio tools and practice management.
+On phones, Overview, Research and Clients are always visible. More opens the
+other sections.
+
+| Section | What you can do |
 |---|---|
-| **Overview** | The book's value and today's move, a thirty-session chart, profit since the start, commission accrued, collected this financial year; a list of what needs attention (fees overdue, invoices unpaid, calls at target or stop, clients below the high-water mark, one stock over 30% of a client, idle cash, holdings with no price); the largest clients; what the book holds across clients, and by sector |
-| **Clients** | Every client as a card: value, return, today, a sparkline, commission accrued or the gap to the high-water mark. Search, filter by status, sort |
-| **A client** | Value, profit, return, XIRR, today; holdings with **recommended / bought at / edge / price / P&L / weight / stop→target**; the ledger; the fee with its working and a what-if; their profile and terms; a printable statement |
-| **Recommendations** | Each call: stock, price, target, stop, horizon, why; where the price sits between stop and target; which clients were booked on it, their average fill against the call; a scorecard |
-| **News** | The week's exchange filings and press on every stock the book holds, grouped by stock, with the clients who hold it and how much is in it; a short brief of each filing; filter by filings or press, or by client |
-| **Commission** | Accrued now, billed and awaiting payment, collected this year; twelve months billed vs received; what the book would accrue if every price moved ±5–20%; each client's current period; every invoice, marked paid in one click |
-| **Insights** | One page: the book's money by sector beside how much of the whole market's news this week is about each sector; stock ideas from the Altaha Score; client by client, the losses to book before 31 March |
-| **Desk** | Profile and default terms, privacy, hand-set prices, CSV exports (holdings, ledger, fees, capital gains), sharing, moving and backing up, the activity trail, and closing the desk |
+| Overview | Check total value, daily change, allocation and the largest holdings. Open a holding, investigate an alert or review the news, heat map and practice summary below. |
+| Research | Search for a stock by name or ticker, filter current holdings, compare two equities and review client exposure. Additional tools cover charts, tax and fund costs, stress tests and reports. |
+| Clients | Open a portfolio, then select a holding to see its research across the desk. The client portal stays limited to that client’s own portfolio. |
+| Calls | Record a recommendation and thesis, track the return and check fills. |
+| News & filings | Check press coverage and exchange announcements for the companies held. |
+| Insights | Review sector exposure, ideas and potential tax losses. |
+| Rebalance | Compare accounts with a model portfolio. |
+| Fees | Review accrued fees, settlements and payments. |
+| Settings | Manage the desk, sharing, backups, pricing and exports. |
 
-A client's page has four tabs: **Holdings, Ledger, Fees, Profile**. Under the
-overview's hero sit **four tiles** (today's move and what did it, profit
-booked this year, commission to bill, losses to book by 31 March), each a
-door to where its number came from; then the next fee dates, and a **heat
-map** of every stock sized by what is in it. **Ctrl or ⌘ + K** searches
-clients, stocks and actions from anywhere on the desk. The Clients tab can be
-cards or a table.
+**Research routes.** Open `wealth.html?demo=1#action` for the sample holdings,
+`#action/RELIANCE` for a company or `#action/RELIANCE/TCS` for a comparison.
+Ctrl or ⌘ + K finds a client, holding or action. The search inside Research
+also looks up companies outside the book. A holding opens even when the
+advisor service is down.
+
+**Evidence.** `frontend/wealth-research.js` reads all live positions through
+`wealth-plus.js`. The overview shows five. The research list includes positions
+beyond the API’s 40 largest exposures. For equities, the browser requests
+`/analyze` and up to eight quarters from `/fundamentals` using only the ticker
+and quarter count. The period labels link to available exchange filings.
+Check dates and reporting bases before comparing results. The public data
+cache lasts five minutes in memory. Refresh data clears it and reloads the book
+and advisor signals.
+
+**Scenario.** Select a percentage change to calculate the rupee impact on each
+client as position value times percentage change. Other prices stay fixed.
+Taxes and costs are excluded. The scenario does not modify holdings or create
+orders. Positions still valued at cost have no scenario control.
+
+### Stock research workflow
+
+Research opens on **Holdings**. Search by company or ticker to open an equity
+outside the book. **Watch** adds it to the desk's watchlist. Switch the list to
+**All research** for saved work on unwatched companies or **Review due** for
+scheduled reviews, flagged checks and broken theses. Unheld stock quotes come
+from `/watchlist/quotes` in batches of up to 100. A saved price is marked as
+such when a fresh quote is unavailable.
+
+**Overview** shows the company, latest filings, peer evidence and exposure.
+Use **Research note** to record a thesis, contrary evidence, next checks, a
+decision and a review date. Optional floors test revenue growth and net
+margin. Expand **Original case** for the first thesis and its figures beside
+the latest data. The watchlist checks the local quarterly statement store
+when the journal loads. If unavailable, the saved checks stay visible.
+**Refresh data** reads the journal again. Opening a company checks its
+available filings. No background notifications are sent.
+
+**Earnings** compares the filing's year-ago period and the consecutive quarter.
+Dots indicate a change of at least 10%, a margin movement of 1 percentage
+point or a sign change. Review the source transcript from `/concall` and
+record a dated, measurable commitment. A matching quarter and reporting
+basis are required to grade it. Unmatched targets stay pending. The hit
+count describes the analyst's selected sample. Each saved revision preserves
+the outcomes observed then.
+
+**Valuation** uses five years of annual free cash flow to equity per share,
+discounted at the cost of equity, plus a perpetuity starting in year six.
+Set your own normalised starting flow. Annual filings from
+`/fundamentals/position` provide supporting cash flow figures where available.
+Bear, base and bull cases vary growth. Reverse DCF solves for growth between
+−95% and 200%. The sensitivity table shifts discount rate and perpetual
+growth by one percentage point. A positive discount spread is required.
+The stored model includes a dated reference price.
+
+**Client fit** applies a proposed target weight, horizon and analyst-assessed
+stock risk to each open portfolio. It tests cash, profile, measured risk,
+goal date and post-trade concentration. Illustrative single-stock and sector
+limits are 5% and 20% for conservative profiles, 10% and 30% for moderate
+profiles and 15% and 40% for aggressive profiles. Review each mandate
+independently. No orders or recommendations are created by this check.
+
+**Attribution** shows price contributions by stock or sector for one client
+or the whole desk. Daily P&L uses current units times the move from previous
+close. The denominator is prior value including cash. Excess subtracts the
+return on the same starting capital in the Nifty 50 or a manually entered
+comparison return. Automatic comparison requires a same-date index reading.
+Missing price pairs suppress relative attribution. Quote timestamps and
+fund NAV dates may differ. Since inception, the ledger view adds realised
+sales, unrealised gains and dividends and deducts charges. The two views
+answer different questions. Neither computes a time-weighted performance
+series.
+
+**Archive** searches dated desk revisions by symbol, author, date and text.
+Open a revision to print or save a PDF with its recorded evidence, analyst
+assumptions, commitments and current desk branding. A draft printout uses
+the open note and the last saved model. Client positions and names are
+excluded automatically. Check anything entered by hand before distributing.
+**Draft call** remains a separate explicit decision.
+
+**Persistence and access** use `backend/wealth_research.py` and the accounts
+database. Owners and partners append revisions. Viewers can read them.
+The client portal has no journal access. The server checks the latest
+revision ID inside a write transaction and rejects a stale save with HTTP
+409. Unsaved drafts and sample desk work live in the current tab only.
+Research follows desk transfers, backups and desk deletion. Restoring a
+backup with a symbol already researched on that desk fails atomically to
+protect both histories. Imported revisions are labelled.
+
+The screens use `frontend/wealth-lab.js` and `frontend/wealth-models.js`.
+Run `node frontend/wealth-models.test.js` for calculation checks,
+`node frontend/tests/wealth-browser.cjs` for desktop and phone workflows,
+and `python -m pytest tests/test_wealth_research.py` from `backend` for
+permission, revision and recovery tests.
+
 
 **Recommend once, book many.** A call is made once. *Book for clients* lists
 every client: tick who acted, give an amount in rupees (the shares are worked
@@ -106,7 +199,7 @@ listed once, with the second under the first: same category within three
 days, and the same title or a large figure in common (years do not count). A client's Holdings tab has the
 same for their stocks only. Stocks with a results, order, deal or regulatory
 filing come first, then by how recent the news is and how much of the book is
-in the stock. The tab's badge counts those.
+in the stock.
 
 *What is shown.* Filings come from the exchange feed `announcements.py`
 already keeps (BSE, NSE as the fallback) and press from the RSS cache
@@ -330,7 +423,7 @@ Each client carries their own fee terms, so no bill changes.
 
 **Backup file.** *Download backup* is the whole desk as one JSON document
 (`altaha-wealth-desk`, version 1): the profile, every client with their
-ledger and settlements, every call, every hand-set price. *Restore* takes
+ledger and settlements, saved research, every call and every hand-set price. *Restore* takes
 such a file and **adds** what is in it: every client arrives as a new client
 with their whole ledger, and trades are re-linked to the restored calls.
 What is already on the desk is never changed. On an account with no desk the
@@ -508,6 +601,9 @@ shows a 50% loss.
 | `PUT /wealth/desk` | set up or edit (name, firm, registration, default terms) |
 | `DELETE /wealth/desk` `{confirm: "DELETE"}` | everything on it, gone |
 | `GET /wealth/book` | the whole book, valued |
+| `GET /wealth/research` | latest revisions, first theses and quarterly review data |
+| `POST /wealth/research` | append one revision with symbol, action, data and base ID |
+| `GET /wealth/research/archive?q=&symbol=&before=` | up to 25 older matches, newest first |
 | `GET /wealth/demo` | the sample desk (public; nothing stored) |
 | `POST /wealth/clients` · `PUT`/`DELETE /wealth/clients/{id}` | clients |
 | `POST /wealth/clients/{id}/events` `{events: [...]}` | trades, money, dividends, splits — all or nothing |

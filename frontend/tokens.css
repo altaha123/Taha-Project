@@ -272,3 +272,30 @@ html.theme-switching *::before, html.theme-switching *::after{
   html.theme-switching, html.theme-switching *,
   html.theme-switching *::before, html.theme-switching *::after{ transition:none !important; }
 }
+
+/* Wealth Desk charts, responsive figures and printed research. */
+.wd-page {
+  --wr-teal:#168579; --wr-gold:#d59a4d; --wr-slate:#a4b2c7;
+  --wr-report-gold:#94530a;
+  --wr-report-green:#16655d;
+  --wr-report-blue:#225aa0;
+  --wr-report-rose:#963754;
+  --wr-report-violet:#583a98;
+  --wr-report-slate:#374159;
+  --fs-wrmicro:10px;
+  --fs-wrsection:19px;
+  --fs-wrmobile:23px;
+  --fs-wrtotal:clamp(14px,1.2vw,18px);
+  --fs-wrcompact:clamp(21px,6.2vw,32px);
+  --fs-wrhero:clamp(36px,4.6vw,64px);
+  --fs-wrheading:clamp(25px,2.2vw,34px);
+  --fs-wrvalue:clamp(28px,3vw,46px);
+  --fs-wrdisplay:clamp(22px,2vw,32px);
+  --fs-wrprintlabel:9pt;
+  --fs-wrprintdata:10pt;
+  --fs-wrprintbody:11pt;
+  --fs-wrprintvalue:12pt;
+  --fs-wrprintsection:14pt;
+  --fs-wrprintheading:23pt;
+}
+:root[data-theme=dark] .wd-page { --wr-teal:#61cbb8; --wr-slate:#8294b0; }

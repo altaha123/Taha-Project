@@ -51,6 +51,7 @@ import json
 
 import accounts
 import wealth as W
+import wealth_research as WR
 
 ROLES = ("viewer", "partner")
 ROLE_LABEL = {"owner": "Owner", "partner": "Partner", "viewer": "Viewer"}
@@ -447,7 +448,7 @@ def accept_transfer(transfer_id, user: dict, merge: bool = False, keep=None) -> 
                 renamed[c["code"]] = code
             conn.execute("UPDATE wm_clients SET user_id=?, code=?, updated_at=? WHERE id=?",
                          (new, code, now, c["id"]))
-        for table in ("wm_events", "wm_settlements", "wm_recs", "wm_activity"):
+        for table in ("wm_events", "wm_settlements", "wm_recs", "wm_activity", "wm_research"):
             conn.execute(f"UPDATE {table} SET user_id=? WHERE user_id=?", (new, old))
         # The GST invoices already issued and the model portfolios belong to
         # the desk and go with it. Left behind, an invoiced settlement could
@@ -569,7 +570,7 @@ def export_desk(user_id: int) -> dict:
                             for s in data["settlements"].get(c["id"], [])]})
     return {"format": BACKUP_FORMAT, "version": BACKUP_VERSION, "exported_at": W._now_iso(),
             "desk": {k: desk[k] for k in ("display_name", "firm", "reg_kind", "registration", "terms")},
-            "clients": clients,
+            "clients": clients, "research": WR.export(user_id),
             "recs": [{"ref": r["id"], **{k: r[k] for k in ("symbol", "action", "price", "target", "stop", "on_date",
                                                            "horizon", "thesis", "status", "closed_on",
                                                            "close_price")}} for r in data["recs"]],
@@ -686,7 +687,7 @@ def import_desk(user_id: int, doc: dict) -> dict:
     now = W._now_iso()
     out = {"clients": 0, "entries": 0, "calls": 0, "settlements": 0, "prices": 0, "desk_created": created_desk}
     try:
-        _write_backup(conn, user_id, recs, clients, prices, now, out)
+        _write_backup(conn, user_id, recs, clients, prices, now, out, doc.get("research", []))
     except Exception:
         # Everything above rolled back together; a desk made only to receive
         # this file goes with it.
@@ -697,9 +698,10 @@ def import_desk(user_id: int, doc: dict) -> dict:
     return out
 
 
-def _write_backup(conn, user_id: int, recs: list, clients: list, prices: list, now: str, out: dict) -> None:
+def _write_backup(conn, user_id: int, recs: list, clients: list, prices: list, now: str, out: dict, research: list) -> None:
     """Everything a checked backup holds, in one transaction."""
-    with conn:
+    with W._tx_immediate(conn):
+        WR.restore(conn, user_id, research)
         rec_map = {}
         for ref, r in recs:
             rid = conn.execute(

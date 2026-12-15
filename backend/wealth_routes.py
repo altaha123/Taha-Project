@@ -15,6 +15,9 @@ Routes
   PUT    /wealth/desk                          set it up, or edit it
   DELETE /wealth/desk                          everything on it, gone ({confirm: "DELETE"})
   GET    /wealth/book                          the whole book, valued at live prices
+  GET    /wealth/research                      latest and original cases on this desk
+  POST   /wealth/research                      append a revision against a known base id
+  GET    /wealth/research/archive              search revisions, newest first
   GET    /wealth/demo                          a sample book, no sign-in, nothing stored
   POST   /wealth/clients                       add a client
   PUT    /wealth/clients/{id}                  edit a client, their terms, their status
@@ -85,6 +88,7 @@ import wealth_market as WM
 import wealth_mf as WMF
 import wealth_news as WN
 import wealth_share as WS
+import wealth_research as WR
 
 # Which desk a request is about, and whether it means to change it. Set once
 # per request from the query string, so no handler has to carry it. A handler
@@ -300,6 +304,29 @@ def wealth_delete_desk(payload: dict = Body(default={}), authorization: Optional
     if str((payload or {}).get("confirm") or "") != "DELETE":
         raise HTTPException(400, 'Type DELETE to confirm. Every client, trade and settlement goes with it.')
     return {"deleted": _do(W.delete_desk, user["id"])}
+
+
+@router.get("/wealth/research")
+def wealth_research(authorization: Optional[str] = Header(None)):
+    return _do(WR.latest, _manager(authorization)["id"])
+
+
+@router.get("/wealth/research/archive")
+def research_archive(q: str = "", symbol: str = "", before: int = 0, authorization: Optional[str] = Header(None)):
+    return _do(WR.archive, _manager(authorization)["id"], q, symbol, before)
+
+
+@router.post("/wealth/research")
+def save_research(payload: dict, authorization: Optional[str] = Header(None)):
+    user = _manager(authorization)
+    if user["role"] not in ("owner", "partner"):
+        raise HTTPException(403, "Only owners and partners can save research.")
+    try:
+        result = _do(WR.save, user["id"], user["actor"], payload)
+    except WR.Conflict as exc:
+        raise HTTPException(409, str(exc))
+    _note(user, "research", result["symbol"] + " · " + result["action"])
+    return result
 
 
 @router.get("/wealth/book")
