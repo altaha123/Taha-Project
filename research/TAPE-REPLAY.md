@@ -32,6 +32,22 @@ The previous rules reflect commit 9e1500d. Both runs used the same dates and dai
 
 This replay uses raw EQ series prices and delivery with NIFTYBEES as the benchmark. It has incomplete ETF identification and no historical sector memberships, listing dates, announcements, intraday alerts, deals or financial statements. Discontinuous histories and price changes above 35% reset the lookback. Other corporate actions may distort results. Liquidity, slippage and fill constraints may increase actual losses. Forward records use separate recipe identifiers and the full available scan inputs.
 
+## tape-v3 (December 2026)
+
+tape-v3 changed all five scanners, moved swing holds to 10 sessions with a breakeven trail, and added a weak-market throttle. It was replayed before release on the window above and on a later window it was not designed on: August 25 to November 30, 2026, with 65 signal dates from NSE bhavcopies for June 1 to December 14, 2026. Rerunning tape-v2 reproduced its stored figures exactly. Figures are after the 0.49-point round trip. Excess is against NIFTYBEES.
+
+| Setup | 2025 v2 net | 2025 v3 closed | 2025 v3 win | 2025 v3 net | 2026 v2 net | 2026 v3 closed | 2026 v3 win | 2026 v3 net | 2026 v3 excess |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Breakouts | −1.03% | 148 | 45.3% | −0.18% | −0.73% | 195 | 35.4% | −0.85% | −0.89% |
+| Trend Pullbacks | −1.12% | 12 | 50.0% | −1.20% | −1.16% | 45 | 24.4% | −2.98% | −3.51% |
+| Swing Dips | −1.11% | 159 | 39.0% | −0.85% | −1.39% | 185 | 35.1% | −0.73% | −0.16% |
+| Money Flow | −1.45% | 134 | 32.1% | −0.99% | −1.88% | 190 | 36.3% | −0.37% | −0.39% |
+| Emerging | −0.56% | 88 | 35.2% | −1.35% | −1.38% | 123 | 30.9% | −1.47% | −1.22% |
+
+Every list lost money on both windows under both versions. tape-v3 lost less on Swing Dips and Money Flow in both windows. It lost more on Trend Pullbacks and Emerging in both windows. Breakouts improved in 2025 and worsened in 2026. Near-trigger rows replayed as entries when they crossed their trigger within two sessions also lost on average, except Money Flow in 2025 on 13 trades.
+
+These results do not support trading any of the five lists. The application shows the 2025 tape-v3 record from `backend/tape_replay.json`. The tape-v2 runs are `research/tape_replay_v2.json` and `research/tape_replay_v2_2026.json`. The 2026 tape-v3 run is `research/tape_replay_v3_2026.json`.
+
 ## Reproduction
 
 Save consecutive NSE files from `https://archives.nseindia.com/products/content/sec_bhavdata_full_DDMMYYYY.csv` as `YYYY-MM-DD.csv` in a separate directory. Supply at least 71 trading sessions. Use the project backend environment from the repository root.
@@ -44,4 +60,4 @@ from pathlib import Path
 print(json.dumps(tape_replay.replay(Path(sys.argv[1]), tape_v1, "tape-v1"), indent=2))' /path/to/files > /tmp/old-replay.json
 ```
 
-The application displays the matching recipe from `backend/tape_replay.json`. The prior run is stored in `research/tape_replay_v1.json`.
+The application displays the matching recipe from `backend/tape_replay.json`. The tape-v1 run is stored in `research/tape_replay_v1.json`.
