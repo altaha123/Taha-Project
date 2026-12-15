@@ -14,6 +14,17 @@
  },
  "inflow_sectors": 14,
  "line": "Ranked first on money flow: IT, Capital Goods, Consumer Services.",
+ "morning_brief": {
+  "bullets": [
+   "Cash (2026-11-20): FII \u20b9-412 Cr \u00b7 DII \u20b9+1,231 Cr \u00b7 Combined \u20b9+819 Cr.",
+   "F&O Positioning (2026-11-20): FII Index Futures 41.7% long (-29,000 (+3,000 1D)) \u00b7 Balanced Positioning.",
+   "5D Daily Inflows: IT (\u20b9+4,225 Cr), Realty (\u20b9+3,542 Cr), Cement (\u20b9+1,140 Cr).",
+   "Early rotation (ahead of NSDL): Auto, Chemicals \u00b7 Divergence / cooling: Textiles, Capital Goods, Financials."
+  ],
+  "date": "2026-11-20",
+  "text": "Altaha Money Flow \u00b7 Pre-Market Brief (2026-11-20)\n\u2022 Cash (2026-11-20): FII \u20b9-412 Cr \u00b7 DII \u20b9+1,231 Cr \u00b7 Combined \u20b9+819 Cr.\n\u2022 F&O Positioning (2026-11-20): FII Index Futures 41.7% long (-29,000 (+3,000 1D)) \u00b7 Balanced Positioning.\n\u2022 5D Daily Inflows: IT (\u20b9+4,225 Cr), Realty (\u20b9+3,542 Cr), Cement (\u20b9+1,140 Cr).\n\u2022 Early rotation (ahead of NSDL): Auto, Chemicals \u00b7 Divergence / cooling: Textiles, Capital Goods, Financials.",
+  "title": "Altaha Money Flow \u00b7 Pre-Market Brief (2026-11-20)"
+ },
  "outflow_sectors": 8,
  "top": [
   {

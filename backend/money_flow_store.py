@@ -311,6 +311,85 @@ def index_series(names, since=None):
 
 
 # ---------------------------------------------------------------------------
+# F&O Participant OI, daily
+# ---------------------------------------------------------------------------
+
+def upsert_fao_oi_day(day, rows):
+    """One session's participant OI ({Client|DII|FII|Pro: {...}}). Returns rows written."""
+    iso = day if isinstance(day, str) else day.isoformat()
+    now = _utcnow()
+    items = []
+    for who, r in (rows or {}).items():
+        if not who or not isinstance(r, dict):
+            continue
+        items.append((
+            iso, who,
+            float(r.get("fut_idx_long") or 0.0), float(r.get("fut_idx_short") or 0.0),
+            float(r.get("fut_stk_long") or 0.0), float(r.get("fut_stk_short") or 0.0),
+            float(r.get("opt_idx_call_long") or 0.0), float(r.get("opt_idx_put_long") or 0.0),
+            float(r.get("opt_idx_call_short") or 0.0), float(r.get("opt_idx_put_short") or 0.0),
+            now,
+        ))
+    with _tx() as conn:
+        if items:
+            conn.executemany(
+                "INSERT INTO fao_oi_daily (date, participant, fut_idx_long, fut_idx_short,"
+                " fut_stk_long, fut_stk_short, opt_idx_call_long, opt_idx_put_long,"
+                " opt_idx_call_short, opt_idx_put_short, updated_utc)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(date, participant) DO UPDATE SET"
+                " fut_idx_long=excluded.fut_idx_long, fut_idx_short=excluded.fut_idx_short,"
+                " fut_stk_long=excluded.fut_stk_long, fut_stk_short=excluded.fut_stk_short,"
+                " opt_idx_call_long=excluded.opt_idx_call_long, opt_idx_put_long=excluded.opt_idx_put_long,"
+                " opt_idx_call_short=excluded.opt_idx_call_short, opt_idx_put_short=excluded.opt_idx_put_short,"
+                " updated_utc=excluded.updated_utc",
+                items,
+            )
+        conn.execute(
+            "INSERT INTO fao_oi_days (date, status, rows, fetched_utc) VALUES (?,?,?,?)"
+            " ON CONFLICT(date) DO UPDATE SET status=excluded.status, rows=excluded.rows,"
+            " fetched_utc=excluded.fetched_utc",
+            (iso, "ok" if items else "absent", len(items), now),
+        )
+    return len(items)
+
+
+def mark_fao_oi_absent(day):
+    return upsert_fao_oi_day(day, {})
+
+
+def fao_oi_days():
+    """{iso_date: status} for every calendar day already settled."""
+    return {r["date"]: r["status"] for r in
+            _connect().execute("SELECT date, status FROM fao_oi_days")}
+
+
+def fao_oi_history(limit=60):
+    """Most recent sessions of participant OI, oldest first: [{date, participants: {...}}]."""
+    conn = _connect()
+    dates = [r[0] for r in conn.execute(
+        "SELECT DISTINCT date FROM fao_oi_daily ORDER BY date DESC LIMIT ?",
+        (int(limit),),
+    ).fetchall()]
+    if not dates:
+        return []
+    marks = ",".join("?" * len(dates))
+    rows = conn.execute(
+        "SELECT date, participant, fut_idx_long, fut_idx_short, fut_stk_long, fut_stk_short,"
+        " opt_idx_call_long, opt_idx_put_long, opt_idx_call_short, opt_idx_put_short"
+        " FROM fao_oi_daily WHERE date IN (%s) ORDER BY date, participant" % marks,
+        dates,
+    ).fetchall()
+    by_day = {}
+    for r in rows:
+        d = dict(r)
+        day = d.pop("date")
+        who = d.pop("participant")
+        by_day.setdefault(day, {})[who] = d
+    return [{"date": day, "participants": by_day[day]} for day in sorted(by_day)]
+
+
+# ---------------------------------------------------------------------------
 # Deals
 # ---------------------------------------------------------------------------
 
@@ -520,12 +599,14 @@ def coverage():
               " COALESCE(SUM(revisions),0) FROM fpi_sector_fortnight")
     idx = one("SELECT COUNT(*), MIN(date), MAX(date) FROM index_days WHERE status='ok'")
     flw = one("SELECT COUNT(*), MIN(date), MAX(date) FROM inst_flow_daily")
+    fao = one("SELECT COUNT(*), MIN(date), MAX(date) FROM fao_oi_days WHERE status='ok'")
     dls = one("SELECT COUNT(*), MIN(date), MAX(date), COUNT(DISTINCT date) FROM deals_daily")
     snp = one("SELECT COUNT(*), MAX(date) FROM snapshots")
     return {
         "fpi_fortnights": {"count": fpi[0], "from": fpi[1], "to": fpi[2], "revisions": fpi[3]},
         "index_sessions": {"count": idx[0], "from": idx[1], "to": idx[2]},
         "flow_sessions": {"count": flw[0], "from": flw[1], "to": flw[2]},
+        "fao_oi_sessions": {"count": fao[0], "from": fao[1], "to": fao[2]},
         "deals": {"rows": dls[0], "from": dls[1], "to": dls[2], "sessions": dls[3]},
         "snapshots": {"count": snp[0], "latest": snp[1]},
         "db_path": DB_PATH,

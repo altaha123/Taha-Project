@@ -75,8 +75,11 @@ _cache = {"at": 0.0, "key": None, "payload": None}
 _cards = {"at": 0.0, "date": None, "cards": {}}
 _members = {"map": None}
 _recompute_guard = {"at": 0.0}
+_live_cache = {"at": 0.0, "data": None}
+_macro_cache = {"at": 0.0, "data": None}
+_fao_seed_guard = {"at": 0.0}
 CACHE_SECONDS = 60
-SNAPSHOT_VERSION = 2
+SNAPSHOT_VERSION = 3
 
 
 # ---------------------------------------------------------------------------
@@ -474,6 +477,24 @@ def stock_table(P, members=None, deal_nets=None):
         row["deliv_cr_base"] = _round(dvb, 2)
         row["deliv_val_ratio"] = _round(dvr / dvb, 3) if (dvb and dvr is not None and dv_base_n is not None
                                                           and dv_base_n[sym] >= 12) else None
+        # Multi-day accumulation streak: consecutive latest sessions with strong delivery rupee
+        # surge (>1.20x baseline) or above-baseline delivery% on a positive close.
+        streak = 0
+        if dv_frame is not None and dvb and dvb > 0 and sym in dv_frame.columns:
+            dv_tail = dv_frame[sym].tail(10)
+            st_tail = step[sym].tail(10) if sym in step.columns else None
+            dl_tail = deliv[sym].tail(10) if (deliv is not None and sym in deliv.columns) else None
+            for idx_k in range(len(dv_tail) - 1, -1, -1):
+                dv_k = _finite(dv_tail.iloc[idx_k])
+                ch_k = _finite(st_tail.iloc[idx_k]) if st_tail is not None else None
+                dl_k = _finite(dl_tail.iloc[idx_k]) if dl_tail is not None else None
+                strong_val = dv_k is not None and dv_k >= dvb * 1.20
+                strong_up = (dl_k is not None and db and dl_k >= db * 1.05 and ch_k is not None and ch_k > 0)
+                if strong_val or strong_up:
+                    streak += 1
+                else:
+                    break
+        row["deliv_streak"] = streak
         out[sym] = row
     return out
 
@@ -990,10 +1011,11 @@ def build_snapshot(today=None, panel="load"):
                 if len(prices) == 20 and all(v and v > 0 for v in prices):
                     r["near_high"] = round(100 * (prices[-1] / max(prices) - 1), 2)
     daily, reports = store.study_inputs()
+    fao_rows = store.fao_oi_history(limit=60)
     series_all = store.index_series([C.BENCHMARK] + [s["index"] for s in C.SECTORS if s["index"]])
     payload["insights"] = flow_insights.build(
         payload, table, cards, panel_last, graded, daily, reports, series_all,
-        P=P, members=members, deals_rows=deals_rows,
+        P=P, members=members, deals_rows=deals_rows, fao_rows=fao_rows,
     )
     daily_by_sec = {r["sector"]: r for r in payload["insights"].get("daily_sectors") or []}
     for c in cards:
@@ -1171,6 +1193,7 @@ def brief():
         "top": [{"short": c["short"], "slug": c["slug"], "score": c["score"],
                  "quadrant": c.get("quadrant"), "direction": (c.get("fpi") or {}).get("direction")}
                 for c in top],
+        "morning_brief": (page.get("insights") or {}).get("morning_brief"),
         "line": ("Ranked first on money flow: %s." % ", ".join(c["short"] for c in top[:3])) if top else
                 "FPI flow by sector, fortnight by fortnight.",
     }
@@ -1551,6 +1574,238 @@ def step_deals_history(start, end, limit=3, fetch=None):
                       "record from here on"] if refused else []}
 
 
+def _fao_todo(start, end):
+    settled = store.fao_oi_days()
+    out, day = [], end
+    while day >= start:
+        if day.weekday() < 5 and day.isoformat() not in settled:
+            out.append(day)
+        day -= dt.timedelta(days=1)
+    return out
+
+
+def step_fao_oi(start, end, limit=20, budget_s=45, today=None, fetch=None):
+    """Store NSE participant-wise F&O Open Interest for missing weekdays, newest first."""
+    today = today or dt.date.today()
+    fetch = fetch or src.fetch_fao_oi_day
+    todo = _fao_todo(start, min(end, today))
+    t0, got, absent, blocked, run = time.time(), 0, 0, 0, 0
+    done = 0
+    for day in todo[:max(0, int(limit))]:
+        if time.time() - t0 > budget_s or run >= 4:
+            break
+        state, rows = fetch(day)
+        if state == src.OK and rows:
+            store.upsert_fao_oi_day(day, rows)
+            got += 1
+            run = 0
+            done += 1
+        elif state == src.ABSENT:
+            if (today - day).days > C.SETTLE_DAYS:
+                store.mark_fao_oi_absent(day)
+                done += 1
+            absent += 1
+            run = 0
+        else:
+            blocked += 1
+            run += 1
+    young = sum(1 for d in todo if (today - d).days <= C.SETTLE_DAYS)
+    return {"ok": True, "stored": got, "absent": absent, "blocked": blocked,
+            "remaining": max(0, len(todo) - done - young),
+            "notes": ["NSE refused %d F&O OI file%s" % (blocked, "" if blocked == 1 else "s")]
+            if blocked else []}
+
+
+def _macro_context():
+    """Lightweight cross-asset FPI macro backdrop (cached 15 min): VIX, USD/INR, Brent, US 10Y."""
+    now = time.time()
+    if _macro_cache["data"] is not None and (now - _macro_cache["at"]) < 900:
+        return _macro_cache["data"]
+    specs = [
+        ("vix", "India VIX", "^INDIAVIX", "", True),
+        ("usdinr", "USD / INR", "INR=X", "₹", True),
+        ("brent", "Brent Crude", "BZ=F", "$", True),
+        ("us10y", "US 10Y Yield", "^TNX", "%", True),
+    ]
+    items = []
+    try:
+        import yfinance as yf
+        raw = yf.download([s[2] for s in specs], period="10d", interval="1d",
+                          group_by="ticker", progress=False, threads=False)
+        for key, label, sym, unit, lower_is_good in specs:
+            try:
+                frame = raw[sym] if hasattr(raw.columns, "levels") and sym in raw.columns.get_level_values(0) else raw
+                c = frame["Close"].dropna()
+                if len(c) < 2:
+                    continue
+                last, prev = float(c.iloc[-1]), float(c.iloc[-2])
+                if not prev:
+                    continue
+                chg_pct = round(100.0 * (last - prev) / prev, 2)
+                items.append({
+                    "key": key, "label": label, "value": round(last, 2), "unit": unit,
+                    "chg_pct": chg_pct, "favorable": (chg_pct < 0) if lower_is_good else (chg_pct > 0),
+                })
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+    fav = sum(1 for x in items if x.get("favorable"))
+    unfav = len(items) - fav
+    if not items:
+        out = {"available": False, "items": []}
+    else:
+        if fav >= 3:
+            backdrop = "Macro Tailwind"
+            note = "Lower volatility, softer rupee/crude/yields support foreign inflows."
+        elif unfav >= 3:
+            backdrop = "Macro Headwind"
+            note = "Rising yields, crude, USD/INR or VIX typically pressure FPI equity flows."
+        else:
+            backdrop = "Neutral Backdrop"
+            note = "Cross-asset cues are mixed; sector-specific earnings and flows dominate."
+        out = {"available": True, "backdrop": backdrop, "note": note, "items": items}
+    _macro_cache.update(at=now, data=out)
+    return out
+
+
+_GICS_TO_NSDL = {
+    "Technology": ("Information Technology", "IT"),
+    "Financial Services": ("Financial Services", "Financials"),
+    "Healthcare": ("Healthcare", "Healthcare"),
+    "Consumer Defensive": ("Fast Moving Consumer Goods", "FMCG"),
+    "Consumer Cyclical": ("Automobile and Auto Components", "Auto"),
+    "Basic Materials": ("Metals & Mining", "Metals"),
+    "Energy": ("Oil Gas & Consumable Fuels", "Oil & Gas"),
+    "Utilities": ("Power", "Power"),
+    "Industrials": ("Capital Goods", "Capital Goods"),
+    "Real Estate": ("Realty", "Realty"),
+    "Communication Services": ("Telecommunication", "Telecom"),
+}
+
+
+def live_pulse(sector_overview_fn=None, force=False):
+    """
+    Live intraday sector pulse (from Dhan bulk quotes via sector_story) +
+    cross-asset macro backdrop + zero-delay F&O OI bootstrap if the table is empty.
+    Cached for 60s so opening Money Flow never hammers external feeds.
+    """
+    now = time.time()
+    if not force and _live_cache["data"] is not None and (now - _live_cache["at"]) < 60:
+        return _live_cache["data"]
+
+    # Zero-delay F&O bootstrap on fresh deploy: pull up to 10 recent weekdays once.
+    fao_rows = store.fao_oi_history(limit=30)
+    if not fao_rows and (now - _fao_seed_guard["at"]) >= 300 and not _job_lock.locked():
+        _fao_seed_guard["at"] = now
+        try:
+            today = dt.date.today()
+            step_fao_oi(today - dt.timedelta(days=18), today, limit=12, budget_s=15, today=today)
+            fao_rows = store.fao_oi_history(limit=30)
+            if fao_rows:
+                _cache.update(at=0.0, payload=None)
+        except Exception:
+            pass
+
+    intraday = {"available": False, "sectors": []}
+    try:
+        if sector_overview_fn is None:
+            import sector_story as SS
+            ov = SS.overview("1D", with_stocks=True)
+        else:
+            ov = sector_overview_fn()
+        raw_rows = (ov or {}).get("rows") or []
+        sec_out = []
+        nifty_pct = None
+        for r in raw_rows:
+            gics = r.get("sector")
+            nsdl_name, short = _GICS_TO_NSDL.get(gics, (gics, gics))
+            chg = _finite(r.get("change_pct"))
+            bench = _finite(r.get("benchmark_pct"))
+            if nifty_pct is None and bench is not None:
+                nifty_pct = round(bench, 2)
+            alpha = _finite(r.get("relative_pct"))
+            if alpha is None and chg is not None and bench is not None:
+                alpha = round(chg - bench, 2)
+            stocks = r.get("stocks") or []
+            above_vwap = vwap_known = adv = dec = 0
+            turn_cr = 0.0
+            top_mover = None
+            for st in stocks:
+                sc = _finite(st.get("change_pct"))
+                ltp = _finite(st.get("ltp"))
+                vwap = _finite(st.get("vwap"))
+                vol = _finite(st.get("volume"))
+                if sc is not None:
+                    if sc > 0.05:
+                        adv += 1
+                    elif sc < -0.05:
+                        dec += 1
+                    if top_mover is None or abs(sc) > abs(top_mover["chg"]):
+                        top_mover = {"symbol": st.get("symbol"), "chg": round(sc, 2)}
+                if ltp and vwap and vwap > 0:
+                    vwap_known += 1
+                    if ltp >= vwap:
+                        above_vwap += 1
+                if ltp and vol and vol > 0:
+                    turn_cr += (ltp * vol) / 1e7
+            sec_out.append({
+                "sector": nsdl_name, "short": short, "slug": C.slug(nsdl_name),
+                "change_pct": round(chg, 2) if chg is not None else None,
+                "alpha_pct": round(alpha, 2) if alpha is not None else None,
+                "above_vwap_pct": round(100.0 * above_vwap / vwap_known, 0) if vwap_known else None,
+                "adv": adv, "dec": dec, "total": len(stocks),
+                "turnover_cr": round(turn_cr, 1),
+                "top_mover": top_mover,
+            })
+        sec_out.sort(key=lambda x: (x["alpha_pct"] is None, -(x["alpha_pct"] or 0.0)))
+        if sec_out:
+            intraday = {
+                "available": True,
+                "as_of": ov.get("as_of"),
+                "source": ov.get("source") or "live",
+                "nifty_pct": nifty_pct,
+                "sectors": sec_out,
+            }
+    except Exception:
+        pass
+
+    fao = flow_insights.fao_positioning(fao_rows)
+    out = {
+        "intraday": intraday,
+        "macro": _macro_context(),
+        "fao": fao,
+    }
+    _live_cache.update(at=now, data=out)
+    return out
+
+
+def send_morning_brief(as_of, payload=None, send=None):
+    """Send the factual pre-market flow summary once per session on Telegram."""
+    p = payload or overview()
+    mb = ((p or {}).get("insights") or {}).get("morning_brief")
+    if not mb or not mb.get("bullets"):
+        return {"sent": False, "reason": "no brief"}
+    key = "morning|" + str(as_of or mb.get("date") or "")
+    if not store.alert_claim(key, mb["text"]):
+        return {"sent": False, "reason": "already sent"}
+    if send is None:
+        try:
+            import alerts as notify
+            send = notify.send_plain if (C.ALERTS_ON and notify.TG_TOKEN and notify.TG_CHAT) else None
+        except Exception:
+            send = None
+    ok = False
+    if send is not None:
+        try:
+            ok = bool(send(mb["text"]))
+        except Exception:
+            ok = False
+    store.alert_delivered(key, ok)
+    return {"sent": ok, "key": key}
+
+
 def step_delivery():
     """Ask special.py to pick up the newest session. It works in the
     background; this only reports where the panels stand."""
@@ -1609,6 +1864,13 @@ def _compute_and_alert(today):
             res["alerts"] = send_alerts(res["as_of"])
         except Exception as e:
             res["alerts"] = {"error": type(e).__name__}
+        # Send the pre-market brief once on the morning IST run (07:00-10:00 IST)
+        try:
+            ist_hour = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=5, minutes=30)).hour
+            if 7 <= ist_hour <= 10:
+                res["morning_brief"] = send_morning_brief(res["as_of"])
+        except Exception:
+            pass
     res.setdefault("ok", True)
     if not res.get("stored"):
         res["ok"] = True                         # nothing to compute is not a failure
@@ -1617,7 +1879,7 @@ def _compute_and_alert(today):
 
 def run_daily(today=None):
     """
-    The evening job: the last ten days of index closes, today's FII/DII and
+    The evening job: the last ten days of index closes, today's FII/DII, F&O OI and
     deals, any NSDL report not yet read, then the scores. Safe to run again
     the same evening, and the morning after for a file that landed late.
     """
@@ -1626,6 +1888,7 @@ def run_daily(today=None):
     return _run("daily", [
         ("indices", lambda: step_indices(start, today, limit=15, today=today)),
         ("flows", step_flows),
+        ("fao_oi", lambda: step_fao_oi(today - dt.timedelta(days=14), today, limit=10, today=today)),
         ("deals", step_deals),
         ("nsdl", lambda: step_nsdl(limit=3, since=(today - dt.timedelta(days=120)).isoformat())),
         ("delivery", step_delivery),
@@ -1635,7 +1898,7 @@ def run_daily(today=None):
 
 def run_backfill(months=None, limit=40, budget_s=200, today=None):
     """
-    One bounded slice of history: index closes and NSDL reports for the last
+    One bounded slice of history: index closes, F&O OI and NSDL reports for the last
     `months`, and what deal history NSE will give. Call it until `remaining`
     is 0; the scores are worked out at the end of every slice.
     """
@@ -1646,6 +1909,7 @@ def run_backfill(months=None, limit=40, budget_s=200, today=None):
     return _run("backfill", [
         ("nsdl", lambda: step_nsdl(limit=max(2, limit // 4), since=start.isoformat())),
         ("indices", lambda: step_indices(start, today, limit=limit, budget_s=budget_s, today=today)),
+        ("fao_oi", lambda: step_fao_oi(today - dt.timedelta(days=90), today, limit=min(25, limit), budget_s=45, today=today)),
         ("flows", step_flows),
         ("deals_history", lambda: step_deals_history(start, today, limit=4)),
         ("compute", lambda: _compute_and_alert(today)),

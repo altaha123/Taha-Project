@@ -48,4 +48,13 @@ assert.doesNotMatch(dmHtml,/NaN|undefined|Infinity/);
 const vHtml=desk.verdictCard(data,{cash:1});
 assert.match(vHtml,/Money flowing IN/);
 assert.doesNotMatch(vHtml,/NaN|undefined|Infinity/);
+// Phase 2: F&O institutional positioning & Stealth Accumulation 2D scatter map.
+const faoHtml=desk.faoSection(data,{});
+assert.match(faoHtml,/F&amp;O institutional positioning|F&O institutional positioning/);
+assert.match(faoHtml,/FII Index Futures Long %/);
+assert.doesNotMatch(faoHtml,/NaN|undefined|Infinity/);
+const scatterHtml=desk.stealthScatter(data.insights.daily_sectors);
+assert.match(scatterHtml,/Stealth Accumulation Map/);
+assert.match(scatterHtml,/fd-qdot/);
+assert.doesNotMatch(scatterHtml,/NaN|undefined|Infinity/);
 console.log('flow-desk tests passed');

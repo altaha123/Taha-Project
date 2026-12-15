@@ -29,13 +29,38 @@
 
   function confClass(label) {
     const s = String(label || '').toLowerCase();
-    if (s.includes('confirmed') || s.includes('leadership')) return 'fd-chip chip-in';
-    if (s.includes('early') || s.includes('emerging') || s.includes('improving')) return 'fd-chip chip-early';
-    if (s.includes('diverg') || s.includes('hidden')) return 'fd-chip chip-warn';
-    if (s.includes('distrib') || s.includes('weak')) return 'fd-chip chip-out';
+    if (s.includes('confirmed') || s.includes('leadership') || s.includes('double buying') || s.includes('tailwind') || s.includes('risk-on') || s.includes('bullish')) return 'fd-chip chip-in';
+    if (s.includes('early') || s.includes('emerging') || s.includes('improving') || s.includes('handover') || s.includes('squeeze') || s.includes('covering') || s.includes('fpi-led')) return 'fd-chip chip-early';
+    if (s.includes('diverg') || s.includes('hidden') || s.includes('caution') || s.includes('hedg')) return 'fd-chip chip-warn';
+    if (s.includes('distrib') || s.includes('weak') || s.includes('double exit') || s.includes('headwind') || s.includes('bearish')) return 'fd-chip chip-out';
     return 'fd-chip chip-flat';
   }
   const badge = label => '<span class="' + confClass(label) + '">' + esc(label || 'Balanced') + '</span>';
+
+  const WATCH_KEY = 'altaha-watchlist-v1';
+  function watchedSet() {
+    if (typeof window === 'undefined') return new Set();
+    try {
+      if (window.AltahaWatchlist?.symbols) return new Set(window.AltahaWatchlist.symbols().map(s => String(s).toUpperCase().replace(/\.NS$/, '')));
+      const raw = JSON.parse(localStorage.getItem(WATCH_KEY) || '[]');
+      return new Set((Array.isArray(raw) ? raw : []).map(s => String(s).toUpperCase().replace(/\.NS$/, '')));
+    } catch { return new Set(); }
+  }
+  function toggleWatch(sym) {
+    if (typeof window === 'undefined') return false;
+    const clean = String(sym || '').toUpperCase().replace(/\.NS$/, '');
+    if (!clean) return false;
+    try {
+      const cur = JSON.parse(localStorage.getItem(WATCH_KEY) || '[]');
+      const arr = Array.isArray(cur) ? cur.map(s => String(s).toUpperCase().replace(/\.NS$/, '')) : [];
+      const idx = arr.indexOf(clean);
+      const added = idx < 0;
+      if (added) arr.unshift(clean); else arr.splice(idx, 1);
+      localStorage.setItem(WATCH_KEY, JSON.stringify(arr));
+      if (window.AltahaWatchlist?.reload) window.AltahaWatchlist.reload();
+      return added;
+    } catch { return false; }
+  }
 
   function spark(xs, label) {
     if (!xs || xs.length < 2 || !xs.every(valid)) return '';
@@ -48,7 +73,7 @@
   function miniBars(xs, label) {
     if (!xs || !xs.length) return '<span class="fd-muted">—</span>';
     const max = Math.max(1, ...xs.map(v => Math.abs(valid(v) ? v : 0)));
-    const W = 96, H = 26, step = W / xs.length, bw = Math.max(2, step - 1.5);
+    const W = 68, H = 24, step = W / xs.length, bw = Math.max(1.8, step - 1.2);
     const rects = xs.map((v, i) => {
       if (!valid(v) || v === 0) return '';
       const h = Math.max(1.5, Math.abs(v) / max * (H / 2 - 1.5));
@@ -79,20 +104,41 @@
     const cashDay = d.market?.latest?.date;
     const delivDay = ins.delivery_date;
     const fpiEnd = d.fpi?.latest_period?.end;
+    const faoDay = ins.fao?.available ? ins.fao.date : null;
     const items = [
-      ['Daily Delivery Tape', delivDay ? date(delivDay) : 'Awaiting panel'],
+      ['Daily Delivery', delivDay ? date(delivDay) : 'Awaiting'],
       ['FII / DII Cash', cashDay ? date(cashDay) : 'Unavailable'],
-      ['NSDL Sector FPI', fpiEnd ? date(fpiEnd) : 'Unavailable'],
-    ];
+      faoDay ? ['F&O OI', date(faoDay)] : null,
+      ['NSDL FPI', fpiEnd ? date(fpiEnd) : 'Unavailable'],
+    ].filter(Boolean);
     return '<div class="fd-clocks">' + items.map(([k, v]) => '<span><small>' + esc(k) + '</small><b>' + esc(v) + '</b></span>').join('') + '</div>';
+  }
+
+  function macroStrip(live) {
+    const m = live?.macro;
+    if (!m || !m.available || !(m.items || []).length) return '';
+    return '<div class="fd-macro-bar">' +
+      '<div class="fd-macro-head">' + badge(m.backdrop) + '<small>' + esc(m.note || '') + '</small></div>' +
+      '<div class="fd-macro-items">' + m.items.map(x => {
+        const val = (x.unit === '₹' || x.unit === '$') ? x.unit + plain(x.value, '') : plain(x.value, x.unit || '');
+        const cls = x.favorable ? 'positive' : 'negative';
+        return '<div class="fd-mpill"><small>' + esc(x.label) + '</small><b>' + esc(val) + '</b><em class="' + cls + '">' + esc(amount(x.chg_pct)) + '%</em></div>';
+      }).join('') + '</div></div>';
   }
 
   function verdictCard(d, s) {
     const days = d.market?.days || [], n = days.length;
     const windows = [1, 5, 20, 60].filter(k => k <= n);
     const v = d.insights?.verdict;
-    const controls = group('Recorded cash sessions', windows.map(k => button('cash', k, k + 'D', s.cash === k)).join(''));
-    const topHead = '<div class="fd-head"><div><div class="fd-verdict-top"><span class="fd-tone-pill">' + esc(v?.tone || 'Daily Money Flow') + '</span><small>NSE cash · Provisional · ₹ crore · ' + date(days[n - 1]?.date) + '</small></div>' +
+    const live = s.live?.intraday;
+    const livePill = live?.available
+      ? '<span class="fd-live-pill">Live ' + esc(live.source || 'Dhan') + (valid(live.nifty_pct) ? ' · Nifty ' + amount(live.nifty_pct) + '%' : '') + '</span>'
+      : '';
+    const controls = '<div class="fd-controls-row">' +
+      group('Recorded cash sessions', windows.map(k => button('cash', k, k + 'D', s.cash === k)).join('')) +
+      '<button type="button" class="fd-share-btn" data-fd="shareCard" data-val="open">Share Card</button>' +
+      '</div>';
+    const topHead = '<div class="fd-head"><div><div class="fd-verdict-top"><span class="fd-tone-pill">' + esc(v?.tone || 'Daily Money Flow') + '</span>' + livePill + '<small>NSE cash · Provisional · ₹ crore · ' + date(days[n - 1]?.date) + '</small></div>' +
       (v?.headline ? '<p class="fd-headline">' + esc(v.headline) + '</p>' : '') + '</div>' + controls + '</div>';
 
     let actionGrid = '';
@@ -130,6 +176,7 @@
     const navItems = [
       ['verdict', 'Today'],
       ['daily', 'Daily sectors'],
+      ['fao', 'F&O & MFs'],
       ['river', 'Money River'],
       ['pulse', 'Overview'],
       ['rotation', 'Sector rotation'],
@@ -139,17 +186,103 @@
       ['alerts', 'Alerts'],
     ];
     return clocksStrip(d) +
+      '<div id="fd-macro">' + macroStrip(s.live) + '</div>' +
       '<nav class="fd-nav" aria-label="Money Flow sections">' + navItems.map(([k, v]) => button('jump', k, v, k === 'verdict')).join('') + '</nav>' +
       box('verdict', verdictCard(d, s), 'fd-verdict');
   }
 
+  function stealthScatter(rows) {
+    const pts = (rows || []).filter(r => valid(r.net_5d_pct_base) && valid(r.rs_5d));
+    if (pts.length < 3) return '';
+    const W = 760, H = 310, L = 52, R = 18, T = 22, B = 36;
+    const xs = pts.map(r => r.net_5d_pct_base), ys = pts.map(r => r.rs_5d);
+    const maxX = Math.max(15, ...xs.map(Math.abs)) * 1.15;
+    const maxY = Math.max(1.5, ...ys.map(Math.abs)) * 1.18;
+    const X = v => L + (v + maxX) / (2 * maxX) * (W - L - R);
+    const Y = v => H - B - (v + maxY) / (2 * maxY) * (H - T - B);
+    const cx = X(0), cy = Y(0);
+
+    const placed = [];
+    const sorted = pts.slice().sort((a, b) => (Math.abs(b.net_5d_pct_base) + Math.abs(b.rs_5d) * 5) - (Math.abs(a.net_5d_pct_base) + Math.abs(a.rs_5d) * 5));
+    const dots = sorted.map(r => {
+      const px = X(r.net_5d_pct_base), py = Y(r.rs_5d);
+      const rad = Math.max(4.5, Math.min(10, 4.5 + ((r.deliv_surge_5d || 1) - 0.8) * 5));
+      const cls = r.net_5d_pct_base >= 0 && r.rs_5d >= 0 ? 'q-in'
+        : r.net_5d_pct_base >= 0 && r.rs_5d < 0 ? 'q-stealth'
+        : r.net_5d_pct_base < 0 && r.rs_5d >= 0 ? 'q-trap' : 'q-out';
+      const w = r.short.length * 6.2 + 8;
+      let labelSvg = '';
+      const tries = [
+        [px + rad + 4, py + 3, 'start', px + rad + 3, px + rad + 4 + w, py - 8, py + 6],
+        [px - rad - 4, py + 3, 'end', px - rad - 4 - w, px - rad - 3, py - 8, py + 6],
+        [px, py - rad - 4, 'middle', px - w / 2, px + w / 2, py - rad - 16, py - rad - 2],
+        [px, py + rad + 12, 'middle', px - w / 2, px + w / 2, py + rad + 2, py + rad + 16],
+      ];
+      for (const [lx, ly, anchor, x0, x1, y0, y1] of tries) {
+        if (x0 < L || x1 > W - R || y0 < T || y1 > H - B) continue;
+        if (!placed.some(b => x0 < b.x1 && x1 > b.x0 && y0 < b.y1 && y1 > b.y0)) {
+          placed.push({x0, x1, y0, y1});
+          labelSvg = '<text class="fd-qlab" x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '">' + esc(r.short) + '</text>';
+          break;
+        }
+      }
+      const tipText = r.short + ': 5D Net ' + amount0(r.net_5d_cr) + ' Cr (' + amount(r.net_5d_pct_base) + '% norm) · 5D Alpha ' + amount(r.rs_5d) + '% · Deliv ' + (valid(r.deliv_surge_5d) ? r.deliv_surge_5d.toFixed(2) + '×' : '—');
+      return '<g class="fd-qdot ' + cls + '" data-sector="' + esc(r.slug) + '" role="button" tabindex="0" aria-label="' + esc(tipText) + '">' +
+        '<title>' + esc(tipText) + '</title>' +
+        '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + rad.toFixed(1) + '"/>' +
+        labelSvg + '</g>';
+    }).join('');
+
+    return '<div class="fd-stealth-wrap">' +
+      '<div class="fd-subbar"><div><h4>Flow vs Price · Stealth Accumulation Map</h4><p>5D Delivery Money Flow intensity (horizontal) vs 5D Alpha against Nifty 50 (vertical). Bottom-right flags money entering before price breaks out; top-left flags hollow rallies.</p></div></div>' +
+      '<svg class="fd-stealth-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Sector 5D delivery flow versus 5D alpha scatter plot">' +
+        '<rect class="fd-qbg qbg-trap" x="' + L + '" y="' + T + '" width="' + (cx - L).toFixed(1) + '" height="' + (cy - T).toFixed(1) + '"/>' +
+        '<rect class="fd-qbg qbg-in" x="' + cx.toFixed(1) + '" y="' + T + '" width="' + (W - R - cx).toFixed(1) + '" height="' + (cy - T).toFixed(1) + '"/>' +
+        '<rect class="fd-qbg qbg-out" x="' + L + '" y="' + cy.toFixed(1) + '" width="' + (cx - L).toFixed(1) + '" height="' + (H - B - cy).toFixed(1) + '"/>' +
+        '<rect class="fd-qbg qbg-stealth" x="' + cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + (W - R - cx).toFixed(1) + '" height="' + (H - B - cy).toFixed(1) + '"/>' +
+        '<line class="fd-qaxis" x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + T + '" y2="' + (H - B) + '"/>' +
+        '<line class="fd-qaxis" x1="' + L + '" x2="' + (W - R) + '" y1="' + cy.toFixed(1) + '" y2="' + cy.toFixed(1) + '"/>' +
+        '<text class="fd-qtag qtag-trap" x="' + (L + 8) + '" y="' + (T + 14) + '">HOLLOW RALLY · PRICE UP / FLOW OUT</text>' +
+        '<text class="fd-qtag qtag-in" x="' + (W - R - 8) + '" y="' + (T + 14) + '" text-anchor="end">CONFIRMED BREAKOUT · FLOW IN + PRICE UP</text>' +
+        '<text class="fd-qtag qtag-out" x="' + (L + 8) + '" y="' + (H - B - 8) + '">ACTIVE OUTFLOW</text>' +
+        '<text class="fd-qtag qtag-stealth" x="' + (W - R - 8) + '" y="' + (H - B - 8) + '" text-anchor="end">STEALTH ACCUMULATION · MONEY IN EARLY</text>' +
+        '<text class="fd-qfoot" x="' + (W - R) + '" y="' + (H - 8) + '" text-anchor="end">Stronger 5D Delivery Inflow →</text>' +
+        '<text class="fd-qfoot" x="' + L + '" y="' + (H - 8) + '">← Delivery Outflow</text>' +
+        '<text class="fd-qfoot" transform="translate(14 ' + (T + 4) + ') rotate(-90)" text-anchor="end">5D Alpha vs Nifty →</text>' +
+        dots +
+      '</svg></div>';
+  }
+
   function dailyMatrix(d, s) {
     const raw = d.insights?.daily_sectors || [];
-    if (!raw.length) {
+    const live = s.live?.intraday;
+    const win = s.dailyWin || '5d';
+    const hasLive = !!(live && live.available && (live.sectors || []).length);
+
+    if (!raw.length && !hasLive) {
       return head('Daily sector money flow', 'Everyday delivery rupee flow, turnover share rotation, and price alpha across all NSE sectors.') +
         nothing('Daily delivery panels will populate this matrix on the next compute.');
     }
-    const win = s.dailyWin || '5d';
+
+    const winBtns = [['1d', '1D'], ['5d', '5D'], ['20d', '20D']].concat(hasLive ? [['live', 'Live Today']] : []);
+
+    if (win === 'live' && hasLive) {
+      const controls = '<div class="fd-controls-row">' +
+        group('Daily flow horizon', winBtns.map(([k, l]) => button('dailyWin', k, l, win === k)).join('')) + '</div>';
+      const rows = live.sectors.map(r => [
+        sector(r),
+        ink(r.change_pct, '%'),
+        ink(r.alpha_pct, '%'),
+        pressureBar(r.above_vwap_pct),
+        esc((r.adv ?? 0) + ' / ' + (r.dec ?? 0)),
+        '₹' + plain(r.turnover_cr, ' Cr'),
+        r.top_mover ? '<a class="fd-link" href="stock.html?ticker=' + encodeURIComponent(r.top_mover.symbol) + '">' + esc(r.top_mover.symbol) + ' ' + ink(r.top_mover.chg, '%') + '</a>' : '—',
+      ]);
+      return head('Live intraday sector pulse · ' + esc(live.source || 'Dhan'),
+        'Live constituent quotes vs Nifty 50 (' + (valid(live.nifty_pct) ? amount(live.nifty_pct) + '%' : '—') + '). Above VWAP % measures intraday institutional buying control.', controls) +
+        table(['Sector', 'Live 1D', 'Vs Nifty', 'Above VWAP', 'Adv / Dec', 'Live Turnover', 'Top Mover'], rows);
+    }
+
     const filter = s.dailyFilter || 'all';
     const sortBy = s.dailySort || 'score';
     const netKey = win === '1d' ? 'net_1d_cr' : win === '20d' ? 'net_20d_cr' : 'net_5d_cr';
@@ -180,7 +313,7 @@
 
     const winLabel = win === '1d' ? 'Today (1D)' : win === '20d' ? '20 Sessions' : '5 Sessions';
     const controls = '<div class="fd-controls-row">' +
-      group('Daily flow horizon', [['1d', '1D'], ['5d', '5D'], ['20d', '20D']].map(([k, l]) => button('dailyWin', k, l, win === k)).join('')) +
+      group('Daily flow horizon', winBtns.map(([k, l]) => button('dailyWin', k, l, win === k)).join('')) +
       '<select data-fd-choice="dailySort" aria-label="Sort daily sector flows">' +
         [['score', 'Daily score'], ['net', 'Biggest inflows'], ['outflow', 'Biggest outflows'], ['surge', 'Delivery surge'], ['share', 'Turnover share gain'], ['rs', 'Alpha vs Nifty']].map(([k, l]) => '<option value="' + k + '" ' + (sortBy === k ? 'selected' : '') + '>' + esc(l) + '</option>').join('') +
       '</select></div>';
@@ -218,7 +351,61 @@
       filters +
       (bodyRows.length
         ? table(['Sector', 'Score', 'Net (' + win.toUpperCase() + ')', 'Buy %', 'Deliv ×', 'Share', 'Vs Nifty', '>50DMA', '20D Tape', 'FPI', 'Verdict'], bodyRows)
-        : nothing('No sectors match this filter right now.'));
+        : nothing('No sectors match this filter right now.')) +
+      stealthScatter(raw);
+  }
+
+  function faoSection(d, s) {
+    const fao = (s.live?.fao?.available ? s.live.fao : d.insights?.fao) || {};
+    const mf = d.insights?.mf_flows || {};
+    let faoHtml = '';
+    if (fao.available && fao.fii) {
+      const f = fao.fii, cl = fao.client || {}, di = fao.dii || {}, pr = fao.pro || {};
+      const lp = Math.max(0, Math.min(100, f.idx_long_pct ?? 50));
+      const histPts = (fao.history || []).map(x => x.fii_long_pct);
+      faoHtml = box('fao-card',
+        head('F&O institutional positioning',
+          'NSE Participant-wise Open Interest · ' + date(fao.date) + ' · ' + fao.sessions + ' sessions tracked',
+          '<div class="fd-controls-row">' + badge(fao.zone) + badge(fao.regime) + '</div>') +
+        '<p class="fd-fao-note">' + esc(fao.note || '') + '</p>' +
+        '<div class="fd-fao-meter">' +
+          '<div class="fd-fao-mhead"><span>FII Index Futures Long %</span><strong>' + plain(lp, '%') + (valid(f.long_pct_chg_1d) ? ' <small class="' + tone(f.long_pct_chg_1d) + '">(' + amount(f.long_pct_chg_1d) + ' pts 1D)</small>' : '') + '</strong></div>' +
+          '<div class="fd-fao-track"><span class="z-short" style="width:22%"></span><span class="z-mid" style="width:53%"></span><span class="z-long" style="width:25%"></span><i class="fd-fao-pin" style="left:' + lp.toFixed(1) + '%"></i></div>' +
+          '<div class="fd-fao-ticks"><span>0% Extreme Short (&lt;22%)</span><span>50% Neutral</span><span>Crowded Long (&gt;75%) 100%</span></div>' +
+        '</div>' +
+        '<div class="fd-fao-grid">' +
+          '<div class="fd-fcard"><small>FII Index Futures</small><strong>' + ink0(f.idx_net) + '</strong><span>' + (valid(f.idx_chg_1d) ? '1D ' + amount0(f.idx_chg_1d) + ' contracts' : 'Net contracts') + '</span>' + spark(histPts, 'FII Index Futures Long %') + '</div>' +
+          '<div class="fd-fcard"><small>FII Stock Futures</small><strong>' + ink0(f.stk_net) + '</strong><span>' + plain(f.stk_long_pct, '% long') + (valid(f.stk_chg_1d) ? ' · 1D ' + amount0(f.stk_chg_1d) : '') + '</span></div>' +
+          '<div class="fd-fcard"><small>FII Index Options</small><strong>Calls ' + ink0(f.call_net) + '</strong><span>Puts ' + ink0(f.put_net) + '</span></div>' +
+          '<div class="fd-fcard"><small>Client · DII · Pro (Idx Long %)</small><strong>Retail ' + plain(cl.idx_long_pct, '%') + '</strong><span>DII ' + plain(di.idx_long_pct, '%') + ' · Pro ' + plain(pr.idx_long_pct, '%') + '</span></div>' +
+        '</div>');
+    } else {
+      faoHtml = box('fao-card',
+        head('F&O institutional positioning', 'NSE Participant-wise Open Interest (Client, DII, FII, Pro)') +
+        nothing('F&O positioning loads from NSE participant OI files on the evening run or live pulse check.'));
+    }
+
+    let mfHtml = '';
+    if (mf.available && (mf.rows || []).length) {
+      const pills = '<div class="fd-mf-tags">' +
+        (mf.double_buying?.length ? '<div><small>Double Buying (FPI + MF)</small><b>' + esc(mf.double_buying.join(', ')) + '</b></div>' : '') +
+        (mf.domestic_handover?.length ? '<div><small>Domestic Handover (MF absorbing FPI)</small><b>' + esc(mf.domestic_handover.join(', ')) + '</b></div>' : '') +
+        (mf.double_exit?.length ? '<div><small>Double Exit</small><b>' + esc(mf.double_exit.join(', ')) + '</b></div>' : '') +
+      '</div>';
+      mfHtml = box('mf',
+        head('Domestic Mutual Funds vs FPIs',
+          'Month-over-month allocation shift across ' + mf.matched_amcs + ' matched AMCs (' + shortDate(mf.prev_month) + ' → ' + shortDate(mf.latest_month) + ') paired with NSDL FPI flows.') +
+        pills +
+        table(['Sector', 'MF Weight', 'MF Shift', 'MF Δ (₹ Cr)', 'FPI (3F ₹ Cr)', 'Tug-of-War'], mf.rows.slice(0, 14).map(r => [
+          sector(r),
+          plain(r.mf_weight_pct, '%'),
+          '<b class="' + tone(r.mf_shift_bps) + '">' + (r.mf_shift_bps > 0 ? '+' : r.mf_shift_bps < 0 ? '−' : '') + Math.abs(Math.round(r.mf_shift_bps)) + ' bps</b>',
+          ink0(r.mf_delta_cr, ' Cr'),
+          ink0(r.fpi_sum3_cr, ' Cr'),
+          badge(r.tug),
+        ])));
+    }
+    return '<div id="fd-fao">' + faoHtml + mfHtml + '</div>';
   }
 
   // Aggregate the small tails separately so all six displayed streams reconcile.
@@ -325,8 +512,9 @@
       (m ? table(['Input', 'Weight', 'Score'], m.parts.map(x => [esc(x.label), x.weight + '%', plain(x.value, '')])) : '') +
       nothing('Experimental, 0–100. Pressure measures five-session net buying relative to absolute net flows. Acceleration compares five and twenty sessions. Breadth counts positive sectors and actively accumulating stocks. Both cash series and 70% weight coverage are required.') + '</details>';
     const briefLines = brief?.lines?.length ? brief.lines : ['The next evening snapshot will populate this brief.'];
+    const copyBtn = d.insights?.morning_brief?.text ? '<button type="button" data-fd="copyBrief" data-val="1">Copy brief</button>' : '';
     return '<div class="fd-pair">' + box('pulse', head('Institutional sentiment', 'Participation composite · 0–100') + dial + bars + method) +
-      box('brief', head(brief?.ai ? 'AI-curated daily brief' : 'Daily brief', brief?.ai ? 'Verified facts selected by ' + brief.model : 'Key takeaways across cash, daily delivery tape & NSDL FPI') +
+      box('brief', head(brief?.ai ? 'AI-curated daily brief' : 'Daily brief', brief?.ai ? 'Verified facts selected by ' + brief.model : 'Key takeaways across cash, daily delivery tape & NSDL FPI', copyBtn) +
       '<ul class="fd-facts">' + briefLines.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' +
       nothing('Index closes · ' + date(d.insights?.index_date) + '   /   Delivery · ' + date(d.insights?.delivery_date))) + '</div>';
   }
@@ -372,7 +560,21 @@
   function detector(d, s) {
     const isDist = s.screen === 'dist';
     const distList = d.insights?.distribution || [];
-    const list = isDist ? distList : (d.insights?.leaders || []).filter(r => {
+    const allLeaders = d.insights?.leaders || [];
+    const watched = watchedSet();
+
+    // Find a sector rival for 1-click Battle launch
+    const peerOf = r => {
+      const same = allLeaders.find(x => x.slug === r.slug && x.symbol !== r.symbol);
+      if (same) return same.symbol;
+      const c = cards(d).find(x => x.slug === r.slug);
+      const top = (c?.top_stocks || []).find(x => x.symbol !== r.symbol);
+      return top ? top.symbol : 'NIFTYBEES';
+    };
+
+    const list = isDist ? distList : allLeaders.filter(r => {
+      if (s.screen === 'inflow') return r.sector_confluence === 'Confirmed Inflow' || r.sector_confluence === 'Early Rotation';
+      if (s.screen === 'streak') return (r.deliv_streak || 0) >= 2;
       if (s.screen === 'quiet') return valid(r.range10) && r.range10 <= 6 && r.deliv_ratio > 1 && r.vol_ratio_5d > 1;
       if (s.screen === 'high') return valid(r.near_high) && r.near_high >= -3;
       if (s.screen === 'surge') return valid(r.deliv_val_ratio) && r.deliv_val_ratio >= 1.35;
@@ -382,6 +584,8 @@
 
     const filters = [
       ['all', 'All'],
+      ['inflow', 'Inflow sectors'],
+      ['streak', 'Streak 2d+'],
       ['quiet', 'Tight range'],
       ['high', 'Near high'],
       ['surge', 'Delivery surge'],
@@ -390,17 +594,32 @@
       ['dist', 'Distribution (' + distList.length + ')'],
     ];
 
+    const quickBtns = r => {
+      const isW = watched.has(r.symbol);
+      const rival = peerOf(r);
+      return '<div class="fd-card-acts">' +
+        '<button type="button" class="fd-mini-act' + (isW ? ' is-on' : '') + '" data-fd="watch" data-val="' + esc(r.symbol) + '">' + (isW ? '★ Watching' : '☆ Watch') + '</button>' +
+        '<a class="fd-mini-act" href="?go=battle&amp;a=' + encodeURIComponent(r.symbol) + '&amp;b=' + encodeURIComponent(rival) + '#discover/battle">Battle ↗</a>' +
+      '</div>';
+    };
+
     const renderAccum = r => {
       const c = cards(d).find(x => x.slug === r.slug);
       const dispScore = valid(r.flow_score) ? Math.max(r.score || 0, r.flow_score) : r.score;
+      const pills = [
+        r.tag ? '<span class="fd-chip chip-early">' + esc(r.tag) + '</span>' : '',
+        (r.deliv_streak || 0) >= 2 ? '<span class="fd-chip chip-in">' + r.deliv_streak + 'd streak</span>' : '',
+        valid(r.altaha_score) ? '<span class="fd-chip chip-flat">Altaha ' + r.altaha_score + '</span>' : '',
+      ].filter(Boolean).join('');
       return '<article class="fd-stock-card">' +
-        '<div class="fd-foot"><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + ' ↗</a><span class="fd-stock-badges">' + (r.tag ? '<span class="fd-chip chip-early">' + esc(r.tag) + '</span>' : '') + '<b>' + Math.round(dispScore) + ' / 100</b></span></div>' +
+        '<div class="fd-foot"><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + ' ↗</a><span class="fd-stock-badges">' + pills + '<b>' + Math.round(dispScore) + ' / 100</b></span></div>' +
         '<div class="fd-foot"><small>' + esc(c?.short || '') + (valid(r.chg_5d) ? ' · 5D ' + amount(r.chg_5d) + '%' : '') + '</small>' + spark(r.closes, 'Closing prices ₹') + '</div>' +
         '<div class="fd-factors">' +
           metric('5D delivery', plain(r.deliv_5d, '%')) +
           metric('Deliv ₹ surge', valid(r.deliv_val_ratio) ? r.deliv_val_ratio.toFixed(2) + '×' : plain(r.vol_ratio_5d, '×')) +
           metric('10D range', plain(r.range10, '%')) +
         '</div>' +
+        quickBtns(r) +
         '<details><summary>Why it stands out</summary>' +
           nothing((r.reasons || []).join(' ') || 'Elevated delivery rupee turnover and price-volume support vs 20-session baseline.') +
           nothing('Volume ' + plain(r.vol_ratio_5d, '×') + ' · 5D deliv ₹ ' + plain(r.deliv_cr_5d, ' Cr/d') + ' · 20D high gap ' + plain(r.near_high, '%') + ' · Net deals (30D) ' + amount(r.net) + ' Cr') +
@@ -410,13 +629,15 @@
     const renderDist = r => {
       const c = cards(d).find(x => x.slug === r.slug);
       return '<article class="fd-stock-card is-dist">' +
-        '<div class="fd-foot"><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + ' ↗</a><span class="fd-stock-badges"><span class="fd-chip chip-out">Distribution</span><b class="negative">' + amount(r.chg_5d) + '%</b></span></div>' +
+        '<div class="fd-foot"><a href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + ' ↗</a><span class="fd-stock-badges"><span class="fd-chip chip-out">Distribution</span>' + (valid(r.altaha_score) ? '<span class="fd-chip chip-flat">Altaha ' + r.altaha_score + '</span>' : '') + '<b class="negative">' + amount(r.chg_5d) + '%</b></span></div>' +
         '<div class="fd-foot"><small>' + esc(c?.short || '') + ' · 1D ' + amount(r.chg_1d) + '%</small>' + spark(r.closes, 'Closing prices ₹') + '</div>' +
         '<div class="fd-factors">' +
           metric('5D delivery', plain(r.deliv_5d, '%')) +
           metric('5D volume', plain(r.vol_ratio_5d, '×')) +
           metric('30D deals', valid(r.net) ? amount(r.net) + ' Cr' : '—') +
-        '</div></article>';
+        '</div>' +
+        quickBtns(r) +
+      '</article>';
     };
 
     return head('Hidden accumulation & distribution',
@@ -424,7 +645,7 @@
       group('Accumulation filters', filters.map(([k, l]) => button('screen', k, l, k === s.screen)).join(''))) +
       nothing(isDist
         ? 'Distribution flags liquid stocks falling 2%+ over 5 sessions on elevated volume, heavy delivery, or net block selling.'
-        : 'Ranks stocks by delivered rupee surge, rising delivery share, up-volume days, and bulk/block deals. Tight range requires ≤6% 10-session range with rising delivery & volume. Delivery indicates participation, not buyer identity.') +
+        : 'Ranks stocks by delivered rupee surge, multi-day streaks, up-volume days, and bulk/block deals — fused with Altaha Score v4 quality when available.') +
       (list.length
         ? '<div class="fd-leaders">' + list.slice(0, s.more ? 80 : 6).map(isDist ? renderDist : renderAccum).join('') + '</div>' +
           (list.length > 6 ? '<div class="fd-more-wrap">' + button('more', 0, s.more ? 'Show fewer' : 'Show all ' + list.length) + '</div>' : '')
@@ -566,17 +787,155 @@
       (list.length ? '<ul class="fd-facts">' + list.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '');
   }
 
+  /* ── Shareable Daily Money Flow Canvas Card (100% token-driven colours) ── */
+  function renderShareCanvas(d, s, canvas) {
+    if (!canvas || !canvas.getContext) return;
+    const cs = getComputedStyle(document.documentElement);
+    const tok = (name, fb) => (cs.getPropertyValue(name) || '').trim() || fb;
+    const bg0 = tok('--flow-background', ''), bg1 = tok('--flow-depth', '');
+    const fg = tok('--flow-type', ''), gold = tok('--flow-gold', ''), mute = tok('--flow-secondary', '');
+    const pos = tok('--flow-positive', ''), neg = tok('--flow-negative', ''), line = tok('--flow-line', '');
+    const ctx = canvas.getContext('2d');
+    const W = 1200, H = 675;
+    canvas.width = W; canvas.height = H;
+
+    const grad = ctx.createLinearGradient(0, 0, W, H);
+    grad.addColorStop(0, bg0); grad.addColorStop(1, bg1);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+
+    // Header
+    ctx.fillStyle = gold;
+    ctx.font = '600 18px Inter, sans-serif'; // theme-ok: canvas export pixels
+    ctx.fillText('ALTAHA SCREENER · DAILY MONEY FLOW SNAPSHOT', 56, 62);
+    ctx.fillStyle = fg;
+    ctx.font = '500 48px Fraunces, Georgia, serif'; // theme-ok: canvas export pixels
+    ctx.fillText('Where Institutional Money Moved', 56, 122);
+    ctx.fillStyle = mute;
+    ctx.font = '400 20px Inter, sans-serif'; // theme-ok: canvas export pixels
+    const v = d.insights?.verdict || {};
+    ctx.fillText('Session of ' + date(d.as_of) + '   ·   ' + (v.tone || 'Daily Sector Flow'), 56, 158);
+
+    ctx.strokeStyle = line; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(56, 182); ctx.lineTo(W - 56, 182); ctx.stroke();
+
+    // Top KPI row
+    const m = d.market?.latest || {};
+    const fao = (s.live?.fao?.available ? s.live.fao : d.insights?.fao) || {};
+    const kpis = [
+      ['FII CASH', amount0(m.fii) + ' Cr', (m.fii || 0) >= 0 ? pos : neg],
+      ['DII CASH', amount0(m.dii) + ' Cr', (m.dii || 0) >= 0 ? pos : neg],
+      ['COMBINED NET', amount0(sum([m.fii, m.dii])) + ' Cr', (sum([m.fii, m.dii]) || 0) >= 0 ? pos : neg],
+      fao.available && fao.fii
+        ? ['FII F&O INDEX LONG', plain(fao.fii.idx_long_pct, '%'), fao.fii.idx_long_pct >= 50 ? pos : gold]
+        : ['SENTIMENT SCORE', (d.insights?.sentiment?.score ?? '—') + ' / 100', gold],
+    ];
+    kpis.forEach(([label, val, col], i) => {
+      const x = 56 + i * 276;
+      ctx.fillStyle = mute;
+      ctx.font = '600 14px Inter, sans-serif'; // theme-ok: canvas export pixels
+      ctx.fillText(label, x, 224);
+      ctx.fillStyle = col;
+      ctx.font = '500 34px Fraunces, Georgia, serif'; // theme-ok: canvas export pixels
+      ctx.fillText(val, x, 266);
+    });
+
+    // Two columns: Flowing IN vs Draining OUT
+    const drawList = (title, col, items, x0) => {
+      ctx.fillStyle = col;
+      ctx.font = '600 16px Inter, sans-serif'; // theme-ok: canvas export pixels
+      ctx.fillText(title, x0, 336);
+      (items || []).slice(0, 3).forEach((r, idx) => {
+        const y = 382 + idx * 72;
+        ctx.strokeStyle = line;
+        ctx.strokeRect(x0, y - 30, 520, 58);
+        ctx.fillStyle = fg;
+        ctx.font = '600 22px Inter, sans-serif'; // theme-ok: canvas export pixels
+        ctx.fillText(r.short || '', x0 + 18, y + 6);
+        ctx.fillStyle = col;
+        ctx.textAlign = 'right';
+        ctx.font = '600 22px Inter, sans-serif'; // theme-ok: canvas export pixels
+        ctx.fillText(amount0(r.net_5d_cr) + ' Cr', x0 + 502, y + 6);
+        ctx.textAlign = 'left';
+      });
+    };
+    drawList('MONEY FLOWING IN · 5D DELIVERY TAPE', pos, v.inflow_leaders, 56);
+    drawList('MONEY DRAINING OUT · 5D DELIVERY TAPE', neg, v.outflow_leaders, 624);
+
+    // Footer
+    ctx.fillStyle = mute;
+    ctx.font = '400 15px Inter, sans-serif'; // theme-ok: canvas export pixels
+    ctx.fillText('Published NSE/NSDL exchange data, arranged · Not investment advice', 56, H - 36);
+    ctx.fillStyle = gold;
+    ctx.textAlign = 'right';
+    ctx.font = '600 18px Inter, sans-serif'; // theme-ok: canvas export pixels
+    ctx.fillText('altahascreener.in', W - 56, H - 36);
+    ctx.textAlign = 'left';
+  }
+
+  function openShareModal(d, s) {
+    let el = document.getElementById('fd-share-modal');
+    if (el) el.remove();
+    el = document.createElement('div');
+    el.id = 'fd-share-modal';
+    el.className = 'fd-modal';
+    const briefText = d.insights?.morning_brief?.text || (d.insights?.verdict?.headline || 'Altaha Money Flow');
+    const url = 'https://altahascreener.in/#discover/flows';
+    el.innerHTML = '<div class="fd-modal-scrim" data-close-share></div>' +
+      '<div class="fd-modal-box" role="dialog" aria-modal="true" aria-label="Share Money Flow Snapshot">' +
+        '<div class="fd-head"><div><h3>Share Daily Money Flow</h3><p>High-resolution 1200×675 card &amp; factual brief for WhatsApp or X.</p></div><button type="button" class="fd-close-x" data-close-share aria-label="Close">×</button></div>' +
+        '<canvas class="fd-share-canvas" width="1200" height="675"></canvas>' +
+        '<div class="fd-share-actions">' +
+          '<button type="button" class="fd-share-pri" data-share-act="download">Download PNG</button>' +
+          '<button type="button" data-share-act="copyImg">Copy image</button>' +
+          '<button type="button" data-share-act="copyText">Copy brief</button>' +
+          '<a class="fd-link" target="_blank" rel="noopener" href="https://wa.me/?text=' + encodeURIComponent(briefText + '\n' + url) + '">WhatsApp ↗</a>' +
+          '<a class="fd-link" target="_blank" rel="noopener" href="https://x.com/intent/post?text=' + encodeURIComponent(briefText) + '&amp;url=' + encodeURIComponent(url) + '">Post on X ↗</a>' +
+        '</div>' +
+        '<small class="fd-share-msg" aria-live="polite"></small>' +
+      '</div>';
+    document.body.appendChild(el);
+    const canvas = el.querySelector('canvas');
+    renderShareCanvas(d, s, canvas);
+    const msg = el.querySelector('.fd-share-msg');
+    const close = () => { el.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    el.addEventListener('click', async e => {
+      if (e.target.closest('[data-close-share]')) { close(); return; }
+      const act = e.target.closest('[data-share-act]')?.dataset.shareAct;
+      if (!act) return;
+      if (act === 'download') {
+        const a = document.createElement('a');
+        a.download = 'altaha-money-flow-' + (d.as_of || 'today') + '.png';
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+        msg.textContent = 'Saved PNG card.';
+      } else if (act === 'copyImg') {
+        try {
+          const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+          await navigator.clipboard.write([new ClipboardItem({'image/png': blob})]);
+          msg.textContent = 'Image copied to clipboard.';
+        } catch { msg.textContent = 'Clipboard image copy unavailable in this browser — use Download PNG.'; }
+      } else if (act === 'copyText') {
+        try { await navigator.clipboard.writeText(briefText + '\n' + url); msg.textContent = 'Morning flow brief copied.'; }
+        catch { msg.textContent = 'Could not copy brief.'; }
+      }
+    });
+  }
+
   function create(d) {
     return {
       cash: 1, period: (d.heatmap?.periods?.length || 0) - 1, expanded: false, playing: false,
       riverMode: 'fpi', dailyWin: '5d', dailyFilter: 'all', dailySort: 'score',
       screen: 'all', dealSide: 'all', signal: 0, side: 'both', study: 'fii', studyMode: 'auto', more: false,
+      live: null,
     };
   }
 
   function layout(d, s, views) {
     return overview(d, s) +
       box('daily', dailyMatrix(d, s)) +
+      faoSection(d, s) +
       box('river', river(d, s), 'fd-ocean') +
       pulse(d) +
       box('battle', battle(d, s)) +
@@ -599,6 +958,14 @@
     function update(key, fn) {
       const target = get('#fd-' + key);
       if (target) target.innerHTML = fn(d, s);
+    }
+    function applyLive(liveData) {
+      if (!liveData || !host.isConnected) return;
+      s.live = liveData;
+      const mEl = get('#fd-macro'); if (mEl) mEl.innerHTML = macroStrip(liveData);
+      update('verdict', verdictCard);
+      update('daily', dailyMatrix);
+      const faoWrap = get('#fd-fao'); if (faoWrap) faoWrap.outerHTML = faoSection(d, s);
     }
     function stop() { clearTimeout(timer); s.playing = false; }
     function paintRiver() {
@@ -651,6 +1018,21 @@
         const barOffset = bar ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + 14 : 72;
         const top = dest.getBoundingClientRect().top + scrollY - barOffset;
         window.scrollTo({top: Math.max(0, top), behavior: still() ? 'instant' : 'smooth'});
+        return;
+      }
+      if (key === 'shareCard') { openShareModal(d, s); return; }
+      if (key === 'copyBrief') {
+        try {
+          await navigator.clipboard.writeText(d.insights?.morning_brief?.text || '');
+          b.textContent = 'Copied ✓';
+          setTimeout(() => { if (b.isConnected) b.textContent = 'Copy brief'; }, 2000);
+        } catch {}
+        return;
+      }
+      if (key === 'watch') {
+        const added = toggleWatch(val);
+        b.classList.toggle('is-on', added);
+        b.textContent = added ? '★ Watching' : '☆ Watch';
         return;
       }
       if (key === 'period' || key === 'replay' || key === 'expand' || key === 'riverMode') {
@@ -731,6 +1113,7 @@
       buttons.forEach(b => b.setAttribute('aria-pressed', b === active));
     }
     window.addEventListener('scroll', () => { if (!frame) frame = requestAnimationFrame(navState); }, {...opts, passive: true});
+    window.addEventListener('resize', () => { if (!frame) frame = requestAnimationFrame(navState); }, {...opts, passive: true});
     window.addEventListener('altaha-auth', refreshBook, opts);
     window.addEventListener('storage', refreshBook, opts);
     window.addEventListener('altaha-portfolio-ready', refreshBook, opts);
@@ -746,7 +1129,7 @@
       io.observe(gauge.parentNode);
       ctrl.signal.addEventListener('abort', () => io.disconnect());
     }
-    return {refreshBook, stop: () => { stop(); paintRiver(); }, destroy: () => { stop(); ctrl.abort(); cancelAnimationFrame(frame); }};
+    return {applyLive, refreshBook, stop: () => { stop(); paintRiver(); }, destroy: () => { stop(); ctrl.abort(); cancelAnimationFrame(frame); }};
   }
-  return {create, layout, wire, streams, exposure, matches, signal, cashSummary, radar, study, dailyMatrix, verdictCard};
+  return {create, layout, wire, streams, exposure, matches, signal, cashSummary, radar, study, dailyMatrix, verdictCard, faoSection, stealthScatter};
 });

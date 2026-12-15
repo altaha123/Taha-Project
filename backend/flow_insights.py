@@ -729,8 +729,282 @@ def commentary(payload, sectors, use_ai=False, daily_sectors=None):
     return dict(ai=False, lines=facts[:6])
 
 
+def fao_positioning(fao_rows, market=None):
+    """
+    Daily NSE Participant-wise F&O Open Interest analysis (FII, DII, Client, Pro).
+    Reveals whether FIIs are genuinely risk-on, hedged, or in an extreme short-covering zone.
+    """
+    if not fao_rows:
+        return {'available': False, 'sessions': 0}
+
+    def stats(p):
+        if not p:
+            return None
+        il, is_ = float(p.get('fut_idx_long') or 0), float(p.get('fut_idx_short') or 0)
+        sl, ss = float(p.get('fut_stk_long') or 0), float(p.get('fut_stk_short') or 0)
+        cl, cs = float(p.get('opt_idx_call_long') or 0), float(p.get('opt_idx_call_short') or 0)
+        pl, ps = float(p.get('opt_idx_put_long') or 0), float(p.get('opt_idx_put_short') or 0)
+        itot = il + is_
+        stot = sl + ss
+        return {
+            'idx_long': round(il), 'idx_short': round(is_), 'idx_net': round(il - is_),
+            'idx_long_pct': round(100.0 * il / itot, 1) if itot > 0 else 50.0,
+            'stk_long': round(sl), 'stk_short': round(ss), 'stk_net': round(sl - ss),
+            'stk_long_pct': round(100.0 * sl / stot, 1) if stot > 0 else 50.0,
+            'call_net': round(cl - cs), 'put_net': round(pl - ps),
+        }
+
+    hist = []
+    for row in fao_rows[-30:]:
+        ps = row.get('participants') or {}
+        fii_s = stats(ps.get('FII'))
+        cli_s = stats(ps.get('Client'))
+        if not fii_s:
+            continue
+        hist.append({
+            'date': row['date'],
+            'fii_long_pct': fii_s['idx_long_pct'],
+            'fii_idx_net': fii_s['idx_net'],
+            'fii_stk_net': fii_s['stk_net'],
+            'client_long_pct': cli_s['idx_long_pct'] if cli_s else None,
+        })
+    if not hist:
+        return {'available': False, 'sessions': 0}
+
+    last_row = fao_rows[-1]
+    prev_row = fao_rows[-2] if len(fao_rows) >= 2 else None
+    p5_row = fao_rows[-6] if len(fao_rows) >= 6 else (fao_rows[0] if len(fao_rows) >= 2 else None)
+
+    ps = last_row.get('participants') or {}
+    fii = stats(ps.get('FII')) or {}
+    client = stats(ps.get('Client')) or {}
+    dii = stats(ps.get('DII')) or {}
+    pro = stats(ps.get('Pro')) or {}
+
+    prev_fii = stats((prev_row.get('participants') or {}).get('FII')) if prev_row else None
+    p5_fii = stats((p5_row.get('participants') or {}).get('FII')) if p5_row else None
+    if prev_fii:
+        fii['idx_chg_1d'] = fii['idx_net'] - prev_fii['idx_net']
+        fii['stk_chg_1d'] = fii['stk_net'] - prev_fii['stk_net']
+        fii['long_pct_chg_1d'] = round(fii['idx_long_pct'] - prev_fii['idx_long_pct'], 1)
+    if p5_fii:
+        fii['idx_chg_5d'] = fii['idx_net'] - p5_fii['idx_net']
+
+    lp = fii.get('idx_long_pct', 50.0)
+    if lp < 22:
+        zone = 'Extreme Short · Squeeze Zone'
+    elif lp < 38:
+        zone = 'Bearish Hedged'
+    elif lp <= 60:
+        zone = 'Balanced Positioning'
+    elif lp <= 75:
+        zone = 'Bullish Long'
+    else:
+        zone = 'Crowded Long · Caution'
+
+    cash_fii = _fin(((market or {}).get('latest') or {}).get('fii'))
+    chg1 = fii.get('idx_chg_1d') or 0
+    stk_net = fii.get('stk_net') or 0
+
+    if cash_fii is not None and cash_fii > 0 and (chg1 > 0 or lp >= 55):
+        regime = 'High-Conviction Risk-On'
+        note = 'FIIs bought cash equities alongside constructive index futures positioning.'
+    elif cash_fii is not None and cash_fii < 0 and chg1 >= 2500:
+        regime = 'Short-Covering Turn'
+        note = 'Despite cash selling, FIIs covered index futures shorts — often an early stabilisation tell.'
+    elif lp < 35 and stk_net > 0:
+        regime = 'Index-Hedged Stock Accumulation'
+        note = f"FIIs are short index futures ({lp:.1f}% long) while holding {stk_net:+,} net long single-stock futures."
+    elif cash_fii is not None and cash_fii < 0 and chg1 < -2000:
+        regime = 'Full Institutional Hedging'
+        note = 'FIIs sold cash equities and added fresh index futures shorts simultaneously.'
+    else:
+        regime = 'Mixed Cash & Derivatives'
+        note = f"FII Index Futures sit at {lp:.1f}% long ({fii.get('idx_net', 0):+,} net contracts) against Retail at {client.get('idx_long_pct', 50.0):.1f}% long."
+
+    return {
+        'available': True,
+        'date': last_row['date'],
+        'sessions': len(hist),
+        'fii': fii,
+        'client': client,
+        'dii': dii,
+        'pro': pro,
+        'zone': zone,
+        'regime': regime,
+        'note': note,
+        'history': hist,
+    }
+
+
+def mf_sector_flows(members, cards, holdings_mod=None):
+    """
+    Domestic Mutual Fund Sector Allocation Shifts (MoM) from stored SEBI monthly
+    AMC disclosures (holdings_store.fund_holdings), matched strictly on AMCs present
+    in both consecutive months so coverage changes never fabricate flows.
+    """
+    if not members:
+        return {'available': False}
+    try:
+        hs = holdings_mod
+        if hs is None:
+            import holdings_store as hs
+        conn = hs._connect()
+        months = [r[0] for r in conn.execute(
+            "SELECT DISTINCT as_of FROM fund_holdings ORDER BY as_of DESC LIMIT 6"
+        ).fetchall()]
+        if len(months) < 2:
+            return {'available': False, 'months': months}
+
+        # Pick the newest pair of months with at least 2 matched AMCs
+        latest_m = prev_m = None
+        matched_amcs = []
+        for idx in range(len(months) - 1):
+            m1, m2 = months[idx], months[idx + 1]
+            a1 = {r[0] for r in conn.execute("SELECT DISTINCT amc_id FROM fund_holdings WHERE as_of=?", (m1,))}
+            a2 = {r[0] for r in conn.execute("SELECT DISTINCT amc_id FROM fund_holdings WHERE as_of=?", (m2,))}
+            common = sorted(a1 & a2)
+            if len(common) >= 2:
+                latest_m, prev_m, matched_amcs = m1, m2, common
+                break
+        if not latest_m:
+            return {'available': False, 'months': months}
+
+        marks = ",".join("?" * len(matched_amcs))
+        sql = (
+            "SELECT as_of, symbol, SUM(COALESCE(value_lakh, 0)) AS val_lakh"
+            " FROM fund_holdings"
+            f" WHERE as_of IN (?, ?) AND amc_id IN ({marks}) AND symbol IS NOT NULL AND symbol != ''"
+            " GROUP BY as_of, symbol"
+        )
+        cur_by_sec = defaultdict(float)
+        prev_by_sec = defaultdict(float)
+        for r in conn.execute(sql, [latest_m, prev_m] + matched_amcs):
+            sym = str(r['symbol']).strip().upper()
+            sec = members.get(sym)
+            if not sec:
+                continue
+            cr = float(r['val_lakh'] or 0.0) / 100.0
+            if cr <= 0:
+                continue
+            if r['as_of'] == latest_m:
+                cur_by_sec[sec] += cr
+            else:
+                prev_by_sec[sec] += cr
+    except Exception:
+        return {'available': False}
+
+    tot_cur = sum(cur_by_sec.values())
+    tot_prev = sum(prev_by_sec.values())
+    if tot_cur <= 0 or tot_prev <= 0:
+        return {'available': False}
+
+    fpi_by_sec = {}
+    for c in cards or []:
+        fpi_by_sec[c['sector']] = {
+            'short': c['short'], 'slug': c['slug'],
+            'fpi_cr': (c.get('fpi') or {}).get('latest_cr'),
+            'fpi_sum3_cr': (c.get('fpi') or {}).get('sum3_cr'),
+        }
+
+    rows = []
+    for spec in C.SECTORS:
+        sec = spec['name']
+        c_cr = cur_by_sec.get(sec, 0.0)
+        p_cr = prev_by_sec.get(sec, 0.0)
+        if c_cr <= 0 and p_cr <= 0:
+            continue
+        w_cur = 100.0 * c_cr / tot_cur
+        w_prev = 100.0 * p_cr / tot_prev
+        w_bps = round((w_cur - w_prev) * 100.0, 0)
+        d_cr = round(c_cr - p_cr, 1)
+        fmeta = fpi_by_sec.get(sec) or {}
+        fpi_v = _fin(fmeta.get('fpi_sum3_cr'))
+        if fpi_v is None:
+            fpi_v = _fin(fmeta.get('fpi_cr'))
+
+        mf_up = w_bps >= 5 or (d_cr > 0 and w_bps >= 0)
+        mf_dn = w_bps <= -5 or (d_cr < 0 and w_bps <= 0)
+        if mf_up and (fpi_v is not None and fpi_v > 0):
+            tug = 'Double Buying'
+        elif mf_up and (fpi_v is not None and fpi_v < 0):
+            tug = 'Domestic Handover'
+        elif mf_dn and (fpi_v is not None and fpi_v > 0):
+            tug = 'FPI-Led'
+        elif mf_dn and (fpi_v is not None and fpi_v < 0):
+            tug = 'Double Exit'
+        else:
+            tug = 'Balanced'
+
+        rows.append({
+            'sector': sec, 'short': spec['short'], 'slug': C.slug(sec),
+            'mf_curr_cr': round(c_cr, 1), 'mf_prev_cr': round(p_cr, 1),
+            'mf_delta_cr': d_cr, 'mf_weight_pct': round(w_cur, 2),
+            'mf_shift_bps': w_bps,
+            'fpi_latest_cr': fmeta.get('fpi_cr'),
+            'fpi_sum3_cr': fmeta.get('fpi_sum3_cr'),
+            'tug': tug,
+        })
+
+    rows.sort(key=lambda r: (-r['mf_shift_bps'], -r['mf_delta_cr']))
+    return {
+        'available': bool(rows),
+        'latest_month': latest_m,
+        'prev_month': prev_m,
+        'matched_amcs': len(matched_amcs),
+        'total_curr_cr': round(tot_cur, 0),
+        'total_delta_cr': round(tot_cur - tot_prev, 0),
+        'double_buying': [r['short'] for r in rows if r['tug'] == 'Double Buying'][:4],
+        'domestic_handover': [r['short'] for r in rows if r['tug'] == 'Domestic Handover'][:4],
+        'double_exit': [r['short'] for r in rows if r['tug'] == 'Double Exit'][:4],
+        'rows': rows,
+    }
+
+
+def morning_brief(payload):
+    """Crisp 4-bullet pre-market flow brief for Telegram, /moneyflow/brief, and Share Card."""
+    ins = (payload or {}).get('insights') or {}
+    market = (payload or {}).get('market') or {}
+    latest = market.get('latest') or {}
+    fao = ins.get('fao') or {}
+    verdict = ins.get('verdict') or {}
+    bullets = []
+
+    fii, dii = _fin(latest.get('fii')), _fin(latest.get('dii'))
+    if fii is not None and dii is not None:
+        bullets.append(
+            f"Cash ({latest.get('date', '')}): FII ₹{fii:+,.0f} Cr · DII ₹{dii:+,.0f} Cr · Combined ₹{fii + dii:+,.0f} Cr."
+        )
+    if fao.get('available') and fao.get('fii'):
+        ff = fao['fii']
+        chg = f" ({ff['idx_chg_1d']:+,} 1D)" if ff.get('idx_chg_1d') is not None else ""
+        bullets.append(
+            f"F&O Positioning ({fao.get('date', '')}): FII Index Futures {ff['idx_long_pct']:.1f}% long ({ff['idx_net']:+,}{chg}) · {fao.get('zone', '')}."
+        )
+    if verdict.get('inflow_leaders'):
+        in_str = ', '.join(
+            f"{r['short']} (₹{r['net_5d_cr']:+,.0f} Cr)" if _fin(r.get('net_5d_cr')) is not None else r['short']
+            for r in verdict['inflow_leaders'][:3]
+        )
+        bullets.append(f"5D Daily Inflows: {in_str}.")
+    early = [r['short'] for r in verdict.get('early_rotations') or []]
+    divs = [r['short'] for r in verdict.get('divergences') or []]
+    if early or divs:
+        parts = []
+        if early:
+            parts.append("Early rotation (ahead of NSDL): " + ", ".join(early))
+        if divs:
+            parts.append("Divergence / cooling: " + ", ".join(divs))
+        bullets.append(" · ".join(parts) + ".")
+
+    as_of = (payload or {}).get('as_of') or ''
+    title = f"Altaha Money Flow · Pre-Market Brief ({as_of})" if as_of else "Altaha Money Flow · Pre-Market Brief"
+    text = title + "\n" + "\n".join("• " + b for b in bullets) if bullets else title
+    return {'date': as_of, 'title': title, 'bullets': bullets, 'text': text}
+
+
 def build(payload, table, cards, panel_day, graded, cash, filings, frames,
-          P=None, members=None, deals_rows=None):
+          P=None, members=None, deals_rows=None, fao_rows=None, holdings_mod=None):
     period = (payload['fpi'].get('latest_period') or {}).get('end')
     for r in graded:
         if 'flow_score' not in r:
@@ -748,6 +1022,11 @@ def build(payload, table, cards, panel_day, graded, cash, filings, frames,
         P, members, cards, table, deals_rows=deals_rows, panel_day=panel_day
     )
     verdict = build_verdict(payload, daily_sectors)
+    fao = fao_positioning(fao_rows or [], market=payload.get('market'))
+    mf = mf_sector_flows(members, cards, holdings_mod=holdings_mod)
+
+    # Map sector slug -> daily confluence so leaders can filter by "Inflow sectors only"
+    daily_conf = {r['slug']: r.get('confluence') for r in daily_sectors}
 
     # Qualifying accumulation leaders: keep high classic scores at top (preserving fixture order),
     # and surface genuine NSE daily accumulation names (flow_score >= 52 or score >= 38 or strong deal).
@@ -760,13 +1039,14 @@ def build(payload, table, cards, panel_day, graded, cash, filings, frames,
         if sc >= 38 or fs >= 52 or (dvr >= 1.35 and (r.get('up_vol_days') or 0) >= 2) or net >= 5.0:
             item = {k: r.get(k) for k in (
                 'symbol', 'name', 'price', 'score', 'flow_score', 'deliv_pct', 'deliv_5d',
-                'deliv_base', 'deliv_cr_1d', 'deliv_cr_5d', 'deliv_val_ratio',
+                'deliv_base', 'deliv_cr_1d', 'deliv_cr_5d', 'deliv_val_ratio', 'deliv_streak',
                 'vol_ratio', 'vol_ratio_5d', 'deliv_ratio', 'range10',
                 'chg_1d', 'chg_5d', 'near_high', 'up_vol_days', 'above_50dma',
                 'turnover_cr', 'reasons', 'closes')}
             item['slug'] = C.slug(r['sector'])
             item['net'] = (r.get('deals') or {}).get('net_cr')
             item['tag'] = _leader_tag(item)
+            item['sector_confluence'] = daily_conf.get(item['slug'])
             qual.append(item)
 
     qual.sort(key=lambda r: (
@@ -799,7 +1079,7 @@ def build(payload, table, cards, panel_day, graded, cash, filings, frames,
     verified_studies = events(cash, filings, frames)
     arch_studies = archive_events(cash, filings, frames)
 
-    return dict(
+    out = dict(
         sentiment=score,
         delivery_date=panel_day.isoformat() if panel_day else None,
         index_date=bench[-1][0] if bench else None,
@@ -810,6 +1090,8 @@ def build(payload, table, cards, panel_day, graded, cash, filings, frames,
         daily_dates=daily_dates,
         recent_deals=recent_deals,
         verdict=verdict,
+        fao=fao,
+        mf_flows=mf,
         calendar=[dict(date=r['date'], nifty=changes.get(r['date']),
                        **{k: r.get(k) for k in ('fii_net', 'dii_net', 'fii_buy', 'dii_buy', 'fii_sell', 'dii_sell')})
                   for r in cash],
@@ -817,3 +1099,5 @@ def build(payload, table, cards, panel_day, graded, cash, filings, frames,
         studies_archive=arch_studies,
         brief=commentary(payload, cards, daily_sectors=daily_sectors),
     )
+    out['morning_brief'] = morning_brief({'as_of': payload.get('as_of'), 'market': payload.get('market'), 'insights': out})
+    return out

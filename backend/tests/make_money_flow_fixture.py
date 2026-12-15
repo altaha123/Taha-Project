@@ -137,6 +137,25 @@ def build():
                                   "dii": {"buy": round(11000 + max(dii, 0)), "sell": round(11000 + max(-dii, 0)), "net": round(dii)}}
     store.upsert_flows(flows)
 
+    # --- F&O Participant OI: 20 sessions -------------------------------------
+    for i, day in enumerate(sessions(20)):
+        fii_l = 42000 + i * 1600
+        fii_s = 128000 - i * 1400
+        store.upsert_fao_oi_day(day, {
+            "Client": {"fut_idx_long": 162000 - i * 800, "fut_idx_short": 82000 + i * 600,
+                       "fut_stk_long": 3100000, "fut_stk_short": 280000,
+                       "opt_idx_call_long": 4400000, "opt_idx_put_long": 3400000,
+                       "opt_idx_call_short": 4300000, "opt_idx_put_short": 3900000},
+            "DII": {"fut_idx_long": 44000, "fut_idx_short": 30000,
+                    "fut_stk_long": 360000, "fut_stk_short": 4400000},
+            "FII": {"fut_idx_long": fii_l, "fut_idx_short": fii_s,
+                    "fut_stk_long": 3450000 + i * 12000, "fut_stk_short": 2700000,
+                    "opt_idx_call_long": 740000, "opt_idx_put_long": 910000,
+                    "opt_idx_call_short": 900000, "opt_idx_put_short": 640000},
+            "Pro": {"fut_idx_long": 32000, "fut_idx_short": 41000,
+                    "fut_stk_long": 750000, "fut_stk_short": 440000},
+        })
+
     # --- the delivery panels: 100 sessions -----------------------------------
     idx = pd.to_datetime(sessions(100))
     cols = sorted(mem)

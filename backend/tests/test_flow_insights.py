@@ -143,3 +143,66 @@ def test_overview_auto_upgrades_legacy_snapshot_missing_insights(tmp_path, monke
     assert len(detail['daily']['spark_20d']) > 5
     assert len(detail['daily_dates']) == len(detail['daily']['spark_20d'])
 
+
+def test_parse_fao_oi_csv_and_positioning_regime():
+    import money_flow_sources as S
+    sample = (
+        '""Participant wise Open Interest (no. of contracts) in Equity Derivatives as on Dec 14, 2026"",,,,,,,,,,,,,,\n'
+        'Client Type,Future Index Long,Future Index Short,Future Stock Long,Future Stock Short       ,'
+        'Option Index Call Long,Option Index Put Long,Option Index Call Short,Option Index Put Short,'
+        'Option Stock Call Long,Option Stock Put Long,Option Stock Call Short,Option Stock Put Short,'
+        'Total Long Contracts,Total Short Contracts\n'
+        'Client,163879,80265,3317432,263624,4573890,3515270,4428678,4000860,0,0,0,0,0,0\n'
+        'DII,43453,29389,354150,4502202,12465,60519,1820,1374,0,0,0,0,0,0\n'
+        'FII,47607,133756,3467998,2692181,740167,912723,910476,637767,0,0,0,0,0,0\n'
+        'Pro,31276,42805,754408,435981,1357008,1161181,1342556,1009692,0,0,0,0,0,0\n'
+        'TOTAL,286215,286215,7893988,7893988,0,0,0,0,0,0,0,0,0,0\n'
+    )
+    day, parsed = S.parse_fao_oi_csv(sample)
+    assert day.isoformat() == '2026-12-14'
+    assert set(parsed) == {'Client', 'DII', 'FII', 'Pro'}
+    assert parsed['FII']['fut_idx_long'] == 47607.0
+    pos = desk.fao_positioning([{'date': '2026-12-14', 'participants': parsed}],
+                               market={'latest': {'fii': -444.0}})
+    assert pos['available'] is True
+    assert pos['fii']['idx_long_pct'] == 26.2
+    assert pos['fii']['stk_net'] == 3467998 - 2692181
+    assert pos['zone'] == 'Bearish Hedged'
+    assert pos['regime'] == 'Index-Hedged Stock Accumulation'
+
+
+def test_mf_sector_flows_matches_common_amcs_and_classifies_tug_of_war(tmp_path):
+    import sqlite3
+    db_path = tmp_path / 'holdings.db'
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    conn.execute(
+        'CREATE TABLE fund_holdings (amc_id TEXT, scheme TEXT, as_of TEXT, isin TEXT,'
+        ' symbol TEXT, name TEXT, industry TEXT, quantity REAL, value_lakh REAL, pct_nav REAL, first_seen_utc TEXT)'
+    )
+    rows = [
+        # Two common AMCs across 2026-10-31 and 2026-11-30; AMC3 only in Nov must be ignored.
+        ('AMC1', 'S1', '2026-10-31', 'I1', 'INFY', 'Infosys', 'IT', 100, 10000, 10, 't'),
+        ('AMC2', 'S2', '2026-10-31', 'I2', 'TATASTEEL', 'Tata Steel', 'Metals', 100, 10000, 10, 't'),
+        ('AMC1', 'S1', '2026-11-30', 'I1', 'INFY', 'Infosys', 'IT', 150, 15000, 15, 't'),
+        ('AMC2', 'S2', '2026-11-30', 'I2', 'TATASTEEL', 'Tata Steel', 'Metals', 80, 7000, 7, 't'),
+        ('AMC3', 'S3', '2026-11-30', 'I2', 'TATASTEEL', 'Tata Steel', 'Metals', 999, 99900, 99, 't'),
+    ]
+    conn.executemany('INSERT INTO fund_holdings VALUES (?,?,?,?,?,?,?,?,?,?,?)', rows)
+    conn.commit()
+    fake_hs = SimpleNamespace(_connect=lambda: conn)
+    members = {'INFY': 'Information Technology', 'TATASTEEL': 'Metals & Mining'}
+    cards = [
+        {'sector': 'Information Technology', 'short': 'IT', 'slug': 'information-technology',
+         'fpi': {'latest_cr': 3000, 'sum3_cr': 5000}},
+        {'sector': 'Metals & Mining', 'short': 'Metals', 'slug': 'metals-mining',
+         'fpi': {'latest_cr': -2000, 'sum3_cr': -4000}},
+    ]
+    res = desk.mf_sector_flows(members, cards, holdings_mod=fake_hs)
+    conn.close()
+    assert res['available'] is True and res['matched_amcs'] == 2
+    by_s = {r['short']: r for r in res['rows']}
+    assert by_s['IT']['tug'] == 'Double Buying' and by_s['IT']['mf_delta_cr'] == 50.0
+    assert by_s['Metals']['tug'] == 'Double Exit' and by_s['Metals']['mf_delta_cr'] == -30.0
+
+
