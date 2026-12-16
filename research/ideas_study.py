@@ -792,6 +792,12 @@ LISTS_NOTE = ("month, results and long are the three fundamental lists of Decemb
 ROUND_TRIP_COST_PCT = 0.49
 
 
+# The replay hands the engine every stock trading this much (a 60-session
+# median, rupees); the engine's own floor (leaders.MIN_TURNOVER_RS, Rs 10
+# crore) then decides. research/liquidity_floor_lab.py lowers both.
+CANDIDATE_TURNOVER = 3e7
+
+
 def _engine_candidates(P, i, young=None):
     """Every stock the scan would have met on session i, as the engine's own
     signals() reads it from a frame cut at that session."""
@@ -802,7 +808,7 @@ def _engine_candidates(P, i, young=None):
     # had not missed more than twenty of the last 260 sessions (the engine
     # reads that off the dates of a real feed; this panel has no gaps), and
     # the companies listed six to twelve months.
-    listed = (P.turn60.iloc[i] >= 3e7) & (P.hist.iloc[i] >= 240)
+    listed = (P.turn60.iloc[i] >= CANDIDATE_TURNOVER) & (P.hist.iloc[i] >= 240)
     if young is not None:
         listed = listed | young.iloc[i]
     for n in P.C.columns[listed.values]:

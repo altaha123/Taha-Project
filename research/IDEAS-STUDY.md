@@ -538,6 +538,49 @@ little: Swing / This month +0.72 a pick against the average liquid stock
 (t 2.8), Long-term compounders +5.65 (t 2.3). The study files carry the new
 figures; the tables above are the 27 November run's.
 
+### A lower liquidity floor, tested (16 December 2026)
+
+The engine ranks only companies whose median day over 60 sessions trades
+₹10 crore or more: 693 on 16 December 2026, 386 on the median list date
+since 2017. `research/liquidity_floor_lab.py` replayed M3, R4 and L1 with the
+floor at ₹5 crore (915 today, 535 on the median date) and ₹2 crore (1,161
+and 759), the engine itself on the same dates as above (figures in
+`research/liquidity-floor-lab.json`). A thinner stock costs more to trade, so
+each pick is charged by its own turnover on the list date: 0.49% a round trip
+at ₹10 crore or more, 0.80% at ₹5–10 crore and 1.30% at ₹2–5 crore. Those
+two costs are assumptions, not measurements. The fair comparison is the lead
+over the average stock in the floor's own pool, after those costs:
+
+| List | Window | ₹10 crore | ₹5 crore | ₹2 crore |
+|---|---|---|---|---|
+| Swing / This month | 2018–21 | +1.00 | +1.41 | +1.23 |
+| | 2022–26 | −0.25 | −0.10 | −0.01 |
+| | whole replay | +0.23 | +0.43 | +0.43 |
+| After results | 2018–21 | +0.71 | +0.54 | +0.35 |
+| | 2022–26 | +0.28 | +0.14 | −0.01 |
+| | whole replay | +0.46 | +0.31 | +0.15 |
+| Long-term compounders | Nov 2022–Apr 2024 | +4.11 | +2.26 | +0.13 |
+| | May 2024–Nov 2025 | +4.42 | +4.90 | +5.03 |
+| | whole replay | +5.16 | +4.38 | +4.00 |
+
+Read plainly:
+
+- **Swing / This month gained from ₹5 crore.** The names it let in (10% of
+  picks) made +2.6% a pick after their own costs. In 2022–26 the list still
+  did not lead its pool after costs at any floor. ₹2 crore added nothing over
+  ₹5 crore.
+- **After results lost at every lower floor**, in both windows. In 2022–26
+  the names a lower floor let in lost money after their costs (−0.44% a pick
+  at ₹5 crore, −0.28% at ₹2 crore).
+- **Long-term compounders did worse over the whole replay** and much worse in
+  its first window. Its second window led its pool by more, but its median
+  pick fell further (−0.18% at ₹10 crore, −1.97% at ₹5 crore, −2.99% at ₹2
+  crore) and more picks hit the 30% line. The second window's t-statistics
+  at the lower floors (10 and 20) are not credible for 77 overlapping
+  one-year holds and are not quoted.
+- **Nothing was changed.** This is a second look at the same ten years; a
+  floor chosen on it would be chosen after seeing the result.
+
 ## One stock, one list
 
 This section is the record of a decision made on 12 November 2026, with the
