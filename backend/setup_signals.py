@@ -57,9 +57,27 @@ def panel_delivery(panel, symbols, day=None):
     frames = [panel[k].reindex(index=index, columns=cols).to_numpy().T for k in ("qty", "deliv", "close")]
     exact = panel.get("filed_qty")
     exact = exact.reindex(index=index, columns=cols).to_numpy().T if exact is not None else [None]*len(cols)
-    for symbol, qty, pct, price, filed in zip(cols, *frames, exact):
+    vwap = panel.get("vwap")
+    vwaps = vwap.reindex(index=index, columns=cols).to_numpy().T if vwap is not None else [None]*len(cols)
+    for symbol, qty, pct, price, filed, avg in zip(cols, *frames, exact, vwaps):
         rec = delivery_record(dates, qty, pct, price, filed)
         if rec:
+            if avg is not None:
+                # Preserve the date of an impulse. Never combine a price move
+                # on one day with a delivery spike on a different day.
+                values = [rec["history"].get(d, 0) * (number(v) or 0) for d, v in zip(dates, avg)]
+                impulses = []
+                for i in range(max(20, len(values)-11), len(values)):
+                    window = values[i-20:i]
+                    if min(window) <= 0 or values[i] <= 0:
+                        continue
+                    ratio = values[i] / statistics.median(window)
+                    if i == len(values)-1:
+                        rec.update(value_x=round(ratio, 2), value_cr=round(values[i]/1e7, 2))
+                    elif ratio >= 2 and price[i-1] > 0 and 1.04 <= price[i]/price[i-1] < 1.30:
+                        impulses.append(dict(day=dates[i], multiple=round(ratio, 2)))
+                if impulses:
+                    rec["prior_impulse"] = impulses[-1]
             out[symbol] = rec
     return out
 

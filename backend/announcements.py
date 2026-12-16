@@ -240,6 +240,15 @@ IMPORTANCE = {5: "critical", 4: "high", 3: "medium", 2: "low", 1: "low", 0: "rou
 def classify(text: str):
     """(category, importance_label, weight). First matching rule wins."""
     t = text or ""
+    # An inspection report may close an inspection. Never turn an explicit
+    # enforcement action into a neutral update merely because it mentions EIR.
+    if not re.search(r"warning letter|import alert|form[ -]?483|official action indicated|\bOAI\b|penalt|show cause|reject|suspens|recall|withdraw|revok|injunction|prosecution|fraud", t, re.I):
+        if re.search(r"\bEIR\b|establishment inspection report|voluntary action indicated|no action indicated", t, re.I):
+            return "Inspection report", "medium", 3
+        if re.search(r"grant(?:ed)? (?:of )?(?:a )?patent|patent (?:has been )?granted", t, re.I):
+            return "Patent", "medium", 3
+        if re.search(r"(?:US ?FDA|drug|ANDA).{0,50}approv(?:al|ed)|approv(?:al|ed).{0,50}(?:US ?FDA|ANDA)", t, re.I):
+            return "Drug approval", "high", 4
     for name, weight, pattern in RULES:
         if re.search(pattern, t, re.I):
             return name, IMPORTANCE[weight], weight

@@ -31,8 +31,7 @@ rather than left to the caller:
 MATCHING
 --------
 Headlines are matched to companies by a curated alias table covering the
-sector heavyweights, not by fuzzy-matching against the full 2,000-name NSE
-list. Fuzzy matching produces "Bajaj" hitting three different companies and
+sector heavyweights and exact multi-word names from the latest NSE scan. Fuzzy matching produces "Bajaj" hitting three different companies and
 "Vedanta" hitting a hospital chain, and a wrong attribution is worse than no
 attribution. Unmatched headlines are still returned under their sector when a
 sector keyword fires, and dropped otherwise.
@@ -214,11 +213,34 @@ def _fetch_source(src):
     return rows, None
 
 
+_companies = {}
+
+
+def install_names(levels):
+    """Index unambiguous company names by first word, never by a bare surname."""
+    global _companies
+    lookup, index = {}, {}
+    for sym, row in levels.items():
+        name = re.sub(r"\s+(?:limited|ltd)\.?$", "", str(row.get("name") or "").strip().lower())
+        words = tuple(re.findall(r"[a-z0-9]+", name))
+        if len(words) >= 2 and len(name) >= 8:
+            lookup[words] = sym if words not in lookup else None
+    for words, sym in lookup.items():
+        if sym:
+            index.setdefault(words[0], []).append((words, sym))
+    _companies = index
+
+
 def _match(row):
     """Attach symbols and sectors. A row that matches nothing is dropped."""
     text = " " + row["headline"].lower() + " "
     syms = [sym for sym, words in ALIASES.items()
             if any(w in text for w in words)]
+    tokens = tuple(re.findall(r"[a-z0-9]+", text))
+    for i, word in enumerate(tokens):
+        for phrase, sym in _companies.get(word, ()):
+            if tokens[i:i+len(phrase)] == phrase and sym not in syms:
+                syms.append(sym)
     sectors = set()
     for sector, words in SECTOR_WORDS.items():
         if any(w in text for w in words):

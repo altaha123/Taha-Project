@@ -355,6 +355,19 @@ def history(kind="bulk", days=30, symbol=None):
 # The part that makes it worth showing
 # ---------------------------------------------------------------------------
 
+def unique_trades(rows):
+    """NSE snapshot and archive use different spellings of the same date."""
+    seen = set()
+    for r in rows or []:
+        day = _sort_date(r.get("date"))
+        key = (r.get("symbol"), day if day != dt.date.min else r.get("date"),
+               _clean_name(r.get("client") or ""), r.get("side"), r.get("qty"),
+               r.get("kind"), round(r["price"], 2) if r.get("price") is not None else None)
+        if key not in seen:
+            seen.add(key)
+            yield r
+
+
 def net_by_symbol(rows, min_value_cr=0.0):
     """
     What was actually accumulated, per stock, after the noise is removed.
@@ -372,7 +385,7 @@ def net_by_symbol(rows, min_value_cr=0.0):
       institutional conviction.
     """
     agg = {}
-    for r in rows or []:
+    for r in unique_trades(rows):
         if r.get("kind") == "short" or not r.get("symbol") or not r.get("value"):
             continue
         a = agg.setdefault(r["symbol"], {
@@ -420,6 +433,7 @@ def net_by_symbol(rows, min_value_cr=0.0):
             "buy_cr": round(a["buy_value"] / 1e7, 2),
             "sell_cr": round(a["sell_value"] / 1e7, 2),
             "net_cr": round(net / 1e7, 2),
+            "directional_net_cr": round(sum(v["net"] for v in real.values()) / 1e7, 2),
             "gross_cr": round(gross / 1e7, 2),
             "prop_cr": round(a["prop_value"] / 1e7, 2),
             "crossed": bool(crossers),
@@ -475,14 +489,7 @@ def for_symbol(symbol, days=90):
     # The price is part of what a deal is: the same client buying the same
     # quantity twice at two prices is two deals, and used to be shown as one.
     # To the paisa, so the two feeds' spellings of one price still match.
-    seen, unique = set(), []
-    for r in rows:
-        price = round(r["price"], 2) if r.get("price") is not None else None
-        key = (r["date"], r["client"], r["side"], r["qty"], r["kind"], price)
-        if key in seen:
-            continue
-        seen.add(key)
-        unique.append(r)
+    unique = list(unique_trades(rows))
     unique.sort(key=lambda r: (_sort_date(r["date"]), r.get("value") or 0), reverse=True)
     return {"available": True, "symbol": sym, "rows": unique,
             "count": len(unique), "days": days,

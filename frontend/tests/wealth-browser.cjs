@@ -497,6 +497,9 @@ async function clean(page, label) {
       await view('clients','.ws-client-summary');
       await view('action/RELIANCE','.ws-index');
       await page.click('[data-range="1M"]');
+      // Both requests repaint the slider. Send Home to the completed 1M
+      // comparison, after the stock and benchmark have each arrived.
+      await page.locator('.ws-plot[aria-valuemax="22"] .ws-index').waitFor();
       await page.locator('.ws-plot').press('Home');
       assert.equal(await page.getAttribute('.ws-plot','aria-valuemax'),'22');
       assert.equal(await page.getAttribute('.ws-plot','aria-valuenow'),'1');

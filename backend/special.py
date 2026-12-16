@@ -1132,7 +1132,8 @@ def _trend_floor(v):
 
 
 @np.errstate(all="ignore")
-def delivery_trends(min_turnover_cr=TRENDS_DEFAULT_FLOOR_CR, limit=TRENDS_LIMIT):
+def delivery_trends(min_turnover_cr=TRENDS_DEFAULT_FLOOR_CR, limit=TRENDS_LIMIT,
+                    *, build_if_stale=True):
     """Where delivery is running above a stock's own normal: today, across the
     week, and quietly over a month. See the note above for what it is not."""
     floor = _trend_floor(min_turnover_cr)
@@ -1141,7 +1142,8 @@ def delivery_trends(min_turnover_cr=TRENDS_DEFAULT_FLOOR_CR, limit=TRENDS_LIMIT)
     except Exception:
         limit = TRENDS_LIMIT
 
-    ensure_building()
+    if build_if_stale:
+        ensure_building()
     P = _load_cache()
     dp_all = None if not P else P.get("deliv")
     if dp_all is None or len(dp_all) < TRENDS_MIN_SESSIONS:

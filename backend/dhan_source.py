@@ -701,7 +701,13 @@ def bulk_quotes(symbols: list, mode: str = "ohlc") -> dict:
             if not sym or not isinstance(row, dict):
                 continue
             ohlc = row.get("ohlc") or {}
+            depth = row.get("depth") or {}
+            def best(side):
+                quotes = depth.get(side) if isinstance(depth, dict) else None
+                return quotes[0].get("price") if quotes and isinstance(quotes[0], dict) else None
             out[sym] = {
+                "bid": best("buy"), "ask": best("sell"),
+                "last_trade_time": row.get("last_trade_time"),
                 "ltp": row.get("last_price") or row.get("ltp") or row.get("LTP"),
                 "open": ohlc.get("open") or row.get("open"),
                 "high": ohlc.get("high") or row.get("high"),
