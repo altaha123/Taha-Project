@@ -581,6 +581,53 @@ Read plainly:
 - **Nothing was changed.** This is a second look at the same ten years; a
   floor chosen on it would be chosen after seeing the result.
 
+#### The chart lists at a lower floor
+
+`python research/liquidity_floor_lab.py --setups 10 5 2` replays the five
+setup lists of the Technicals & Charts tab with the same floors and the same
+assumed costs. Each list keeps its own rules and sell rule. Candidates are
+handed over down to ₹3 crore a day, or three quarters of the floor if that is
+lower (₹1.5 crore at the ₹2 crore floor). A list is
+made every fifth session from 2017 and bought at the next open (figures in
+`research/liquidity-floor-setups.json`). At ₹10 crore the replay matches the
+published records closely: for example, 2,169 breakout picks against 2,131,
+and 5,665 Money Flow picks against 5,629. The table shows the lead over the
+average stock in the floor's own pool, after costs, in % a pick:
+
+| List | Window | ₹10 crore | ₹5 crore | ₹2 crore |
+|---|---|---|---|---|
+| Breakouts | 2017–21 | +2.91 | +2.54 | +2.34 |
+| | 2022–26 | −0.33 | −0.73 | −0.82 |
+| | whole replay | +1.22 | +0.84 | +0.70 |
+| Trend pullbacks | 2017–21 | +2.04 | +2.20 | +2.18 |
+| | 2022–26 | −1.18 | −1.15 | −1.34 |
+| | whole replay | +0.47 | +0.57 | +0.46 |
+| Swing dips | 2017–21 | +0.82 | +0.46 | +0.56 |
+| | 2022–26 | −0.23 | −0.65 | −0.44 |
+| | whole replay | +0.29 | −0.09 | +0.05 |
+| Money flow | 2017–21 | +2.68 | +2.74 | +2.67 |
+| | 2022–26 | +0.63 | +0.84 | +1.31 |
+| | whole replay | +1.68 | +1.81 | +2.00 |
+| Emerging | 2017–21 | +6.59 | +7.97 | +8.33 |
+| | 2022–26 | +0.76 | +1.66 | −0.43 |
+| | whole replay | +3.33 | +4.47 | +3.65 |
+
+Read plainly:
+
+- **Money flow is the one list that did better at every lower floor, in both
+  windows.** The names a lower floor let in made +6.9% a pick after their own
+  costs at ₹5 crore and +7.8% at ₹2 crore. They are few, though: 6.6% of
+  2022–26 picks at ₹5 crore and 9.1% at ₹2 crore. Whole-replay t-statistics
+  were 2.59, 2.84 and 3.12.
+- **Emerging did better at ₹5 crore** in both windows (t 2.69 against 1.84).
+  At ₹2 crore it lost to its pool in 2022–26. Its sample is small (758 picks
+  at ₹10 crore, 177 of them before 2022).
+- **Breakouts and Swing dips did worse at every lower floor.** In 2022–26 the
+  thinner names in Swing dips lost about 1% a pick after costs.
+- **Trend pullbacks trailed its pool in 2022–26 at every floor**, with a
+  median pick of −2.6% to −3.8%. The floor is not its problem.
+- **Nothing was changed** here either, for the same reason as above.
+
 ## One stock, one list
 
 This section is the record of a decision made on 12 November 2026, with the

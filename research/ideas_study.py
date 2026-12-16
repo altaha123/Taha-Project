@@ -327,7 +327,7 @@ def recipes(P, U, shared=False):
 YOUNG_MIN, YOUNG_LISTS = 127, ("week", "momentum")
 
 
-def young_universe(P, U):
+def young_universe(P, U, min_cr=10):
     """(mask, measures) for liquid companies with 127 to 252 sessions since
     their first trade. Volatility, the 52-week high and the 200-day average
     are taken over the history there is."""
@@ -338,7 +338,7 @@ def young_universe(P, U):
     near = C / P.H.rolling(252, min_periods=100).max()
     sma200 = C.rolling(200, min_periods=100).mean()
     whole = P.mom_6_1.notna() & near.notna() & P.trend_q.notna() & P.ret_5.notna() & (vol >= 0.08)
-    Y = (P.turn60 >= 10e7) & (P.RAW >= 20) & (age >= YOUNG_MIN) & (age < 253) & whole & ~U
+    Y = (P.turn60 >= min_cr * 1e7) & (P.RAW >= 20) & (age >= YOUNG_MIN) & (age < 253) & whole & ~U
     return Y, {"vol": vol, "near": near, "sma200": sma200}
 
 
