@@ -205,7 +205,7 @@
       hook +
       '<div class="mw-acts">' +
         '<button type="button" class="mw-act' + (isW ? ' is-on' : '') + '" data-mw-watch="' + esc(r.symbol) + '">' + (isW ? '★ Watching' : '☆ Watch') + '</button>' +
-        '<a class="mw-act" href="./?charts=' + encodeURIComponent(r.symbol) + '">Chart ↗</a>' +
+        '<a class="mw-act" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '&amp;pane=chart">Chart ↗</a>' +
         '<a class="mw-act" href="?go=battle&amp;a=' + encodeURIComponent(r.symbol) + '&amp;b=' + encodeURIComponent(peer || 'NIFTYBEES') + '#discover/battle">Battle ↗</a>' +
       '</div>' +
     '</article>';

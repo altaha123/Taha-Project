@@ -75,7 +75,7 @@ function quote(symbol) {
   assert.equal(await el('.wm-stock').count(),10);
   await click('[data-wl-open="M&M"]');
   assert.equal(await el('.wm-panel h3').innerText(),'M&M');
-  assert.equal(await el('.wm-panel .wm-link').getAttribute('href'),'./?charts=M%26M');
+  assert.equal(await el('.wm-panel .wm-link').getAttribute('href'),'stock.html?ticker=M%26M&pane=chart');
   await click('[data-wm-range="1D"]');
   await el('#wm-cursor').waitFor();
   await el('#wm-cursor').press('ArrowLeft');

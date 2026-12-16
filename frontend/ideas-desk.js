@@ -994,7 +994,8 @@
     var chart = host.querySelector('.idk-chart');
     if (!chart || !S.peek) return;
     var list = S.lists[S.chosen[S.pillar]];
-    var row = list && list.rows.find(function(r){return r.symbol === S.peek;});
+    var row = list && list.rows && list.rows.find(function(r){return String(r.symbol).toUpperCase() === S.peek;});
+    if (row && S.chosen[S.pillar] === 'morning') row = morningChartRow(row, list);
     if (row && window.AltahaIdeaChart) window.AltahaIdeaChart(chart, row, getJSON);
     else chart.textContent = 'Chart unavailable.';
   }
@@ -1260,6 +1261,43 @@
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + body + '</section>';
   }
 
+  /* Morning rows carry the NSE file's upper-case name; prefer the listing
+     directory's name so they read like every other list on the desk. */
+  function morningLabel(r) {
+    var sym = String(r.symbol || '').toUpperCase();
+    var label = window.AltahaStockLabel({ symbol: sym });
+    if (label.subtitle) return label;
+    var raw = String(r.name || '').trim();
+    if (!raw || raw.toUpperCase() === sym) return { title: sym, subtitle: '' };
+    var name = raw.toLowerCase().replace(/(^|[\s(&\-\/.])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); });
+    return { title: name, subtitle: sym };
+  }
+  /* The chart drawer wants the scan's close as its right edge and the
+     previous session's high and low as its two marked levels. */
+  function morningChartRow(r, d) {
+    return { symbol: r.symbol, list: 'morning', price: r.close, price_asof: d && d.asof,
+      high: r.high, low: r.low, timing: { trigger: r.high, invalidation: r.low } };
+  }
+  function morningPeekHTML(r, d) {
+    var sym = encodeURIComponent(String(r.symbol || '').toUpperCase());
+    var bits = ['Close ' + px(r.close) + (finite(r.day_pct) ? ' (' + signed(r.day_pct) + ')' : ''),
+      'Day high ' + px(r.high), 'Day low ' + px(r.low)];
+    if (finite(r.volume_x)) bits.push('Volume ' + Number(r.volume_x).toFixed(1) + '× the 20-session median');
+    if (finite(r.sustained_x)) bits.push('Two-day volume ' + Number(r.sustained_x).toFixed(1) + '×');
+    if (finite(r.turnover_cr)) bits.push('Median turnover ₹' + r.turnover_cr + ' cr');
+    bits.push('+4% from open · ' + r.hits4 + ' of 20', '+5% from open · ' + r.hits5 + ' of 20');
+    var day = d && d.asof ? new Date(d.asof + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : 'latest';
+    return '<div class="idk-peek">' +
+      '<div class="idk-peek-stats">' + bits.map(function (v) { return '<span>' + esc(v) + '</span>'; }).join('') + '</div>' +
+      '<div class="idk-chart">Loading daily candles…</div>' +
+      '<div class="idk-note">Dashed lines mark the ' + esc(day) + ' high and low · Last candle highlighted</div>' +
+      '<footer class="idk-peek-f">' +
+        '<a class="idk-peek-open" href="stock.html?ticker=' + sym + '&amp;pane=chart">Open full chart ' + ARROW + '</a>' +
+        '<a class="idk-peek-open" href="stock.html?ticker=' + sym + '" data-t="' + esc(r.symbol) + '">Open full stock analysis ' + ARROW + '</a>' +
+      '</footer>' +
+    '</div>';
+  }
+
   function morningHTML(d) {
     var retry = '<button type="button" class="idk-retry" data-retry="morning">Try again</button>';
     var text = 'Checking the last 21 NSE sessions…';
@@ -1277,16 +1315,46 @@
       return new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
     }
     function item(r, i) {
-      return '<li class="idk-change idk-morning">' +
-        '<div class="idk-morning-head"><a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) +
-        '" data-t="' + esc(r.symbol) + '">' + (i + 1) + '. ' + esc(r.symbol) + ARROW + '</a>' +
-        '<b>Close ' + price(r.close) + ' · ' + signed(r.day_pct) + '</b></div>' +
-        '<div>' + esc(r.name) + ' · <a href="?charts=' + encodeURIComponent(r.symbol) +
-        '" aria-label="View chart for ' + esc(r.symbol) + '">Chart</a></div>' +
-        '<div>Prior high ' + price(r.high) + ' · Low ' + price(r.low) +
-        ' · Volume ' + esc(r.volume_x) + '× usual · Median turnover ₹' + esc(r.turnover_cr) + ' cr</div>' +
-        '<div class="idk-change-state">In the last 20 sessions · <strong>+4% on ' + esc(r.hits4) +
-        ' · +5% on ' + esc(r.hits5) + '</strong> from open</div></li>';
+      var sym = String(r.symbol || '').toUpperCase();
+      var label = morningLabel(r);
+      var isOpen = S.peek === sym;
+      var chg = finite(r.day_pct) ? Number(r.day_pct) : null;
+      var hits4 = Number(r.hits4) || 0, hits5 = Number(r.hits5) || 0;
+      var arc = 100.53, off = (arc * (1 - Math.max(0, Math.min(20, hits4)) / 20)).toFixed(1);
+      return '<li class="idk-item idk-morning' + (isOpen ? ' is-open' : '') + '" style="--r:' + Math.min(i, 8) + '">' +
+        '<div class="idk-row-wrap">' +
+          '<a class="idk-row" href="stock.html?ticker=' + encodeURIComponent(sym) + '" data-t="' + esc(sym) + '">' +
+            '<span class="idk-rank" aria-hidden="true">' + (i + 1) + '</span>' +
+            '<span class="idk-row-id">' +
+              '<span class="idk-row-top"><span class="idk-row-sym">' + esc(label.title) + '</span></span>' +
+              (label.subtitle ? '<span class="idk-industry"><span class="idk-row-name">' + esc(label.subtitle) + '</span></span>' : '') +
+            '</span>' +
+            '<span class="idk-row-why">' +
+              '<span class="idk-pattern">Closed near its 20-session high</span>' +
+              (finite(r.volume_x) ? '<span class="idk-vol-pill" title="Volume on ' + esc(date(d.asof)) + ' against the median of the 20 sessions before it">' +
+                Number(r.volume_x).toFixed(1) + '× vol</span>' : '') +
+              '<span class="idk-thesis">Touched +4% from the open on ' + plural(hits4, 'session', 'sessions') + ' of the last 20 · +5% on ' + hits5 + '</span>' +
+            '</span>' +
+            '<span class="idk-row-px"><b>' + price(r.close) + '</b>' +
+              '<small class="' + tone(chg) + '">' + (chg === null ? date(d.asof) + ' close' : arrowed(chg) + ' · ' + date(d.asof)) + '</small></span>' +
+            '<span class="idk-row-score idk-hit-ring' + (hits4 >= 8 ? ' is-hi' : '') + '" title="Reached +4% from the open on ' + hits4 + ' of the last 20 sessions">' +
+              '<svg class="idk-score-svg" viewBox="0 0 40 40" aria-hidden="true">' +
+                '<circle class="idk-score-track" cx="20" cy="20" r="16"/>' +
+                '<circle class="idk-score-arc" cx="20" cy="20" r="16" stroke-dasharray="' + arc + '" stroke-dashoffset="' + off + '"/>' +
+              '</svg>' +
+              '<span class="idk-score-num">' + hits4 + '<i>/20</i></span><small>sessions at +4%</small></span>' +
+            '<span class="idk-row-plan">' +
+              '<span class="idk-badge is-aim" title="High of the ' + esc(date(d.asof)) + ' session">Day high ' + price(r.high) + '</span>' +
+              '<span class="idk-badge is-exit" title="Low of the ' + esc(date(d.asof)) + ' session">Day low ' + price(r.low) + '</span>' +
+              (finite(r.turnover_cr) ? '<span class="idk-badge is-safe" title="Median daily turnover over the prior 20 sessions">Turnover ₹' +
+                Number(r.turnover_cr).toLocaleString('en-IN', { maximumFractionDigits: 2 }) + ' cr/day</span>' : '') +
+            '</span>' +
+          '</a>' +
+          '<button type="button" class="idk-peek-btn' + (isOpen ? ' on' : '') + '" data-peek="' + esc(sym) + '" aria-expanded="' + isOpen +
+            '" title="Daily candles with the last session\u2019s high and low">' + (isOpen ? 'Hide' : 'Chart') + '<i>▾</i></button>' +
+        '</div>' +
+        (isOpen ? morningPeekHTML(r, d) : '') +
+      '</li>';
     }
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' +
       '<header class="idk-picks-h"><h3>' + date(d.session) + (d.ended ? ' · Session ended' : ' · ' + plural(d.rows.length, 'match', 'matches')) +
@@ -1294,10 +1362,13 @@
       ' stocks · Run ' + esc(d.generated_at.slice(11, 16)) + ' IST</span></header>' +
       (rows.length ? '<ol class="idk-rows">' + rows.map(item).join('') + '</ol>' :
         '<p class="idk-quiet">No stocks met all the conditions for this session.</p>') +
-      (d.rows.length > 5 ? '<button type="button" class="idk-seeall" data-see="morning" aria-expanded="' + open + '">' +
-        (open ? 'Show the top 5' : 'See all ' + d.rows.length + ' matches') + '</button>' : '') +
-      '<p class="idk-note">Counts include brief touches above the opening price. A stock can finish lower. ' +
-      'The closing price, high, low and volume are from the previous session.</p>' +
+      (d.rows.length ? '<footer class="idk-picks-f">' +
+        (d.rows.length > 5 ? '<button type="button" class="idk-seeall" data-see="morning" aria-expanded="' + open + '">' +
+          (open ? 'Show the top 5' : 'See all ' + d.rows.length + ' matches') + ' <span class="idk-chev' + (open ? ' up' : '') + '" aria-hidden="true">' + CHEV + '</span></button>'
+          : '<span class="idk-note">All ' + plural(d.rows.length, 'match', 'matches') + ' on this list.</span>') +
+        '<span class="idk-note">Tap Chart for daily candles. Counts include brief touches above the opening price. A stock can finish lower. ' +
+        'The close, day high, day low and volume are from the previous session.</span>' +
+      '</footer>' : '') +
       '<details class="idk-change-watch"><summary>How stocks qualify</summary>' +
       '<p class="idk-note">NSE shares closing at ₹20 or more with ₹2 crore median turnover over the prior 20 sessions and ₹5 crore on the latest day. ' +
       'Volume must reach 1.5× the prior median. The stock must rise, finish in the upper 35% of its range and close within 3% of its 20-session high. ' +

@@ -308,9 +308,15 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   await morning.locator('.idk-morning').first().waitFor();
   assert.equal(await morning.locator('.idk-morning').count(), 5);
   assert.match(await morning.innerText(), /08:00 IST/);
-  assert.equal(await morning.locator('a[aria-label="View chart for EARLY0"]').getAttribute('href'), '?charts=EARLY0');
+  assert.equal(await morning.locator('[href*="charts="]').count(), 0, 'no row sends the reader to the old full-screen chart page');
   assert.match(await morning.innerText(), /1,050.75/);
-  assert.match(await morning.innerText(), /[+]4% on 3 · [+]5% on 1/);
+  assert.match(await morning.innerText(), /[+]4% from the open on 3 sessions of the last 20 · [+]5% on 1/);
+  await morning.locator('[data-peek="EARLY0"]').click();
+  const drawer = morning.locator('.idk-morning.is-open .idk-peek');
+  await drawer.waitFor();
+  assert.equal(await drawer.locator('a', { hasText: 'Open full chart' }).getAttribute('href'), 'stock.html?ticker=EARLY0&pane=chart');
+  await morning.locator('[data-peek="EARLY0"]').click();
+  await drawer.waitFor({ state: 'detached' });
   assert.doesNotMatch(await morning.innerText(), ADVICE);
   await morning.locator('[data-see="morning"]').click();
   assert.equal(await morning.locator('.idk-morning').count(), 7);
