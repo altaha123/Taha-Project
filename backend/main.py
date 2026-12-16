@@ -6123,7 +6123,13 @@ def watchlist_featured():
             open_calls = sorted(rows, key=lambda r: -(r.get("conviction") or 0))
         except Exception:
             open_calls = []
-    return to_native(WQ.featured(_state["payload"], open_calls))
+    mw_syms = []
+    try:
+        import morning_watchlist as MW
+        mw_syms = MW.featured_symbols(_state["payload"], limit=20)
+    except Exception:
+        mw_syms = []
+    return to_native(WQ.featured(_state["payload"], open_calls, morning_symbols=mw_syms))
 
 
 # ---------------------------------------------------------------------------

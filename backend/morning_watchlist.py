@@ -663,10 +663,15 @@ def build(
                     "source": "tape_accum",
                 }, priority=3)
 
-    # ── Source 1b: 08:00 IST NSE bhavcopy momentum watchlist (morning.py) ──
+    # ── Source 1b: 08:00 IST NSE bhavcopy momentum watchlist (morning.py cached only, no thread spawn) ──
     try:
         import morning as _am
-        am_feed = _am.feed()
+        am_feed = getattr(_am, "_snapshot", None)
+        if am_feed is None:
+            _p = getattr(_am, "ROOT", None)
+            if _p is not None and (_p / "latest.json").exists():
+                import json as _json
+                am_feed = _json.loads((_p / "latest.json").read_bytes())
         if isinstance(am_feed, dict) and am_feed.get("status") == "ready":
             if am_feed.get("asof"):
                 as_of_dates.append(str(am_feed["asof"]))
