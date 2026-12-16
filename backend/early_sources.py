@@ -25,7 +25,8 @@ def _load(key, now):
     if key == "delivery":
         import special
         import setup_signals
-        trends = special.delivery_trends(min_turnover_cr=2, limit=100)
+        # Leave archive backfills to the existing scheduled delivery jobs.
+        trends = special.delivery_trends(min_turnover_cr=2, limit=100, build_if_stale=False)
         panel = special._load_cache()
         if not panel or not trends.get("as_of"):
             return trends

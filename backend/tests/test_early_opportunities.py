@@ -236,6 +236,21 @@ def test_reclassify_cached_exchange_filings_and_reject_late_patent():
     assert feeds.events(data,NOW.replace(hour=15))["ARROWGREEN"][0]["kind"]=="filing"
 
 
+def test_empty_scanner_does_not_start_background_feeds(monkeypatch, tmp_path):
+    monkeypatch.setattr(early, "ROOT", tmp_path)
+    monkeypatch.setattr(feeds, "warm", lambda: pytest.fail("no levels to enrich"))
+    desk = early.Desk()
+    desk.refresh(NOW)
+    assert not desk.rows
+
+
+def test_delivery_evidence_never_starts_an_archive_backfill(monkeypatch):
+    import special
+    monkeypatch.setattr(special, "_load_cache", lambda: None)
+    monkeypatch.setattr(special, "ensure_building", lambda: pytest.fail("unexpected archive backfill"))
+    assert feeds._load("delivery", NOW)["available"] is False
+
+
 def test_actual_adapter_contracts_and_late_delivery_refresh(monkeypatch):
     import money_flow, special, wow_orders, fundamentals_store
     monkeypatch.setattr(money_flow,"overview",lambda:{"available":True,"as_of":DAY,"insights":{}})

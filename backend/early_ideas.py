@@ -263,9 +263,10 @@ class Desk:
 
     def refresh(self, now):
         import morning
-        early_sources.warm()
         session = str(now.date())
         with self.lock:
+            if self.payload.get("early_levels") or self.payload.get("tape_ideas"):
+                early_sources.warm()
             if self.session == session and self.next_build > time.monotonic():
                 return
             am = morning._snapshot or {}
