@@ -314,10 +314,12 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     atr20 = (sum(trs) / len(trs)) if trs else atr14
     coil_ratio = round(atr5 / atr20, 2) if atr20 > 0 else 1.0
 
-    # 20-session up-day vs down-day volume footprint (the exact stealth-buying tell)
-    up_v20 = sum(v[i] for i in range(max(1, n - 20), n) if c[i] >= c[i - 1])
+    # 20-session strictly advancing vs declining volume footprint (stealth-buying tell; flat days excluded)
+    up_v20 = sum(v[i] for i in range(max(1, n - 20), n) if c[i] > c[i - 1])
     dn_v20 = sum(v[i] for i in range(max(1, n - 20), n) if c[i] < c[i - 1])
-    up_dn_vol_20 = round(up_v20 / max(dn_v20, 1.0), 2) if up_v20 > 0 else 0.0
+    up_days_20 = sum(1 for i in range(max(1, n - 20), n) if c[i] > c[i - 1])
+    dn_days_20 = sum(1 for i in range(max(1, n - 20), n) if c[i] < c[i - 1])
+    up_dn_vol_20 = round(up_v20 / max(dn_v20, 1.0), 2) if (up_days_20 >= 3 and dn_days_20 >= 1 and up_v20 > 0) else 0.0
 
     # Inside bar or NR4 tight bar right before breakout (e.g. ARROWGREEN Dec 15)
     day_rng_pct = (day_rng / px) * 100.0 if px > 0 else 99.0
@@ -696,10 +698,10 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
         # 7c. Stealth Delivery / Up-Down Volume Accumulation inside tight range
         if pre_breakout is None:
             deliv_mult = (delivery or {}).get("mult") or 0.0
-            stealth_ok = up_dn_vol_20 >= 1.85 or deliv_mult >= 1.4 or x["silent"] or x["sustained"]
+            stealth_ok = (up_dn_vol_20 >= 1.85 and ret20d >= 2.0) or deliv_mult >= 1.4 or x["silent"] or x["sustained"]
             trig = round(max(coil10_hi, h[-1]), 2)
             away = max(0.0, (trig / px - 1.0) * 100.0)
-            if stealth_ok and coil10_w <= 13.0 and px >= ema20 * 0.98 and away <= 4.2 and from_high_pct <= 22.0:
+            if stealth_ok and 2.2 <= coil10_w <= 13.0 and px >= ema20 * 0.98 and away <= 4.2 and from_high_pct <= 22.0:
                 stop = round(max(coil10_lo * 0.995, px * 0.935), 2)
                 pre_breakout = {
                     "bucket": "stealth_accum",
