@@ -321,8 +321,12 @@ RESULTS = {
     "quality_gate": True,              # the result must be real growth (below)
     "rev_min": 8.0,                    # sales growth on a year ago, %
     "other_income_max": 35.0,          # other income as a % of profit before tax
-    "opm_yoy_floor": -3.0,             # reject operating margin collapse (>3.0 pp YoY)
-    "opm_expand_bonus": 0.05,          # bonus on growth when operating margin expanded YoY
+    # A margin floor and a bonus for a wider margin were added on 9 December
+    # 2026 without a replay, while the page went on printing R4's record
+    # beside the list. Both are off, so the list is R4 again; the lab
+    # replays them as R6 (research/fundamental_ideas_lab.py).
+    "opm_yoy_floor": None,             # None, or reject a margin down more than this many points YoY
+    "opm_expand_bonus": 0.0,           # added to growth when the operating margin widened YoY
     "exceptional_max": 0.30,           # an exceptional gain as a share of profit before tax
     "chase_max": 0.18,                 # a result-day rise past this is not chased
     "floor": "sma200_85",              # None | "sma200_85" (within 15% of the 200-day) | "sma50"

@@ -140,7 +140,7 @@ UNTESTED_PCT = 10.0
 # whatever the defaults have become; with the defaults the lab ran on it
 # changes nothing.
 SPEC = {"month": {"leader_floor": 0.65, "pull_mix": {"dip21": 0.5, "dip": 0.5}},
-        "results": {}, "long": {}}
+        "results": {"opm_yoy_floor": None, "opm_expand_bonus": 0.0}, "long": {}}
 
 # The declared versions. Each is a set of overrides of SPEC, itself one of
 # leaders.MONTH, leaders.RESULTS and leaders.LONG; `rules` counts what each
@@ -159,6 +159,10 @@ VARIANTS = {
         "R3": ({"floor": "sma50", "mix": {"reaction": 1.0, "volume": 0.0, "growth": 0.0}}, 3),
         "R4": ({}, 5),
         "R5": ({"floor": None}, 4),
+        # Declared 16 December 2026, after the first run: R4 with the margin
+        # floor and bonus that went live untested on 9 December. The rule,
+        # run again with it among the versions, still took R4.
+        "R6": ({"opm_yoy_floor": -3.0, "opm_expand_bonus": 0.05}, 7),
     },
     "long": {
         "L1": ({}, 6),
@@ -785,7 +789,11 @@ def report(procs=4):
                   "text": ("Highest first-window mean lead over the average liquid stock, among versions with "
                            "enough picks and a positive mean after a 0.49% round trip; within 0.05 points the "
                            "one with fewer rules. The second window is printed whatever it shows.")},
-              "variants": {t: {k: {"overrides": v[0], "rules": v[1]} for k, v in vs.items()}
+              # `config` is each version's whole recipe as the replay ran it,
+              # so a test can tell when backend/leaders.py's defaults drift
+              # from the version whose record the page prints.
+              "variants": {t: {k: {"overrides": v[0], "rules": v[1], "config": _recipe(t, k)}
+                               for k, v in vs.items()}
                            for t, vs in VARIANTS.items()},
               "records": records, "before": before, "chosen": chosen, "overlap": ov,
               "eligible": {"month": {"companies_in_map": len(sectors),

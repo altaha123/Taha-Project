@@ -495,6 +495,49 @@ What the record now says:
   sessions, so each window's Newey-West t (2.1 and 3.9) rests on about one and
   a half independent years: it is indicative only.
 
+### Fixed and replayed again (16 December 2026)
+
+An audit of the live code against the replay found four places where the
+lists the site served were not the lists whose record it printed.
+
+1. **After results ran an untested recipe.** On 9 December a margin floor
+   (no list if the operating margin fell more than 3 points on a year ago)
+   and a +0.05 growth bonus for a wider margin went live, and the page went
+   on printing R4's record. Both are off again. The lab declares them as
+   **R6** and replayed them beside R4; the rule, run again with R6 among
+   the versions, still took R4. R6 did no better: against the average liquid stock +1.14 a pick in
+   2018–21 and +0.77 in 2022–26, against R4's +1.20 and +0.77, and +0.93
+   (t 2.69) over the whole replay against +0.95 (t 2.75). The lab file now
+   stores every version's whole recipe (`config`), and
+   `test_the_engines_recipes_are_the_ones_the_printed_records_were_measured_on`
+   fails if a default in `backend/leaders.py` drifts from the chosen
+   version's. The old test compared only a version's overrides, and R4
+   overrides nothing.
+2. **Emerging read the download's length as a company's age.** The scan
+   never passed a listing date, so the list took the number of bars it had
+   fetched. A 400-day request, as the Dhan feed makes, returns about 270
+   bars, inside the 127–380 the list takes, for a company listed decades
+   ago. The scan now counts trading days from NSE's listing date, and
+   without one treats a frame that starts at its request's edge as
+   established (`scan._listed_sessions`). The replay always passed the true
+   age, so the printed record already described the list as intended.
+3. **A scan in market hours ranked on the forming bar.** The breakout, tape
+   and chart readers dropped today's unfinished bar; `leaders.signals` did
+   not. It now reads completed sessions only (`scan._settled`), as the
+   replay did.
+4. **The forward record followed five picks; the replay measured fifteen.**
+   `backend/idea_outcomes.py` now records all fifteen under rules `open-v2`.
+   The `open-v1` plans stay on disk and are no longer counted, so each
+   list's live record starts again from this date.
+
+The lab was then run end to end again on NSE's daily files to 16 December
+2026 (2,704 sessions, 3,306 companies) and today's filings tables, and
+published. The rule took M3, R4 and L1 again. The whole-replay figures moved
+little: Swing / This month +0.72 a pick against the average liquid stock
+(t 2.3; 2022–26 +0.24, t 0.7, and −0.25 after costs), After results +0.95
+(t 2.8), Long-term compounders +5.65 (t 2.3). The study files carry the new
+figures; the tables above are the 27 November run's.
+
 ## One stock, one list
 
 This section is the record of a decision made on 12 November 2026, with the

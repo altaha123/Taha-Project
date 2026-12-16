@@ -1725,7 +1725,10 @@ def _log_scan_calls(p):
                 try:
                     if recorded(h):
                         continue
-                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=5, tape=False), "rows")
+                    # The forward record follows the whole list the replay
+                    # measured (every pick of it), not only the five shown.
+                    size = idea_outcomes.LIST_SIZE if forward else 5
+                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=size, tape=False), "rows")
                     if forward:
                         if sel.get("recipe") == _forward_recipe(h):
                             idea_outcomes.publish(h, sel["recipe"], to_native(sel.get("rows") or []), p)

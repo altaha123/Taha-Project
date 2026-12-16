@@ -163,3 +163,17 @@ def test_proven_non_tape_charts_lists_record_with_closing_exit_and_no_target_cap
     rec, = book.records("flow")
     assert rec["symbol"] == "LEADER1" and rec["sessions"] == 63
     assert rec["reward"] is None and rec["risk"] == 15.0
+
+
+def test_the_forward_record_follows_all_fifteen_picks_the_replay_measured():
+    """The replay printed beside a list measured all fifteen of its picks;
+    a record of the five shown would describe a different list."""
+    rows = [{"symbol": f"S{i:02d}", "price_asof": "2026-12-04",
+             "plan": {"entry": 100, "risk_pct": 12, "style": "hold"}} for i in range(20)]
+    book.publish("month", "lists-v4", rows, SCAN, now=FRI)
+    got = log._connect().execute(
+        "SELECT rank, rules FROM idea_plans WHERE horizon='month' ORDER BY rank").fetchall()
+    assert [r[0] for r in got] == list(range(1, book.LIST_SIZE + 1))
+    assert {r[1] for r in got} == {book.RULES}
+    import leaders
+    assert book.LIST_SIZE == leaders.LIST_SIZE

@@ -2414,3 +2414,16 @@ def test_a_result_is_read_over_the_window_asked_for_with_its_volume():
     ev = ten["S05"]
     assert ev["vol_x"] == pytest.approx(2.0 / np.exp(0.06), rel=0.05)
     assert ev["above_sma50"] is True and ev["sma200_ratio"] > 1.0
+
+
+def test_the_engines_recipes_are_the_ones_the_printed_records_were_measured_on():
+    """Every setting of the three fundamental lists, not only the ones a
+    version overrode. On 9 December 2026 a margin floor and bonus went live
+    on After results while the page printed R4's record; an override-only
+    check could not see it, because R4 overrides nothing."""
+    lab = _lab_file()
+    cfgs = {"month": leaders.MONTH, "results": leaders.RESULTS, "long": leaders.LONG}
+    for key, version in lab["chosen"].items():
+        tested = lab["variants"][key][version]["config"]
+        assert json.loads(json.dumps(cfgs[key])) == tested, key
+    assert leaders.RESULTS["opm_yoy_floor"] is None and not leaders.RESULTS["opm_expand_bonus"]

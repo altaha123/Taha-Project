@@ -10,7 +10,12 @@ from collections import defaultdict
 import call_log as log
 import market_calendar as market
 
-RULES = "open-v1"
+# open-v1 recorded the five picks the page shows; the replay printed beside
+# each list measured all fifteen. open-v2 records the fifteen, so the live
+# record and the tested one describe the same list. A v1 plan is kept on disk
+# and no longer counted.
+RULES = "open-v2"
+LIST_SIZE = 15  # leaders.LIST_SIZE
 TAPE = {"breakout", "technical", "quick", "flow", "emerging"}
 TAPE_SESSIONS = {**dict.fromkeys(TAPE, 10), "quick": 5}
 SESSIONS = {
@@ -66,7 +71,7 @@ def publish(key, recipe, rows, payload, now=None):
         if not db.execute("INSERT OR IGNORE INTO idea_runs VALUES(?,?,?,?)",
                           (key, scan, recipe, stamp)).rowcount:
             return
-        for rank, row in enumerate(rows[:5], 1):
+        for rank, row in enumerate(rows[:LIST_SIZE], 1):
             symbol = str(row.get("symbol") or "").strip().upper()
             plan = row.get("plan") or {}
             risk = log._num(plan.get("risk_pct"))

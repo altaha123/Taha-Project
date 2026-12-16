@@ -614,6 +614,7 @@ def prefilter_by_quote(symbols, state, progress):
 # list or alert level moves because of it.
 TECH_HISTORY_DAYS = int(os.environ.get("SCAN_TECH_DAYS", "760") or 760)
 DHAN_SCAN_DAYS = 400
+YF_SCAN_DAYS = 730                 # period="2y" below
 _long_history = {"refused": 0}
 
 
@@ -645,6 +646,65 @@ def _recent(df, days):
         return out if len(out) else df
     except Exception:
         return df
+
+
+def _settled(df, partial, today):
+    """The frame without today's forming bar while the session is live. The
+    ranked lists were tested on completed sessions only: a half-day's close
+    and volume would rank on a bar that does not exist yet."""
+    try:
+        if partial and len(df) > 1 and str(df.index[-1])[:10] == today:
+            return df.iloc[:-1]
+    except Exception:
+        pass
+    return df
+
+
+# A listing older than this many calendar days is well past the emerging
+# list's eighteen months (380 sessions); its exact age is not needed.
+_ESTABLISHED_DAYS = 600
+# What a frame that begins at its request window's edge says about a company
+# with no listing date: it traded at least that long, perhaps far longer.
+ESTABLISHED_SESSIONS = 10_000
+
+
+def _listed_sessions(listed_on, df, window_days, today=None):
+    """How many sessions a company has traded, for leaders.rank().
+
+    The frame's own length is not its age: a 400-day request returns about
+    270 bars for a company listed twenty years ago, which the emerging list
+    (listed 6 to 18 months) would read as a young listing. From NSE's listing
+    date where it is known, counting trading days; without one, the bar count
+    only when the frame starts well inside its window (the company is younger
+    than the window), else ESTABLISHED_SESSIONS."""
+    today = today or dt.date.today()
+    try:
+        first = pd.Timestamp(df.index[0]).date()
+    except Exception:
+        return None
+    day = None
+    if listed_on:
+        try:
+            day = dt.date.fromisoformat(str(listed_on)[:10])
+        except ValueError:
+            day = None
+    if day is not None:
+        if (today - day).days > _ESTABLISHED_DAYS:
+            return ESTABLISHED_SESSIONS
+        try:
+            import market_calendar as mc
+            trading = mc.trading_day
+        except Exception:
+            trading = lambda d: d.weekday() < 5  # noqa: E731
+        n, d = 0, day
+        while d <= today:
+            n += trading(d)
+            d += dt.timedelta(days=1)
+        # Never younger than the bars actually held.
+        return max(n, len(df))
+    if (first - (today - dt.timedelta(days=window_days))).days <= 15:
+        return ESTABLISHED_SESSIONS
+    return len(df)
 
 
 def tape_delivery(symbols, day=None):
@@ -773,9 +833,12 @@ def phase1(symbols, progress, state, chunk_size=None):
                 # phase 2 for the few hundred that actually advance.
                 tech = technical_score(df)
                 try:
-                    sig = leaders.signals(df)
+                    sig = leaders.signals(_settled(df, bo_partial, today_ist))
                 except Exception:
                     sig = None
+                listed_sessions = _listed_sessions(
+                    _LISTED.get(str(s).strip().upper()), df,
+                    DHAN_SCAN_DAYS if use_dhan else YF_SCAN_DAYS)
                 # A dozen numbers per stock; the frame itself is dropped below.
                 try:
                     bo = breakouts.read_daily(df, drop_partial=bo_partial) if breakouts else None
@@ -797,7 +860,8 @@ def phase1(symbols, progress, state, chunk_size=None):
                 except Exception:
                     chart = None
                 candidates.append({"symbol": s, "score": tech["score"], "turnover": turnover,
-                                   "leader_sig": sig, "bo": bo, "pa": pa, "chart": chart})
+                                   "leader_sig": sig, "listed_sessions": listed_sessions,
+                                   "bo": bo, "pa": pa, "chart": chart})
                 del tech
             except Exception:
                 skipped_nodata += 1
