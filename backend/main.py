@@ -1421,6 +1421,13 @@ def _idea_names(data, *keys):
     return {**data, **{k: scanner.named_ideas(data[k]) for k in keys if isinstance(data.get(k), list)}}
 
 
+@app.get("/ideas/morning")
+def morning_ideas():
+    """The current NSE session’s 08:00 IST watchlist, independent of the swing scan."""
+    import morning
+    return morning.feed()
+
+
 @app.get("/ideas/transformation")
 def transformation_ideas():
     """Business Transformation with volume confirmation, separate from the ranked lists."""
