@@ -66,6 +66,10 @@ jobs:
                   if result.get('session') == today and status in ('closed', 'ready'):
                       print(today, status, result.get('asof'), result.get('message', ''),
                             [r['symbol'] for r in result['rows'][:5]])
+                      if status == 'ready':
+                          published = datetime.datetime.fromisoformat(result['generated_at']).astimezone(ZoneInfo('Asia/Kolkata'))
+                          if published.time() >= datetime.time(9, 15):
+                              print("::warning::Morning list was first generated after the opening bell.")
                       with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
                           print('closed=' + str(status == 'closed').lower(), file=out)
                       break
@@ -159,6 +163,15 @@ jobs:
           " || echo "${h}: could not be read"
           done
           if [ "${CRON_EXPR}" = "30 2 * * *" ]; then
+            curl -fsS --max-time 45 "${API}/ideas/early?compact=true" | python3 -c "
+          import json, sys
+          payload = json.load(sys.stdin)
+          print('Early Opportunities', payload['asof'], payload['status'], payload['universe'], 'levels', payload['at'])
+          if payload['status'] in ('waiting', 'stale') or not payload['universe']:
+              print('::warning::Early Opportunities has no current levels.')
+          if payload['at'][11:16] >= '09:15':
+              print('::warning::Pre-market check ran after the opening bell.')
+          " || echo "::warning::Early Opportunities was unreachable"
             echo "Arming live intraday breakout + WhatsApp scanner before 09:15 IST..."
             curl -sS --max-time 60 -X POST "${API}/intraday/start?key=${ADMIN_KEY}" || true
             echo

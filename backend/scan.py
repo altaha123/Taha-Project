@@ -479,6 +479,8 @@ ASTRAL PRINCEPIPE CERA KAJARIACER CDSL BSE MCX ANGELONE IEX CAMS KFINTECH
 
 _LISTED = {}
 _NSE_NAMES = {}
+_NSE_ISINS = {}
+EARLY_VERSION = 1
 _IDEA_DATES = {}
 
 
@@ -486,6 +488,7 @@ def fetch_nse_list():
     """Official NSE equity list. Returns (symbols, source_label)."""
     _LISTED.clear()
     _NSE_NAMES.clear()
+    _NSE_ISINS.clear()
     text = _nse_list_text()
     if text:
         try:
@@ -499,6 +502,9 @@ def fetch_nse_list():
                 if name_col:
                     _NSE_NAMES.update({str(s).strip().upper(): str(n).strip()
                                        for s, n in zip(df["SYMBOL"], df[name_col]) if pd.notna(n)})
+                if "ISIN NUMBER" in df:
+                    _NSE_ISINS.update({str(s).strip().upper(): str(n).strip()
+                                       for s, n in zip(df["SYMBOL"], df["ISIN NUMBER"]) if pd.notna(n)})
                 if "DATE OF LISTING" in df:
                     dates = pd.to_datetime(df["DATE OF LISTING"].str.strip(), format="%d-%b-%Y", errors="coerce")
                     _LISTED.update({str(s).strip().upper(): d.date().isoformat()
@@ -594,7 +600,8 @@ def prefilter_by_quote(symbols, state, progress):
             keep.append(s)          # unknown — let the full path decide
             continue
         px, vol = row.get("ltp") or row.get("close"), row.get("volume")
-        if px and vol and (float(px) * float(vol)) < HARD_FLOOR * 0.5:
+        # One partial session cannot disqualify an otherwise liquid NSE flag.
+        if px and vol and _thin_board(s) and (float(px) * float(vol)) < HARD_FLOOR * 0.5:
             dropped += 1            # generous margin: one day isn't 60-day average
         elif px and not vol and _thin_board(s):
             # A BSE-only or SME company that has not traded at all today. On
@@ -661,6 +668,22 @@ def tape_delivery(symbols, day=None):
         return {}
 
 
+def listing_sessions(symbol, frame, asof):
+    """Use the actual NSE debut and dated bars. A truncated download is not an IPO."""
+    start = _LISTED.get(symbol)
+    if not start or not asof or start > asof:
+        return None
+    dates = pd.DatetimeIndex(frame.index).normalize().unique()
+    if dates.tz is not None:
+        dates = dates.tz_localize(None)
+    # Only a history reaching the debut can establish eligibility. For older
+    # shares a longer frame can already prove the upper limit was exceeded.
+    held = dates[(dates >= start) & (dates <= asof)]
+    if len(held) > leaders.EMERGING_MAX_SESSIONS or pd.Timestamp(start) in held:
+        return len(held)
+    return None
+
+
 def phase1(symbols, progress, state, chunk_size=None):
     """
     Returns (candidates, skipped_illiquid, skipped_nodata, stopped).
@@ -671,6 +694,7 @@ def phase1(symbols, progress, state, chunk_size=None):
     """
     candidates, skipped_illiquid, skipped_nodata = [], 0, 0
     _TAPE_READS.clear()
+    _EARLY_LEVELS.clear()
     _IDEA_DATES.clear()
     deliveries = tape_delivery(symbols) if tape_ideas else {}
     try:
@@ -750,7 +774,8 @@ def phase1(symbols, progress, state, chunk_size=None):
                                                    "first_day": str(df.index[0])[:10],
                                                    "listing_open": (float(df["Open"].iloc[0]) if
                                                        str(df.index[0])[:10] == _LISTED.get(s) else None),
-                                                   "delivery": deliveries.get(s), "deal_candidate": s in deal_symbols})
+                                                   "delivery": deliveries.get(s), "deal_candidate": s in deal_symbols,
+                                                   "early_levels": _EARLY_LEVELS if s in _NSE_NAMES else None})
                         if tp:
                             _TAPE_READS[str(s).strip().upper()] = tp
                     except Exception:
@@ -773,7 +798,8 @@ def phase1(symbols, progress, state, chunk_size=None):
                 # phase 2 for the few hundred that actually advance.
                 tech = technical_score(df)
                 try:
-                    sig = leaders.signals(df)
+                    completed = df.iloc[:-1] if bo_partial and str(df.index[-1])[:10] == today_ist else df
+                    sig = leaders.signals(completed)
                 except Exception:
                     sig = None
                 # A dozen numbers per stock; the frame itself is dropped below.
@@ -796,7 +822,12 @@ def phase1(symbols, progress, state, chunk_size=None):
                              if technicals else None)
                 except Exception:
                     chart = None
+                try:
+                    age = listing_sessions(s, long_df if long_df is not None else df, asof)
+                except (TypeError, ValueError, AttributeError):
+                    age = None
                 candidates.append({"symbol": s, "score": tech["score"], "turnover": turnover,
+                                   "listed_sessions": age,
                                    "leader_sig": sig, "bo": bo, "pa": pa, "chart": chart})
                 del tech
             except Exception:
@@ -1675,6 +1706,7 @@ _WATCH = []
 _SHORT_WATCH = []
 # Pure-tape momentum/swing candidates from phase 1 (tape_ideas.py).
 _TAPE_READS = {}
+_EARLY_LEVELS = {}
 _TAPE_IDEAS = {}
 
 
@@ -1730,6 +1762,8 @@ def _build_payload(rows, source, universe_all, prefiltered, n_candidates,
         "breakout_watch": list(_WATCH),
         "short_watch": list(_SHORT_WATCH),
         "tape_ideas": dict(_TAPE_IDEAS),
+        "early_version": EARLY_VERSION,
+        "early_levels": {} if partial else dict(_EARLY_LEVELS),
         "idea_dates": {str(r["symbol"]).upper(): _IDEA_DATES.get(str(r["symbol"]).upper())
                        for r in main_rows},
         "rankings": main_rows[:STORE_TOP],
@@ -1936,6 +1970,11 @@ def run_scan(progress=None, names=None, checkpoint=None):
             pass
     # Pure-tape 5-12% swing/momentum feed (Engine A): main-board NSE only,
     # enriched with sector/name metadata and zero fundamental score vetoes.
+    for sym, rec in _EARLY_LEVELS.items():
+        rec["name"] = _NSE_NAMES.get(sym) or sym
+        rec["isin"] = _NSE_ISINS.get(sym)
+        rec["listed"] = _LISTED.get(sym)
+        rec["sector"] = (blocks.get(sym) or {}).get("sector")
     _TAPE_IDEAS.clear()
     if tape_ideas is not None and _TAPE_READS:
         try:

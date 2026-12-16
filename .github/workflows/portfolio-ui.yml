@@ -127,6 +127,11 @@ jobs:
         env:
           NODE_PATH: /tmp/portfolio-browser/node_modules
         run: node frontend/tests/nav-products-browser.cjs
+      - name: Early Opportunities filters, confirmation, deduplication and mobile layout
+        if: always()
+        env:
+          NODE_PATH: /tmp/portfolio-browser/node_modules
+        run: node frontend/tests/early-opportunities-browser.cjs
       - name: The site footer
         # Every tool by door at the bottom of the public pages; links open in place.
         if: always()

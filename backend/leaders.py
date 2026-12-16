@@ -1682,7 +1682,11 @@ def _emerging(sym, g, part, ctx, listed):
     r1, r3 = _finite(g.get("ret_1m")), _finite(g.get("ret_3m"))
     ext = _finite(t.get("ext_50d_pct"))
     months = f"{EMERGING_MIN_SESSIONS // 21} to {EMERGING_MAX_SESSIONS // 21}"
-    if listed is None or not EMERGING_MIN_SESSIONS <= listed <= EMERGING_MAX_SESSIONS:
+    if listed is None:
+        why = "Listing age could not be verified."
+    elif listed < EMERGING_MIN_SESSIONS:
+        why = "Listed under six months."
+    elif listed > EMERGING_MAX_SESSIONS:
         why = (f"Listed more than {EMERGING_MAX_SESSIONS // 21} months: this list is for companies listed "
                f"{months} months.")
     elif not t.get("above_50d"):
@@ -2338,7 +2342,8 @@ def rank(candidates, results=None, sectors=None, fundamentals=None, benchmark=No
     """
     if np is None:
         return {}
-    listed = {str(c.get("symbol") or "").upper(): c.get("listed_sessions") for c in candidates or []}
+    listed = {str(c.get("symbol") or "").upper(): c.get("listed_sessions") for c in candidates or []
+              if "listed_sessions" in c}
     everyone = [(str(c.get("symbol") or "").upper(), c.get("leader_sig")) for c in candidates or []]
     everyone = [(s, g) for s, g in everyone if s and in_universe(g)]
     # The universe every percentile is taken over: companies with a full year
@@ -2481,7 +2486,7 @@ def rank(candidates, results=None, sectors=None, fundamentals=None, benchmark=No
                 # placed against the established universe), in a Stage-2
                 # advance, strongest first.
                 age = _finite(listed.get(sym))
-                age = int(age) if age is not None else g.get("sessions")
+                age = int(age) if age is not None else (None if sym in listed else g.get("sessions"))
                 score, why_not, exact[(sym, key)] = _emerging(sym, g, part, ctx, age)
                 part[key] = part["leader"]
             elif young and key not in YOUNG_LISTS:
@@ -2532,7 +2537,7 @@ def rank(candidates, results=None, sectors=None, fundamentals=None, benchmark=No
             if key == "technical":
                 fact = {} if why_not is None else None
             if key == "emerging":
-                fact = {"listed": _finite(listed.get(sym)) or g.get("sessions")}
+                fact = {"listed": age}
             lists[key] = {"score": round(score, 1), "eligible": why_not is None,
                           "why_not": why_not, "rank": None,
                           "why": (tab or {}).get("why") or _why(key, g, calm[i], fact)}
@@ -2545,8 +2550,7 @@ def rank(candidates, results=None, sectors=None, fundamentals=None, benchmark=No
             # Listed six to twelve months: ranked against the established
             # universe, on the lists in YOUNG_LISTS only.
             "young": young,
-            "listed_sessions": (int(listed[sym]) if _finite(listed.get(sym)) is not None and listed[sym] < 1e4
-                                else g.get("sessions")),
+            "listed_sessions": listed.get(sym, g.get("sessions")),
             "uptrend": bool(g["uptrend"]),
             "calm": bool(is_calm),
             "score": round(part["leader"] * 100.0, 1),

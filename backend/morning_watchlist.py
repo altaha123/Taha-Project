@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 import time
+import early_sources
 from typing import Any, Dict, List, Optional
 
 try:
@@ -97,8 +98,7 @@ def _collect_moneyflow_context() -> Dict[str, Any]:
         "leaders": {}, "as_of": None,
     }
     try:
-        import money_flow as mf
-        snap = mf.latest()
+        snap = early_sources.read()[0].get("sectors")
         if not isinstance(snap, dict) or not snap.get("available"):
             return out
         out["as_of"] = snap.get("as_of")
@@ -116,8 +116,9 @@ def _collect_moneyflow_context() -> Dict[str, Any]:
             short = str(r.get("short") or "").strip().lower()
             if slug:
                 out["sector_by_slug"][slug] = r
-            if short:
-                out["sector_by_name"][short] = r
+            for name in (short, str(r.get("sector") or "").lower()):
+                if name:
+                    out["sector_by_name"][name] = r
         out["inflow_sectors"] = [
             r.get("short") for r in (verd.get("inflow_leaders") or [])[:4] if r.get("short")
         ]
@@ -131,56 +132,12 @@ def _collect_moneyflow_context() -> Dict[str, Any]:
 
 
 def _collect_special_delivery() -> Dict[str, Dict[str, Any]]:
-    """Read cached Delivery Trends signals if present (no network)."""
-    out: Dict[str, Dict[str, Any]] = {}
-    try:
-        import special
-        st = special.payload()
-        for r in ((st or {}).get("signals") or []) + ((st or {}).get("signals_live") or []):
-            s = _sym(r.get("symbol"))
-            if s and s not in out:
-                out[s] = r
-    except Exception:
-        pass
-    return out
+    return early_sources.delivery_map(early_sources.read()[0].get("delivery") or {})
 
 
 def _collect_catalysts() -> Dict[str, Dict[str, Any]]:
-    """Collect recent WOW order wins & bulk/block deals (pure local/cache)."""
-    cats: Dict[str, Dict[str, Any]] = {}
-    try:
-        import wow_orders
-        data = wow_orders.latest() if hasattr(wow_orders, "latest") else None
-        for r in ((data or {}).get("rows") or [])[:60]:
-            s = _sym(r.get("symbol"))
-            if not s or s in cats:
-                continue
-            pct = _num(r.get("pct_of_mcap"))
-            amt = _num(r.get("order_cr"))
-            label = f"Order win ₹{amt:,.0f} Cr" if amt else "Material order win"
-            if pct:
-                label += f" ({pct:.1f}% of mcap)"
-            cats[s] = {"kind": "order", "text": label, "score": 12.0}
-    except Exception:
-        pass
-    try:
-        import deals
-        dd = deals.latest() if hasattr(deals, "latest") else None
-        for r in ((dd or {}).get("rows") or [])[:80]:
-            s = _sym(r.get("symbol"))
-            if not s or s in cats:
-                continue
-            side = str(r.get("side") or r.get("action") or "").upper()
-            if "BUY" in side or side == "B":
-                val = _num(r.get("value_cr"))
-                cats[s] = {
-                    "kind": "deal",
-                    "text": f"Bulk/block inflow ₹{val:,.1f} Cr" if val else "Recent bulk/block activity",
-                    "score": 9.0,
-                }
-    except Exception:
-        pass
-    return cats
+    return {s: items[0] for s, items in early_sources.events(early_sources.read()[0], dt.datetime.now(IST)).items()
+            if items and items[0]["score"] > 0}
 
 
 def _fundamental_map(payload: Optional[dict]) -> Dict[str, Dict[str, Any]]:
@@ -439,6 +396,8 @@ def build(
     gracefully when optional feeds are absent.
     """
     payload = payload or {}
+    if mf_ctx is None or special_map is None or catalysts_map is None:
+        early_sources.warm()
     mf_ctx = _collect_moneyflow_context() if mf_ctx is None else mf_ctx
     special_map = _collect_special_delivery() if special_map is None else special_map
     catalysts_map = _collect_catalysts() if catalysts_map is None else catalysts_map
@@ -672,10 +631,11 @@ def build(
             if _p is not None and (_p / "latest.json").exists():
                 import json as _json
                 am_feed = _json.loads((_p / "latest.json").read_bytes())
-        if isinstance(am_feed, dict) and am_feed.get("status") == "ready":
+        if (isinstance(am_feed, dict) and am_feed.get("status") == "ready"
+                and am_feed.get("session") == dt.datetime.now(IST).date().isoformat()):
             if am_feed.get("asof"):
                 as_of_dates.append(str(am_feed["asof"]))
-            for mr in (am_feed.get("rows") or [])[:25]:
+            for mr in am_feed.get("rows") or []:
                 sym = _sym(mr.get("symbol"))
                 px = _num(mr.get("close"))
                 hi = _num(mr.get("high"))
@@ -787,11 +747,35 @@ def build(
         r["away_pct"] if r.get("away_pct") is not None else 99.0,
         r["symbol"],
     ))
-    rows = rows[:max(1, min(int(limit or 30), 60))]
-
-    triggered_live = _apply_live_overlay(rows, live_quotes)
-
+    _apply_live_overlay(rows, live_quotes)
     as_of = max(as_of_dates) if as_of_dates else (mf_ctx.get("as_of") or dt.datetime.now(IST).date().isoformat())
+    backdrop = {
+        "regime": (regime or {}).get("label") if isinstance(regime, dict) else None,
+        "regime_ok": (regime or {}).get("ok") if isinstance(regime, dict) else None,
+        "money_flow_tone": mf_ctx.get("tone"),
+        "fii_cash_cr": mf_ctx.get("fii_1d"),
+        "dii_cash_cr": mf_ctx.get("dii_1d"),
+        "fao_long_pct": mf_ctx.get("fao_long_pct"),
+        "inflow_sectors": mf_ctx.get("inflow_sectors") or [],
+    }
+    return finalize({
+        "available": bool(rows),
+        "as_of": as_of,
+        "scanned_at": payload.get("scanned_at"),
+        "market_open": bool(market_open),
+        "backdrop": backdrop,
+        "buckets": BUCKETS,
+        "rows": rows,
+        "disclaimer": DISCLAIMER,
+    }, limit)
+
+
+def finalize(out, limit):
+    weights = {"triggered": 0, "in_zone": 1, "gap_up": 3, "extended": 4, "invalidated": 5}
+    rows = out["rows"]
+    rows.sort(key=lambda r: weights.get((r.get("live") or {}).get("state"), 2))
+    rows = rows[:max(1, min(int(limit or 30), 450))]
+    triggered_live = sum((r.get("live") or {}).get("state") in ("triggered", "extended", "gap_up") for r in rows)
     counts = {
         "total": len(rows),
         "impulse_flag": sum(1 for r in rows if r["bucket"] == "impulse_flag"),
@@ -803,27 +787,8 @@ def build(
         "small_mid": sum(1 for r in rows if r.get("cap_tier") in ("Smallcap", "Midcap", "Microcap", "Small/Mid")),
         "catalyst_backed": sum(1 for r in rows if r.get("catalyst")),
     }
-    backdrop = {
-        "regime": (regime or {}).get("label") if isinstance(regime, dict) else None,
-        "regime_ok": (regime or {}).get("ok") if isinstance(regime, dict) else None,
-        "money_flow_tone": mf_ctx.get("tone"),
-        "fii_cash_cr": mf_ctx.get("fii_1d"),
-        "dii_cash_cr": mf_ctx.get("dii_1d"),
-        "fao_long_pct": mf_ctx.get("fao_long_pct"),
-        "inflow_sectors": mf_ctx.get("inflow_sectors") or [],
-    }
-    return {
-        "available": bool(rows),
-        "as_of": as_of,
-        "scanned_at": payload.get("scanned_at"),
-        "market_open": bool(market_open),
-        "backdrop": backdrop,
-        "counts": counts,
-        "buckets": BUCKETS,
-        "rows": rows,
-        "brief_text": _format_brief(as_of, backdrop, rows),
-        "disclaimer": DISCLAIMER,
-    }
+    out.update(rows=rows, counts=counts, brief_text=_format_brief(out["as_of"], out["backdrop"], rows))
+    return out
 
 
 def featured_symbols(payload: Optional[dict] = None, limit: int = 20) -> List[str]:

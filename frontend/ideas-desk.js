@@ -557,6 +557,7 @@
             '<svg viewBox="0 0 24 24" aria-hidden="true">' + TOOLS[0][2] + '</svg>Screener</button>' +
         '</div>' +
       '</header>' +
+      (window.AltahaEarly ? '<div class="eo" id="idk-early"></div>' : '') +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
       '<div id="idk-spot"></div>' +
@@ -1216,7 +1217,10 @@
     return '<div class="idk-watch">' +
       '<div class="idk-watch-h"><p class="idk-kicker">Watch closely · almost there</p>' +
       '<span class="idk-note">' + plural(rows.length, 'tight base', 'tight bases') + ' within 3% of breaking out · <button type="button" class="idk-seeall" data-jump-mw>Open Morning Watchlist ↗</button></span></div>' +
-      '<div class="idk-watch-grid">' + rows.slice(0, 6).map(function (w) {
+      '<div class="idk-watch-grid">' + rows.slice(0, 6).map(chip).join('') + '</div>' +
+      (rows.length > 6 ? '<details><summary class="idk-seeall">Show ' + (rows.length - 6) +
+        ' more bases</summary><div class="idk-watch-grid">' + rows.slice(6).map(chip).join('') + '</div></details>' : '') + '</div>';
+    function chip(w) {
         return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
           '<span class="idk-watch-top"><b>' + esc(window.AltahaStockLabel(w).title) + '</b>' +
             (finite(w.to_top_pct) ? '<span class="idk-watch-away">' + Number(w.to_top_pct).toFixed(1) + '% away</span>' : '') + '</span>' +
@@ -1224,7 +1228,7 @@
             (finite(w.width_pct) ? ' · ' + Number(w.width_pct).toFixed(0) + '% box' : '') + '</span>' +
           (w.catalyst ? '<span class="idk-watch-cat">' + esc(w.catalyst) + '</span>' : '') +
         '</a>';
-      }).join('') + '</div></div>';
+    }
   }
 
   function transformationHTML(d) {
@@ -2176,6 +2180,7 @@
     // An old address (#discover/live, #research/ideas/long) is shown as the one it opened.
     if (location.hash && (asked || OLD_PICKS.test(location.hash)) && location.hash !== addressFor()) writeAddress();
     host.innerHTML = shell();
+    if (window.AltahaEarly) window.AltahaEarly.mount($('idk-early'), getJSON);
     wire(host);
     paintAll(false);
     S.on = host.style.display !== 'none';

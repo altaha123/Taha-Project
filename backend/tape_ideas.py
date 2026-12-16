@@ -745,6 +745,25 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
                     "detail": f"Volatility contracted ({coil_ratio:.2f}× ATR) · {round(coil10_w, 1)}% range, {round(away, 1)}% to trigger",
                 }
 
+    # The event universe survives even when no price pattern has fired.
+    # A new filing can therefore surface a stock between end-of-day scans.
+    levels = m.get("early_levels")
+    if levels is not None and symbol and all(.70 < b/a < 1.30 for a, b in zip(c[-21:], c[-20:])):
+        impulse = any(1.04 <= c[i]/c[i-1] < 1.30 and v[i] >= 2 * _median(v[i-20:i])
+                      for i in range(max(20, n-11), n-1))
+        first = (chg1d >= 2 and rvol >= 2 and vol_prev < 1.5*vol_med20 and close_pos >= .60)
+        width = max(h[-60:])/min(lo[-60:])-1
+        reverse = (n >= 60 and .20 < width <= .35 and px >= max(h[-60:])*.96
+                   and px > sma50 and coil10_w <= 12 and ema20_rising)
+        levels[symbol] = dict(asof=asof, price=round(px, 2), high=round(h[-1], 2),
+                              high60=round(max(h[-60:]), 2), high20=round(max(h[-20:]), 2),
+                              low5=round(low5, 2),
+                              closes_20=[round(z, 2) for z in c[-20:]],
+                              turnover_20d_cr=round(t_20d, 2), rvol=rvol,
+                              chg1d_pct=round(chg1d, 2), coil10_w=round(coil10_w, 2),
+                              first=first, reversal=reverse, impulse=impulse, pre_breakout=pre_breakout,
+                              delivery={k: delivery[k] for k in ("value_x", "value_cr", "pct", "prior_impulse", "asof")
+                                        if delivery and k in delivery})
     delivery_signal = delivery and delivery["mult"] >= 1.5 and chg1d >= 1
     # Only keep rows that matched at least one tape setup (keeps feed compact!)
     if not any((coil_break, htf, ema_pullback, confirmed_dip, money_shock, emerging_rocket,
