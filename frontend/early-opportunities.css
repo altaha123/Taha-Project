@@ -112,6 +112,23 @@
  .eo-search{order:4;width:100%}
  #eo-alerts{margin-right:auto}
 }
+/* Keep the first ranked stock in view until the reader opens the panel. */
+.eo button.eo-open[aria-expanded=false]{min-height:48px;grid-template-columns:minmax(0,1fr) minmax(0,22%) auto;padding-inline:16px;gap:12px}
+.eo-open[aria-expanded=false] .eo-dawn{height:48px;width:100%;margin:0}
+.eo-open[aria-expanded=false] .eo-title{display:flex;align-items:center;gap:16px;padding:0;min-width:0}
+.eo-open[aria-expanded=false] .eo-title strong{font-size:var(--fs-h2);flex-shrink:0}
+.eo-open[aria-expanded=false] #eo-summary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.eo-open[aria-expanded=false] .eo-action{padding:6px 12px}
+@container(max-width:720px){
+ .eo button.eo-open[aria-expanded=false]{padding-inline:10px;gap:6px}
+ .eo-open[aria-expanded=false] .eo-title{display:grid;gap:0}
+ .eo-open[aria-expanded=false] .eo-title strong{font-size:var(--fs-figure)}
+ .eo-open[aria-expanded=false] .eo-action{padding:5px}
+}
+@container(max-width:340px){
+ .eo button.eo-open[aria-expanded=false]{grid-template-columns:minmax(0,1fr) auto}
+ .eo-open[aria-expanded=false] .eo-dawn{display:none}
+}
 @keyframes eo-rise{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
 @keyframes eo-line{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
 @media(prefers-reduced-motion:no-preference){
