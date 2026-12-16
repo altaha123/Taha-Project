@@ -224,6 +224,7 @@ GET     /moneyflow/brief
 GET     /moneyflow/live
 GET     /moneyflow/sector/{slug}
 GET     /moneyflow/status
+GET     /morning-watchlist
 GET     /news/press
 GET     /news/status
 GET     /og/battle.png

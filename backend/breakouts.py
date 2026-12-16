@@ -160,6 +160,8 @@ ENABLED = _b("BREAKOUT_ALERTS", True)
 # Which stocks. A day trade needs to get in and out without moving the price.
 UNIVERSE = _i("BO_UNIVERSE", 400)                 # most-traded stocks watched live
 MIN_TURNOVER_CR = _f("BO_MIN_TURNOVER_CR", 15.0)  # 60-day average, rupees crore a day
+AWAKENING_SLOTS = _i("BO_AWAKENING_SLOTS", 250)   # additional awakening small/mid-cap setups watched live
+AWAKENING_MIN_TURNOVER_CR = _f("BO_AWAKENING_MIN_TURNOVER_CR", 2.0)
 MIN_PRICE = _f("BO_MIN_PRICE", 50.0)
 
 # What a base is (daily bars).
@@ -872,6 +874,35 @@ def ingest(reads, meta=None, now=None, send=True, force=False):
             and r["turnover_cr"] >= MIN_TURNOVER_CR and r["vol_med50"] > 0]
     pool.sort(key=lambda x: -x[1]["turnover_cr"])
     pool = pool[:UNIVERSE]
+
+    # Dual-tier live watch: on a full market scan, also admit up to AWAKENING_SLOTS
+    # smaller/mid-cap stocks (₹2–15 Cr/day) that are tightly coiled, forming a base,
+    # or showing strong 20D momentum so explosive runners are watched BEFORE breakout.
+    if len(reads) >= 50 and AWAKENING_SLOTS > 0:
+        seen_core = {s for s, _ in pool}
+        awakening = []
+        for s, r in reads.items():
+            if s in seen_core or r["asof"] != asof or r["close"] < MIN_PRICE or r["vol_med50"] <= 0:
+                continue
+            if r["turnover_cr"] < AWAKENING_MIN_TURNOVER_CR:
+                continue
+            has_setup = (
+                bool(r.get("base"))
+                or (r.get("coil") is not None and r["coil"] <= 0.90)
+                or (r.get("ret20") is not None and r["ret20"] >= 6.0)
+                or (r.get("high52") is not None and r["close"] >= r["high52"] * 0.92)
+            )
+            if not has_setup:
+                continue
+            score_a = (
+                (2.0 if r.get("base") else 0.0)
+                + (1.5 if (r.get("coil") is not None and r["coil"] <= 0.85) else 0.0)
+                + max(0.0, min(3.0, (r.get("ret20") or 0.0) / 8.0))
+                + min(2.0, r["turnover_cr"] / 8.0)
+            )
+            awakening.append((score_a, s, r))
+        awakening.sort(key=lambda t: (-t[0], -t[2]["turnover_cr"], t[1]))
+        pool.extend((s, r) for _, s, r in awakening[:AWAKENING_SLOTS])
 
     levels, near = {}, []
     # The scan hands over each stock's sector; a morning rebuild has none to

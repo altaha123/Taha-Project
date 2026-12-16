@@ -30,7 +30,7 @@ MIN_PRICE = 15.0
 MIN_TURNOVER_CR = 1.5      # 20D median OR max of last 5 sessions >= ₹1.5 Cr
 DEFAULT_LIMIT = 5
 DEFAULT_SECTOR_CAP = 2
-MAX_STORED = 220           # bound the on-disk candidate feed
+MAX_STORED = 450           # bound the on-disk candidate feed (keeps quiet pre-breakout coils too)
 
 TAPE_LISTS = ("breakout", "technical", "quick", "flow", "emerging")
 
@@ -304,11 +304,27 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
     ema20 = _ema(c[-60:], 20)
     sma50 = sum(c[-50:]) / 50.0 if n >= 50 else ema20
     trs = []
-    for i in range(max(1, n - 14), n):
+    for i in range(max(1, n - 20), n):
         tr = max(h[i] - lo[i], abs(h[i] - c[i - 1]), abs(lo[i] - c[i - 1]))
         trs.append(tr)
-    atr14 = (sum(trs) / len(trs)) if trs else (px * 0.03)
+    atr14_slice = trs[-14:] if len(trs) >= 14 else trs
+    atr14 = (sum(atr14_slice) / len(atr14_slice)) if atr14_slice else (px * 0.03)
     atr14_pct = (atr14 / px) * 100.0
+    atr5 = (sum(trs[-5:]) / len(trs[-5:])) if len(trs) >= 5 else atr14
+    atr20 = (sum(trs) / len(trs)) if trs else atr14
+    coil_ratio = round(atr5 / atr20, 2) if atr20 > 0 else 1.0
+
+    # 20-session up-day vs down-day volume footprint (the exact stealth-buying tell)
+    up_v20 = sum(v[i] for i in range(max(1, n - 20), n) if c[i] >= c[i - 1])
+    dn_v20 = sum(v[i] for i in range(max(1, n - 20), n) if c[i] < c[i - 1])
+    up_dn_vol_20 = round(up_v20 / max(dn_v20, 1.0), 2) if up_v20 > 0 else 0.0
+
+    # Inside bar or NR4 tight bar right before breakout (e.g. ARROWGREEN Dec 15)
+    day_rng_pct = (day_rng / px) * 100.0 if px > 0 else 99.0
+    is_inside = bool(n >= 2 and h[-1] <= h[-2] * 1.002 and lo[-1] >= lo[-2] * 0.998)
+    recent_rngs = [max(h[i] - lo[i], 1e-6) for i in range(max(0, n - 4), n)]
+    is_nr4 = bool(len(recent_rngs) == 4 and day_rng <= min(recent_rngs) * 1.02 and day_rng_pct <= 3.8)
+    tight_bar = is_inside or is_nr4 or (atr14 > 0 and day_rng <= 0.62 * atr14 and day_rng_pct <= 3.5)
 
     rsi2 = _rsi(c, 2)
     prev_rsi2 = _rsi(c[:-1], 2)
@@ -609,10 +625,128 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
                               coil_days=20 if rt else 15, coil_width_pct=round(coil15_w, 1),
                               trigger=rt["trigger"] if rt else x["top"],
                               stop_anchor=round(min(lo[-3:]), 2), vol_mult=vol_shock)
+    # ── 7. Pre-Breakout Morning Watchlist Footprint (BEFORE the big candle!) ──
+    # Catches coiling small/mid-caps & recent IPOs 1-3 sessions before launch:
+    #   · impulse_flag : prior thrust -> 1-7d dry-up / inside-bar flag at EMA20 (ARROWGREEN Dec 15)
+    #   · ipo_coil     : recent listing (<380d) in tight 5-15d box near top (AJAXENGG Dec 11, RUBICON Dec 14)
+    #   · stealth_accum: strong up/down vol or delivery inside tight coil near resistance
+    #   · ema_pullback : prior thrust -> quiet 3-8d pullback resting on rising EMA20 (BAJAJHCARE Dec 11)
+    #   · vcp_coil     : tightening volatility contraction within 3.8% of trigger
+    pre_breakout = None
+    ema20_prev5 = _ema(c[-65:-5], 20) if n >= 26 else ema20
+    ema20_rising = bool(ema20 and ema20_prev5 and ema20 >= ema20_prev5 * 0.996)
+    not_blown_off = chg1d <= 5.5 and (not ema20 or px <= ema20 * 1.12)
+    if not_blown_off and ema20 and max(t_20d, t_max5) >= MIN_TURNOVER_CR:
+        # Look back 2..10 sessions for an earlier impulse thrust (even without huge vol spike)
+        prior_thrust = None
+        for back in range(2, min(11, n - 4)):
+            idx = n - 1 - back
+            j1 = (c[idx] / c[idx - 1] - 1.0) * 100.0 if idx >= 1 else 0.0
+            j3 = (c[idx] / c[idx - 3] - 1.0) * 100.0 if idx >= 3 else j1
+            if j1 >= 4.0 or j3 >= 8.0:
+                if prior_thrust is None or max(j1, j3) > prior_thrust["move_pct"]:
+                    prior_thrust = {
+                        "idx": idx, "back": back,
+                        "move_pct": round(max(j1, j3), 1),
+                        "peak_high": max(h[max(0, idx - 1):idx + 1]),
+                    }
+        # 7a. Impulse + Tight Flag / Inside Bar at EMA20
+        if prior_thrust is not None and px >= ema20 * 0.975:
+            pb_lo = min(lo[prior_thrust["idx"] + 1:])
+            pb_hi = max(h[prior_thrust["idx"] + 1:])
+            pull_pct = (prior_thrust["peak_high"] - pb_lo) / max(prior_thrust["peak_high"], 1e-6) * 100.0
+            if pull_pct <= 16.0 and (tight_bar or (htf and htf.get("state") == "ready") or coil5_w <= 6.5):
+                trig = round(max(h[-1], h[-2]) if is_inside else min(pb_hi, max(h[-2:])), 2)
+                away = max(0.0, (trig / px - 1.0) * 100.0)
+                if away <= 4.5:
+                    stop = round(max(min(pb_lo, lo[-1]) * 0.995, px * 0.93), 2)
+                    pre_breakout = {
+                        "bucket": "impulse_flag",
+                        "label": "Inside-Bar Flag at EMA20" if is_inside else "Impulse Tight Flag",
+                        "trigger": trig, "away_pct": round(away, 2),
+                        "stop": stop, "risk_pct": round(max(1.5, (trig - stop) / max(trig, 1e-6) * 100.0), 1),
+                        "coil_width_pct": round(min(coil5_w, coil10_w), 1),
+                        "inside_bar": is_inside,
+                        "detail": f"+{prior_thrust['move_pct']}% impulse {prior_thrust['back']}d ago → {round(day_rng_pct, 1)}% tight pause near EMA20",
+                    }
+        # 7b. IPO / Recent Listing Tight Base or High-Tight Flag (<= 2 years listed, no 200-DMA veto)
+        is_recent_ipo = is_young
+        if not is_recent_ipo and listed and asof:
+            try:
+                is_recent_ipo = 0 <= (dt.date.fromisoformat(asof) - dt.date.fromisoformat(listed)).days <= 730
+            except (TypeError, ValueError):
+                is_recent_ipo = False
+        if pre_breakout is None and is_recent_ipo:
+            box_hi = coil5_hi if coil5_w <= 7.5 else coil10_hi
+            box_lo = coil5_lo if coil5_w <= 7.5 else coil10_lo
+            box_w = coil5_w if coil5_w <= 7.5 else coil10_w
+            trig = round(max(box_hi, h[-1]), 2)
+            away = max(0.0, (trig / px - 1.0) * 100.0)
+            if box_w <= 12.5 and px >= ema20 * 0.985 and away <= 4.0 and from_high_pct <= 18.0:
+                stop = round(max(box_lo * 0.995, px * 0.935), 2)
+                pre_breakout = {
+                    "bucket": "ipo_coil",
+                    "label": "IPO High-Tight Base" if box_w <= 6.5 else "IPO Tight Coil",
+                    "trigger": trig, "away_pct": round(away, 2),
+                    "stop": stop, "risk_pct": round(max(1.5, (trig - stop) / max(trig, 1e-6) * 100.0), 1),
+                    "coil_width_pct": round(box_w, 1),
+                    "inside_bar": is_inside,
+                    "detail": f"Recent listing ({age or sessions}d) coiled in {round(box_w, 1)}% box, {round(away, 1)}% below trigger",
+                }
+        # 7c. Stealth Delivery / Up-Down Volume Accumulation inside tight range
+        if pre_breakout is None:
+            deliv_mult = (delivery or {}).get("mult") or 0.0
+            stealth_ok = up_dn_vol_20 >= 1.85 or deliv_mult >= 1.4 or x["silent"] or x["sustained"]
+            trig = round(max(coil10_hi, h[-1]), 2)
+            away = max(0.0, (trig / px - 1.0) * 100.0)
+            if stealth_ok and coil10_w <= 13.0 and px >= ema20 * 0.98 and away <= 4.2 and from_high_pct <= 22.0:
+                stop = round(max(coil10_lo * 0.995, px * 0.935), 2)
+                pre_breakout = {
+                    "bucket": "stealth_accum",
+                    "label": "Stealth Delivery Coil" if deliv_mult >= 1.4 else "Pocket-Pivot Accumulation",
+                    "trigger": trig, "away_pct": round(away, 2),
+                    "stop": stop, "risk_pct": round(max(1.5, (trig - stop) / max(trig, 1e-6) * 100.0), 1),
+                    "coil_width_pct": round(coil10_w, 1),
+                    "inside_bar": is_inside,
+                    "detail": f"Up/Dn vol {up_dn_vol_20:.1f}×" + (f" · Deliv {deliv_mult:.1f}×" if deliv_mult >= 1.2 else "") + f" inside {round(coil10_w, 1)}% 10D box",
+                }
+        # 7d. Quiet Multi-Day Pullback resting on rising EMA20 (BAJAJHCARE Dec 11 anatomy)
+        if pre_breakout is None and ema20_rising and -2.2 <= dist_ema20 <= 3.0:
+            had_trend = (prior_thrust is not None) or ret20d >= 4.0 or ret60d >= 8.0
+            if had_trend and coil10_w <= 12.0 and chg1d >= -2.5:
+                trig = round(max(h[-2:], default=h[-1]), 2)
+                away = max(0.0, (trig / px - 1.0) * 100.0)
+                if away <= 4.5:
+                    stop = round(max(min(lo[-3:], default=lo[-1]) * 0.99, ema20 * 0.965, px * 0.94), 2)
+                    pre_breakout = {
+                        "bucket": "ema_pullback",
+                        "label": "EMA20 Dry-Up Pullback",
+                        "trigger": trig, "away_pct": round(away, 2),
+                        "stop": stop, "risk_pct": round(max(1.5, (trig - stop) / max(trig, 1e-6) * 100.0), 1),
+                        "coil_width_pct": round(coil10_w, 1),
+                        "inside_bar": is_inside,
+                        "detail": f"Quiet pullback resting {dist_ema20:+.1f}% from rising EMA20 · {round(coil10_w, 1)}% 10D range",
+                    }
+        # 7e. Tight VCP / Volatility Contraction near trigger
+        if pre_breakout is None and px >= ema20 * 0.985:
+            trig = round(x["top"] if x["watch"] else max(coil10_hi, h[-1]), 2)
+            away = max(0.0, (trig / px - 1.0) * 100.0)
+            if (x["watch"] or (coil_ratio <= 0.85 and coil10_w <= 11.0)) and away <= 3.8 and from_high_pct <= 20.0:
+                stop = round(max((x["floor"] if x["watch"] else coil10_lo) * 0.995, px * 0.935), 2)
+                pre_breakout = {
+                    "bucket": "vcp_catalyst",
+                    "label": "Tight VCP Coil",
+                    "trigger": trig, "away_pct": round(away, 2),
+                    "stop": stop, "risk_pct": round(max(1.5, (trig - stop) / max(trig, 1e-6) * 100.0), 1),
+                    "coil_width_pct": round(coil10_w, 1),
+                    "inside_bar": is_inside,
+                    "detail": f"Volatility contracted ({coil_ratio:.2f}× ATR) · {round(coil10_w, 1)}% range, {round(away, 1)}% to trigger",
+                }
+
     delivery_signal = delivery and delivery["mult"] >= 1.5 and chg1d >= 1
     # Only keep rows that matched at least one tape setup (keeps feed compact!)
-    if not any((coil_break, htf, ema_pullback, confirmed_dip, money_shock, emerging_rocket, delivery_signal,
-                m.get("deal_candidate") and chg1d >= .5)):
+    if not any((coil_break, htf, ema_pullback, confirmed_dip, money_shock, emerging_rocket,
+                delivery_signal, pre_breakout, m.get("deal_candidate") and chg1d >= .5)):
         return None
 
     return {
@@ -656,6 +790,12 @@ def read_daily(data, drop_partial=False, today=None, symbol=None, meta=None):
         "confirmed_dip": confirmed_dip,
         "money_shock": money_shock,
         "emerging_rocket": emerging_rocket,
+        "pre_breakout": pre_breakout,
+        "up_dn_vol_20": up_dn_vol_20,
+        "coil_ratio": coil_ratio,
+        "coil10_w": round(coil10_w, 1),
+        "inside_bar": is_inside,
+        "closes_20": [round(val, 2) for val in c[-20:]],
     }
 
 
@@ -1238,6 +1378,9 @@ def _trim_feed(reads):
             power += 4.0
         if r.get("confirmed_dip") or r.get("ema_pullback"):
             power += 4.0
+        if r.get("pre_breakout"):
+            pb = r["pre_breakout"]
+            power += 4.5 + (1.5 if pb.get("inside_bar") else 0.0) + max(0.0, 2.0 - (pb.get("away_pct") or 2.0) * 0.4)
         power = max(power, (r.get("delivery") or {}).get("mult", 0))
         items.append((power, r["symbol"], r))
     items.sort(key=lambda t: (-t[0], t[1]))

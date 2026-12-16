@@ -4867,6 +4867,60 @@ def moneyflow_live(force: bool = False):
         raise HTTPException(503, f"Money Flow live pulse unavailable: {type(e).__name__}")
 
 
+_mw_cache = {"at": 0.0, "key": None, "data": None}
+
+
+@app.get("/morning-watchlist")
+def morning_watchlist_view(limit: int = 30, include_short: bool = False, live: bool = True):
+    """Unified pre-breakout Morning Watchlist across full NSE (~2,300 stocks),
+    including awakening small/mid-caps, recent IPOs, impulse flags, stealth delivery
+    coils, and live Dhan session status."""
+    import morning_watchlist as MW
+    lim = max(5, min(int(limit), 60))
+    ckey = (lim, bool(include_short), bool(live))
+    now_ts = time.time()
+    if _mw_cache["key"] == ckey and _mw_cache["data"] is not None and (now_ts - _mw_cache["at"] < 45):
+        return to_native(_mw_cache["data"])
+    p = _state.get("payload") or {}
+    regime = None
+    try:
+        if ideas_engine is not None:
+            regime = ideas_engine.market_regime()
+    except Exception:
+        regime = None
+    mkt_open = False
+    try:
+        import watchlist_quotes as WQ
+        mkt_open = bool(WQ.market_open())
+    except Exception:
+        mkt_open = False
+
+    out = MW.build(p, limit=lim, include_short=bool(include_short), market_open=mkt_open, regime=regime)
+    if live and out.get("rows"):
+        try:
+            import watchlist_quotes as WQ
+            syms = [r["symbol"] for r in out["rows"][:35]]
+            qres = WQ.quotes(syms, scan_rows=p.get("rankings") or [])
+            qmap = {str(r.get("symbol") or "").upper(): r for r in (qres.get("rows") or []) if r.get("symbol")}
+            # Also fold intraday radar RVOL if available
+            try:
+                if intraday is not None:
+                    st = intraday.status() or {}
+                    for rd in (st.get("radar") or []):
+                        s = str(rd.get("symbol") or "").upper()
+                        if s in qmap and rd.get("rvol") is not None:
+                            qmap[s]["rvol"] = rd["rvol"]
+            except Exception:
+                pass
+            trig_n = MW._apply_live_overlay(out["rows"], qmap)
+            out["counts"]["triggered_live"] = trig_n
+            out["market_open"] = bool(qres.get("market_open", mkt_open))
+        except Exception:
+            pass
+    _mw_cache.update(at=now_ts, key=ckey, data=out)
+    return to_native(out)
+
+
 @app.get("/moneyflow/brief")
 def moneyflow_brief():
     """Four figures for the Market page's card. The page itself is /moneyflow."""

@@ -298,6 +298,21 @@ FIELDS = [
      "1 to 99: where the stock's 3, 6 and 12 month returns rank among every "
      "stock scanned. 90 is stronger than nine in ten.",
      ["rs rank", "rs rating", "relative strength", "rs"]),
+    ("deliv_surge_5d", "Delivery surge 5D", "x", "Price and momentum",
+     "5-session delivered rupee value divided by the 20-session daily baseline.",
+     ["delivery surge", "deliv surge", "delivery multiple", "delivery ratio"]),
+    ("up_dn_vol", "Up down volume", "x", "Price and momentum",
+     "20-session volume traded on advancing sessions divided by declining sessions.",
+     ["up/down volume", "up down vol", "accumulation ratio", "buying volume ratio"]),
+    ("coil_10d", "Coil range 10D", "pct", "Price and momentum",
+     "High to low range of the last 10 sessions as a percentage of price. Lower means tighter coil.",
+     ["range 10d", "tightness 10d", "10d range", "coil width"]),
+    ("sector_flow_score", "Sector flow score", "num", "Price and momentum",
+     "0 to 100 daily sector money flow composite for the company's NSE sector.",
+     ["sector flow", "money flow score", "sector money flow"]),
+    ("listing_sessions", "Listing sessions", "num", "Price and momentum",
+     "Number of NSE daily trading sessions recorded for the stock (under 380 identifies recent IPOs).",
+     ["listing age", "sessions listed", "ipo age"]),
 
     # The chart (technicals.py). Text, searched with CONTAINS.
     ("breakout", "Breakout", "text", "Chart",
@@ -635,10 +650,45 @@ def add_technicals(rows, tech=None):
             tech = (technicals.load() or {}).get("rows") or {} if technicals else {}
         except Exception:
             tech = {}
+    tape_map, mf_leaders, mf_sectors = {}, {}, {}
+    try:
+        import tape_ideas
+        tf = tape_ideas.load_feed()
+        tape_map = (tf or {}).get("stocks") or {}
+    except Exception:
+        pass
+    try:
+        import money_flow
+        mfs = money_flow.latest() or {}
+        ins = mfs.get("insights") or {}
+        for r in (ins.get("leaders") or []):
+            s = str(r.get("symbol") or "").upper()
+            if s:
+                mf_leaders[s] = r
+        for r in (ins.get("daily_sectors") or []):
+            slug = str(r.get("slug") or "").lower()
+            if slug:
+                mf_sectors[slug] = r
+    except Exception:
+        pass
     for row in rows:
-        got = technicals.screener_row(tech.get(row["symbol"])) if technicals and tech else {}
+        sym = row["symbol"]
+        got = technicals.screener_row(tech.get(sym)) if technicals and tech else {}
         for fid in TECH_FIELDS:
             row[fid] = got.get(fid)
+        tp = tape_map.get(sym) or {}
+        ldr = mf_leaders.get(sym) or {}
+        if row.get("deliv_surge_5d") is None:
+            row["deliv_surge_5d"] = _r(_f(ldr.get("deliv_val_ratio") or (tp.get("delivery") or {}).get("mult")), 2)
+        if row.get("up_dn_vol") is None:
+            row["up_dn_vol"] = _r(_f(tp.get("up_dn_vol_20")), 2)
+        if row.get("coil_10d") is None:
+            row["coil_10d"] = _r(_f(tp.get("coil10_w") or ldr.get("range10")), 1)
+        if row.get("listing_sessions") is None:
+            row["listing_sessions"] = _f(tp.get("sessions"))
+        if row.get("sector_flow_score") is None:
+            sf = mf_sectors.get(str(ldr.get("slug") or "").lower())
+            row["sector_flow_score"] = _r(_f((sf or {}).get("daily_score")), 1)
         row["tech_date"] = got.get("tech_date")
     return rows
 
@@ -1309,6 +1359,14 @@ EXAMPLES = [
      "query": "Promoter holding > 60\nPledged percentage = 0\nROE > 12"},
     {"name": "Paying dividends out of earnings",
      "query": "Dividend yield > 2\nDividend payout < 70\nProfit growth 3Y > 5"},
+    {"name": "Small-cap rocket launchpad",
+     "query": "Market cap < 15000\nUp down volume > 1.8\nCoil range 10D < 10\nReturn 1M > 5"},
+    {"name": "Fresh IPO leaders",
+     "query": "Listing sessions < 380\nReturn 1M > 5\nDown from 52W high < 15"},
+    {"name": "Stealth delivery accumulation",
+     "query": "Delivery surge 5D > 1.4\nCoil range 10D < 9\nSector flow score > 55"},
+    {"name": "Turnaround and earnings inflection",
+     "query": "Profit growth YoY quarter > 30\nSales growth YoY quarter > 15\nPrice vs DMA 50 > 0"},
 ]
 
 
