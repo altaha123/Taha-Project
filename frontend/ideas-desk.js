@@ -551,13 +551,15 @@
       '<header class="idk-hero">' +
         '<h1 class="idk-title">Stock ideas</h1>' +
         '<div id="idk-regime"></div>' +
-        '<button type="button" class="idk-screen" data-goto="research/query">' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true">' + TOOLS[0][2] + '</svg>Screener</button>' +
+        '<div class="idk-hero-acts">' +
+          (window.AltahaMorningWatchlist ? window.AltahaMorningWatchlist.orbHTML() : '') +
+          '<button type="button" class="idk-screen" data-goto="research/query">' +
+            '<svg viewBox="0 0 24 24" aria-hidden="true">' + TOOLS[0][2] + '</svg>Screener</button>' +
+        '</div>' +
       '</header>' +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
       '<div id="idk-spot"></div>' +
-      '<div id="idk-morning" hidden></div>' +
       toolsHTML() +
       '<p class="idk-disc">Lists and alerts are measurements, not recommendations. The past does not promise the future. ' +
         '<button type="button" class="idk-ownerlink" data-own="owner">Owner</button></p>' +
@@ -1212,7 +1214,7 @@
     if (!rows.length) return '';
     return '<div class="idk-watch">' +
       '<div class="idk-watch-h"><p class="idk-kicker">Watch closely · almost there</p>' +
-      '<span class="idk-note">' + plural(rows.length, 'tight base', 'tight bases') + ' within 3% of breaking out · <button type="button" class="idk-seeall" data-jump-mw>Full Morning Watchlist ↓</button></span></div>' +
+      '<span class="idk-note">' + plural(rows.length, 'tight base', 'tight bases') + ' within 3% of breaking out · <button type="button" class="idk-seeall" data-jump-mw>Open Morning Watchlist ↗</button></span></div>' +
       '<div class="idk-watch-grid">' + rows.slice(0, 6).map(function (w) {
         return '<a class="idk-watch-chip" href="stock.html?ticker=' + encodeURIComponent(w.symbol) + '" data-t="' + esc(w.symbol) + '">' +
           '<span class="idk-watch-top"><b>' + esc(window.AltahaStockLabel(w).title) + '</b>' +
@@ -1936,9 +1938,8 @@
     host.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
-      if (t.closest('[data-jump-mw]')) {
-        var mw = $('idk-morning');
-        if (mw && !mw.hidden) { mw.scrollIntoView({ behavior: still() ? 'instant' : 'smooth', block: 'start' }); }
+      if (t.closest('[data-mw-orb], [data-jump-mw]')) {
+        if (window.AltahaMorningWatchlist) window.AltahaMorningWatchlist.open();
         return;
       }
       if (t.closest('[data-primary-only]')) {
@@ -2110,8 +2111,8 @@
     // The door opened first fills first; the others follow, so every door's
     // count is there by the time a reader looks across.
     loadConfluence();
-    if (window.AltahaMorningWatchlist && $('idk-morning')) {
-      window.AltahaMorningWatchlist.mount($('idk-morning'), { limit: 9 });
+    if (window.AltahaMorningWatchlist && window.AltahaMorningWatchlist.init) {
+      window.AltahaMorningWatchlist.init();
     }
     loadPillar(S.pillar);
     loadQuotes(S.chosen[S.pillar]);

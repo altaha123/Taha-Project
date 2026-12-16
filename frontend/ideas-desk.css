@@ -25,6 +25,7 @@
   margin:0; font:600 var(--fs-label)/var(--lh-label) var(--font-sans);
   letter-spacing:var(--ls-label); text-transform:uppercase; color:var(--highlight-text)
 }
+.idk-hero-acts{ display:flex; align-items:center; gap:var(--sp-2); flex:none }
 .idk-hero .idk-screen{ border-radius:var(--r-control); min-height:42px; padding-inline:var(--sp-4); font-weight:600 }
 .idk-hero .idk-screen:hover{ border-color:var(--highlight) }
 #idk-regime:empty{ display:none }
@@ -702,6 +703,7 @@
   .idk-hero #idk-regime{ grid-column:1; grid-row:1 }
   .idk-regime summary b{ overflow-wrap:anywhere }
   .idk-hero .idk-reg-copy{ left:0; right:auto; width:min(340px,100vw - 40px) }
+  .idk-hero .idk-hero-acts{ grid-column:2; grid-row:1; justify-self:end }
   .idk-hero .idk-screen{ grid-column:2; grid-row:1 }
   .idk .idk-hero{ padding-top:4px }
   .idk{ row-gap:var(--sp-2) }
@@ -725,6 +727,7 @@
 @media (max-width:767px){
   .idk{ gap:var(--sp-3); padding-bottom:var(--sp-4) }
   .idk-hero{ display:grid; grid-template-columns:1fr auto; gap:4px; padding-top:var(--sp-2) }
+  .idk-hero .idk-hero-acts{ grid-column:2; grid-row:1; justify-self:end; gap:6px }
   .idk-hero .idk-screen{ padding-inline:var(--sp-3) }
   #idk-regime{ grid-column:1/-1; grid-row:2 }
   .idk-regime summary{ min-height:32px; flex-wrap:wrap }
