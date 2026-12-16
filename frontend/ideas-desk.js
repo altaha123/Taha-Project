@@ -1342,7 +1342,7 @@
                 '<circle class="idk-score-track" cx="20" cy="20" r="16"/>' +
                 '<circle class="idk-score-arc" cx="20" cy="20" r="16" stroke-dasharray="' + arc + '" stroke-dashoffset="' + off + '"/>' +
               '</svg>' +
-              '<span class="idk-score-num">' + hits4 + '<i>/20</i></span><small>sessions at +4%</small></span>' +
+              '<span class="idk-score-num">' + hits4 + (hits4 < 10 ? '<i>/20</i>' : '') + '</span><small>sessions at +4%</small></span>' +
             '<span class="idk-row-plan">' +
               '<span class="idk-badge is-aim" title="High of the ' + esc(date(d.asof)) + ' session">Day high ' + price(r.high) + '</span>' +
               '<span class="idk-badge is-exit" title="Low of the ' + esc(date(d.asof)) + ' session">Day low ' + price(r.low) + '</span>' +
