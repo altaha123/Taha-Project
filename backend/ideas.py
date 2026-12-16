@@ -1843,7 +1843,7 @@ SETUP_METHOD = {
              "five strongest stocks in each of the top three sectors that are in an uptrend, within 15% of "
              "their high and ahead of the Nifty 500 over one month and three. Held about three months."
              + _REPLAYED),
-    "emerging": ("Companies listed six to eighteen months, trading \u20b910 crore a day or more, above a "
+    "emerging": ("Companies listed six to eighteen months, trading \u20b92 crore a day or more, above a "
                  "rising 50-day average and within 10% of their high, with a leader score of 60 or more, "
                  "ahead of the Nifty 500 over one month and three, and no more than 18% above the 50-day "
                  "average. A loss or a fall in sales in the last quarter, where one is on file, rules a "
@@ -1873,6 +1873,25 @@ SETUP_NOTE = {
     "emerging": ("Listed six to eighteen months, so each has less history to judge by. Much of the average "
                  "comes from a few large winners; more than half the picks fell in the test."),
 }
+
+
+# What each weighted part of the results and long lists is ordered on, in
+# words, in the order the page reads them. A part the recipe gives no weight
+# is not named (_tab_method).
+_ORDERED_ON = {
+    "results": (("reaction", "how its stock moved that session against the average stock"),
+                ("volume", "the volume behind the move"), ("growth", "the growth itself")),
+    "long": (("quality", "returns and cash"), ("compounding", "three-year growth"),
+             ("governance", "pledges and holdings"), ("valuation", "its valuation against its own industry"),
+             ("trendq", "its year-long trend")),
+}
+
+
+def _ordered_on(key):
+    """The weighted parts of a list's mix as a phrase: "a, b and c"."""
+    mix = leaders.recipe_of(key).get("mix") or {}
+    words = [w for part, w in _ORDERED_ON[key] if (mix.get(part) or 0) > 0]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
 
 
 def _tab_method(key):
@@ -1912,9 +1931,9 @@ def _tab_method(key):
                                "200-day average"),
                  "sma50": ", nor under its 50-day average"}.get(cfg["floor"], "")
         return (f"Every liquid NSE company whose quarterly results were first priced in the last "
-                f"{leaders.RESULTS_WINDOW} sessions is ranked against the others that reported, on how its "
-                "stock moved that session against the average stock, the volume behind the move and the "
-                "growth itself"
+                f"{leaders.RESULTS_WINDOW} sessions is ranked against the others that reported, on "
+                + _ordered_on("results")
+                + ("" if any((cfg["mix"].get(k) or 0) > 0 for k in ("volume", "growth")) else " alone")
                 + ((f". Only results that were real growth are listed: sales up {cfg['rev_min']:g}% or more on "
                     "a year ago, profit up and operating profit up with one-off items left out, other income "
                     f"no more than {cfg['other_income_max']:g}% of profit before tax, no exceptional gain over "
@@ -1935,10 +1954,11 @@ def _tab_method(key):
             + ((f"; and it is priced at a P/E of {cfg['pe_max']:g} or under, unless its PEG is "
                 f"{cfg['peg_escape']:g} or under on profit growing {cfg['cagr_escape']:g}% a year")
                if cfg["valuation_ceiling"] else "")
-            + ". It is ordered on returns and cash, three-year growth, pledges and holdings, its valuation "
-            "against its own industry and its year-long trend, with at most "
-            f"{cfg['sector_cap']} stocks from one industry. A figure a company has not filed counts as the "
-            "middle of the field.")
+            + ". It is ordered on " + _ordered_on("long") + ", with at most "
+            f"{cfg['sector_cap']} stocks from one industry. A figure a company has not filed "
+            + ("counts as the middle of the field."
+               if any((cfg["mix"].get(k) or 0) > 0 for k in ("quality", "compounding", "governance", "valuation"))
+               else "skips only the check that needs it."))
 
 
 def _study_current(key):

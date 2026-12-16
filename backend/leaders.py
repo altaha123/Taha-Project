@@ -27,10 +27,10 @@ each read from the company's own filings as well as its chart
 (fund_snapshot.py builds the figures, the same code for the live scan and
 for the replay):
 
-  Swing / This month       a market leader (a leader score of 70 or more), in
+  Swing / This month       a market leader (a leader score of 65 or more), in
                 an uptrend and outside the most volatile fifth, in an industry
                 in the top half on money flow, that pulled back over the last
-                month, ranked on the pullback, its closeness to the 52-week
+                month or week, ranked on the pullback, its closeness to the 52-week
                 high, its last quarter's sales and margin growth, its
                 industry's money flow and a live catalyst. Left out: a loss or
                 a fall in profit last quarter, results the market sold in the
@@ -39,17 +39,23 @@ for the replay):
   After results            companies whose results the market rewarded for a
                 real reason: sales up 8% or more, profit and operating profit
                 up, not carried by other income or a one-off gain, and not
-                already up 18% on the day. Ranked on that day's move against
-                the average stock, the volume behind it and the growth itself.
+                already up 18% on the day, and above its 50-day average. Ranked
+                on that day's move against the average stock alone.
                 About a month, 12% under. Empty, and saying when it fills in,
                 between results seasons.
   Long-term compounders    high returns on capital backed by cash, little
                 debt, no heavy pledge, an F-score of 5 or more, a P/E under 90
                 unless three-year growth carries it, above the 200-day average
-                and calm; ranked on quality, compounding, governance,
-                valuation against its own industry and the year-long trend.
-                Banks and lenders are judged on return on equity instead.
-                About a year.
+                and calm; ranked on how straight its year-long trend is. The
+                filings decide who is ranked; quality, compounding, governance
+                and valuation carry no weight in the order. Banks and lenders
+                are judged on return on equity instead. About a year.
+
+  These are versions M0, R3 and L4, which the lab's rule chose on the
+  Rs 2 crore pool in December 2026; on the Rs 10 crore pool it had chosen
+  M3 (a leader score of 70, the month's pullback alone), R4 (volume and
+  growth in the rank, within 15% of the 200-day average) and L1 (quality
+  0.30, compounding 0.25, governance 0.15, valuation 0.15, trend 0.15).
 
 Every threshold and weight is in the MONTH, RESULTS and LONG dictionaries
 below, so research/fundamental_ideas_lab.py can replay the engine itself on
@@ -105,8 +111,9 @@ changes, both measured (research/IDEAS-STUDY.md, "One stock, one list"):
 Across all four lists that is about 46 different stocks in 60 places, where
 it was 31, and no two lists share more than about four.
 
-Gates, for the four price lists: a typical day trades Rs 10 crore or more,
-the price is Rs 20 or more, the stock is in an uptrend (price above its
+Gates, for the four price lists: a typical day trades Rs 10 crore or more
+(Rs 2 crore since 16 December 2026, for every list: MIN_TURNOVER_RS), the
+price is Rs 20 or more, the stock is in an uptrend (price above its
 200-day average, 50-day above 200-day) and it is not among the most volatile
 fifth of liquid stocks.
 
@@ -226,7 +233,13 @@ try:
 except Exception:                                  # pragma: no cover
     np = None
 
-MIN_TURNOVER_RS = float(10e7)      # Rs 10 crore: the median day over 60 sessions
+# Rs 2 crore: the median day over 60 sessions. Rs 10 crore until 16 December
+# 2026; lowered for every list on the owner's decision after
+# research/liquidity_floor_lab.py replayed each list at 10, 5 and 2 crore
+# (research/IDEAS-STUDY.md, "A lower liquidity floor, tested"). The records
+# the page prints are the replay at this floor, with a thin stock charged
+# more to trade (research/ideas_study.py, COST_TIERS).
+MIN_TURNOVER_RS = float(2e7)
 MIN_PRICE = 20.0
 MIN_SESSIONS = 253                 # twelve months of closes plus the base one
 MAX_SPAN_DAYS = 395                # calendar days those 253 closes may cover
@@ -244,10 +257,11 @@ CALM_FLOOR = 0.20                  # calm percentile under which a name is out
 # The leader score a month pick must reach, out of 1. The score is the mean of
 # four percentile ranks, so 0.70 is not "the top 30%": about a quarter of liquid
 # stocks reach it (19-29% on dates from 2017 to 2026). The specification asked
-# for 0.65 ("the top 35%"); research/fundamental_ideas_lab.py tried both, and the
-# rule declared before the run chose this one (version M3, with the pullback
-# read over the month alone) on 2018-21. MONTH reads it.
-LEADER_FLOOR = 0.70
+# for 0.65 ("the top 35%"); research/fundamental_ideas_lab.py tried both. On the
+# Rs 10 crore pool the rule declared before the run chose 0.70 (version M3, with
+# the pullback read over the month alone) on 2018-21; on the Rs 2 crore pool
+# (December 2026) it chose the specification, 0.65 (M0). MONTH reads it.
+LEADER_FLOOR = 0.65
 # Nothing that moves less than this in a year is a company share. A liquid-fund
 # ETF creeps up in a straight line at about 1% volatility, which every
 # return-for-its-risk measure here would rank first on the exchange. The scan
@@ -292,18 +306,21 @@ BREAKOUT_SECTOR_NEAR_HIGH = True
 # Stamped on every block rank() writes. A scan made under an earlier recipe
 # still serves its lists after a deploy, but the page must not print this
 # recipe's tested record beside them. Change it whenever LISTS changes.
-RECIPE = "2026-12 fundamental lists v4"
+RECIPE = "2026-12 fundamental lists v5, Rs 2 crore floor"
 
 # The three fundamental lists' recipes (December 2026). Every threshold and
 # weight each list reads is here, so research/fundamental_ideas_lab.py can
 # replay the engine itself on each declared version by swapping one of these
 # dictionaries, and write the version its rule chose back as the default.
-# The defaults are the versions the lab's rule chose (M3, R4 and L1; R4 and
-# L1 are the recipe as specified, M3 the month list with its leader floor and
-# pullback changed). Each `mix` sums to 1; `sector_cap` is how many stocks of
+# The defaults are the versions the lab's rule chose. On the Rs 10 crore pool
+# it chose M3, R4 and L1. Replayed on the Rs 2 crore pool (16 December 2026),
+# with each pick charged by its own turnover, it chose M0 (the month recipe as
+# specified), R3 (the result-day reaction alone, above the 50-day average)
+# and L4 (the long list's floors and ceiling kept, ranked on the trend's
+# straightness alone). Each `mix` sums to 1; `sector_cap` is how many stocks of
 # one NSE industry a list may hold.
 MONTH = {
-    "leader_floor": LEADER_FLOOR,      # leader percentile a pick must reach
+    "leader_floor": LEADER_FLOOR,      # leader percentile a pick must reach (M0; M3 had 0.70)
     "sector_gate": True,               # its industry must rank on money flow ...
     "sector_top": 0.5,                 # ... in this top share of industries by rank: the top half
     "profit_guard": True,              # no loss, and no fall in profit, last quarter
@@ -313,7 +330,7 @@ MONTH = {
     "pledge_max": 10.0,                # % of the company promoters may have pledged
     "catalyst_order_pct": 2.0,         # an order worth this % of market value is a catalyst
     "mix": {"pull": 0.30, "high": 0.25, "fundmom": 0.20, "secflow": 0.15, "catalyst": 0.10},
-    "pull_mix": {"dip21": 1.0},        # the month's pullback (M3; M0 blended in the week's)
+    "pull_mix": {"dip21": 0.5, "dip": 0.5},   # the month's pullback and the week's (M0; M3 the month's alone)
     "min_score": 0.0,                  # a score floor, as a fraction of 100
     "sector_cap": 4,
 }
@@ -329,8 +346,8 @@ RESULTS = {
     "opm_expand_bonus": 0.0,           # added to growth when the operating margin widened YoY
     "exceptional_max": 0.30,           # an exceptional gain as a share of profit before tax
     "chase_max": 0.18,                 # a result-day rise past this is not chased
-    "floor": "sma200_85",              # None | "sma200_85" (within 15% of the 200-day) | "sma50"
-    "mix": {"reaction": 0.50, "volume": 0.25, "growth": 0.25},
+    "floor": "sma50",                  # None | "sma200_85" (within 15% of the 200-day) | "sma50" (R3)
+    "mix": {"reaction": 1.0, "volume": 0.0, "growth": 0.0},   # R3; R4 was 0.50 / 0.25 / 0.25
     "accel_bonus": 0.10,               # added to growth when sales growth sped up
     "min_qualified": 8,                # fewer passing every test is no list
     "sector_cap": 4,
@@ -348,8 +365,11 @@ LONG = {
     "pe_max": 90.0,                    # the P/E past which a stock is priced out ...
     "peg_escape": 1.5,                 # ... unless its PEG is this or under ...
     "cagr_escape": 35.0,               # ... on three-year profit growth of this or more
-    "mix": {"quality": 0.30, "compounding": 0.25, "governance": 0.15,
-            "valuation": 0.15, "trendq": 0.15},
+    # L4: ranked on the trend's straightness alone; the floors and the P/E
+    # ceiling above still decide who is ranked. L1 was quality 0.30,
+    # compounding 0.25, governance 0.15, valuation 0.15, trend 0.15.
+    "mix": {"quality": 0.0, "compounding": 0.0, "governance": 0.0,
+            "valuation": 0.0, "trendq": 1.0},
     "min_score": 0.0,
     "sector_cap": 4,
 }

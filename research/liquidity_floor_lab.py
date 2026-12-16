@@ -6,34 +6,37 @@ The three fundamental Ideas lists, replayed with a lower liquidity floor.
     python research/liquidity_floor_lab.py --compare 10 5 2
 
 WHY
-The engine ranks only companies whose median day over 60 sessions trades
-Rs 10 crore or more (backend/leaders.py, MIN_TURNOVER_RS): about 690 of the
-2,600 NSE companies that trade. Every record the page prints was measured on
-that pool. This asks what the same three recipes (M3, R4, L1) do when the
-pool reaches down to Rs 5 or Rs 2 crore.
+Until 16 December 2026 the engine ranked only companies whose median day over
+60 sessions traded Rs 10 crore or more (backend/leaders.py, MIN_TURNOVER_RS):
+about 690 of the 2,600 NSE companies that trade. This lab measured lower
+floors; the engine then moved to Rs 2 crore, and its replay at that floor now
+lives in DATA itself (ENGINE_FLOOR_CR), the Rs 10 crore one under
+DATA/floor_10/. It asks what the same three recipes (M3, R4, L1), and the
+five setup lists (--setups), do as the pool reaches down to Rs 5 or Rs 2 crore.
 
 WHAT CHANGES, AND WHAT DOES NOT
 The replay is research/fundamental_ideas_lab.py's own: the engine itself
 (leaders.rank), every fifth session from 2017, filings cut point in time,
 bought at the next open. Two things move with --floor: the engine's floor
 (leaders.MIN_TURNOVER_RS) and the turnover down to which the replay hands it
-candidates (ideas_study.CANDIDATE_TURNOVER, a third under the floor). The
+candidates (ideas_study.CANDIDATE_TURNOVER: Rs 3 crore, or three quarters of
+the floor if that is lower). The
 pool every percentile is taken over grows, so the ranks of the Rs 10 crore
 names move too. Candidates and picks are kept under DATA/floor_<n>/, apart
-from the published replay.
+from the published replay at the engine's floor.
 
 COSTS
-A thin stock costs more to trade than the 0.49% round trip the published
-record charges: the spread is wider and an order moves the price. The
-comparison charges each pick by its own 60-session median turnover on the
+A thin stock costs more to trade than a liquid one's 0.49% round trip: the
+spread is wider and an order moves the price. The comparison charges each pick by its own 60-session median turnover on the
 list date, an assumption stated beside every figure:
 
-    Rs 10 crore or more   0.49%   (the published record's figure)
+    Rs 10 crore or more   0.49%   (ideas_study.COST_TIERS, which the published
+                                   records charge too)
     Rs 5 to 10 crore      0.80%
     Rs 2 to 5 crore       1.30%
 
 Leads are measured against two averages: every Rs 10 crore stock (the
-published record's benchmark) and every stock in the lower floor's own pool,
+benchmark the records had until the floor moved) and every stock in the lower floor's own pool,
 held over the same sessions, so a lead that is only the small-company premium
 shows up as one.
 """
@@ -55,21 +58,18 @@ import fundamental_ideas_lab as L            # noqa: E402
 
 OUT = os.path.join(HERE, "liquidity-floor-lab.json")
 CHOSEN = {"month": "M3", "results": "R4", "long": "L1"}
-TIERS = ((10e7, 0.49), (5e7, 0.80), (0.0, 1.30))   # (from this turnover, round trip %)
-
-
-def cost_pct(turnover):
-    for floor, c in TIERS:
-        if turnover >= floor:
-            return c
-    return TIERS[-1][1]
+TIERS = S.COST_TIERS                         # (from this turnover, round trip %)
+cost_pct = S.cost_pct
+# The engine's floor as shipped: its replay lives in DATA itself, any other
+# floor's under DATA/floor_<n>/. Read before any floor is set.
+ENGINE_FLOOR_CR = S.floor_cr()
 
 
 def _point_at(floor_cr):
     """Redirect the lab's caches and set both floors. Called before any pool
     forks, so every worker inherits it."""
     import leaders
-    d = S.DATA if floor_cr == 10 else os.path.join(S.DATA, f"floor_{floor_cr:g}")
+    d = S.DATA if floor_cr == ENGINE_FLOOR_CR else os.path.join(S.DATA, f"floor_{floor_cr:g}")
     os.makedirs(d, exist_ok=True)
     L.CAND_DIR = os.path.join(d, "fil_candidates")
     L.PICKS_FILE = os.path.join(d, "fil_picks.pkl")
@@ -191,7 +191,7 @@ def setups(floors, procs):
     result = {"tiers_round_trip_pct": [{"from_cr": f / 1e7, "cost_pct": c} for f, c in TIERS],
               "split": S.SPLIT, "sectors": len(sectors), "floors": {}}
     for f in floors:
-        d = root if f == 10 else os.path.join(root, f"floor_{f:g}")
+        d = root if f == ENGINE_FLOOR_CR else os.path.join(root, f"floor_{f:g}")
         os.makedirs(d, exist_ok=True)
         S.DATA = d                                   # setup_picks caches here
         leaders.MIN_TURNOVER_RS = float(f) * 1e7

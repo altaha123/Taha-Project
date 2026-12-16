@@ -66,7 +66,8 @@ says:
   long            first window 2022-11 to 2024-04, second 2024-05 to the last
                   list date whose year-long hold has completed.
 The rule: the highest mean return over the average liquid stock after the
-0.49% round trip, among versions with enough picks in the first window and a
+round trip (0.49% at Rs 10 crore a day or more, more for a thinner stock:
+ideas_study.COST_TIERS), among versions with enough picks in the first window and a
 positive mean after costs; within 0.05 points, the one with fewer rules. The
 lead over the liquid stocks in the industry map and the long list's coverage
 are reported beside it and never used to choose.
@@ -112,7 +113,6 @@ TABLE_FILES = {"quarterly": "income_quarterly_full.csv", "annual": "income_annua
                "cashflow": "cashflow.csv", "balance": "balance.csv"}
 FIRST_DAY = 262                  # the first session with a year of prices behind it (as ideas_study)
 STEP = 5                         # a list every fifth session
-COST = S.ROUND_TRIP_COST_PCT / 100.0
 TABS = {"month": (21, 12.0), "results": (21, 12.0), "long": (252, 30.0)}
 
 WINDOWS = {
@@ -139,8 +139,14 @@ UNTESTED_PCT = 10.0
 # specification here keeps a replay run today on the versions declared,
 # whatever the defaults have become; with the defaults the lab ran on it
 # changes nothing.
+# Since the Rs 2 crore floor the defaults are M0, R3 and L4, so the results
+# and long specifications carry the floor and the mixes that R3 and L4
+# override as well.
 SPEC = {"month": {"leader_floor": 0.65, "pull_mix": {"dip21": 0.5, "dip": 0.5}},
-        "results": {"opm_yoy_floor": None, "opm_expand_bonus": 0.0}, "long": {}}
+        "results": {"opm_yoy_floor": None, "opm_expand_bonus": 0.0, "floor": "sma200_85",
+                    "mix": {"reaction": 0.50, "volume": 0.25, "growth": 0.25}},
+        "long": {"mix": {"quality": 0.30, "compounding": 0.25, "governance": 0.15,
+                         "valuation": 0.15, "trendq": 0.15}}}
 
 # The declared versions. Each is a set of overrides of SPEC, itself one of
 # leaders.MONTH, leaders.RESULTS and leaders.LONG; `rules` counts what each
@@ -470,22 +476,25 @@ def window_record(P, U, df, hold, start, end, eligible=None):
     if not len(d):
         return {"picks": 0}
     out = S.describe(d)
-    out["avg_net_pct"] = round(out["avg_pct"] - S.ROUND_TRIP_COST_PCT, 2)
+    # Each pick charged by its own turnover on the list date (S.COST_TIERS).
+    cost = S.mean_cost_pct(P, d)
+    out["avg_cost_pct"] = round(cost, 2)
+    out["avg_net_pct"] = round(out["avg_pct"] - cost, 2)
     out["vs_index_pct"] = round(out["avg_pct"] - out["index_avg_pct"], 2)
     per = d.groupby("date")["ret"].mean()
     ex = (per - _avg_stock(P, U, hold).reindex(per.index)).dropna()
     t = S.newey_west_t(ex.values, max(1, int(np.ceil(hold / STEP))))
     out["vs_avg_stock_pct"] = round(float(ex.mean() * 100), 2) if len(ex) else None
-    out["vs_avg_stock_net_pct"] = (round(float(ex.mean() * 100) - S.ROUND_TRIP_COST_PCT, 2)
+    out["vs_avg_stock_net_pct"] = (round(float(ex.mean() * 100) - cost, 2)
                                    if len(ex) else None)
     out["vs_avg_stock_t"] = None if t is None else round(t, 2)
     out["lists_ahead_of_avg_stock_pct"] = round(float((ex > 0).mean() * 100), 1) if len(ex) else None
     if eligible is not None:
-        out.update(eligible_lead(P, U, eligible, per, hold))
+        out.update(eligible_lead(P, U, eligible, per, hold, cost))
     return out
 
 
-def eligible_lead(P, U, eligible, per, hold):
+def eligible_lead(P, U, eligible, per, hold, cost=S.ROUND_TRIP_COST_PCT):
     """`per` (each list date's mean pick) against the average stock in
     `eligible`, after costs too, and member_premium_pct: that average less
     every liquid stock's on the same list dates, the part of the lead over
@@ -498,7 +507,7 @@ def eligible_lead(P, U, eligible, per, hold):
     t, t_gap = S.newey_west_t(ex.values, lags), S.newey_west_t(gap.values, lags)
     lead = float(ex.mean() * 100) if len(ex) else None
     return {"vs_eligible_pct": None if lead is None else round(lead, 2),
-            "vs_eligible_net_pct": None if lead is None else round(lead - S.ROUND_TRIP_COST_PCT, 2),
+            "vs_eligible_net_pct": None if lead is None else round(lead - cost, 2),
             "vs_eligible_t": None if t is None else round(t, 2),
             "lists_ahead_of_eligible_pct": round(float((ex > 0).mean() * 100), 1) if len(ex) else None,
             "member_premium_pct": round(float(gap.mean() * 100), 2) if len(gap) else None,
@@ -561,9 +570,12 @@ def choose(records):
             first = (records.get(tab, {}).get(key) or {}).get("first") or {}
             if (first.get("picks") or 0) < MIN_FIRST_PICKS[tab]:
                 continue
-            if (first.get("avg_net_pct") or -1) <= 0 or first.get("vs_avg_stock_pct") is None:
+            if (first.get("avg_net_pct") or -1) <= 0 or first.get("vs_avg_stock_net_pct") is None:
                 continue
-            rows.append((first["vs_avg_stock_pct"], -_rules(tab, key), key))
+            # After the round trip. With one cost for every pick this ranks as
+            # the gross lead did; with each pick charged by its own turnover
+            # (since the Rs 2 crore floor) only the net lead is the rule.
+            rows.append((first["vs_avg_stock_net_pct"], -_rules(tab, key), key))
         if not rows:
             chosen[tab] = None
             continue
@@ -740,7 +752,7 @@ ELIGIBLE_TEXT = ("The month list refuses a stock with no industry, and the repla
 
 def report(procs=4):
     P = S.Panel()
-    U = P.universe(10)
+    U = P.universe()
     with open(PICKS_FILE, "rb") as f:
         got = pickle.load(f)
     sets = got["sets"]
@@ -786,8 +798,9 @@ def report(procs=4):
     result = {"generated": dt.date.today().isoformat(), "windows": WINDOWS, "long_reference": LONG_REFERENCE,
               "round_trip_cost_pct": S.ROUND_TRIP_COST_PCT, "rule": {
                   "min_first_picks": MIN_FIRST_PICKS, "tie_pp": TIE_PP,
-                  "text": ("Highest first-window mean lead over the average liquid stock, among versions with "
-                           "enough picks and a positive mean after a 0.49% round trip; within 0.05 points the "
+                  "text": ("Highest first-window mean lead over the average liquid stock after the round trip "
+                           "(0.49% at Rs 10 crore a day or more, 0.80% from Rs 5 crore, 1.30% under), among "
+                           "versions with enough picks and a positive mean after it; within 0.05 points the "
                            "one with fewer rules. The second window is printed whatever it shows.")},
               # `config` is each version's whole recipe as the replay ran it,
               # so a test can tell when backend/leaders.py's defaults drift
@@ -1200,7 +1213,8 @@ def list_record(P, U, tab, key, picks, lab, R=None, eligible=None, coverage=None
     ran = S.run_list(P, picks, hold, exit_pct)
     rec = S.with_breakdowns(ran, first=first)
     rec.update(hold_sessions=hold, exit_pct=exit_pct,
-               avg_after_costs_pct=round(rec["avg_pct"] - S.ROUND_TRIP_COST_PCT, 2),
+               avg_cost_pct=round(S.mean_cost_pct(P, ran), 2),
+               avg_after_costs_pct=round(rec["avg_pct"] - round(S.mean_cost_pct(P, ran), 2), 2),
                vs_average_stock=S.vs_average_stock(P, U, ran, hold, first=first))
     if tab == "month":
         # Against the liquid stocks in the industry map, which ran ahead of
@@ -1360,7 +1374,7 @@ def publish():
     """Write the chosen versions' records into research/ideas-study.json and
     its byte-identical copy beside the code that serves it."""
     P = S.Panel()
-    U = P.universe(10)
+    U = P.universe()
     with open(S.OUT, encoding="utf-8") as f:
         study = json.load(f)
     out = merged(study, published(P, U))

@@ -283,7 +283,11 @@ class Panel:
     def bench(self, h):
         return self.N500.shift(-h) / self.N500 - 1
 
-    def universe(self, min_cr=10, min_price=20):
+    def universe(self, min_cr=None, min_price=20):
+        # min_cr None: the engine's own floor (floor_cr). The older labs ask
+        # for 10, the floor they were run on.
+        if min_cr is None:
+            min_cr = floor_cr()
         # vol_252 >= 8%: the engine's own guard against a cash fund that slips
         # into a symbol list (leaders.MIN_VOLATILITY). No company share is that still.
         # Every signal measurable, as leaders.in_universe requires: a company
@@ -327,7 +331,7 @@ def recipes(P, U, shared=False):
 YOUNG_MIN, YOUNG_LISTS = 127, ("week", "momentum")
 
 
-def young_universe(P, U, min_cr=10):
+def young_universe(P, U, min_cr=None):
     """(mask, measures) for liquid companies with 127 to 252 sessions since
     their first trade. Volatility, the 52-week high and the 200-day average
     are taken over the history there is."""
@@ -338,6 +342,8 @@ def young_universe(P, U, min_cr=10):
     near = C / P.H.rolling(252, min_periods=100).max()
     sma200 = C.rolling(200, min_periods=100).mean()
     whole = P.mom_6_1.notna() & near.notna() & P.trend_q.notna() & P.ret_5.notna() & (vol >= 0.08)
+    if min_cr is None:
+        min_cr = floor_cr()
     Y = (P.turn60 >= min_cr * 1e7) & (P.RAW >= 20) & (age >= YOUNG_MIN) & (age < 253) & whole & ~U
     return Y, {"vol": vol, "near": near, "sma200": sma200}
 
@@ -790,12 +796,61 @@ LISTS_NOTE = ("month, results and long are the three fundamental lists of Decemb
 # Brokerage, STT, exchange charges, stamp duty, GST and a little slippage for
 # one buy and one sell of a delivery trade.
 ROUND_TRIP_COST_PCT = 0.49
+# A thinner stock costs more: the spread is wider and an order moves the
+# price. Each pick is charged by its own 60-session median turnover on the
+# list date: (from this turnover in rupees, round trip %). The 0.49% is the
+# figure above; the two below it are assumptions, not measurements
+# (research/liquidity_floor_lab.py, which tested the Rs 2 crore floor).
+COST_TIERS = ((10e7, ROUND_TRIP_COST_PCT), (5e7, 0.80), (0.0, 1.30))
+
+
+def cost_pct(turnover):
+    """Round trip % for a stock trading `turnover` rupees a day."""
+    for floor, c in COST_TIERS:
+        if turnover >= floor:
+            return c
+    return COST_TIERS[-1][1]
+
+
+def with_costs(P, df):
+    """df (run_list's rows) with each pick's turnover on its list date and
+    its round trip cost as a fraction."""
+    if not len(df):
+        return df.assign(turnover=pd.Series(dtype=float), cost=pd.Series(dtype=float))
+    col = {n: j for j, n in enumerate(P.C.columns)}
+    row = {d: i for i, d in enumerate(P.C.index)}
+    turn = P.turn60.values
+    t = [float(turn[row[d], col[n]]) for d, n in zip(df["date"], df["name"])]
+    return df.assign(turnover=t, cost=[cost_pct(x) / 100.0 for x in t])
+
+
+def mean_cost_pct(P, df):
+    """The average pick's round trip in %, each list date weighted alike, as
+    the leads over the average stock are."""
+    if not len(df):
+        return ROUND_TRIP_COST_PCT
+    d = df if "cost" in df else with_costs(P, df)
+    return float(d.groupby("date")["cost"].mean().mean() * 100)
+
+
+def floor_cr():
+    """The engine's liquidity floor in crore (leaders.MIN_TURNOVER_RS): the
+    pool every published record is ranked and measured over."""
+    import leaders
+    return leaders.MIN_TURNOVER_RS / 1e7
 
 
 # The replay hands the engine every stock trading this much (a 60-session
-# median, rupees); the engine's own floor (leaders.MIN_TURNOVER_RS, Rs 10
-# crore) then decides. research/liquidity_floor_lab.py lowers both.
-CANDIDATE_TURNOVER = 3e7
+# median, rupees); the engine's own floor (leaders.MIN_TURNOVER_RS) then
+# decides. None: Rs 3 crore, or three quarters of the floor if that is lower.
+# research/liquidity_floor_lab.py sets it with the floor.
+CANDIDATE_TURNOVER = None
+
+
+def candidate_turnover():
+    if CANDIDATE_TURNOVER is not None:
+        return CANDIDATE_TURNOVER
+    return min(3e7, floor_cr() * 1e7 * 0.75)
 
 
 def _engine_candidates(P, i, young=None):
@@ -808,7 +863,7 @@ def _engine_candidates(P, i, young=None):
     # had not missed more than twenty of the last 260 sessions (the engine
     # reads that off the dates of a real feed; this panel has no gaps), and
     # the companies listed six to twelve months.
-    listed = (P.turn60.iloc[i] >= CANDIDATE_TURNOVER) & (P.hist.iloc[i] >= 240)
+    listed = (P.turn60.iloc[i] >= candidate_turnover()) & (P.hist.iloc[i] >= 240)
     if young is not None:
         listed = listed | young.iloc[i]
     for n in P.C.columns[listed.values]:
@@ -1113,7 +1168,8 @@ def setup_records(P, U, Y, R=None):
         own_rule = sma5 or trail is not None
         held = hold if not own_rule else max(1, int(round(float(ran["held"].mean()))))
         rec.update(hold_sessions=hold, exit_pct=exit_pct,
-                   avg_after_costs_pct=round(rec["avg_pct"] - ROUND_TRIP_COST_PCT, 2),
+                   avg_cost_pct=round(mean_cost_pct(P, ran), 2),
+                   avg_after_costs_pct=round(rec["avg_pct"] - round(mean_cost_pct(P, ran), 2), 2),
                    vs_average_stock=vs_average_stock(P, U, ran, held),
                    market=by_market(P, ran),
                    dates_tried=int(len(range(262, len(P.C) - 2, 5))),
@@ -1146,10 +1202,11 @@ def setup_records(P, U, Y, R=None):
 def setups_only():
     """Replay the setup lists and write them into the study file as it stands."""
     P = Panel()
-    U = P.universe(10)
+    U = P.universe()
     Y, _m = young_universe(P, U)
     with open(OUT, encoding="utf-8") as f:
         result = json.load(f)
+    result.update(pool_header(P, U))
     recs, exits = setup_records(P, U, Y, load_results(P))
     result["lists"].update(recs)
     result["exits"].update(exits)
@@ -1187,7 +1244,8 @@ def retired_records(P, U, scores, plain, W, Y):
         ran = run_list(P, picks, hold, exit_pct)
         rec = with_breakdowns(ran)
         rec.update(hold_sessions=hold, exit_pct=exit_pct,
-                   avg_after_costs_pct=round(rec["avg_pct"] - ROUND_TRIP_COST_PCT, 2),
+                   avg_cost_pct=round(mean_cost_pct(P, ran), 2),
+                   avg_after_costs_pct=round(rec["avg_pct"] - round(mean_cost_pct(P, ran), 2), 2),
                    vs_average_stock=vs_average_stock(P, U, ran, hold),
                    market=by_market(P, ran))
         if key in YOUNG_LISTS:
@@ -1238,9 +1296,21 @@ def fundamental_records(P, U, R, previous):
     return None
 
 
+def pool_header(P, U):
+    """What every record in the study file was measured over, and what it
+    was charged: printed beside the lists."""
+    f = floor_cr()
+    return {"universe": f"NSE stocks trading Rs {f:g} crore a day or more, priced Rs 20 or more",
+            "universe_median": int(U.iloc[262:].sum(axis=1).median()),
+            "universe_last": int(U.iloc[-1].sum()),
+            "floor_cr": f,
+            "round_trip_cost_pct": ROUND_TRIP_COST_PCT,
+            "cost_tiers": [{"from_cr": a / 1e7, "round_trip_pct": c} for a, c in COST_TIERS]}
+
+
 def study():
     P = Panel()
-    U = P.universe(10)
+    U = P.universe()
     plain = recipes(P, U)                      # the four lists on established companies alone
     scores, W, Y = add_young(P, U, plain)      # W: who a list may pick; U: who it is compared with
     try:
@@ -1267,12 +1337,10 @@ def study():
         "source": "NSE daily bhavcopy, every session, delisted companies included",
         "from": str(P.C.index[262].date()), "to": str(P.C.index[-1].date()),
         "sessions": int(len(P.C)), "companies": int(P.C.shape[1]),
-        "universe": "NSE stocks trading Rs 10 crore a day or more, priced Rs 20 or more",
-        "universe_median": int(U.iloc[262:].sum(axis=1).median()),
         "rules": "Bought at the next session's open, held for the period, left on a close "
                  "under the exit line. Price returns before costs and tax. Index: Nifty 500.",
         "engine_parity": f"{same}/{total}",
-        "round_trip_cost_pct": ROUND_TRIP_COST_PCT,
+        **pool_header(P, U),
     }
     if fund:
         result["recipe"] = fund["recipe"]

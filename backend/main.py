@@ -1444,7 +1444,7 @@ def ideas(horizon: str = "short", limit: int = 5,
     Ideas — 10-year NSE-tested selection (leaders.py):
       · Fundamentals (month, results, long): liquid quality & earnings leaders
       · Technicals & Charts (breakout, technical, quick, flow, emerging):
-        proven multi-week / 3-month positional setups with ₹10 Cr+ liquidity,
+        proven multi-week / 3-month positional setups with ₹2 Cr+ liquidity,
         wide end-of-day exit lines (10%–15%), and no fixed profit caps so
         winners can run. Pass mode=tape only to inspect the experimental
         short-term tape feed.
