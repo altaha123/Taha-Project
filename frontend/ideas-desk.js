@@ -34,7 +34,7 @@
 
    ADDRESSES (nav.js reads them; this file keeps them current)
      #ideas/fundamentals[/month|results|long|transformation]
-     #ideas/technicals[/breakout|technical|quick|flow|emerging]
+     #ideas/technicals[/morning|breakout|technical|quick|flow|emerging]
      #ideas/intraday[/select|classic]
    and the old ones: #discover/live, #live and ?go=live open Intraday;
    #research/ideas/long, #ideas/long and #ideas/week (the Stock picks page's)
@@ -70,7 +70,7 @@
 
   var PILLARS = [
     { id: 'fundamentals', name: 'Fundamentals', short: 'Fundamentals', lists: ['month', 'results', 'long', 'transformation'], unit: 'active picks' },
-    { id: 'technicals', name: 'Technicals & Charts', short: 'Charts', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
+    { id: 'technicals', name: 'Technicals & Charts', short: 'Charts', lists: ['morning', 'breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
     { id: 'intraday', name: 'Swing & Radar', short: 'Alerts', lists: [], unit: '' }
   ];
   var IDS = PILLARS.map(function (p) { return p.id; });
@@ -87,6 +87,7 @@
     month:     { label: 'Swing / This Month', hold: '~ 1 month', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
     long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
+    morning:   { label: 'Morning Watchlist', hold: '1 session', line: 'The 8:00 am IST scan looks for a possible 4–5% rise from the open. It ranks stocks near their highs on strong volume. Prices can fall.' },
     breakout:  { label: 'Breakouts', hold: '~ 3 months', line: 'Liquid stocks breaking out of a tight base on volume in strong sectors, before they are stretched.' },
     technical: { label: 'Trend Pullbacks', hold: '~ 3 months', line: 'Rising-trend leaders that pulled back to their 20-day average and turned back up.' },
     quick:     { label: 'Swing Dips', hold: '~ 1 month', line: 'Strong market leaders that dipped sharply for a few days while holding their 50-day average.' },
@@ -94,10 +95,14 @@
     emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed 6–18 months in a rising trend, near highs and ahead of the market.' }
   };
 
-  /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn
+  /* A small sketch of each chart setup (Technicals & Charts — 6 setups). Drawn
      in token-coloured classes (.k-gain, .k-loss, .k-hl, .k-mute) so both
      Ivory & Navy and Midnight & Cognac read cleanly. */
   var SKETCH = {
+    morning:
+      '<path class="k-mute" d="M4 30h56M32 3v5M14 10l4 4m32-4-4 4"/>' +
+      '<path class="k-hl" d="M18 30a14 14 0 0 1 28 0"/>' +
+      '<path class="k-gain" d="M4 36l16-9 10 5 26-18m-7 0h7v7"/>',
     breakout:
       '<rect class="k-box" x="5" y="17" width="31" height="15" rx="2"/>' +
       '<path class="k-mute" d="M7 28l5-7 5 6 5-7 5 6 5-6 3 3"/>' +
@@ -156,6 +161,8 @@
       line: [7,11,10,14,19,15,22,25,21,32,36,29,38,44,41,52,50,62,70,67,85] },
     transformation: { caption: '20-day high', level: 48, mark: 15,
       line: [19,25,20,29,38,29,24,31,40,28,26,34,38,33,40,62,68,64,71,80,83] },
+    morning: { caption: 'Prior high', level: 58, mark: 19,
+      line: [25,33,28,37,40,47,44,49,54,44,41,39,47,45,51,49,48,54,55,62,72] },
     breakout: { caption: 'Resistance', level: 52, mark: 15,
       line: [13,23,31,46,32,24,34,45,32,38,46,39,44,40,45,68,62,72,76,68,84] },
     technical: { caption: 'Support', level: 38, mark: 14,
@@ -296,7 +303,7 @@
   var S = {
     host: null,
     pillar: 'fundamentals',
-    chosen: { fundamentals: 'month', technicals: 'flow' },
+    chosen: { fundamentals: 'month', technicals: 'morning' },
     lane: 'swing',
     budget: 100000,
     expanded: {},       // key → the whole list is open, not just the top five
@@ -777,6 +784,10 @@
       count = d === undefined || d === null ? '<i class="idk-wait" aria-hidden="true"></i> picks'
         : d === false ? '— picks' : plural(rows.length, 'pick', 'picks');
     }
+    if (key === 'morning') {
+      count = d && d.status === 'ready' ? plural(d.rows.length, 'match', 'matches') :
+        d === false ? 'Unavailable' : d && d.status === 'closed' ? 'Market closed' : '8:00 am IST';
+    }
     if (key === 'transformation') {
       count = d ? d.rows.length + ' confirmed · ' + d.watch.length + ' watching' : d === false ? 'Unavailable' : 'Checking filings…';
     }
@@ -785,7 +796,7 @@
     return art +
       '<span class="idk-strat-main">' +
         '<span class="idk-strat-row"><span class="idk-strat-name">' + esc(s.label) + '</span><span class="idk-hold">' + esc(s.hold) + '</span></span>' +
-        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + (key === 'transformation' ? '' : proofHTML(d)) + '</span>' +
+        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + (key === 'transformation' || key === 'morning' ? '' : proofHTML(d)) + '</span>' +
       '</span>';
   }
 
@@ -872,9 +883,10 @@
 
   function safeBarHTML() {
     var cur = S.budget || 100000;
-    return '<div class="idk-sizer" role="region" aria-label="Safe amount to invest helper">' +
+    return '<details class="idk-budget-toggle"><summary>Example position size · ' + inr(cur) + ' budget</summary>' +
+      '<div class="idk-sizer">' +
       '<div class="idk-sizer-top">' +
-        '<label class="idk-sizer-lbl" for="idk-budget"><b>Safe Amount Helper</b> · Your total budget</label>' +
+        '<label class="idk-sizer-lbl" for="idk-budget">Total budget</label>' +
         '<div class="idk-sizer-ctl">' +
           '<span class="idk-sizer-rs" aria-hidden="true">₹</span>' +
           '<input id="idk-budget" class="idk-sizer-in" type="number" min="5000" max="100000000" step="5000" value="' + cur + '" inputmode="numeric" aria-label="Total investing budget in rupees">' +
@@ -884,20 +896,20 @@
           }).join('') + '</div>' +
         '</div>' +
       '</div>' +
-      '<p class="idk-sizer-sub">Keeps your max loss around <b>1% of budget (' + inr(cur * 0.01) + ')</b> per stock and caps any single stock at 10%, so 2–3 bad picks can never hurt you badly.</p>' +
-    '</div>';
+      '<p class="idk-sizer-sub">Example risk at the exit line is up to <b>1% of budget (' + inr(cur * 0.01) + ')</b> per stock. Gaps can cause larger losses.</p>' +
+    '</div></details>';
   }
 
   function safeBoxHTML(price, riskPct, exitLabel) {
     var sz = calcSafe(price, riskPct);
     if (!sz) return '';
     if (sz.skip) {
-      return '<div class="idk-safe-box is-skip"><b>Safe amount (' + inr(sz.budget) + ' budget):</b> ' +
-        '1 share (' + px(sz.price) + ') is larger than your safe limit (' + inr(sz.maxAmount) + ') — skip this stock or raise your budget.</div>';
+      return '<div class="idk-safe-box is-skip"><b>Example for a ' + inr(sz.budget) + ' budget</b> ' +
+        '1 share (' + px(sz.price) + ') exceeds the position limit of ' + inr(sz.maxAmount) + '.</div>';
     }
     return '<div class="idk-safe-box">' +
-      '<b>Safe amount for your ' + inr(sz.budget) + ' budget:</b> Buy up to <b>' + sz.qty + ' ' + (sz.qty === 1 ? 'share' : 'shares') + ' (' + inr(sz.amount) + ')</b>. ' +
-      'If it hits the ' + esc(exitLabel || 'end-of-day exit line') + ' (−' + Number(sz.riskPct).toFixed(1) + '%), your loss stays near <b>' + inr(sz.maxLoss) + ' (' + sz.lossPct + '% of budget)</b>. Spread across 8–12 stocks like this.' +
+      '<b>Example for a ' + inr(sz.budget) + ' budget</b> · <b>' + sz.qty + ' ' + (sz.qty === 1 ? 'share' : 'shares') + ' (' + inr(sz.amount) + ')</b>. ' +
+      'At the ' + esc(exitLabel || 'end-of-day exit line') + ' (−' + Number(sz.riskPct).toFixed(1) + '%), the estimated loss is <b>' + inr(sz.maxLoss) + ' (' + sz.lossPct + '% of budget)</b>. Actual losses can be larger.' +
     '</div>';
   }
 
@@ -1134,8 +1146,8 @@
               var sz = (held && finite(price) && finite(plan.risk_pct)) ? calcSafe(price, plan.risk_pct) : null;
               if (!sz) return '';
               return sz.skip
-                ? '<span class="idk-badge is-safe" title="1 share costs more than your safe per-stock limit">1 share &gt; safe limit</span>'
-                : '<span class="idk-badge is-safe" title="Risks ~' + inr(sz.maxLoss) + ' (' + sz.lossPct + '% of your ' + inr(sz.budget) + ' budget)">Safe buy: ' + sz.qty + ' sh · ' + inr(sz.amount) + '</span>';
+                ? '<span class="idk-badge is-safe" title="1 share exceeds the example position limit">1 share &gt; size limit</span>'
+                : '<span class="idk-badge is-safe" title="Risks ~' + inr(sz.maxLoss) + ' (' + sz.lossPct + '% of your ' + inr(sz.budget) + ' budget)">Example size · ' + sz.qty + ' sh · ' + inr(sz.amount) + '</span>';
             })() +
             (showPaPlan && finite(pa.target) ? '<span class="idk-badge is-aim">Target ' + px(pa.target) + '</span>' : '') +
             (showPaPlan ? '<span class="idk-badge is-exit">Stop ' + px(pa.stop) + (finite(pa.risk_pct) ? ' <i>−' + Number(pa.risk_pct).toFixed(1) + '%</i>' : '') + '</span>' : '') +
@@ -1247,7 +1259,53 @@
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + body + '</section>';
   }
 
+  function morningHTML(d) {
+    var retry = '<button type="button" class="idk-retry" data-retry="morning">Try again</button>';
+    var text = 'Checking the last 21 NSE sessions…';
+    if (d === false || (d && d.status === 'unavailable')) text = 'The latest NSE data is unavailable. ' + retry;
+    if (d && d.status === 'scheduled') text = 'The next watchlist runs at 8:00 am IST.';
+    if (d && d.status === 'closed') text = 'NSE closed · ' + esc(d.message);
+    if (!d || d.status !== 'ready') return '<section class="idk-picks"><p class="idk-quiet">' + text + '</p></section>';
+
+    var open = !!S.expanded.morning;
+    var rows = open ? d.rows : d.rows.slice(0, 5);
+    function price(v) {
+      return '₹' + Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function date(day) {
+      return new Date(day + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    }
+    function item(r, i) {
+      return '<li class="idk-change idk-morning">' +
+        '<div class="idk-morning-head"><a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) +
+        '" data-t="' + esc(r.symbol) + '">' + (i + 1) + '. ' + esc(r.symbol) + ARROW + '</a>' +
+        '<b>Close ' + price(r.close) + ' · ' + signed(r.day_pct) + '</b></div>' +
+        '<div>' + esc(r.name) + ' · <a href="?charts=' + encodeURIComponent(r.symbol) +
+        '" aria-label="View chart for ' + esc(r.symbol) + '">Chart</a></div>' +
+        '<div>Prior high ' + price(r.high) + ' · Low ' + price(r.low) +
+        ' · Volume ' + esc(r.volume_x) + '× usual · Median turnover ₹' + esc(r.turnover_cr) + ' cr</div>' +
+        '<div class="idk-change-state">In the last 20 sessions · <strong>+4% on ' + esc(r.hits4) +
+        ' · +5% on ' + esc(r.hits5) + '</strong> from open</div></li>';
+    }
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' +
+      '<header class="idk-picks-h"><h3>' + date(d.session) + (d.ended ? ' · Session ended' : ' · ' + plural(d.rows.length, 'match', 'matches')) +
+      '</h3><span class="idk-picks-meta">NSE close ' + date(d.asof) + ' · ' + Number(d.universe).toLocaleString('en-IN') +
+      ' stocks · Run ' + esc(d.generated_at.slice(11, 16)) + ' IST</span></header>' +
+      (rows.length ? '<ol class="idk-rows">' + rows.map(item).join('') + '</ol>' :
+        '<p class="idk-quiet">No stocks met all the conditions for this session.</p>') +
+      (d.rows.length > 5 ? '<button type="button" class="idk-seeall" data-see="morning" aria-expanded="' + open + '">' +
+        (open ? 'Show the top 5' : 'See all ' + d.rows.length + ' matches') + '</button>' : '') +
+      '<p class="idk-note">Counts include brief touches above the opening price. A stock can finish lower. ' +
+      'The closing price, high, low and volume are from the previous session.</p>' +
+      '<details class="idk-change-watch"><summary>How stocks qualify</summary>' +
+      '<p class="idk-note">NSE shares closing at ₹20 or more with ₹2 crore median turnover over the prior 20 sessions and ₹5 crore on the latest day. ' +
+      'Volume must reach 1.5× the prior median. The stock must rise, finish in the upper 35% of its range and close within 3% of its 20-session high. ' +
+      'It must have reached +4% from the open at least twice in 20 sessions. We rank by the lower of the last two volumes relative to the median. ' +
+      'Thin trading, reversals and opening gaps can make gains difficult to capture.</p></details></section>';
+  }
+
   function picksHTML(key, animate) {
+    if (key === 'morning') return morningHTML(S.lists[key]);
     if (key === 'transformation') return transformationHTML(S.lists[key]);
     var d = S.lists[key], P = picks(), owned = portfolioSet();
     var allRows = (d && d.rows) || [];
@@ -1639,6 +1697,7 @@
     if (!host || S.pillar === 'intraday') return;
     var active = document.activeElement;
     var focus = host.contains(active) && active.closest('[data-timing-only], [data-primary-only], [data-peek]');
+    var budgetOpen = host.querySelector('.idk-budget-toggle[open]');
     var watchOpen = host.querySelector('.idk-change-watch[open]');
     host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
     drawSignal(host);
@@ -1648,6 +1707,7 @@
         : host.querySelector(focus.hasAttribute('data-primary-only') ? '[data-primary-only]' : '[data-timing-only]');
       if (button) button.focus({ preventScroll: true });
     }
+    if (budgetOpen && host.querySelector('.idk-budget-toggle')) host.querySelector('.idk-budget-toggle').open = true;
     if (watchOpen && host.querySelector('.idk-change-watch')) host.querySelector('.idk-change-watch').open = true;
     var fresh = host.querySelector('.idk-rows.is-fresh');
     clearTimeout(host._idkFresh);
@@ -1700,6 +1760,8 @@
   function loadList(key, force, fresh) {
     var P = picks();
     if (!P || !P.load || (S.asked[key] && !force)) return;
+    if (key === 'morning' && S.morningBusy) return;
+    if (key === 'morning') S.morningBusy = true;
     S.asked[key] = true;
     var request = key === 'transformation'
       ? getJSON('/ideas/transformation').then(function (d) {
@@ -1707,6 +1769,19 @@
         })
       : P.load(key, !!fresh);
     request.then(function (d) {
+      if (key === 'morning') {
+        S.morningBusy = false;
+        var last = S.lists[key];
+        clearTimeout(S.morningTimer);
+        if (d && d.status === 'building') {
+          S.morningTimer = setTimeout(function () {
+            if (S.on && !document.hidden && S.pillar === 'technicals') loadList('morning', true, true);
+          }, 5000);
+        }
+        if (d && last && d.session === last.session && d.status === last.status && d.ended === last.ended &&
+            d.generated_at === last.generated_at) return;
+        if (last && d && d.session !== last.session) S.expanded.morning = false;
+      }
       S.lists[key] = d || false;
       if (!d) S.asked[key] = false;
       if (d && d.regime) paintRegime(d.regime);
@@ -1723,12 +1798,14 @@
   }
 
   function loadPillar(id) {
-    pillar(id).lists.forEach(function (k) { loadList(k); });
+    pillar(id).lists.forEach(function (k) {
+      loadList(k, k === 'morning', k === 'morning');
+    });
   }
 
   /* The day's price beside the picks on show: one request for them. */
   function loadQuotes(key) {
-    if (key === 'transformation') return;
+    if (key === 'transformation' || key === 'morning') return;
     var d = S.lists[key];
     if (!d || !d.rows || !d.rows.length) return;
     var now = Date.now();
@@ -1775,6 +1852,7 @@
   function tick() {
     if (!S.on) return;
     if (document.hidden) { schedule(); return; }
+    if (S.pillar === 'technicals') loadList('morning', true, true);
     if (!logic()) { schedule(); return; }
     loadAlerts().then(schedule);
   }

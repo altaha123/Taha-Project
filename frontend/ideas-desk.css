@@ -244,11 +244,13 @@
 .idk-picks-meta{ margin:0; color:var(--text-secondary); font-size:var(--fs-caption) }
 .idk-change{ display:grid; gap:var(--sp-1); padding:var(--sp-3) 0; color:var(--text-secondary);
   font-size:var(--fs-small); line-height:var(--lh-small); overflow-wrap:anywhere }
+.idk-morning-head{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--sp-2); color:var(--text-primary) }
+.idk-morning-head b{ font-variant-numeric:tabular-nums }
 .idk-change a{ color:var(--highlight-text); text-underline-offset:3px }
 .idk-change .idk-peek-open{ font-size:var(--fs-body); width:fit-content }
 .idk-change-state strong{ color:var(--gain) }
 .idk-change-watch{ border-top:1px solid var(--border); padding-top:var(--sp-2) }
-.idk-change-watch summary{ cursor:pointer; font-weight:600; font-size:var(--fs-small); padding:var(--sp-2) 0; color:var(--text-primary) }
+.idk-budget-toggle summary,.idk-change-watch summary{ cursor:pointer; font-weight:600; font-size:var(--fs-small); padding:var(--sp-2) 0; color:var(--text-primary) }
 .idk-strat[data-list="transformation"] .idk-strat-name{ white-space:normal }
 .idk-rows{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr) }
 .idk-rows > li + li{ border-top:1px solid var(--border) }

@@ -7,7 +7,7 @@
 
      · Ideas opens on the Fundamentals door, its four lists as equal tiles, and the first
        list's top five picks on the first screen. The Technicals & Charts
-       door holds the five setup lists, "technical" shown as Trend Pullbacks
+       door holds the morning watchlist and five setup lists, "technical" shown as Trend Pullbacks
      · a tile switches the list; "See all" shows every pick of it in the
        server's order, on the same page, and folds back to five
      · every address the removed page had (#research/ideas/long, #ideas/week,
@@ -58,7 +58,7 @@ const SETUPS = ['breakout', 'technical', 'quick', 'flow', 'emerging'];
 /* The same lists as the desk's cards name them. */
 const DESK_HOLD = ['Swing / This Month', 'After Results', 'Long Term', 'Business Transformation'];
 const DESK_SETUPS = ['Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging'];
-const CHIPS = ['~ 2–4 weeks', '~ 1 month', '~ 1 year', 'Volume breakout'];
+const CHIPS = ['~ 1 month', '~ 1 month', '~ 1 year', 'Volume breakout'];
 /* Advice words the new copy never uses. */
 const ADVICE = /\b(buy|sell|should|recommend)/i;
 const PORT = 8793;
@@ -99,6 +99,14 @@ async function open(browser, size, mode) {
         return [Date.UTC(2026,0,1+i)/1000,c-.4,c+1,c-1,c,200000+i*500];
       });
       return route.fulfill({ json: {candles}, headers: cors });
+    }
+    if (u.pathname === '/ideas/morning') {
+      const rows = Array.from({ length: 7 }, (_, i) => ({
+        symbol: 'EARLY' + i, name: 'Test & Company', close: 1050.75, high: 1060, low: 1020, day_pct: 2.8,
+        volume_x: 3.5, turnover_cr: 4.2, hits4: 3, hits5: 1
+      }));
+      return route.fulfill({ headers: cors, json: { status: 'ready', session: '2026-12-16', asof: '2026-12-15',
+        generated_at: '2026-12-16T08:00:01+05:30', universe: 2300, rows } });
     }
     if (u.pathname === '/ideas/transformation') {
       const row = { name: 'Example Industries Limited', symbol: '512065', reason: 'Capacity addition',
@@ -234,7 +242,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   await panel.locator('.idk-row').first().waitFor({ state: 'visible' });
 
   assert.deepEqual((await panel.locator('.idk-door .idk-long').allInnerTexts()).map(t => t.trim()),
-                   ['Fundamentals', 'Technicals & Charts', 'Intraday Alerts'], 'the three doors changed');
+                   ['Fundamentals', 'Technicals & Charts', 'Swing & Radar'], 'the three doors changed');
   assert.equal(await panel.locator('#idk-tab-fundamentals').getAttribute('aria-selected'), 'true', 'a visit opens on Fundamentals');
   const holdRow = panel.locator('.idk-strat');
   assert.deepEqual(await holdRow.evaluateAll(ns => ns.map(n => n.dataset.list)), [...HOLD, 'transformation']);
@@ -290,11 +298,24 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   // called "Technicals" inside a door called Technicals & Charts.
   await panel.locator('#idk-tab-technicals').click();
   await panel.locator('.idk-strat[data-list="breakout"]').waitFor();
-  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), SETUPS);
-  assert.deepEqual((await panel.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_SETUPS);
-  await checkExample(page, 'Resistance');
-  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 5, 'a setup lost its sketch');
+  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), ['morning', ...SETUPS]);
+  assert.deepEqual((await panel.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), ['Morning Watchlist', ...DESK_SETUPS]);
+  await checkExample(page, 'Prior high');
+  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 6, 'a setup lost its sketch');
   assert.match(page.url(), /#ideas\/technicals$/);
+  assert.equal(await pressed(panel), 'morning');
+  const morning = panel.locator('#idk-picks');
+  await morning.locator('.idk-morning').first().waitFor();
+  assert.equal(await morning.locator('.idk-morning').count(), 5);
+  assert.match(await morning.innerText(), /08:00 IST/);
+  assert.equal(await morning.locator('a[aria-label="View chart for EARLY0"]').getAttribute('href'), '?charts=EARLY0');
+  assert.match(await morning.innerText(), /1,050.75/);
+  assert.match(await morning.innerText(), /[+]4% on 3 · [+]5% on 1/);
+  assert.doesNotMatch(await morning.innerText(), ADVICE);
+  await morning.locator('[data-see="morning"]').click();
+  assert.equal(await morning.locator('.idk-morning').count(), 7);
+  await panel.locator('[data-list="breakout"]').click();
+  await checkExample(page, 'Resistance');
   await panel.locator('#idk-tab-fundamentals').click();
   await panel.locator('.idk-strat[data-list="month"]').waitFor();
 
@@ -528,11 +549,14 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       const nav = await page.locator('#idk-doors').boundingBox();
       assert.ok((await page.locator('.idk-feature').boundingBox()).y >= nav.y + nav.height,
         'the new strategy is hidden behind the sticky navigation');
-      await checkExample(page, 'Resistance');
+      await checkExample(page, 'Prior high');
+      await page.locator('.idk-morning').first().waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+      await page.screenshot({ path: path.join(output, 'morning-phone.png') });
       await toggle.click();
       await page.locator('#view-ideahub .idk-strat[data-list="emerging"]').waitFor();
       const tiles = await boxes(page.locator('#view-ideahub .idk-strat'));
-      assert.equal(tiles.length, 5);
+      assert.equal(tiles.length, 6);
       tiles.forEach((t, i) => assert.ok(t.left >= 0 && t.right <= 390, `setup ${i + 1} runs off a phone screen`));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the setups scroll sideways on a phone');
       await page.screenshot({ path: path.join(output, 'setups-phone.png') });
@@ -575,7 +599,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   }
   await browser.close();
   server.close();
-  console.log('picks: the Ideas home page, four lists and five setups, See all in place, the removed page’s addresses, ' +
+  console.log('picks: the Ideas home page, morning watchlist, four lists and five setups, See all in place, the removed page’s addresses, ' +
               'measuring and measured records, old scan, older recipe, results between seasons, unreachable API and phone all hold');
 })().catch(err => {
   console.error(err && err.stack || err);

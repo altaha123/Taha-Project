@@ -18,14 +18,14 @@ name: Keep the pick lists fresh and measured
 # 11:20 UTC is 16:50 IST: after the 15:30 close, once daily bars, delivery and
 # bulk deals settle, so fresh 5–12% tape setups + WhatsApp digest arrive cleanly
 # every weekday evening.
-# 03:00 UTC is 08:30 IST: pre-market warm-up + backup catch-up (uses non-forced
-# scan so if yesterday evening's scan already ran it returns 'cached' in 1 sec,
-# and arms the live intraday breakout/WhatsApp scanner before the 09:15 bell).
+# 02:30 UTC is 08:00 IST. Build the day's one-session screen first, even if
+# yesterday's longer-term scan is still fresh. The calendar closes the morning
+# job on weekends and NSE holidays. Keep the existing catch-up for trading days.
 
 on:
   schedule:
     - cron: "20 11 * * 1-5"
-    - cron: "0 3 * * 1-5"
+    - cron: "30 2 * * *"
   workflow_dispatch:
     inputs:
       scan:
@@ -41,7 +41,43 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  morning:
+    if: github.event.schedule == '30 2 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      closed: ${{ steps.watchlist.outputs.closed }}
+    steps:
+      - name: Check the dated morning watchlist before the slower tracker jobs
+        id: watchlist
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, time, urllib.request
+          from zoneinfo import ZoneInfo
+          today = datetime.datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat()
+          for attempt in range(50):
+              try:
+                  with urllib.request.urlopen('https://taha-project.onrender.com/ideas/morning', timeout=60) as resp:
+                      result = json.load(resp)
+              except (OSError, ValueError) as exc:
+                  print('Waiting for API:', exc, flush=True)
+              else:
+                  status = result.get('status')
+                  if result.get('session') == today and status in ('closed', 'ready'):
+                      print(today, status, result.get('asof'), result.get('message', ''),
+                            [r['symbol'] for r in result['rows'][:5]])
+                      with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+                          print('closed=' + str(status == 'closed').lower(), file=out)
+                      break
+                  print('Waiting for current session:', status, flush=True)
+              time.sleep(10)
+          else:
+              raise SystemExit('No current NSE watchlist. Check the API and bhavcopy archive.')
+          PY
+
   refresh:
+    needs: morning
+    if: ${{ !cancelled() && (github.event.schedule != '30 2 * * *' || needs.morning.outputs.closed == 'false') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -80,7 +116,7 @@ jobs:
             exit 1
           fi
           FORCE="true"
-          if [ "${CRON_EXPR}" = "0 3 * * 1-5" ]; then
+          if [ "${CRON_EXPR}" = "30 2 * * *" ]; then
             FORCE="false"
           fi
           code=$(curl -sS --max-time 120 -o response.json -w "%{http_code}" \
@@ -93,7 +129,7 @@ jobs:
           r = json.load(open("response.json"))
           if r.get("started") or r.get("reason") == "already_running":
               sys.exit(0)
-          if os.environ.get("CRON_EXPR") == "0 3 * * 1-5" and r.get("reason") == "cached":
+          if os.environ.get("CRON_EXPR") == "30 2 * * *" and r.get("reason") == "cached":
               print("Morning pre-market check: yesterday's post-close scan is already fresh.")
               sys.exit(0)
           print(f"::error::The scan did not start: {r.get('reason')}. {r.get('message', '')}")
@@ -122,7 +158,7 @@ jobs:
           print('${h}:', d.get('engine') or d.get('method_key'), d.get('scanned_at'), len(rows), 'picks:', ', '.join(r['symbol'] for r in rows[:5]))
           " || echo "${h}: could not be read"
           done
-          if [ "${CRON_EXPR}" = "0 3 * * 1-5" ]; then
+          if [ "${CRON_EXPR}" = "30 2 * * *" ]; then
             echo "Arming live intraday breakout + WhatsApp scanner before 09:15 IST..."
             curl -sS --max-time 60 -X POST "${API}/intraday/start?key=${ADMIN_KEY}" || true
             echo

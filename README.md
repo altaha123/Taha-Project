@@ -125,6 +125,35 @@ is ever left invisible.
 
 ---
 
+## Morning Watchlist
+
+**Ideas → Technicals & Charts → Morning Watchlist** opens at
+`#ideas/technicals/morning`. The daily 08:00 IST job in
+`.github/workflows/ideas.yml` requests `GET /ideas/morning` before the ordinary
+scan and tracker jobs. GitHub can start scheduled jobs late. A page request
+after 08:00 also starts the same build if needed. The API records the actual
+publication time and shares a dated snapshot across readers and restarts.
+Before 08:00, during a build, on a non-trading day or if data is unavailable,
+it returns a status and an empty list. The calendar covers regular NSE sessions.
+
+The separate one-session screen in `backend/morning.py` uses 21 completed NSE
+CM files. It checks company EQ shares with a continuous ISIN, ₹20 minimum
+price, ₹2 crore median daily turnover over the preceding 20 sessions and at
+least ₹5 crore on the last day. The stock must close higher in the upper
+35% of the day's range, within 3% of its 20-session high on at least 1.5
+times the prior median volume. It excludes large price discontinuities.
+The high must have reached 4% above the opening price at least twice in
+20 sessions. The list ranks sustained volume across two days and shows
+the first five matches with the full list available. No stock is pinned.
+
+The 4% and 5% counts are intraday highs relative to the same session's
+open. A touch can end in a loss. For a historical check, run
+`python research/morning_replay.py FOLDER` on a continuous set of regular NSE
+CM archives named `YYYY-MM-DD.zip`. The CSV reports each of the next day's
+top five observations at the open, high, low and close. The screen has no
+position sizing, trade orders or assumed fills at a target. The existing
+multi-week picks and their paper record stay separate.
+
 ## Stock picks — five lists, tested
 
 `#research`, the home page (`backend/leaders.py`, `frontend/picks.js`, `frontend/ideas-desk.js`).

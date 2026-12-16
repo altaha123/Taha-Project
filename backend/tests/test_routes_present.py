@@ -162,6 +162,7 @@ GET     /ideas
 GET     /ideas/confluence
 GET     /ideas/context
 GET     /ideas/export.csv
+GET     /ideas/morning
 POST    /ideas/notify
 GET     /ideas/transformation
 GET     /index/catalog
