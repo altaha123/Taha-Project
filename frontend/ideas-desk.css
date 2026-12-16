@@ -870,3 +870,13 @@ html[data-motion="off"] .idk-strat, html[data-motion="off"] .idk-call{ transitio
 .idk-safe-box b{ font-weight:600; color:var(--text-primary) }
 .idk-safe-box.is-skip{ background:var(--warning-bg); color:var(--warning) }
 .idk-safe-box.is-skip b{ color:var(--warning) }
+
+/* Morning Watchlist rows share the ranked-pick layout; the ring counts
+   sessions (of 20) that reached +4% from the open rather than a score. */
+.idk-hit-ring .idk-score-num{ display:flex; align-items:baseline }
+.idk-hit-ring .idk-score-num i{ font-style:normal; font-size:var(--fs-label); font-weight:500; color:var(--text-muted) }
+.idk-morning .idk-peek-f{ display:flex; flex-wrap:wrap; gap:var(--sp-2) var(--sp-4) }
+@media (max-width:767px){
+  .idk-hit-ring .idk-score-num{ font-size:var(--fs-caption) }
+  .idk-hit-ring .idk-score-num i{ display:none }
+}

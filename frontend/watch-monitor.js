@@ -118,7 +118,7 @@
         '<button type="button" data-wm-refresh ' + (busy ? 'disabled' : '') + '>' + (busy ? 'Checking…' : '↻ Refresh') + '</button></div>';
     }
     function chartLink(s, full) {
-      return '<a class="wm-link" href="./?charts=' + encodeURIComponent(s) + '" target="_blank" rel="noopener" title="Open full chart for ' +
+      return '<a class="wm-link" href="stock.html?ticker=' + encodeURIComponent(s) + '&amp;pane=chart" target="_blank" rel="noopener" title="Open full chart for ' +
         esc(s) + '" aria-label="Open full chart for ' + esc(s) + '">' + chartIcon + (full ? ' Full chart' : '') + '</a>';
     }
     function row(r) {

@@ -399,7 +399,7 @@
             '<span class="dr-wchg ' + t + '">' +
               (has && finite(q.change_pct) ? '<b>' + pct(q.change_pct) + '</b>' : '') +
               (has && finite(amt) ? '<small>' + (amt > 0 ? '+' : amt < 0 ? '−' : '') + '₹' + inr(Math.abs(amt), 2) + '</small>' : '') +
-            '</span></a><a class="dr-wchart" target="_blank" rel="noopener" href="./?charts=' + encodeURIComponent(sym) +
+            '</span></a><a class="dr-wchart" target="_blank" rel="noopener" href="stock.html?ticker=' + encodeURIComponent(sym) + '&amp;pane=chart' +
             '" aria-label="Open full chart for ' + esc(sym) + '" title="Full chart">' + svg('chart', 17) + '</a></div>';
         }).join('');
         if (missing.length && !T.wqBusy && Date.now() - T.wqAt > 30000) loadDeskQuotes(missing);
