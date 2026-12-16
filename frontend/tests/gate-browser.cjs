@@ -39,12 +39,12 @@ const GATED = [
   ['research', 'funds', 'Fund houses']
 ];
 
-/* Today's calls: one still in play (LIVECO) and one that has finished
+/* Today's calls in the default Swing tab: one still in play (LIVECO) and one that has finished
    (DONECO). A signed-out reader may see the finished one as a sample, never
    the one in play. */
 function intraday() {
   const date = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-  const row = (symbol, time, extra) => Object.assign({ date, time, symbol, direction: 'UP', engine: 'select',
+  const row = (symbol, time, extra) => Object.assign({ date, time, symbol, direction: 'UP', engine: 'swing',
     entry: 100, stop: 98, t1: 102, target: 104, rr: 2, score: 80, setup: 'Base breakout' }, extra);
   return { now: date + 'T11:20:00+05:30', market_open: true, running: true, alerts_today: [
     row('LIVECO', '11:02', { live_price: 101, live_pnl_pct: 1, live_at: '11:19:50' }),
