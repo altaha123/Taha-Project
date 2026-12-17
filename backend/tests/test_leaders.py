@@ -254,7 +254,7 @@ def test_thirty_names_are_needed_before_anything_is_ranked():
 
 
 def test_an_illiquid_or_penny_stock_is_not_compared_at_all():
-    cands = universe() + [cand("THIN", turnover=5e7), cand("PENNY", price=4.0)]
+    cands = universe() + [cand("THIN", turnover=leaders.MIN_TURNOVER_RS * 0.75), cand("PENNY", price=4.0)]
     blocks = leaders.rank(cands)
     assert "THIN" not in blocks and "PENNY" not in blocks
 
@@ -366,14 +366,14 @@ def test_a_month_pick_has_to_be_a_market_leader():
     cands, sectors, snaps = market()
     blocks = leaders.rank(cands, sectors=sectors, snapshot=snaps)
     floor = leaders.MONTH["leader_floor"]
-    assert floor == leaders.LEADER_FLOOR == 0.70
+    assert floor == leaders.LEADER_FLOOR == 0.65
     ranked = [b for b in blocks.values() if b["lists"]["month"]["rank"]]
     assert ranked
     assert all(b["score"] >= floor * 100 - 0.05 for b in ranked)
     followers = [b for b in blocks.values()
                  if b["uptrend"] and b["calm"] and b["score"] < floor * 100 - 0.05]
     assert followers
-    assert all(b["lists"]["month"]["rank"] is None and "under 70 of 100" in b["lists"]["month"]["why_not"]
+    assert all(b["lists"]["month"]["rank"] is None and f"under {floor * 100:.0f} of 100" in b["lists"]["month"]["why_not"]
                for b in followers)
 
 
@@ -406,6 +406,21 @@ def _study_file():
 def _lab_file():
     with open(os.path.join(HERE, "..", "..", "research", "fundamental-ideas-lab.json"), encoding="utf-8") as f:
         return json.load(f)
+
+
+@pytest.fixture
+def ten_crore_recipes(monkeypatch):
+    """The versions the lab chose on the Rs 10 crore pool (M3, R4 and L1).
+    The shipped ones (M0, R3 and L4, chosen on the Rs 2 crore pool) give the
+    results list's volume and growth and the long list's quality,
+    compounding, governance and valuation no weight, and the results list
+    the 50-day floor. The lab's other versions still use every one of those
+    parts, so the parts are tested under these."""
+    lab = _lab_file()
+    for d, tab, key in ((leaders.MONTH, "month", "M3"), (leaders.RESULTS, "results", "R4"),
+                        (leaders.LONG, "long", "L1")):
+        for k, v in lab["variants"][tab][key]["config"].items():
+            monkeypatch.setitem(d, k, v)
 
 
 def test_the_published_record_is_for_lists_that_do_not_share_names():
@@ -471,7 +486,10 @@ def test_the_record_shown_is_read_from_the_study_file():
         assert all(rec["by_half"].values()), key
         assert set(rec["vs_average_stock"]["by_half"]) == set(rec["by_half"])
         assert set(rec["market"]) == {"above_200d", "below_200d"}
-        assert rec["avg_after_costs_pct"] == round(rec["avg_pct"] - leaders.TESTED["round_trip_cost_pct"], 2)
+        # Each pick is charged by its own turnover: the liquid round trip at
+        # the least, more for a thinner stock.
+        assert rec["avg_cost_pct"] >= leaders.TESTED["round_trip_cost_pct"], key
+        assert rec["avg_after_costs_pct"] == round(rec["avg_pct"] - rec["avg_cost_pct"], 2), key
         assert "big_winner_pct" in rec and rec["median_pct"] is not None and rec["what"] and rec["bias"]
     rec = ideas.tested_record("results")
     assert rec["from"].startswith("2018") and rec["vs_reporters"]["by_half"].keys() == {"2018-21", "2022-26"}
@@ -493,7 +511,7 @@ def test_the_record_served_for_each_fundamental_list_is_the_labs_chosen_version(
     """
     study, lab = _study_file(), _lab_file()
     chosen = lab["chosen"]
-    assert chosen == {"month": "M3", "results": "R4", "long": "L1"}
+    assert chosen == {"month": "M0", "results": "R3", "long": "L4"}
     cfgs = {"month": leaders.MONTH, "results": leaders.RESULTS, "long": leaders.LONG}
     cands, sectors, snaps = big_market()
     p = scan_payload(leaders.rank(cands, sectors=sectors, snapshot=snaps))
@@ -554,7 +572,7 @@ def test_the_lists_are_the_three_fundamental_ones_and_the_setups():
     assert leaders.ORDER == ("month", "results", "long")
     assert "week" not in leaders.LISTS and "momentum" not in leaders.LISTS
     assert leaders.YOUNG_LISTS == ()
-    assert leaders.RECIPE == "2026-12 fundamental lists v4"
+    assert leaders.RECIPE == "2026-12 fundamental lists v5, Rs 2 crore floor"
     assert leaders.DAYS_KEPT == 23
     assert set(leaders.ALL) == set(leaders.LISTS)
     for key, spec in leaders.LISTS.items():
@@ -669,12 +687,10 @@ def test_each_list_is_served_in_the_order_the_recipe_ranked_it(quiet):
         assert sel["method"] == ideas._tab_method(key)
 
 
-def test_the_ledger_adds_up_to_the_score_beside_it(quiet):
-    """Every part of each fundamental list's mix has a row, in plain words,
-    and the rows add up to the conviction printed beside them."""
+def _ledgers_add_up(lists):
     cands, sectors, snaps, results = realistic(n=240, seed=7)
     p = scan_payload(leaders.rank(cands, results=results, sectors=sectors, snapshot=snaps))
-    for key in leaders.ORDER:
+    for key in lists:
         sel = ideas.select(p, horizon=key)
         assert sel["rows"], key
         weighted = {k for k, w in leaders.mix_of(key).items() if w > 0}
@@ -683,6 +699,20 @@ def test_the_ledger_adds_up_to_the_score_beside_it(quiet):
             assert sum(e["of"] for e in r["evidence"]) == pytest.approx(100, abs=0.5)
             assert sum(e["points"] for e in r["evidence"]) == pytest.approx(r["conviction"], abs=0.3)
             assert all(e["factor"] and e["detail"].endswith(".") for e in r["evidence"])
+
+
+def test_the_ledger_adds_up_to_the_score_beside_it(quiet, ten_crore_recipes):
+    """Every part of each fundamental list's mix has a row, in plain words,
+    and the rows add up to the conviction printed beside them."""
+    _ledgers_add_up(leaders.ORDER)
+
+
+def test_the_shipped_lists_ledgers_add_up_too(quiet):
+    """The same with the versions shipped: one part for the long list, the
+    trend. This market has too few results above their 50-day average for
+    the results list (R3) to make one."""
+    assert [k for k, w in leaders.mix_of("long").items() if w > 0] == ["trendq"]
+    _ledgers_add_up([k for k in leaders.ORDER if k != "results"])
 
 
 def test_a_ledger_from_before_the_breakdown_still_adds_up(quiet):
@@ -976,7 +1006,7 @@ def reported(results, **over):
     return {s: healthy(**over) for s in results}
 
 
-def test_companies_are_ranked_on_the_day_their_results_were_priced():
+def test_companies_are_ranked_on_the_day_their_results_were_priced(ten_crore_recipes):
     cands, results = reporters(n=12)
     blocks = leaders.rank(cands, results=results, snapshot=reported(results))
     ranked = sorted((b["lists"]["results"]["rank"], s) for s, b in blocks.items()
@@ -1069,7 +1099,7 @@ def test_the_results_list_does_not_chase_and_leaves_a_stock_still_far_under_its_
     blocks = leaders.rank(cands, results=results, snapshot=reported(results))
     assert blocks["CHASED"]["lists"]["results"]["why_not"] == \
         "Already rose 25% the day results were priced: the list does not chase."
-    assert blocks["SLUMP"]["lists"]["results"]["why_not"] == "More than 15% under its 200-day average."
+    assert blocks["SLUMP"]["lists"]["results"]["why_not"] == "Under its 50-day average."
 
 
 def test_the_results_floor_is_the_recipes_own(monkeypatch):
@@ -1084,6 +1114,9 @@ def test_the_results_floor_is_the_recipes_own(monkeypatch):
     monkeypatch.setitem(leaders.RESULTS, "floor", "sma50")
     assert leaders.rank(cands, results=results, snapshot=snaps)["SLUMP"]["lists"]["results"]["why_not"] == \
         "Under its 50-day average."
+    monkeypatch.setitem(leaders.RESULTS, "floor", "sma200_85")
+    assert leaders.rank(cands, results=results, snapshot=snaps)["SLUMP"]["lists"]["results"]["why_not"] == \
+        "More than 15% under its 200-day average."
 
 
 def test_without_filings_the_results_list_is_empty_and_the_others_are_unchanged():
@@ -1164,16 +1197,19 @@ def test_the_results_list_is_served_with_its_record_and_its_ledger(quiet):
     cands, results = reporters(n=12)
     blocks = leaders.rank(cands, results=results, snapshot=reported(results))
     sel = ideas.select(scan_payload(blocks), horizon="results", limit=15)
-    assert sel["list"] == "results" and sel["event"] == "results" and sel["count"] == 12
+    # S00, the smallest move, closed under its 50-day average: the shipped
+    # floor (R3) leaves it off.
+    assert blocks["S00"]["lists"]["results"]["why_not"] == "Under its 50-day average."
+    assert sel["list"] == "results" and sel["event"] == "results" and sel["count"] == 11
     assert [r["symbol"] for r in sel["rows"]][:2] == ["S11", "S10"]
     assert sel["tested"]["hold_sessions"] == 21 and sel["tested"]["exit_pct"] == 12.0
     for r in sel["rows"]:
         assert r["setup_key"] == "pick_results" and r["plan"]["risk_pct"] == 12.0
         assert sum(e["points"] for e in r["evidence"]) == pytest.approx(r["conviction"], abs=0.3)
         assert "results reached the exchange" in r["evidence"][0]["detail"]
-        assert [e["key"] for e in r["evidence"]] == ["reaction", "volume", "growth"]
+        assert [e["key"] for e in r["evidence"]] == ["reaction"], "R3 ranks on the reaction alone"
         assert r["results"]["session"] == DAYS[-2]
-    assert any("12 passed every test" in n for n in sel["selection_notes"])
+    assert any("11 passed every test" in n for n in sel["selection_notes"]), sel["selection_notes"]
 
 
 def test_an_empty_results_list_says_why_and_when_it_fills_in(quiet):
@@ -1352,7 +1388,7 @@ def test_letting_young_companies_in_changes_no_established_stocks_score():
 def test_a_young_company_passes_the_same_gates_as_everyone():
     falling = leaders.rank(universe() + [newcomer("DOWN", drift=-0.003)])["DOWN"]
     assert not falling["uptrend"] and all(v["rank"] is None for v in falling["lists"].values())
-    thin = leaders.rank(universe() + [newcomer("THIN", turnover=5e7)])
+    thin = leaders.rank(universe() + [newcomer("THIN", turnover=leaders.MIN_TURNOVER_RS * 0.75)])
     assert "THIN" not in thin
 
 
@@ -1754,7 +1790,9 @@ def test_each_setup_list_has_a_replayed_record_with_its_big_winners():
         rec = study["lists"][key]
         assert rec["kind"] == "setup" and rec["picks"] > 500 and rec["what"]
         assert rec["by_half"]["2017-21"] and rec["by_half"]["2022-26"]
-        assert rec["avg_after_costs_pct"] == round(rec["avg_pct"] - study["round_trip_cost_pct"], 2)
+        # Each pick charged by its own turnover (the floor is Rs 2 crore).
+        assert rec["avg_cost_pct"] >= study["round_trip_cost_pct"], key
+        assert rec["avg_after_costs_pct"] == round(rec["avg_pct"] - rec["avg_cost_pct"], 2), key
         assert "big_winner_pct" in rec and "big_winner_pct" in rec["by_half"]["2022-26"], key
     for key in ("breakout", "technical", "quick", "flow", "emerging"):
         assert study["lists"][key]["version"] == "2026-12", key
@@ -1965,7 +2003,7 @@ def test_the_setup_lists_never_read_the_snapshot():
         assert ranked(a, key) == ranked(b, key), key
 
 
-def test_a_company_with_nothing_on_file_is_the_middle_of_the_field_and_nothing_raises():
+def test_a_company_with_nothing_on_file_is_the_middle_of_the_field_and_nothing_raises(ten_crore_recipes):
     cands, sectors, snaps = market(60, 5)
     syms = [c["symbol"] for c in cands]
     odd = {syms[0]: {}, syms[1]: {"pat_cr": None}, syms[2]: None,
@@ -2152,7 +2190,7 @@ def test_a_lenders_margin_is_neither_ranked_nor_printed():
     assert long(is_financial=True, opm_trend_2y=-6.0)["score"] == long(is_financial=True, opm_trend_2y=6.0)["score"]
 
 
-def test_long_refuses_a_negative_equity_and_ranks_its_debt_last():
+def test_long_refuses_a_negative_equity_and_ranks_its_debt_last(ten_crore_recipes):
     cands, sectors, snaps = market()
     blocks = leaders.rank(cands, sectors=sectors, snapshot=snaps)
     x = first_on(blocks, "long")
@@ -2183,7 +2221,7 @@ def test_month_reads_the_top_half_by_rank_not_by_score():
                 assert in_top, (s, row, w)
 
 
-def test_results_ranks_a_move_on_heavy_volume_and_faster_growth_above_a_bigger_move_on_neither():
+def test_results_ranks_a_move_on_heavy_volume_and_faster_growth_above_a_bigger_move_on_neither(ten_crore_recipes):
     cands, results = reporters(n=12, step=0.008)
     cands += [cand("LOUD", jump=(1, 0.06), volume_on=(1, 4.0), seed=51),
               cand("QUIET", jump=(1, 0.06), volume_on=(1, 1.0), seed=52),
@@ -2261,7 +2299,7 @@ def _long_market():
 LENDERS = ("S45", "S46", "S47", "S54", "S55")
 
 
-def test_long_ranks_cash_backed_compounders_above_debt_cash_burn_and_bubbles():
+def test_long_ranks_cash_backed_compounders_above_debt_cash_burn_and_bubbles(ten_crore_recipes):
     cands, sectors, snaps, compounders, mediocre = _long_market()
     blocks = leaders.rank(cands, sectors=sectors, snapshot=snaps)
     why = {s: blocks[s]["lists"]["long"]["why_not"] for s in ("S119", "S118", "S117", "S116")}
@@ -2283,7 +2321,7 @@ def test_long_ranks_cash_backed_compounders_above_debt_cash_burn_and_bubbles():
                                                         "Sales +25% a year for 3 years", "No shares pledged"]
 
 
-def test_long_judges_a_bank_on_its_return_on_equity():
+def test_long_judges_a_bank_on_its_return_on_equity(ten_crore_recipes):
     """A lender's debt is its stock in trade and its cash flow follows its
     lending: debt nine times equity and cash used by operations do not
     count against it. Its return on equity does."""
@@ -2347,8 +2385,8 @@ def test_the_recipe_dictionaries_drive_every_threshold_and_weight(monkeypatch):
     assert [r["factor"] for r in e["breakdown"]] == ["trendq"] and e["score"] == e["breakdown"][0]["value"]
     # The results list on its reaction alone ranks in the order of the move.
     cands, results = reporters(n=12)
-    monkeypatch.setattr(leaders, "RESULTS", dict(leaders.RESULTS, mix={"reaction": 1.0, "volume": 0.0,
-                                                                        "growth": 0.0}))
+    monkeypatch.setattr(leaders, "RESULTS", dict(leaders.RESULTS, floor="sma200_85",
+                                                 mix={"reaction": 1.0, "volume": 0.0, "growth": 0.0}))
     blocks = leaders.rank(cands, results=results, snapshot=reported(results))
     assert ranked(blocks, "results") == [f"S{i:02d}" for i in range(11, -1, -1)]
     assert [r["factor"] for r in blocks["S11"]["lists"]["results"]["breakdown"]] == ["reaction"]
@@ -2369,8 +2407,9 @@ def test_every_score_is_its_breakdown_and_every_fact_is_an_observation():
                 for r in e["breakdown"]:
                     assert set(r) == {"factor", "label", "weight", "value", "points", "detail"}
                     assert 0 <= r["value"] <= 100 and r["label"] == leaders.FACTOR_LABELS[r["factor"]]
-                    # `value` is printed to a decimal; the points are worked on the exact figure.
-                    assert r["points"] == pytest.approx(r["weight"] * r["value"], abs=0.03)
+                    # `value` is printed to a decimal; the points are worked on the exact figure,
+                    # so they can be up to half a tenth of the weight apart.
+                    assert r["points"] == pytest.approx(r["weight"] * r["value"], abs=0.05 * r["weight"] + 0.006)
                     assert r["detail"] and not WORDS_NEVER_USED.search(r["detail"])
             assert len(e["why"]) <= 4
             for text in e["why"] + [e["why_not"] or ""]:
@@ -2414,3 +2453,16 @@ def test_a_result_is_read_over_the_window_asked_for_with_its_volume():
     ev = ten["S05"]
     assert ev["vol_x"] == pytest.approx(2.0 / np.exp(0.06), rel=0.05)
     assert ev["above_sma50"] is True and ev["sma200_ratio"] > 1.0
+
+
+def test_the_engines_recipes_are_the_ones_the_printed_records_were_measured_on():
+    """Every setting of the three fundamental lists, not only the ones a
+    version overrode. On 9 December 2026 a margin floor and bonus went live
+    on After results while the page printed R4's record; an override-only
+    check could not see it, because R4 overrides nothing."""
+    lab = _lab_file()
+    cfgs = {"month": leaders.MONTH, "results": leaders.RESULTS, "long": leaders.LONG}
+    for key, version in lab["chosen"].items():
+        tested = lab["variants"][key][version]["config"]
+        assert json.loads(json.dumps(cfgs[key])) == tested, key
+    assert leaders.RESULTS["opm_yoy_floor"] is None and not leaders.RESULTS["opm_expand_bonus"]

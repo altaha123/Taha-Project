@@ -495,6 +495,216 @@ What the record now says:
   sessions, so each window's Newey-West t (2.1 and 3.9) rests on about one and
   a half independent years: it is indicative only.
 
+### Fixed and replayed again (16 December 2026)
+
+An audit of the live code against the replay found four places where the
+lists the site served were not the lists whose record it printed.
+
+1. **After results ran an untested recipe.** On 9 December a margin floor
+   (no list if the operating margin fell more than 3 points on a year ago)
+   and a +0.05 growth bonus for a wider margin went live, and the page went
+   on printing R4's record. Both are off again. The lab declares them as
+   **R6** and replayed them beside R4; the rule, run again with R6 among
+   the versions, still took R4. R6 did no better: against the average liquid stock +1.14 a pick in
+   2018–21 and +0.77 in 2022–26, against R4's +1.20 and +0.77, and +0.93
+   (t 2.69) over the whole replay against +0.95 (t 2.75). The lab file now
+   stores every version's whole recipe (`config`), and
+   `test_the_engines_recipes_are_the_ones_the_printed_records_were_measured_on`
+   fails if a default in `backend/leaders.py` drifts from the chosen
+   version's. The old test compared only a version's overrides, and R4
+   overrides nothing.
+2. **Emerging read the download's length as a company's age.** The scan
+   never passed a listing date, so the list took the number of bars it had
+   fetched. A 400-day request, as the Dhan feed makes, returns about 270
+   bars, inside the 127–380 the list takes, for a company listed decades
+   ago. The scan now counts trading days from NSE's listing date, and
+   without one treats a frame that starts at its request's edge as
+   established (`scan._listed_sessions`). The replay always passed the true
+   age, so the printed record already described the list as intended.
+3. **A scan in market hours ranked on the forming bar.** The breakout, tape
+   and chart readers dropped today's unfinished bar; `leaders.signals` did
+   not. It now reads completed sessions only (`scan._settled`), as the
+   replay did.
+4. **The forward record followed five picks; the replay measured fifteen.**
+   `backend/idea_outcomes.py` now records all fifteen under rules `open-v2`.
+   The `open-v1` plans stay on disk and are no longer counted, so each
+   list's live record starts again from this date.
+
+The lab was then run end to end again on NSE's daily files to 16 December
+2026 (2,704 sessions, 3,306 companies) and today's filings tables, and
+published. The rule took M3, R4 and L1 again. The whole-replay figures moved
+little: Swing / This month +0.72 a pick against the average liquid stock
+(t 2.3; 2022–26 +0.24, t 0.7, and −0.25 after costs), After results +0.95
+(t 2.8), Long-term compounders +5.65 (t 2.3). The study files carry the new
+figures; the tables above are the 27 November run's.
+
+### A lower liquidity floor, tested (16 December 2026)
+
+The engine ranks only companies whose median day over 60 sessions trades
+₹10 crore or more: 693 on 16 December 2026, 386 on the median list date
+since 2017. `research/liquidity_floor_lab.py` replayed M3, R4 and L1 with the
+floor at ₹5 crore (915 today, 535 on the median date) and ₹2 crore (1,161
+and 759), the engine itself on the same dates as above (figures in
+`research/liquidity-floor-lab.json`). A thinner stock costs more to trade, so
+each pick is charged by its own turnover on the list date: 0.49% a round trip
+at ₹10 crore or more, 0.80% at ₹5–10 crore and 1.30% at ₹2–5 crore. Those
+two costs are assumptions, not measurements. The fair comparison is the lead
+over the average stock in the floor's own pool, after those costs:
+
+| List | Window | ₹10 crore | ₹5 crore | ₹2 crore |
+|---|---|---|---|---|
+| Swing / This month | 2018–21 | +1.00 | +1.41 | +1.23 |
+| | 2022–26 | −0.25 | −0.10 | −0.01 |
+| | whole replay | +0.23 | +0.43 | +0.43 |
+| After results | 2018–21 | +0.71 | +0.54 | +0.35 |
+| | 2022–26 | +0.28 | +0.14 | −0.01 |
+| | whole replay | +0.46 | +0.31 | +0.15 |
+| Long-term compounders | Nov 2022–Apr 2024 | +4.11 | +2.26 | +0.13 |
+| | May 2024–Nov 2025 | +4.42 | +4.90 | +5.03 |
+| | whole replay | +5.16 | +4.38 | +4.00 |
+
+Read plainly:
+
+- **Swing / This month gained from ₹5 crore.** The names it let in (10% of
+  picks) made +2.6% a pick after their own costs. In 2022–26 the list still
+  did not lead its pool after costs at any floor. ₹2 crore added nothing over
+  ₹5 crore.
+- **After results lost at every lower floor**, in both windows. In 2022–26
+  the names a lower floor let in lost money after their costs (−0.44% a pick
+  at ₹5 crore, −0.28% at ₹2 crore).
+- **Long-term compounders did worse over the whole replay** and much worse in
+  its first window. Its second window led its pool by more, but its median
+  pick fell further (−0.18% at ₹10 crore, −1.97% at ₹5 crore, −2.99% at ₹2
+  crore) and more picks hit the 30% line. The second window's t-statistics
+  at the lower floors (10 and 20) are not credible for 77 overlapping
+  one-year holds and are not quoted.
+- **Nothing was changed.** This is a second look at the same ten years; a
+  floor chosen on it would be chosen after seeing the result.
+
+#### The chart lists at a lower floor
+
+`python research/liquidity_floor_lab.py --setups 10 5 2` replays the five
+setup lists of the Technicals & Charts tab with the same floors and the same
+assumed costs. Each list keeps its own rules and sell rule. Candidates are
+handed over down to ₹3 crore a day, or three quarters of the floor if that is
+lower (₹1.5 crore at the ₹2 crore floor). A list is
+made every fifth session from 2017 and bought at the next open (figures in
+`research/liquidity-floor-setups.json`). At ₹10 crore the replay matches the
+published records closely: for example, 2,169 breakout picks against 2,131,
+and 5,665 Money Flow picks against 5,629. The table shows the lead over the
+average stock in the floor's own pool, after costs, in % a pick:
+
+| List | Window | ₹10 crore | ₹5 crore | ₹2 crore |
+|---|---|---|---|---|
+| Breakouts | 2017–21 | +2.91 | +2.54 | +2.34 |
+| | 2022–26 | −0.33 | −0.73 | −0.82 |
+| | whole replay | +1.22 | +0.84 | +0.70 |
+| Trend pullbacks | 2017–21 | +2.04 | +2.20 | +2.18 |
+| | 2022–26 | −1.18 | −1.15 | −1.34 |
+| | whole replay | +0.47 | +0.57 | +0.46 |
+| Swing dips | 2017–21 | +0.82 | +0.46 | +0.56 |
+| | 2022–26 | −0.23 | −0.65 | −0.44 |
+| | whole replay | +0.29 | −0.09 | +0.05 |
+| Money flow | 2017–21 | +2.68 | +2.74 | +2.67 |
+| | 2022–26 | +0.63 | +0.84 | +1.31 |
+| | whole replay | +1.68 | +1.81 | +2.00 |
+| Emerging | 2017–21 | +6.59 | +7.97 | +8.33 |
+| | 2022–26 | +0.76 | +1.66 | −0.43 |
+| | whole replay | +3.33 | +4.47 | +3.65 |
+
+Read plainly:
+
+- **Money flow is the one list that did better at every lower floor, in both
+  windows.** The names a lower floor let in made +6.9% a pick after their own
+  costs at ₹5 crore and +7.8% at ₹2 crore. They are few, though: 6.6% of
+  2022–26 picks at ₹5 crore and 9.1% at ₹2 crore. Whole-replay t-statistics
+  were 2.59, 2.84 and 3.12.
+- **Emerging did better at ₹5 crore** in both windows (t 2.69 against 1.84).
+  At ₹2 crore it lost to its pool in 2022–26. Its sample is small (758 picks
+  at ₹10 crore, 177 of them before 2022).
+- **Breakouts and Swing dips did worse at every lower floor.** In 2022–26 the
+  thinner names in Swing dips lost about 1% a pick after costs.
+- **Trend pullbacks trailed its pool in 2022–26 at every floor**, with a
+  median pick of −2.6% to −3.8%. The floor is not its problem.
+- **Nothing was changed** here either, for the same reason as above.
+
+### The floor lowered to ₹2 crore, for every list (16 December 2026)
+
+After reading the two replays above, the owner chose ₹2 crore for every list,
+including those it made worse. `leaders.MIN_TURNOVER_RS` is now ₹2 crore. On
+16 December 2026, 1,161 companies cleared it, against 693 at ₹10 crore; on
+the median list date since 2017 it was 759, against 386. Everything the page
+prints was measured again on that pool:
+
+- **Costs by turnover.** Each pick is charged by its own turnover on the list
+  date (`ideas_study.COST_TIERS`): 0.49% a round trip at ₹10 crore or more,
+  0.80% at ₹5–10 crore and 1.30% at ₹2–5 crore. The two higher figures are
+  assumptions. Each record now carries `avg_cost_pct`, and
+  `avg_after_costs_pct` is net of it.
+- **The rule ran again and chose other versions.** The fundamental lab's rule
+  is unchanged: the best first-window lead after costs, enough picks, and the
+  fewer rules within 0.05 points. It now ranks on the lead after each pick's
+  own cost, which matches the old ranking when every pick costs the same. On
+  the ₹2 crore pool it chose:
+  - **M0** for This month: the recipe as specified, with a leader score of 65
+    and the month's and week's pullbacks.
+  - **R3** for After results: the result-day reaction alone, above the 50-day
+    average.
+  - **L4** for Long term: the same filings floors and P/E ceiling, ranked on
+    the straightness of the year-long trend alone.
+
+  Its picks on the ₹10 crore pool had been M3, R4 and L1. The engine runs the
+  new choices (`backend/leaders.py`), and `SPEC` now pins the values R4 and L1
+  overrode, so the older versions replay unchanged.
+- **The engine check passed.** `--publish` re-ranked eight list dates with the
+  engine as shipped: 24 of 24 lists were identical to the replay.
+- **A new recipe stamp.** The stamp is now `2026-12 fundamental lists v5,
+  Rs 2 crore floor`. A scan ranked under v4 does not print the new record,
+  and the forward record (`idea_outcomes`, keyed on the stamp) starts again.
+
+The table compares the published records at each floor. "Lead" is the lead
+over the average stock in that floor's own pool, before costs; "net" is after
+each pick's cost:
+
+| List | Version | Picks | Lead, 2017/18–21 | Lead, 2022–26 | Lead, all (t) | Cost | Net lead |
+|---|---|---|---|---|---|---|---|
+| This month, ₹10 Cr | M3 | 6,810 | +1.20 | +0.24 | +0.72 (2.34) | 0.49 | +0.23 |
+| This month, ₹2 Cr | M0 | 7,247 | +1.63 | +0.52 | +1.08 (3.43) | 0.58 | +0.50 |
+| After results, ₹10 Cr | R4 | 2,974 | +1.20 | +0.77 | +0.95 (2.75) | 0.49 | +0.46 |
+| After results, ₹2 Cr | R3 | 2,953 | +1.46 | +1.09 | +1.25 (2.86) | 0.72 | +0.53 |
+| Long term, ₹10 Cr | L1 | 6,542 | +7.34 | +3.53 | +5.65 (2.33) | 0.49 | +5.16 |
+| Long term, ₹2 Cr | L4 | 6,442 | +10.59 | +2.29 | +6.92 (2.02) | 0.64 | +6.28 |
+| Breakouts, ₹10 Cr | | 2,131 | +3.40 | +0.11 | +1.70 (1.99) | 0.49 | +1.21 |
+| Breakouts, ₹2 Cr | | 2,979 | +3.06 | −0.15 | +1.39 (1.69) | 0.69 | +0.70 |
+| Trend pullbacks, ₹10 Cr | | 5,637 | +2.53 | −0.72 | +0.96 (1.26) | 0.49 | +0.47 |
+| Trend pullbacks, ₹2 Cr | | 6,512 | +2.94 | −0.70 | +1.16 (1.56) | 0.70 | +0.46 |
+| Swing dips, ₹10 Cr | | 4,439 | +1.31 | +0.32 | +0.81 (2.47) | 0.49 | +0.32 |
+| Swing dips, ₹2 Cr | | 5,738 | +1.32 | +0.25 | +0.78 (2.68) | 0.73 | +0.05 |
+| Money flow, ₹10 Cr | | 5,629 | +3.17 | +1.01 | +2.12 (2.53) | 0.49 | +1.63 |
+| Money flow, ₹2 Cr | | 5,771 | +3.31 | +1.84 | +2.59 (3.12) | 0.59 | +2.00 |
+| Emerging, ₹10 Cr | | 736 | +7.08 | +1.12 | +3.77 (1.80) | 0.49 | +3.28 |
+| Emerging, ₹2 Cr | | 1,470 | +9.16 | +0.31 | +4.43 (2.56) | 0.78 | +3.65 |
+
+The first window is 2018–21 for After results and 2017–21 for the rest. The
+₹10 crore rows charge every pick 0.49%, as their records did.
+
+What to watch:
+
+- **Long term is weaker in 2022–26.** Its whole-replay lead rose, but in
+  2022–26 it led by +2.29% a pick (t 1.0), against +3.53% (t 2.9) at ₹10
+  crore, and its median pick fell from +9.1% to +7.2%. L4 ranks on the trend
+  alone; the filings now decide only who is ranked.
+- **Swing dips keeps almost nothing after costs:** +0.05% a pick over the
+  average stock.
+- **Three lists lose ground in 2022–26.** Breakouts trails its pool there
+  even before costs. Emerging's lead there (+0.31%) is smaller than its cost.
+  Trend pullbacks trails at either floor.
+- **The higher costs are assumed, not measured.** Thin names make up 18–45%
+  of the setup lists' picks on the ₹2 crore pool. If trading them costs more
+  than 1.30%, every list is worse than this table shows.
+- **The forward record will tell.** It starts again under the new stamp, and
+  it is the only test of this floor not made on the same ten years.
+
 ## One stock, one list
 
 This section is the record of a decision made on 12 November 2026, with the
@@ -1178,8 +1388,8 @@ The fundamental lab needs the filings tables beside the price panel:
 endpoint as the results table (`--fetch` downloads only the quarterly one),
 and NSE's industries (`IDEAS_SECTORS_CSV=backend/nse_industries.csv` when the
 data folder has none). `--replay` runs every version as overrides of the
-recipe as specified (`SPEC`), so it replays the same versions now that M3 is
-the default. `--publish` first checks that the cached candidates still carry
+recipe as specified (`SPEC`), so it replays the same versions now that M0,
+R3 and L4 are the defaults. `--publish` first checks that the cached candidates still carry
 the values `signals()` gives and that `leaders.rank` with today's defaults
 ranks what the chosen versions picked on seven list dates, and stops if
 either differs. It then writes the three lists' records, their exit lines and

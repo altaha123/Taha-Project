@@ -43,13 +43,14 @@ MINUS = "−"            # the page's minus sign (picks.js signed)
 def panel(days=30, seed=3):
     """Three stocks from December 2021 into January 2022, a close a session,
     bought at the close (entry is the close), so a one-session hold returns
-    the next close over this one. A and B climb, C falls."""
+    the next close over this one. A and B climb, C falls. Every stock trades
+    Rs 50 crore a day, so each pick is charged the liquid round trip."""
     rng = np.random.default_rng(seed)
     idx = pd.bdate_range("2021-12-01", periods=days)
     drift = {"A": 0.004, "B": 0.002, "C": -0.003}
     C = pd.DataFrame({k: 100 * np.exp(np.cumsum(d + rng.normal(0, 0.01, days))) for k, d in drift.items()},
                      index=idx)
-    return types.SimpleNamespace(C=C, entry=C.copy())
+    return types.SimpleNamespace(C=C, entry=C.copy(), turn60=C * 0 + 50e7)
 
 
 def picks(P, names=("A",), hold=1):
@@ -327,7 +328,9 @@ def test_the_results_note_prints_the_lead_over_the_companies_that_reported():
 
 
 def test_what_each_list_is_is_written_from_the_recipe_the_engine_reads():
-    month = L.what_text("month", L._recipe("month", "M3"))
+    with open(L.OUT, encoding="utf-8") as f:
+        chosen = json.load(f)["chosen"]["month"]
+    month = L.what_text("month", L._recipe("month", chosen))
     assert f"a leader score of {leaders.MONTH['leader_floor'] * 100:.0f} or more out of 100" in month
     assert f"more than {abs(leaders.MONTH['bad_reaction']) * 100:.0f}% under the average stock" in month
     # The gate compares an industry's rank with how many are ranked.

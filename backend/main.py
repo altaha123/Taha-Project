@@ -1448,7 +1448,7 @@ def ideas(horizon: str = "short", limit: int = 5,
     Ideas — 10-year NSE-tested selection (leaders.py):
       · Fundamentals (month, results, long): liquid quality & earnings leaders
       · Technicals & Charts (breakout, technical, quick, flow, emerging):
-        proven multi-week / 3-month positional setups with ₹10 Cr+ liquidity,
+        proven multi-week / 3-month positional setups with ₹2 Cr+ liquidity,
         wide end-of-day exit lines (10%–15%), and no fixed profit caps so
         winners can run. Pass mode=tape only to inspect the experimental
         short-term tape feed.
@@ -1729,7 +1729,10 @@ def _log_scan_calls(p):
                 try:
                     if recorded(h):
                         continue
-                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=5, tape=False), "rows")
+                    # The forward record follows the whole list the replay
+                    # measured (every pick of it), not only the five shown.
+                    size = idea_outcomes.LIST_SIZE if forward else 5
+                    sel = _idea_names(ideas_engine.select(p, horizon=h, limit=size, tape=False), "rows")
                     if forward:
                         if sel.get("recipe") == _forward_recipe(h):
                             idea_outcomes.publish(h, sel["recipe"], to_native(sel.get("rows") or []), p)
