@@ -125,18 +125,17 @@ is ever left invisible.
 
 ---
 
-## Morning Watchlist
+## The 08:00 one-session screen (feeds Early Opportunities)
 
-**Ideas → Technicals & Charts → Morning Watchlist** opens at
-`#ideas/technicals/morning`. The daily 08:00 IST job in
-`.github/workflows/ideas.yml` requests `GET /ideas/morning` before the ordinary
-scan and tracker jobs. GitHub can start scheduled jobs late. A page request
-after 08:00 also starts the same build if needed. The API records the actual
-publication time and shares a dated snapshot across readers and restarts.
-Before 08:00, during a build, on a non-trading day or if data is unavailable,
-it returns a status and an empty list. The calendar covers regular NSE sessions.
+The Morning Watchlist page and its routes (`/ideas/morning`,
+`/morning-watchlist`) were removed. What is left is the screen in
+`backend/morning.py`, which Early Opportunities reads for its "Morning #N"
+ranks. The 08:00 IST run of `.github/workflows/ideas.yml` calls
+`/cron/tick`, which starts the build during the pre-market hour, and the
+owner's `/ideas/early` request starts it too if needed. Before 08:00 and on a
+non-trading day it builds nothing.
 
-The separate one-session screen in `backend/morning.py` uses 21 completed NSE
+The screen uses 21 completed NSE
 CM files. It checks company EQ shares with a continuous ISIN, ₹20 minimum
 price, ₹2 crore median daily turnover over the preceding 20 sessions and at
 least ₹5 crore on the last day. The stock must close higher in the upper

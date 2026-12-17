@@ -279,17 +279,6 @@ def test_freshness_expiration_and_wrong_date(monkeypatch):
     assert health["news"]["status"]=="stale" and health["deals"]["asof"]==DAY
 
 
-def test_morning_overlay_promotes_beyond_old_display_limit():
-    import morning_watchlist as mw
-    payload={"tape_ideas":{str(i):dict(quiet(),symbol=str(i)) for i in range(65)}}
-    mf=mw._collect_moneyflow_context()
-    kwargs=dict(payload=payload,mf_ctx=mf,special_map={},catalysts_map={},breakouts_near=[])
-    full=mw.build(limit=65,**kwargs)
-    last=full["rows"][-1]["symbol"]
-    result=mw.build(limit=5,live_quotes={last:{"ltp":101,"open":99}},**kwargs)
-    assert result["rows"][0]["symbol"]==last and result["counts"]["triggered_live"]==1
-
-
 def test_early_route_compact_and_expanded(monkeypatch,tmp_path):
     import main
     desk=early.Desk()
@@ -300,6 +289,7 @@ def test_early_route_compact_and_expanded(monkeypatch,tmp_path):
     monkeypatch.setattr(feeds,"_cache",{})
     monkeypatch.setattr(news_feed,"_companies",{})
     monkeypatch.setattr(morning,"_snapshot",None)
+    monkeypatch.setattr(morning,"feed",lambda:{"status":"scheduled"})   # no bhavcopy download here
     desk.install(dict(early_levels={"ARROWGREEN":quiet()}))
     monkeypatch.setattr(main,"ADMIN_KEY","owner-test")   # the owner's alone (test_early_owner_only)
     compact=main.early_opportunities(compact=True,x_admin_key="owner-test")

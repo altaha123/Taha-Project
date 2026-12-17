@@ -1425,13 +1425,6 @@ def _idea_names(data, *keys):
     return {**data, **{k: scanner.named_ideas(data[k]) for k in keys if isinstance(data.get(k), list)}}
 
 
-@app.get("/ideas/morning")
-def morning_ideas():
-    """The current NSE session’s 08:00 IST watchlist, independent of the swing scan."""
-    import morning
-    return morning.feed()
-
-
 @app.get("/ideas/transformation")
 def transformation_ideas():
     """Business Transformation with volume confirmation, separate from the ranked lists."""
@@ -1851,6 +1844,21 @@ def ideas_notify(force: bool = False, dry_run: bool = False, key: str = "",
     return to_native(_notify_ideas_digest(p, force=bool(force), dry_run=bool(dry_run)))
 
 
+def _start_morning_screen():
+    """Start the day's 08:00 one-session screen (morning.py) if it is not built.
+
+    It is no longer a page of its own: Early Opportunities reads its ranks.
+    The /ideas/morning route that used to start it is gone, so the pre-market
+    tick and the owner's Early Opportunities request start it instead. Cheap
+    once built; before 08:00 and on closed days it does nothing."""
+    try:
+        import morning
+        return morning.feed().get("status")
+    except Exception as exc:
+        print(f"[early] morning screen did not start ({type(exc).__name__})", flush=True)
+        return None
+
+
 @app.get("/ideas/early")
 def early_opportunities(shown: bool = False, compact: bool = False, key: str = "",
                         x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
@@ -1858,6 +1866,7 @@ def early_opportunities(shown: bool = False, compact: bool = False, key: str = "
     The owner's alone: it needs the admin key (X-Admin-Key, or ?key=), and
     the Ideas page builds the card only on a device that holds one."""
     _require_admin(x_admin_key or key, message="Early Opportunities is for the owner: it needs the admin key.")
+    _start_morning_screen()
     return to_native(early_ideas.desk.snapshot(shown=shown and not compact, compact=compact))
 
 
@@ -4884,59 +4893,6 @@ def moneyflow_live(force: bool = False):
         raise HTTPException(503, f"Money Flow live pulse unavailable: {type(e).__name__}")
 
 
-_mw_cache = {"at": 0.0, "key": None, "data": None}
-
-
-@app.get("/morning-watchlist")
-def morning_watchlist_view(limit: int = 30, include_short: bool = False, live: bool = True):
-    """Unified pre-breakout Morning Watchlist across full NSE (~2,300 stocks),
-    including awakening small/mid-caps, recent IPOs, impulse flags, stealth delivery
-    coils, and live Dhan session status."""
-    import morning_watchlist as MW
-    lim = max(5, min(int(limit), 60))
-    ckey = (lim, bool(include_short), bool(live))
-    now_ts = time.time()
-    if _mw_cache["key"] == ckey and _mw_cache["data"] is not None and (now_ts - _mw_cache["at"] < 45):
-        return to_native(_mw_cache["data"])
-    p = _state.get("payload") or {}
-    regime = None
-    try:
-        if ideas_engine is not None:
-            regime = ideas_engine.market_regime()
-    except Exception:
-        regime = None
-    mkt_open = False
-    try:
-        import watchlist_quotes as WQ
-        mkt_open = bool(WQ.market_open())
-    except Exception:
-        mkt_open = False
-
-    out = MW.build(p, limit=450, include_short=bool(include_short), market_open=mkt_open, regime=regime)
-    if live and mkt_open and out.get("rows"):
-        try:
-            # Use only the broker's current snapshot. Apply before the display cut.
-            syms = [r["symbol"] for r in out["rows"]]
-            qmap = {s: dict(q, change_pct=WQ._pct(q["ltp"], q.get("prev_close")))
-                    for s, q in WQ._dhan_overlay(syms).items()}
-            # Also fold intraday radar RVOL if available
-            try:
-                if intraday is not None:
-                    st = intraday.status() or {}
-                    for rd in (st.get("radar") or []):
-                        s = str(rd.get("symbol") or "").upper()
-                        if s in qmap and rd.get("rvol") is not None:
-                            qmap[s]["rvol"] = rd["rvol"]
-            except Exception:
-                pass
-            MW._apply_live_overlay(out["rows"], qmap)
-        except Exception:
-            pass
-    MW.finalize(out, lim)
-    _mw_cache.update(at=now_ts, key=ckey, data=out)
-    return to_native(out)
-
-
 @app.get("/moneyflow/brief")
 def moneyflow_brief():
     """Four figures for the Market page's card. The page itself is /moneyflow."""
@@ -6139,13 +6095,7 @@ def watchlist_featured():
             open_calls = sorted(rows, key=lambda r: -(r.get("conviction") or 0))
         except Exception:
             open_calls = []
-    mw_syms = []
-    try:
-        import morning_watchlist as MW
-        mw_syms = MW.featured_symbols(_state["payload"], limit=20)
-    except Exception:
-        mw_syms = []
-    return to_native(WQ.featured(_state["payload"], open_calls, morning_symbols=mw_syms))
+    return to_native(WQ.featured(_state["payload"], open_calls))
 
 
 # ---------------------------------------------------------------------------
@@ -8187,6 +8137,7 @@ def cron_tick():
     now_early = market_calendar.now()
     if now_early.hour == 8 and market_calendar.session(now_early)[0] == "pre":
         try:
+            _start_morning_screen()
             early_ideas.desk.refresh(now_early)
         except Exception as exc:
             print(f"[early] pre-market refresh failed ({type(exc).__name__})", flush=True)
