@@ -403,6 +403,10 @@
      the query string only, so they still get it there until the server reads
      the header on them too. */
   var KEY_IN_QUERY = /^\/intraday\/(start|scan)(\?|$)/;
+  /* getJSON for a route that needs the key: the body, or null. */
+  function ownerJSON(path) {
+    return ownerCall(path).then(function (r) { return r.ok ? r.body : null; });
+  }
   function ownerCall(path, method) {
     var k = ownerKey();
     if (!k) return Promise.resolve({ ok: false, status: 401, body: {} });
@@ -549,7 +553,9 @@
             '<svg viewBox="0 0 24 24" aria-hidden="true">' + TOOLS[0][2] + '</svg>Screener</button>' +
         '</div>' +
       '</header>' +
-      (window.AltahaEarly ? '<div class="eo" id="idk-early"></div>' : '') +
+      // Early Opportunities is the owner's alone: no admin key, no card (and
+      // the server refuses /ideas/early without the key in any case).
+      (window.AltahaEarly && isOwner() ? '<div class="eo" id="idk-early"></div>' : '') +
       '<div class="idk-doors" role="tablist" aria-label="Ideas desks" id="idk-doors"></div>' +
       '<section class="idk-panel" role="tabpanel" id="idk-panel" tabindex="-1"></section>' +
       '<div id="idk-spot"></div>' +
@@ -2029,7 +2035,7 @@
     // An old address (#discover/live, #research/ideas/long) is shown as the one it opened.
     if (location.hash && (asked || OLD_PICKS.test(location.hash)) && location.hash !== addressFor()) writeAddress();
     host.innerHTML = shell();
-    if (window.AltahaEarly) window.AltahaEarly.mount($('idk-early'), getJSON);
+    if (window.AltahaEarly && isOwner() && $('idk-early')) window.AltahaEarly.mount($('idk-early'), ownerJSON);
     wire(host);
     paintAll(false);
     S.on = host.style.display !== 'none';

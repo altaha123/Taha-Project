@@ -301,9 +301,10 @@ def test_early_route_compact_and_expanded(monkeypatch,tmp_path):
     monkeypatch.setattr(news_feed,"_companies",{})
     monkeypatch.setattr(morning,"_snapshot",None)
     desk.install(dict(early_levels={"ARROWGREEN":quiet()}))
-    compact=main.early_opportunities(compact=True)
+    monkeypatch.setattr(main,"ADMIN_KEY","owner-test")   # the owner's alone (test_early_owner_only)
+    compact=main.early_opportunities(compact=True,x_admin_key="owner-test")
     assert compact["near"]==1 and not compact["rows"]
-    expanded=main.early_opportunities(shown=True)
+    expanded=main.early_opportunities(shown=True,x_admin_key="owner-test")
     assert expanded["status"]=="delayed" and expanded["rows"][0]["symbol"]=="ARROWGREEN"
     json.dumps(expanded,allow_nan=False)
     desk.install(dict(partial=True,early_levels={"B":quiet()}))
