@@ -91,7 +91,7 @@
         }
       }); remove.setAttribute('aria-label', 'Remove ' + sym + ' from watchlist');
       const chart = node('a', '', 'Chart');
-      chart.href = './?charts=' + encodeURIComponent(sym);
+      chart.href = 'stock.html?ticker=' + encodeURIComponent(sym) + '&pane=chart';
       chart.target = '_blank';
       chart.rel = 'noopener';
       chart.setAttribute('aria-label', 'Open full chart for ' + sym);

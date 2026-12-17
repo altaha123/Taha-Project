@@ -1,4 +1,4 @@
-/* Altaha Screener — Morning Watchlist Desk
+/* Altaha Screener — Morning Watchlist Circle Launcher & Focused Sheet
    Pre-breakout small/mid-cap coils, IPO bases, impulse flags, stealth delivery
    accumulation & catalyst setups across ~2,300 NSE stocks.
    Descriptive exchange observations only — never advice. */
@@ -41,6 +41,12 @@
     return dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
   };
 
+  var SUN_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+    '<path d="M12 3v2.5M5.6 7.1l1.8 1.8M18.4 7.1l-1.8 1.8M3 16h18"/>' +
+    '<path d="M7.5 16a4.5 4.5 0 0 1 9 0"/>' +
+    '<path d="M6 20h12"/>' +
+  '</svg>';
+
   function watchedSet() {
     try {
       if (typeof window !== 'undefined' && window.AltahaWatchlist && window.AltahaWatchlist.symbols) {
@@ -74,14 +80,14 @@
     var xs = (vals || []).filter(num);
     if (xs.length < 3) return '';
     var lo = Math.min.apply(null, xs), hi = Math.max.apply(null, xs), span = hi - lo || 1;
-    var W = 96, H = 28;
+    var W = 76, H = 22;
     var pts = xs.map(function (v, i) {
       return (i * W / (xs.length - 1)).toFixed(1) + ',' + (H - 3 - (v - lo) / span * (H - 6)).toFixed(1);
     }).join(' ');
     var up = xs[xs.length - 1] >= xs[0];
     return '<svg class="mw-spark ' + (up ? 'is-up' : 'is-dn') + '" viewBox="0 0 ' + W + ' ' + H +
       '" role="img" aria-label="' + esc(label || '20-session close trend') + '">' +
-      '<polyline fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/></svg>';
+      '<polyline fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"/></svg>';
   }
 
   function bucketTone(bucket) {
@@ -108,11 +114,9 @@
       : lv.state === 'extended' ? 'is-warn'
       : lv.state === 'invalidated' ? 'is-loss' : 'is-flat';
     var chg = num(lv.change_pct) ? ' · ' + pct(lv.change_pct, 1) : '';
-    var rv = num(lv.rvol) && lv.rvol >= 1.5 ? ' · ' + lv.rvol.toFixed(1) + '×' : '';
-    return '<span class="mw-pill ' + cls + '">' + esc(lv.label + chg + rv) + '</span>';
+    return '<span class="mw-pill ' + cls + '">' + esc(lv.label + chg) + '</span>';
   }
 
-  /* Visual Stop -> Current -> Trigger horizontal rail */
   function railHTML(r) {
     var px = (r.live && num(r.live.ltp)) ? r.live.ltp : r.price;
     var trig = r.trigger, stop = r.stop;
@@ -126,16 +130,14 @@
     var awayText = num(away) ? (away <= 0 ? 'Crossed' : away.toFixed(1) + '% away') : '';
     return '<div class="mw-rail">' +
       '<div class="mw-rail-top">' +
-        '<span><small>Invalidation</small> <b>' + inr(stop) + '</b></span>' +
-        '<span class="mw-rail-now">' + inr(px) + (awayText ? ' · <em>' + esc(awayText) + '</em>' : '') + '</span>' +
-        '<span><small>' + (dn ? 'Breakdown' : 'Trigger') + '</small> <b>' + inr(trig) + '</b></span>' +
+        '<span>Stop <b>' + inr(stop) + '</b></span>' +
+        '<span class="mw-rail-now">' + inr(px) + (awayText ? ' <em>· ' + esc(awayText) + '</em>' : '') + '</span>' +
+        '<span>' + (dn ? 'Level ' : 'Trigger ') + '<b>' + inr(trig) + '</b></span>' +
       '</div>' +
       '<div class="mw-rail-track" aria-hidden="true">' +
         '<span class="mw-rail-fill" style="width:' + pos.toFixed(1) + '%"></span>' +
         '<i class="mw-rail-pin" style="left:' + pos.toFixed(1) + '%"></i>' +
       '</div>' +
-      (num(r.risk_pct) ? '<div class="mw-rail-foot"><span>Trigger-to-stop risk: ' + r.risk_pct.toFixed(1) + '%</span>' +
-        (num(r.turnover_cr) ? '<span>Avg ₹' + r.turnover_cr.toFixed(1) + ' Cr/d</span>' : '') + '</div>' : '') +
     '</div>';
   }
 
@@ -168,20 +170,22 @@
   function cardHTML(r, watched, peer) {
     var isW = watched.has(r.symbol);
     var rCls = r.readiness >= 78 ? 'is-high' : r.readiness >= 62 ? 'is-mid' : 'is-base';
-    var capMeta = r.cap_tier + (num(r.market_cap_cr) ? ' · ₹' + Math.round(r.market_cap_cr).toLocaleString('en-IN') + ' Cr' : '');
+    var sub = [r.name && r.name !== r.symbol ? r.name : null, r.cap_tier].filter(Boolean).join(' · ');
+
     var tags = [
       '<span class="mw-tag ' + bucketTone(r.bucket) + '">' + esc(r.setup_label) + '</span>',
-      r.is_ipo ? '<span class="mw-tag is-ipo">IPO' + (r.sessions ? ' · ' + r.sessions + 'd' : '') + '</span>' : '',
-      r.inside_bar ? '<span class="mw-tag is-impulse">Inside bar</span>' : '',
-      r.sector_verdict ? '<span class="mw-tag ' + sectorTone(r.sector_verdict) + '">' + esc((r.sector_short || 'Sector') + ': ' + r.sector_verdict) + '</span>' : '',
+      r.is_ipo ? '<span class="mw-tag is-ipo">IPO</span>' : '',
+      r.sector_verdict ? '<span class="mw-tag ' + sectorTone(r.sector_verdict) + '">' + esc((r.sector_short || 'Sector') + ' · ' + r.sector_verdict) + '</span>' : '',
+      livePill(r),
     ].filter(Boolean).join('');
 
-    var metrics = '<div class="mw-metrics">' +
-      '<div><small>Up/Dn Vol</small><b>' + (num(r.up_dn_vol) && r.up_dn_vol > 0 ? r.up_dn_vol.toFixed(1) + '×' : '—') + '</b></div>' +
-      '<div><small>Deliv Surge</small><b>' + (num(r.deliv_mult) && r.deliv_mult > 0 ? r.deliv_mult.toFixed(1) + '×' : '—') + '</b></div>' +
-      '<div><small>10D Coil</small><b>' + (num(r.coil_width_pct) ? r.coil_width_pct.toFixed(1) + '%' : '—') + '</b></div>' +
-      '<div><small>Altaha</small><b>' + (num(r.altaha_score) ? r.altaha_score : '—') + '</b></div>' +
-    '</div>';
+    var stats = [
+      num(r.up_dn_vol) && r.up_dn_vol > 0 ? '<span>Up/Dn <b>' + r.up_dn_vol.toFixed(1) + '×</b></span>' : '',
+      num(r.deliv_mult) && r.deliv_mult > 0 ? '<span>Deliv <b>' + r.deliv_mult.toFixed(1) + '×</b></span>' : '',
+      num(r.coil_width_pct) ? '<span>Coil <b>' + r.coil_width_pct.toFixed(1) + '%</b></span>' : '',
+      num(r.risk_pct) ? '<span>Risk <b>' + r.risk_pct.toFixed(1) + '%</b></span>' : '',
+      num(r.altaha_score) ? '<span>Score <b>' + r.altaha_score + '</b></span>' : '',
+    ].filter(Boolean).join('');
 
     var hook = r.catalyst
       ? '<p class="mw-hook is-cat"><b>Catalyst</b> ' + esc(r.catalyst) + '</p>'
@@ -190,22 +194,21 @@
     return '<article class="mw-card" data-mw-sym="' + esc(r.symbol) + '">' +
       '<div class="mw-card-h">' +
         '<div class="mw-id">' +
-          '<a class="mw-sym" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + ' ↗</a>' +
-          '<small class="mw-name">' + esc(r.name && r.name !== r.symbol ? r.name : (r.sector || capMeta)) + '</small>' +
-          '<small class="mw-cap">' + esc(capMeta) + '</small>' +
+          '<a class="mw-sym" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '">' + esc(r.symbol) + '</a>' +
+          '<small class="mw-name">' + esc(sub) + '</small>' +
         '</div>' +
         '<div class="mw-score-col">' +
-          '<span class="mw-ready ' + rCls + '" title="Breakout Readiness Score (0-100)">' + r.readiness + '<small>/100</small></span>' +
           sparkSvg(r.closes, r.symbol + ' 20-session trend') +
+          '<span class="mw-ready ' + rCls + '" title="Breakout Readiness Score (0-100)">' + r.readiness + '</span>' +
         '</div>' +
       '</div>' +
-      '<div class="mw-tags">' + tags + livePill(r) + '</div>' +
+      '<div class="mw-tags">' + tags + '</div>' +
       railHTML(r) +
-      metrics +
+      (stats ? '<div class="mw-stats">' + stats + '</div>' : '') +
       hook +
       '<div class="mw-acts">' +
         '<button type="button" class="mw-act' + (isW ? ' is-on' : '') + '" data-mw-watch="' + esc(r.symbol) + '">' + (isW ? '★ Watching' : '☆ Watch') + '</button>' +
-        '<a class="mw-act" href="./?charts=' + encodeURIComponent(r.symbol) + '">Chart ↗</a>' +
+        '<a class="mw-act" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '&amp;pane=chart">Chart ↗</a>' +
         '<a class="mw-act" href="?go=battle&amp;a=' + encodeURIComponent(r.symbol) + '&amp;b=' + encodeURIComponent(peer || 'NIFTYBEES') + '#discover/battle">Battle ↗</a>' +
       '</div>' +
     '</article>';
@@ -214,7 +217,7 @@
   function tableHTML(rows, watched) {
     if (!rows.length) return '';
     return '<div class="mw-scroll"><table class="mw-table"><thead><tr>' +
-      '<th>Stock</th><th>Setup</th><th>Ready</th><th>Price</th><th>Trigger</th><th>Away</th><th>Stop · Risk</th><th>Up/Dn</th><th>Deliv ×</th><th>Sector Flow</th><th>Action</th>' +
+      '<th>Stock</th><th>Setup</th><th>Ready</th><th>Price</th><th>Trigger</th><th>Away</th><th>Stop · Risk</th><th>Up/Dn</th><th>Deliv</th><th>Sector Flow</th><th></th>' +
     '</tr></thead><tbody>' + rows.map(function (r) {
       var isW = watched.has(r.symbol);
       var px = (r.live && num(r.live.ltp)) ? r.live.ltp : r.price;
@@ -231,168 +234,223 @@
         '<td>' + (num(r.up_dn_vol) && r.up_dn_vol > 0 ? r.up_dn_vol.toFixed(1) + '×' : '—') + '</td>' +
         '<td>' + (num(r.deliv_mult) && r.deliv_mult > 0 ? r.deliv_mult.toFixed(1) + '×' : '—') + '</td>' +
         '<td>' + (r.sector_verdict ? '<span class="mw-tag ' + sectorTone(r.sector_verdict) + '">' + esc(r.sector_verdict) + '</span>' : '—') + '</td>' +
-        '<td><button type="button" class="mw-act-sm' + (isW ? ' is-on' : '') + '" data-mw-watch="' + esc(r.symbol) + '">' + (isW ? '★' : '☆') + '</button></td>' +
+        '<td><button type="button" class="mw-act-sm' + (isW ? ' is-on' : '') + '" data-mw-watch="' + esc(r.symbol) + '" aria-label="Watch ' + esc(r.symbol) + '">' + (isW ? '★' : '☆') + '</button></td>' +
       '</tr>';
     }).join('') + '</tbody></table></div>';
   }
 
   function render(data, state) {
-    if (!data || !data.available || !(data.rows || []).length) return '';
     state = state || {};
+    if (!data || !data.available || !(data.rows || []).length) {
+      return '<div class="mw-loading"><p>Loading pre-breakout setups across NSE…</p></div>';
+    }
     var c = data.counts || {}, b = data.backdrop || {};
     var rows = filterAndSort(data.rows, state);
-    var shown = state.expanded ? rows : rows.slice(0, state.limit || 9);
     var watched = watchedSet();
 
-    var backdropBits = [];
-    if (b.money_flow_tone) backdropBits.push('<span class="mw-bchip is-hl">' + esc(b.money_flow_tone) + '</span>');
-    if (num(b.fii_cash_cr)) backdropBits.push('<span class="mw-bchip">FII ' + esc(cr(b.fii_cash_cr)) + '</span>');
-    if (num(b.dii_cash_cr)) backdropBits.push('<span class="mw-bchip">DII ' + esc(cr(b.dii_cash_cr)) + '</span>');
-    if (num(b.fao_long_pct)) backdropBits.push('<span class="mw-bchip">F&amp;O Long ' + b.fao_long_pct.toFixed(1) + '%</span>');
-    if ((b.inflow_sectors || []).length) backdropBits.push('<span class="mw-bchip is-gain">Inflow: ' + esc(b.inflow_sectors.slice(0, 3).join(', ')) + '</span>');
-
-    var kpis = '<div class="mw-kpis">' +
-      '<div class="mw-kpi"><small>Setups ready</small><strong>' + (c.total || 0) + '</strong><span>Full NSE · ₹1.5 Cr+</span></div>' +
-      '<div class="mw-kpi"><small>Small &amp; Mid-Cap</small><strong>' + (c.small_mid || 0) + '</strong><span>Includes awakening names</span></div>' +
-      '<div class="mw-kpi"><small>' + (data.market_open ? 'Triggered live' : 'IPO &amp; Impulse') + '</small><strong>' +
-        (data.market_open ? (c.triggered_live || 0) : ((c.ipo_coil || 0) + (c.impulse_flag || 0))) + '</strong><span>' +
-        (data.market_open ? 'Crossing trigger today' : 'Recent listings &amp; tight flags') + '</span></div>' +
-      '<div class="mw-kpi"><small>Catalyst-backed</small><strong>' + (c.catalyst_backed || 0) + '</strong><span>Orders, deals &amp; delivery</span></div>' +
-    '</div>';
+    var metaBits = [fmtDate(data.as_of)];
+    if (b.money_flow_tone) metaBits.push(b.money_flow_tone);
+    if (num(b.fii_cash_cr) && num(b.dii_cash_cr)) metaBits.push('FII ' + cr(b.fii_cash_cr) + ' · DII ' + cr(b.dii_cash_cr));
+    if (num(b.fao_long_pct)) metaBits.push('F&O Long ' + b.fao_long_pct.toFixed(1) + '%');
+    if ((b.inflow_sectors || []).length) metaBits.push('Inflow: ' + b.inflow_sectors.slice(0, 3).join(', '));
 
     var buckets = (data.buckets || []).map(function (bk) {
       var cnt = bk.id === 'all' ? (c.total || 0) : (c[bk.id] || 0);
       var on = (state.bucket || 'all') === bk.id;
-      return '<button type="button" class="mw-pill-btn' + (on ? ' is-on' : '') + '" data-mw-bucket="' + esc(bk.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+      return '<button type="button" class="mw-tab' + (on ? ' is-on' : '') + '" data-mw-bucket="' + esc(bk.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
         esc(bk.short || bk.label) + ' <i>' + cnt + '</i></button>';
     }).join('');
 
-    var controls = '<div class="mw-ctrl-row">' +
-      '<div class="mw-buckets" role="group" aria-label="Morning watchlist setups">' + buckets + '</div>' +
-      '<div class="mw-right-ctrl">' +
-        '<button type="button" class="mw-tog' + (state.smallOnly ? ' is-on' : '') + '" data-mw-toggle="smallOnly" aria-pressed="' + (!!state.smallOnly) + '">Small/Mid only</button>' +
-        (data.market_open ? '<button type="button" class="mw-tog' + (state.liveOnly ? ' is-on' : '') + '" data-mw-toggle="liveOnly" aria-pressed="' + (!!state.liveOnly) + '">Active live</button>' : '') +
+    var toolbar = '<div class="mw-bar">' +
+      '<div class="mw-tabs" role="group" aria-label="Morning watchlist buckets">' + buckets + '</div>' +
+      '<div class="mw-tools">' +
+        '<button type="button" class="mw-chip' + (state.smallOnly ? ' is-on' : '') + '" data-mw-toggle="smallOnly" aria-pressed="' + (!!state.smallOnly) + '">Small/Mid</button>' +
+        (data.market_open ? '<button type="button" class="mw-chip' + (state.liveOnly ? ' is-on' : '') + '" data-mw-toggle="liveOnly" aria-pressed="' + (!!state.liveOnly) + '">Live (' + (c.triggered_live || 0) + ')</button>' : '') +
         '<select class="mw-select" data-mw-sort aria-label="Sort morning watchlist">' +
-          [['readiness', 'Readiness score'], ['away', 'Closest to trigger'], ['deliv', 'Delivery surge'], ['ud', 'Up/Dn volume'], ['live', 'Live day move']].map(function (o) {
+          [['readiness', 'Readiness'], ['away', 'Closest'], ['deliv', 'Delivery ×'], ['ud', 'Up/Dn vol'], ['live', 'Day move']].map(function (o) {
             return '<option value="' + o[0] + '"' + ((state.sort || 'readiness') === o[0] ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
           }).join('') +
         '</select>' +
-        '<div class="mw-view-seg" role="group" aria-label="Display mode">' +
+        '<div class="mw-seg" role="group" aria-label="Display mode">' +
           '<button type="button" data-mw-view="cards" aria-pressed="' + ((state.view || 'cards') === 'cards') + '">Cards</button>' +
           '<button type="button" data-mw-view="table" aria-pressed="' + (state.view === 'table') + '">Table</button>' +
         '</div>' +
       '</div>' +
     '</div>';
 
-    var body = !shown.length
-      ? '<p class="mw-empty">No setups match this filter right now. Try switching to All setups.</p>'
+    var body = !rows.length
+      ? '<p class="mw-empty">No setups match this filter right now. Switch back to All.</p>'
       : (state.view === 'table'
-          ? tableHTML(shown, watched)
-          : '<div class="mw-grid">' + shown.map(function (r, idx) {
-              var peer = (shown[(idx + 1) % shown.length] || {}).symbol;
+          ? tableHTML(rows, watched)
+          : '<div class="mw-grid">' + rows.map(function (r, idx) {
+              var peer = (rows[(idx + 1) % rows.length] || {}).symbol;
               return cardHTML(r, watched, peer && peer !== r.symbol ? peer : 'NIFTYBEES');
             }).join('') + '</div>');
 
-    var moreBtn = rows.length > (state.limit || 9)
-      ? '<div class="mw-more-wrap"><button type="button" class="mw-more-btn" data-mw-expand>' +
-          (state.expanded ? 'Show top ' + (state.limit || 9) : 'Show all ' + rows.length + ' setups') + '</button></div>'
-      : '';
-
-    return '<section class="mw-desk" aria-labelledby="mw-desk-title">' +
-      '<header class="mw-head">' +
-        '<div>' +
-          '<div class="mw-kicker-row"><span class="mw-kicker">Pre-market &amp; live setup desk</span>' +
-            (data.market_open ? '<span class="mw-live-dot">Live session</span>' : '<span class="mw-ready-dot">Ready before 9:15 AM</span>') +
+    return '<div class="mw-sheet-top">' +
+        '<div class="mw-sheet-title">' +
+          '<span class="mw-orb-sm" aria-hidden="true">' + SUN_SVG + '</span>' +
+          '<div>' +
+            '<div class="mw-title-row"><h2 id="mw-sheet-h">Morning Watchlist</h2>' +
+              (data.market_open ? '<span class="mw-live-dot">Live</span>' : '<span class="mw-ready-dot">Pre-market</span>') +
+            '</div>' +
+            '<p class="mw-meta-line">' + esc(metaBits.join(' · ')) + '</p>' +
           '</div>' +
-          '<h2 class="mw-title" id="mw-desk-title">Morning Watchlist</h2>' +
-          '<p class="mw-sub-head">As of ' + esc(fmtDate(data.as_of)) + ' · Coiling small/mid-caps, IPO bases, impulse inside-bar flags &amp; stealth delivery setups before they break out.</p>' +
         '</div>' +
-        '<div class="mw-head-acts">' +
-          '<button type="button" class="mw-copy-btn" data-mw-copy>Copy brief</button>' +
-          '<button type="button" class="mw-copy-btn" data-mw-refresh>↻ Refresh</button>' +
+        '<div class="mw-sheet-acts">' +
+          '<button type="button" class="mw-ghost" data-mw-copy>Copy brief</button>' +
+          '<button type="button" class="mw-ghost" data-mw-refresh title="Refresh quotes">↻</button>' +
+          '<button type="button" class="mw-x" data-mw-close aria-label="Close Morning Watchlist">×</button>' +
         '</div>' +
-      '</header>' +
-      (backdropBits.length ? '<div class="mw-backdrop">' + backdropBits.join('') + '</div>' : '') +
-      kpis +
-      controls +
-      body +
-      moreBtn +
-      '<p class="mw-disc">' + esc(data.disclaimer || 'Descriptive exchange data only — not investment advice.') + '</p>' +
-    '</section>';
+      '</div>' +
+      toolbar +
+      '<div class="mw-sheet-body">' + body +
+        '<p class="mw-disc">' + esc(data.disclaimer || 'Descriptive exchange data only — not investment advice.') + '</p>' +
+      '</div>';
   }
 
-  function mount(hostEl, opts) {
-    if (!hostEl) return null;
-    opts = opts || {};
-    var state = { bucket: 'all', sort: 'readiness', view: 'cards', smallOnly: false, liveOnly: false, expanded: false, limit: opts.limit || 9 };
-    var data = opts.data || null;
+  /* Shared controller: circular hero launcher button + focused modal sheet */
+  var _state = { bucket: 'all', sort: 'readiness', view: 'cards', smallOnly: false, liveOnly: false };
+  var _data = null;
+  var _loading = false;
+  var _sheet = null;
+  var _lastFocus = null;
 
-    function paint() {
-      if (!data || !data.available || !(data.rows || []).length) {
-        hostEl.hidden = true;
-        hostEl.innerHTML = '';
+  function syncOrbs() {
+    if (typeof document === 'undefined') return;
+    var n = (_data && _data.counts && _data.counts.total) || 0;
+    var trig = (_data && _data.counts && _data.counts.triggered_live) || 0;
+    document.querySelectorAll('[data-mw-orb]').forEach(function (btn) {
+      var badge = btn.querySelector('.mw-orb-n');
+      if (badge) {
+        badge.textContent = n > 0 ? String(n) : '';
+        badge.hidden = n <= 0;
+      }
+      btn.classList.toggle('has-live', !!(_data && _data.market_open && trig > 0));
+      btn.title = n > 0
+        ? 'Morning Watchlist · ' + n + ' pre-breakout setups' + (trig ? ' (' + trig + ' live)' : '')
+        : 'Morning Watchlist';
+    });
+  }
+
+  function paintSheet() {
+    if (!_sheet || _sheet.hidden) return;
+    var box = _sheet.querySelector('.mw-sheet-box');
+    if (box) box.innerHTML = render(_data, _state);
+  }
+
+  function fetchWatchlist(force) {
+    if (_loading && !force) return Promise.resolve(_data);
+    _loading = true;
+    var qs = '?limit=36' + (force ? '&_t=' + Date.now() : '');
+    return fetch(API + '/morning-watchlist' + qs)
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        _loading = false;
+        if (d && d.available && (d.rows || []).length) {
+          _data = d;
+          syncOrbs();
+          paintSheet();
+        }
+        return _data;
+      })
+      .catch(function () { _loading = false; return _data; });
+  }
+
+  function ensureSheet() {
+    if (_sheet && document.body.contains(_sheet)) return _sheet;
+    var el = document.createElement('div');
+    el.id = 'mw-sheet';
+    el.className = 'mw-sheet';
+    el.hidden = true;
+    el.innerHTML = '<div class="mw-scrim" data-mw-close></div>' +
+      '<div class="mw-sheet-box" role="dialog" aria-modal="true" aria-labelledby="mw-sheet-h" tabindex="-1"></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) {
+      var t = e.target;
+      if (t.closest && t.closest('[data-mw-close]')) { close(); return; }
+      var bk = t.closest && t.closest('[data-mw-bucket]');
+      if (bk) { _state.bucket = bk.dataset.mwBucket; return paintSheet(); }
+      var tg = t.closest && t.closest('[data-mw-toggle]');
+      if (tg) { _state[tg.dataset.mwToggle] = !_state[tg.dataset.mwToggle]; return paintSheet(); }
+      var vw = t.closest && t.closest('[data-mw-view]');
+      if (vw) { _state.view = vw.dataset.mwView; return paintSheet(); }
+      var wb = t.closest && t.closest('[data-mw-watch]');
+      if (wb) {
+        var added = toggleWatch(wb.dataset.mwWatch);
+        wb.classList.toggle('is-on', added);
+        wb.textContent = wb.classList.contains('mw-act-sm') ? (added ? '★' : '☆') : (added ? '★ Watching' : '☆ Watch');
         return;
       }
-      hostEl.hidden = false;
-      hostEl.innerHTML = render(data, state);
-    }
-
-    function load(force) {
-      var qs = '?limit=' + encodeURIComponent(opts.fetchLimit || 36) + (force ? '&_t=' + Date.now() : '');
-      return fetch(API + '/morning-watchlist' + qs)
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) {
-          if (d && d.available && (d.rows || []).length) {
-            data = d;
-            paint();
-          } else {
-            paint();
-          }
-        })
-        .catch(function () { paint(); });
-    }
-
-    if (!hostEl._mwBound) {
-      hostEl._mwBound = true;
-      hostEl.addEventListener('click', function (e) {
-        var t = e.target;
-        var bk = t.closest && t.closest('[data-mw-bucket]');
-        if (bk) { state.bucket = bk.dataset.mwBucket; state.expanded = false; return paint(); }
-        var tg = t.closest && t.closest('[data-mw-toggle]');
-        if (tg) { state[tg.dataset.mwToggle] = !state[tg.dataset.mwToggle]; state.expanded = false; return paint(); }
-        var vw = t.closest && t.closest('[data-mw-view]');
-        if (vw) { state.view = vw.dataset.mwView; return paint(); }
-        if (t.closest && t.closest('[data-mw-expand]')) { state.expanded = !state.expanded; return paint(); }
-        var wb = t.closest && t.closest('[data-mw-watch]');
-        if (wb) {
-          var added = toggleWatch(wb.dataset.mwWatch);
-          wb.classList.toggle('is-on', added);
-          wb.textContent = wb.classList.contains('mw-act-sm') ? (added ? '★' : '☆') : (added ? '★ Watching' : '☆ Watch');
-          return;
-        }
-        var cp = t.closest && t.closest('[data-mw-copy]');
-        if (cp && data && data.brief_text) {
-          try {
-            navigator.clipboard.writeText(data.brief_text);
-            cp.textContent = 'Copied ✓';
-            setTimeout(function () { if (cp.isConnected) cp.textContent = 'Copy brief'; }, 2000);
-          } catch (err) {}
-          return;
-        }
-        if (t.closest && t.closest('[data-mw-refresh]')) { load(true); }
-      });
-      hostEl.addEventListener('change', function (e) {
-        if (e.target && e.target.matches && e.target.matches('[data-mw-sort]')) {
-          state.sort = e.target.value;
-          paint();
-        }
-      });
-    }
-
-    if (data) paint();
-    else load(false);
-    return { reload: load, paint: paint, setData: function (d) { data = d; paint(); } };
+      var cp = t.closest && t.closest('[data-mw-copy]');
+      if (cp && _data && _data.brief_text) {
+        try {
+          navigator.clipboard.writeText(_data.brief_text);
+          cp.textContent = 'Copied ✓';
+          setTimeout(function () { if (cp.isConnected) cp.textContent = 'Copy brief'; }, 2000);
+        } catch (err) {}
+        return;
+      }
+      if (t.closest && t.closest('[data-mw-refresh]')) { fetchWatchlist(true); }
+    });
+    el.addEventListener('change', function (e) {
+      if (e.target && e.target.matches && e.target.matches('[data-mw-sort]')) {
+        _state.sort = e.target.value;
+        paintSheet();
+      }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && _sheet && !_sheet.hidden) close();
+    });
+    _sheet = el;
+    return el;
   }
 
-  return { render: render, mount: mount, filterAndSort: filterAndSort, railHTML: railHTML };
+  function open(opts) {
+    opts = opts || {};
+    if (opts.bucket) _state.bucket = opts.bucket;
+    if (opts.data) { _data = opts.data; syncOrbs(); }
+    var el = ensureSheet();
+    _lastFocus = document.activeElement;
+    el.hidden = false;
+    document.documentElement.classList.add('mw-locked');
+    paintSheet();
+    requestAnimationFrame(function () {
+      el.classList.add('is-open');
+      var box = el.querySelector('.mw-sheet-box');
+      if (box) box.focus();
+    });
+    if (!_data) fetchWatchlist(false);
+  }
+
+  function close() {
+    if (!_sheet || _sheet.hidden) return;
+    _sheet.classList.remove('is-open');
+    document.documentElement.classList.remove('mw-locked');
+    _sheet.hidden = true;
+    if (_lastFocus && _lastFocus.focus && document.contains(_lastFocus)) _lastFocus.focus();
+  }
+
+  /* Circular launcher HTML placed right in the top Ideas hero bar */
+  function orbHTML() {
+    return '<button type="button" class="mw-orb" data-mw-orb data-tip="Morning Watchlist" aria-label="Open Morning Watchlist" title="Morning Watchlist · Pre-breakout setups">' +
+      SUN_SVG +
+      '<span class="mw-orb-n" hidden></span>' +
+    '</button>';
+  }
+
+  function init() {
+    fetchWatchlist(false);
+  }
+
+  return {
+    render: render,
+    orbHTML: orbHTML,
+    init: init,
+    open: open,
+    close: close,
+    reload: fetchWatchlist,
+    filterAndSort: filterAndSort,
+    railHTML: railHTML,
+  };
 });

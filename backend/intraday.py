@@ -1249,7 +1249,12 @@ def _scan_pass():
             bo_syms = breakouts.watch_symbols()
         except Exception:
             bo_syms = []
-    if not syms and not bo_syms:
+    try:
+        import early_ideas
+        early_syms = early_ideas.desk.symbols()
+    except Exception:
+        early_syms = []
+    if not syms and not bo_syms and not early_syms:
         _state["error"] = ("no breakout levels yet: they are built after each close, "
                            "or within minutes of the first start")
         return []
@@ -1270,7 +1275,7 @@ def _scan_pass():
             except Exception:
                 pa_syms = []
         req = list(dict.fromkeys(list(syms) + list(bo_syms) + _open_symbols() + list(pa_syms)
-                                 + [INDEX_PROXY]))
+                                 + [INDEX_PROXY] + early_syms))
         snap = dhan.bulk_quotes(req, mode="quote")
     except Exception as e:
         _state["error"] = str(e)[:160]
@@ -1280,6 +1285,12 @@ def _scan_pass():
                            "access token is the usual cause")
         return []
     _state["error"] = None
+    if early_syms:
+        try:
+            early_ideas.desk.quotes(snap)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("Early Opportunities update failed")
     if price_action is not None:
         try:
             price_action.note_quotes(snap)

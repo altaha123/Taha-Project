@@ -39,6 +39,7 @@ except Exception:
 import io
 import csv
 import scan as scanner
+import early_ideas
 import listings
 from scan_preview import ScanPreview
 import announcements as ann
@@ -797,6 +798,7 @@ def _load_from_disk():
         try:
             with open(LEADERBOARD_FILE) as f:
                 _state["payload"] = json.load(f)
+                early_ideas.desk.install(_state["payload"])
                 _state["status"] = "done"
                 _state["finished_at"] = os.path.getmtime(LEADERBOARD_FILE)
             # A cached payload is still a set of live ideas. Record it — but on
@@ -854,6 +856,7 @@ def _worker():
         payload = scanner.run_scan(progress=progress, checkpoint=checkpoint)
         _state["preview"] = preview.checkpoint(payload)
         _state["payload"] = payload
+        early_ideas.desk.install(payload)
         _state["status"] = "done"
         _state["finished_at"] = time.time()
         _state["error"] = None
@@ -1356,6 +1359,7 @@ def scan_start(force: bool = False, key: str = "",
             return {"started": False, "reason": "already_running", **scan_status()}
 
         fresh = (_state["payload"] is not None
+                 and _state["payload"].get("early_version") == scanner.EARLY_VERSION
                  and _state["finished_at"]
                  and (time.time() - _state["finished_at"]) < RESULT_TTL)
         if fresh and not force:
@@ -1845,6 +1849,12 @@ def ideas_notify(force: bool = False, dry_run: bool = False, key: str = "",
     if not p:
         return to_native({"sent": False, "reason": "no_scan"})
     return to_native(_notify_ideas_digest(p, force=bool(force), dry_run=bool(dry_run)))
+
+
+@app.get("/ideas/early")
+def early_opportunities(shown: bool = False, compact: bool = False):
+    """Daily watch levels plus time-stamped, confirmed intraday observations."""
+    return to_native(early_ideas.desk.snapshot(shown=shown and not compact, compact=compact))
 
 
 @app.get("/ideas/confluence")
@@ -4898,13 +4908,13 @@ def morning_watchlist_view(limit: int = 30, include_short: bool = False, live: b
     except Exception:
         mkt_open = False
 
-    out = MW.build(p, limit=lim, include_short=bool(include_short), market_open=mkt_open, regime=regime)
-    if live and out.get("rows"):
+    out = MW.build(p, limit=450, include_short=bool(include_short), market_open=mkt_open, regime=regime)
+    if live and mkt_open and out.get("rows"):
         try:
-            import watchlist_quotes as WQ
-            syms = [r["symbol"] for r in out["rows"][:35]]
-            qres = WQ.quotes(syms, scan_rows=p.get("rankings") or [])
-            qmap = {str(r.get("symbol") or "").upper(): r for r in (qres.get("rows") or []) if r.get("symbol")}
+            # Use only the broker's current snapshot. Apply before the display cut.
+            syms = [r["symbol"] for r in out["rows"]]
+            qmap = {s: dict(q, change_pct=WQ._pct(q["ltp"], q.get("prev_close")))
+                    for s, q in WQ._dhan_overlay(syms).items()}
             # Also fold intraday radar RVOL if available
             try:
                 if intraday is not None:
@@ -4915,11 +4925,10 @@ def morning_watchlist_view(limit: int = 30, include_short: bool = False, live: b
                             qmap[s]["rvol"] = rd["rvol"]
             except Exception:
                 pass
-            trig_n = MW._apply_live_overlay(out["rows"], qmap)
-            out["counts"]["triggered_live"] = trig_n
-            out["market_open"] = bool(qres.get("market_open", mkt_open))
+            MW._apply_live_overlay(out["rows"], qmap)
         except Exception:
             pass
+    MW.finalize(out, lim)
     _mw_cache.update(at=now_ts, key=ckey, data=out)
     return to_native(out)
 
@@ -8170,6 +8179,13 @@ def cron_tick():
     except Exception:
         pass
     _purge_accounts_daily()
+    # Prepare dated watches before the bell, without triggering a universe scan.
+    now_early = market_calendar.now()
+    if now_early.hour == 8 and market_calendar.session(now_early)[0] == "pre":
+        try:
+            early_ideas.desk.refresh(now_early)
+        except Exception as exc:
+            print(f"[early] pre-market refresh failed ({type(exc).__name__})", flush=True)
     if idea_outcomes is not None:
         idea_outcomes.schedule()
         if (_state.get("payload") or {}).get("idea_dates"):
