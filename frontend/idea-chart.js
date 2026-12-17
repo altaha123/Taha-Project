@@ -44,10 +44,7 @@
     const step = (right-12)/n, X = i => 10+(i+.5)*step;
     const flow = row.list === 'flow', dip = row.list === 'quick', emerging = row.list === 'emerging';
     const trend = row.list === 'technical', breakout = row.list === 'breakout';
-    const morning = row.list === 'morning';
-    const levels = morning
-      ? [[row.high,'Day high',colour.accent], [row.low,'Day low',colour.loss]]
-      : [[t.trigger, flow ? 'Reference' : 'Trigger', colour.accent], [t.invalidation,'Invalid',colour.loss]];
+    const levels = [[t.trigger, flow ? 'Reference' : 'Trigger', colour.accent], [t.invalidation,'Invalid',colour.loss]];
     if (dip || trend) levels.push([x.support,'Support',colour.gain]);
     if (emerging && x.first_pullback) levels.push([x.first_pullback, 'Prior break', colour.gain]);
     if (emerging) levels.push([row.high,'High',colour.ink], [x.resistance,'Resistance',colour.muted],
@@ -111,7 +108,7 @@
     svg += text(9,H-10,set[0].date)+text(right-84,H-10,last.date);
     host.innerHTML = '<div class="idk-chart-head"><strong>Daily candles</strong>' +
       [30,60,120].map(d => '<button type="button" data-span="'+d+'" aria-pressed="'+(d===span)+'">'+d+'D</button>').join('')+
-      '</div><div class="idk-chart-read"></div><div class="idk-chart-pan"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Daily candlestick chart with '+(morning ? 'the last session\u2019s high and low' : 'signal and invalidation levels')+'">'+svg+
+      '</div><div class="idk-chart-read"></div><div class="idk-chart-pan"><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Daily candlestick chart with signal and invalidation levels">'+svg+
       '<line class="idk-cursor" y1="8" y2="'+(H-30)+'" stroke="currentColor" opacity=".3"/></svg></div>';
     const chart = host.querySelector('svg'), read = host.querySelector('.idk-chart-read');
     function select(i) {

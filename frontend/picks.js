@@ -2,12 +2,13 @@
    Altaha — the pick lists
 
    WHAT THIS IS
-   The nine lists the Ideas home page (ideas-desk.js) shows, and the one
+   The eight lists the Ideas home page (ideas-desk.js) shows, and the one
    request that fetches each. Three are ranked on the company's filings as
    well as its chart (Swing / This month, After results, Long term): they
-   are the Fundamentals door. Six are ranked on what the chart or the money
-   is doing (Morning Watchlist, Breakouts, Trend pullbacks, Swing dips, Money flow, Emerging):
-   they are the Technicals & Charts door.
+   are the Fundamentals door. Five are ranked on what the chart or the money
+   is doing (Breakouts, Trend pullbacks, Swing dips, Money flow, Emerging):
+   they are the Technicals & Charts door. The Morning Watchlist was one of
+   them until 17 December 2026.
 
    The lists used to have a page of their own (Stock picks, with the
    universe-scan animation above it) and a panel on the old Ideas door. Both
@@ -39,7 +40,6 @@
     /* The setup lists: picked on what the chart or the tape is doing now.
        "technical" is shown as Trend pullbacks: what the list is, and never
        "Technicals" inside the Technicals & Charts door. The key is the API's. */
-    { key: 'morning',   label: 'Morning Watchlist',  pillar: 'technicals' },
     { key: 'breakout',  label: 'Breakouts',          pillar: 'technicals' },
     { key: 'technical', label: 'Trend pullbacks',    pillar: 'technicals' },
     { key: 'quick',     label: 'Swing dips',         pillar: 'technicals' },
@@ -92,12 +92,10 @@
     var ctl = null, timer = null;
     try { ctl = new AbortController(); } catch (e) {}
     if (ctl) timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000);
-    var path = key === 'morning' ? '/ideas/morning' : '/ideas?horizon=' + key + '&limit=5';
+    var path = '/ideas?horizon=' + key + '&limit=5';
     return fetch(API + path, ctl ? { signal: ctl.signal } : {})
       .then(function (r) { if (timer) clearTimeout(timer); return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (key === 'morning') return d && d.session && Array.isArray(d.rows) && d.status &&
-          (d.status !== 'ready' || (d.asof && d.generated_at)) ? d : null;
         if (d) cache[key] = { at: Date.now(), data: d };
         return d;
       })
