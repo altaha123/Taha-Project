@@ -591,6 +591,30 @@
     wd.id = 'sh-wd';
     wd.href = 'wealth.html';
     wd.innerHTML = 'Wealth desk<small>For portfolio managers</small>';
+    var demoBtn = el('button', 'sh-icon sh-demo');
+    demoBtn.type = 'button';
+    demoBtn.id = 'sh-demo';
+    demoBtn.setAttribute('data-tip', 'Watch 48s demo');
+    demoBtn.setAttribute('aria-label', 'Watch interactive screener demo');
+    demoBtn.setAttribute('title', 'Watch 48-second screener demo');
+    demoBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
+      '<polygon points="7,4.5 20,12 7,19.5"/></svg>';
+    demoBtn.addEventListener('click', function () {
+      if (window.AltahaDemoTour && window.AltahaDemoTour.open) {
+        window.AltahaDemoTour.open(0);
+        return;
+      }
+      if (!document.querySelector('link[href*="screener-tour.css"]')) {
+        var lk = document.createElement('link');
+        lk.rel = 'stylesheet';
+        lk.href = 'screener-tour.css?v=20261217-demo1';
+        document.head.appendChild(lk);
+      }
+      var sc = document.createElement('script');
+      sc.src = 'screener-tour.js?v=20261217-demo1';
+      sc.onload = function () { if (window.AltahaDemoTour) window.AltahaDemoTour.open(0); };
+      document.body.appendChild(sc);
+    });
     var themeBtn = el('button', 'sh-icon sh-themebtn');
     themeBtn.type = 'button';
     themeBtn.id = 'sh-theme';
@@ -610,6 +634,7 @@
     bar.appendChild(nav);
     bar.appendChild(megawrap);       // straight after the doors, so Tab walks into an open menu
     bar.appendChild(search);
+    bar.appendChild(demoBtn);        // circular 48s product demo button, top right
     bar.appendChild(themeBtn);       // sun or moon, always in the header
     bar.appendChild(meWrap);
 

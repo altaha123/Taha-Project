@@ -893,10 +893,27 @@ html[data-motion="off"] .sh-sheet[open] .sh-sheet-pane:not([hidden]) .sh-sheet-g
 .sh-top.on, .sh-top.on:hover{ color:var(--highlight-text) }
 .sh-top::after{ border-radius:0 }
 
-/* Sun or moon, in the bar on every page and every width. */
+/* Sun or moon, plus the circular Demo tour button, in the bar on every width. */
 .sh-icon{ width:var(--control-h); height:var(--control-h); border-radius:var(--r-pill); border-color:var(--border) }
 .sh-icon:hover{ transform:none; border-color:var(--border-strong); color:var(--highlight-text) }
+.sh-demo{
+  position:relative; margin-left:auto; flex:0 0 auto;
+  border:1.5px solid var(--highlight); background:var(--highlight-subtle); color:var(--highlight-text);
+}
+.sh-demo svg{ transform:translateX(1px) }
+.sh-demo:hover, .sh-demo:focus-visible{
+  background:var(--accent); border-color:var(--accent); color:var(--on-accent);
+}
+.sh-demo[data-tip]::after{
+  content:attr(data-tip); position:absolute; top:calc(100% + 8px); right:0;
+  padding:5px 10px; border-radius:var(--r-pill); background:var(--accent); color:var(--on-accent);
+  font:500 var(--fs-label)/var(--lh-none) var(--font-sans); white-space:nowrap;
+  pointer-events:none; opacity:0; transform:translateY(-2px);
+  transition:opacity .15s ease, transform .15s ease; box-shadow:var(--shadow-raised); z-index:40;
+}
+.sh-demo[data-tip]:hover::after, .sh-demo[data-tip]:focus-visible::after{ opacity:1; transform:none }
 .sh-themebtn{ margin-left:auto; flex:0 0 auto }
+.sh-demo + .sh-themebtn{ margin-left:0 }
 .sh-themebtn + .sh-mewrap{ margin-left:0 }
 
 /* The lead panel of a door menu, and of the phone sheet, was a black card
@@ -915,8 +932,10 @@ html[data-motion="off"] .sh-sheet[open] .sh-sheet-pane:not([hidden]) .sh-sheet-g
    and the list of suggestions spans the screen instead of the box. */
 @media (max-width:560px){
   .sh-brand .nm{ display:none }
-  .sh-bar{ gap:var(--sp-3) }
+  .sh-bar{ gap:var(--sp-2) }
   .sh-bar .sh-icon{ border-color:transparent; background:transparent }
+  .sh-bar .sh-demo{ border-color:var(--highlight); background:var(--highlight-subtle); width:36px; height:36px }
+  .sh-demo[data-tip]::after{ display:none }
   .sh-bar .sh-search{ position:relative }
   .sh-search .ic{ z-index:1 }
   .sh-where{ background:transparent; border-color:transparent; padding-inline:4px }
