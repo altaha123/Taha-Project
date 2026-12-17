@@ -609,21 +609,35 @@
 
   /* ── The fee, for the what-if slider (wealth.fee_math, line for line) ─ */
 
-  function feeMath(t, level, base, capDays, days) {
+  var FREQ_PER_YEAR = { monthly: 12, quarterly: 4, 'half-yearly': 2, yearly: 1 };
+  var FREQ_LABEL = { monthly: 'month', quarterly: 'quarter', 'half-yearly': 'half-year', yearly: 'year' };
+
+  function feeMath(t, level, base, capDays, days, flatUnits) {
     var gain = level - base;
-    var fixed = t.fixed_pct / 100 * capDays / 365;
-    var hurdle = t.hurdle_pct / 100 * capDays / 365;
+    var fixedPct = (num(t.fixed_pct) || 0) / 100 * capDays / 365;
+    var fixedAmt = num(t.fixed_amount) || 0;
+    var fixedFlat = 0;
+    if (fixedAmt > 0) {
+      var units = (flatUnits != null && isFinite(flatUnits))
+        ? Math.max(0, +flatUnits)
+        : (days > 0 ? days * (FREQ_PER_YEAR[t.fixed_freq || 'monthly'] || 12) / 365 : 0);
+      fixedFlat = fixedAmt * units;
+    }
+    var fixed = fixedPct + fixedFlat;
+    var hurdle = (num(t.hurdle_pct) || 0) / 100 * capDays / 365;
     var after = gain - fixed;
     var excess = t.hurdle_type === 'soft' ? (after > hurdle ? after : 0) : after - hurdle;
     excess = Math.max(excess, 0);
-    var share = t.share_pct / 100 * excess, fee = fixed + share, gst = fee * t.gst_pct / 100;
-    return { gain: gain, fixed: fixed, hurdle: hurdle, excess: excess, share: share, fee: fee, gst: gst, total: fee + gst };
+    var share = (num(t.share_pct) || 0) / 100 * excess, fee = fixed + share, gst = fee * (num(t.gst_pct) || 0) / 100;
+    return { gain: gain, fixed: fixed, fixed_pct_fee: fixedPct, fixed_flat_fee: fixedFlat,
+             hurdle: hurdle, excess: excess, share: share, fee: fee, gst: gst, total: fee + gst };
   }
 
   function termsShort(t) {
     if (!t) return '';
     var parts = [];
     if (t.fixed_pct) parts.push(t.fixed_pct + '% fixed');
+    if (t.fixed_amount) parts.push(inr(t.fixed_amount, 0) + '/' + (FREQ_LABEL[t.fixed_freq || 'monthly'] || 'month') + ' fixed');
     if (t.share_pct) parts.push(t.share_pct + '%' + (t.hurdle_pct ? ' over ' + t.hurdle_pct + '%' : '') + ' share');
     if (!parts.length) return 'No fee';
     return parts.join(' + ') + (t.share_pct && t.hwm ? ' · HWM' : '');
@@ -1385,8 +1399,8 @@
         var mvEl = box.querySelector('[data-wi=move]'), mv = mvEl ? +mvEl.value : 0;
         var t = Object.assign({}, st.terms, { share_pct: share, hurdle_pct: hurdle });
         var w = st.w;
-        var m = feeMath(t, num(w.level) + num(w.mv) * mv / 100, num(w.base), num(w.capital_days), num(w.days));
-        var base = feeMath(st.terms, num(w.level), num(w.base), num(w.capital_days), num(w.days));
+        var m = feeMath(t, num(w.level) + num(w.mv) * mv / 100, num(w.base), num(w.capital_days), num(w.days), w.flat_units);
+        var base = feeMath(st.terms, num(w.level), num(w.base), num(w.capital_days), num(w.days), w.flat_units);
         box.querySelector('[data-out=share]').textContent = share + '%';
         box.querySelector('[data-out=hurdle]').textContent = hurdle + '% a year';
         if (mvEl) box.querySelector('[data-out=move]').textContent = (mv > 0 ? '+' : '') + mv + '%';
@@ -1668,7 +1682,7 @@
     $('wd').classList.remove('wj-portal');
     var root = $('wd'), st = S.setup, step = S.step;
     var me = (auth() && auth().user && auth().user()) || {};
-    var terms = st.terms || (S.info && S.info.default_terms) || { share_pct: 20, hurdle_pct: 0, hurdle_type: 'hard', hwm: true, fixed_pct: 0, basis: 'total', gst_pct: 0, period: 'quarterly' };
+    var terms = st.terms || (S.info && S.info.default_terms) || { share_pct: 20, hurdle_pct: 0, hurdle_type: 'hard', hwm: true, fixed_pct: 0, fixed_amount: 0, fixed_freq: 'monthly', basis: 'total', gst_pct: 0, period: 'quarterly' };
     var body = step === 1
       ? '<h3>About you</h3><p class="wd-muted" style="margin:-6px 0 14px">This is how your desk and your clients’ statements are headed.</p>' + deskFields(st)
       : '<h3>How you charge</h3><p class="wd-muted" style="margin:-6px 0 14px">The terms a new client starts on. You can change them for any client later.</p>' + termsFields(terms, 't_') +
@@ -1696,8 +1710,13 @@
     t = t || {};
     p = p || '';
     return '<div class="wd-form" data-terms>' +
-      field('Profit share', '<input name="' + p + 'share_pct" inputmode="decimal" value="' + esc(t.share_pct != null ? t.share_pct : 20) + '">', '% of profit. 0 for none.') +
-      field('Fixed fee', '<input name="' + p + 'fixed_pct" inputmode="decimal" value="' + esc(t.fixed_pct || 0) + '">', '% a year on capital, for the days it is invested.') +
+      field('Profit share (%)', '<input name="' + p + 'share_pct" inputmode="decimal" value="' + esc(t.share_pct != null ? t.share_pct : 20) + '">', '% of profit. 0 for none.') +
+      field('Fixed fee (% of capital)', '<input name="' + p + 'fixed_pct" inputmode="decimal" value="' + esc(t.fixed_pct || 0) + '">', '% a year on capital, for the days it is invested.') +
+      field('Fixed fee (₹ amount)', '<input name="' + p + 'fixed_amount" inputmode="decimal" placeholder="e.g. 15000" value="' + esc(t.fixed_amount || 0) + '">', 'Flat rupee fee / retainer (e.g. ₹15,000). 0 for none.') +
+      field('Fixed fee cycle', '<select name="' + p + 'fixed_freq">' +
+        [['monthly', 'Monthly (per month)'], ['quarterly', 'Quarterly (per 3 months)'], ['half-yearly', 'Half-yearly (per 6 months)'], ['yearly', 'Yearly (per year)']].map(function (x) {
+          return opt(x[0], x[1], t.fixed_freq || 'monthly');
+        }).join('') + '</select>', 'Applies when Fixed fee (₹ amount) is above 0.') +
       field('Hurdle', '<input name="' + p + 'hurdle_pct" inputmode="decimal" value="' + esc(t.hurdle_pct || 0) + '">', '% a year the client keeps before any share.') +
       field('Hurdle type', '<select name="' + p + 'hurdle_type">' + opt('hard', 'Hard: share only above the hurdle', t.hurdle_type) + opt('soft', 'Soft: share on all of it once cleared', t.hurdle_type) + '</select>') +
       field('Measured on', '<select name="' + p + 'basis">' + opt('total', 'All profit, booked and on paper', t.basis) + opt('realised', 'Booked profit only', t.basis) + '</select>') +
@@ -1711,7 +1730,10 @@
   function readTerms(fd, p) {
     p = p || '';
     function g(k) { return numv(fd.get(p + k)); }
-    return { share_pct: g('share_pct') === '' ? 0 : +g('share_pct'), fixed_pct: g('fixed_pct') === '' ? 0 : +g('fixed_pct'),
+    return { share_pct: g('share_pct') === '' ? 0 : +g('share_pct'),
+             fixed_pct: g('fixed_pct') === '' ? 0 : +g('fixed_pct'),
+             fixed_amount: g('fixed_amount') === '' ? 0 : +g('fixed_amount'),
+             fixed_freq: fd.get(p + 'fixed_freq') || 'monthly',
              hurdle_pct: g('hurdle_pct') === '' ? 0 : +g('hurdle_pct'), hurdle_type: fd.get(p + 'hurdle_type') || 'hard',
              basis: fd.get(p + 'basis') || 'total', period: fd.get(p + 'period') || 'quarterly', gst_pct: +(fd.get(p + 'gst_pct') || 0),
              hwm: fd.get(p + 'hwm') === 'on' };
@@ -1725,11 +1747,18 @@
       var p = (box.querySelector('[name$="share_pct"]').name || '').replace('share_pct', '');
       function run() {
         var t = readTerms(new FormData(form), p);
-        ['share_pct', 'fixed_pct', 'hurdle_pct', 'gst_pct'].forEach(function (k) { if (!isFinite(t[k])) t[k] = 0; });
+        ['share_pct', 'fixed_pct', 'fixed_amount', 'hurdle_pct', 'gst_pct'].forEach(function (k) { if (!isFinite(t[k])) t[k] = 0; });
         var m = feeMath(t, 150000, 0, 1000000 * 365, 365);
-        box.querySelector('[data-example]').innerHTML = 'On a client’s <b>₹10,00,000</b> that makes <b>15%</b> in a year, you earn <b>' + esc(inr(m.total, 0)) + '</b>' +
-          (m.gst ? ' including ' + esc(inr(m.gst, 0)) + ' GST' : '') + ' and the client keeps <b>' + esc(inr(150000 - m.fee, 0)) + '</b>.' +
-          (t.share_pct && !t.hwm ? ' <span style="color:var(--dn)">Without a high-water mark a client can pay twice for the same gain after a fall.</span>' : '');
+        var ex = box.querySelector('[data-example]');
+        if (t.fixed_amount > 0 && !t.share_pct && !t.fixed_pct) {
+          var flbl = FREQ_LABEL[t.fixed_freq || 'monthly'] || 'month';
+          ex.innerHTML = 'Flat commission of <b>' + esc(inr(t.fixed_amount, 0)) + ' / ' + esc(flbl) + '</b> = <b>' + esc(inr(m.total, 0)) + '</b> a year' +
+            (m.gst ? ' including ' + esc(inr(m.gst, 0)) + ' GST' : '') + ', regardless of portfolio size.';
+        } else {
+          ex.innerHTML = 'On a client’s <b>₹10,00,000</b> that makes <b>15%</b> in a year, you earn <b>' + esc(inr(m.total, 0)) + '</b>' +
+            (m.gst ? ' including ' + esc(inr(m.gst, 0)) + ' GST' : '') + ' and the client keeps <b>' + esc(inr(150000 - m.fee, 0)) + '</b>.' +
+            (t.share_pct && !t.hwm ? ' <span style="color:var(--dn)">Without a high-water mark a client can pay twice for the same gain after a fall.</span>' : '');
+        }
       }
       form.addEventListener('input', run);
       form.addEventListener('change', run);

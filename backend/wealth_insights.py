@@ -428,7 +428,7 @@ def bookings_of(client: dict, events: list, st: W.State, settles: list, on: str,
     return {"rows": out[:limit], "count": len(out),
             # With no hurdle and no fixed fee, a sale's share IS its part of
             # the bill. With either, the bill is worked out across the period.
-            "exact": not (t.get("hurdle_pct") or t.get("fixed_pct")),
+            "exact": not (t.get("hurdle_pct") or t.get("fixed_pct") or t.get("fixed_amount")),
             "has_unbilled_losses": unbilled_losses < -0.5,
             "net_to_bill": _r(net_unbilled_share),
             "fy": {k: (_r(v) if isinstance(v, float) else v) for k, v in fy.items()}}
@@ -650,7 +650,7 @@ def build(book: dict, on: str) -> dict:
     horizon = (today + dt.timedelta(days=60)).isoformat()
     for c in live:
         f = c["fee"]
-        if (c["terms"]["share_pct"] or c["terms"]["fixed_pct"]) and c["events"] and on <= f["next_due"] <= horizon:
+        if (c["terms"]["share_pct"] or c["terms"]["fixed_pct"] or c["terms"].get("fixed_amount")) and (c["events"] or c["terms"].get("fixed_amount")) and on <= f["next_due"] <= horizon:
             cal.append({"date": f["next_due"], "kind": "fee", "client_id": c["id"], "name": c["name"],
                         "color": c["color"],
                         "text": f"{c['name']}'s {c['terms']['period']} period ends. "

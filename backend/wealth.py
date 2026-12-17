@@ -124,13 +124,15 @@ REGISTRATIONS = {
 }
 
 DEFAULT_TERMS = {
-    "share_pct": 20.0,      # % of profit
-    "hurdle_pct": 0.0,      # % a year
+    "share_pct": 20.0,       # % of profit
+    "hurdle_pct": 0.0,       # % a year
     "hurdle_type": "hard",
     "hwm": True,
-    "fixed_pct": 0.0,       # % a year of capital
-    "basis": "total",       # total (booked + on paper) | realised (booked only)
-    "gst_pct": 0.0,         # 18 when the manager is GST-registered
+    "fixed_pct": 0.0,        # % a year of capital
+    "fixed_amount": 0.0,     # flat ₹ fee per fixed_freq (e.g. ₹15,000 monthly)
+    "fixed_freq": "monthly", # monthly | quarterly | half-yearly | yearly
+    "basis": "total",        # total (booked + on paper) | realised (booked only)
+    "gst_pct": 0.0,          # 18 when the manager is GST-registered
     "period": "quarterly",
 }
 
@@ -442,9 +444,11 @@ def clean_terms(raw, base=None) -> dict:
 
     rng("share_pct", 0, 50, "Profit share")
     rng("hurdle_pct", 0, 30, "Hurdle")
-    rng("fixed_pct", 0, 5, "Fixed fee")
+    rng("fixed_pct", 0, 5, "Fixed fee (%)")
+    rng("fixed_amount", 0, 100_000_000, "Fixed fee (₹)")
     rng("gst_pct", 0, 28, "GST")
     for key, allowed, label in (("hurdle_type", HURDLES, "Hurdle type"),
+                                ("fixed_freq", PERIODS, "Fixed fee cycle"),
                                 ("basis", BASES, "Basis"),
                                 ("period", PERIODS, "Billing period")):
         if key in raw:
@@ -465,6 +469,9 @@ def terms_label(t: dict) -> str:
     parts = []
     if t.get("fixed_pct"):
         parts.append(f"{_pctx(t['fixed_pct'])} a year fixed")
+    if t.get("fixed_amount"):
+        freq = _FREQ_LABEL.get(t.get("fixed_freq") or "monthly", "month")
+        parts.append(f"{_inr(t['fixed_amount'])}/{freq} fixed")
     if t.get("share_pct"):
         s = f"{_pctx(t['share_pct'])} of {'booked ' if t.get('basis') == 'realised' else ''}profit"
         if t.get("hurdle_pct"):
@@ -1128,12 +1135,44 @@ def xirr(flows) -> float | None:
 # ---------------------------------------------------------------------------
 
 _PERIOD_MONTHS = {"monthly": 1, "quarterly": 3, "half-yearly": 6, "yearly": 12}
+_FREQ_PER_YEAR = {"monthly": 12, "quarterly": 4, "half-yearly": 2, "yearly": 1}
+_FREQ_LABEL = {"monthly": "month", "quarterly": "quarter", "half-yearly": "half-year", "yearly": "year"}
 
 
 def _month_end(y, m) -> dt.date:
     if m == 12:
         return dt.date(y, 12, 31)
     return dt.date(y, m + 1, 1) - dt.timedelta(days=1)
+
+
+def _is_month_end(d: dt.date) -> bool:
+    return d == _month_end(d.year, d.month)
+
+
+def _elapsed_flat_units(start: str, on: str, freq: str) -> float:
+    """Billing units elapsed between `start` and `on` for a flat ₹ fixed fee.
+    Exact calendar period boundaries (month-end to month-end, 1st to month-end,
+    or same day-of-month) return exact period multiples so a ₹15,000/month fee
+    accrues exactly ₹15,000 per full month; partial periods pro-rate by days/365."""
+    s, e = _d(start), _d(on)
+    days = (e - s).days
+    if days <= 0:
+        return 0.0
+    per_year = _FREQ_PER_YEAR.get(freq, 12)
+    step_months = _PERIOD_MONTHS.get(freq, 1)
+    if _is_month_end(s) and _is_month_end(e):
+        months = (e.year - s.year) * 12 + (e.month - s.month)
+        if months > 0:
+            return months / step_months
+    if s.day == 1 and _is_month_end(e):
+        months = (e.year - s.year) * 12 + (e.month - s.month) + 1
+        if months > 0:
+            return months / step_months
+    if s.day == e.day and (e.year, e.month) > (s.year, s.month):
+        months = (e.year - s.year) * 12 + (e.month - s.month)
+        if months > 0:
+            return months / step_months
+    return days * per_year / 365
 
 
 def next_due(period_start: str, period: str) -> str:
@@ -2128,7 +2167,8 @@ def settle(user_id: int, client_id, quotes: dict, as_of=None, amount=None, note=
             "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (user_id, row["id"], fee["period_start"], on, fee["level_total"], fee["level_realised"],
              computed, round(billed, 2), gst, status, _text(note, 200) or None,
-             json.dumps({"steps": fee["steps"], "terms": client["terms"]}), _now_iso()))
+             json.dumps({"steps": fee["steps"], "terms": client["terms"],
+                         "fixed": fee["fixed"], "share": fee["share"]}), _now_iso()))
     return _settle_dict(conn.execute("SELECT * FROM wm_settlements WHERE id=?", (cur.lastrowid,)).fetchone())
 
 
@@ -2254,23 +2294,36 @@ def _nice(d: str) -> str:
     return f"{x.day} {x.strftime('%b %Y')}"
 
 
-def fee_math(terms: dict, level: float, base: float, cap_days: float, days: int) -> dict:
+def fee_math(terms: dict, level: float, base: float, cap_days: float, days: int,
+             flat_units: float = None) -> dict:
     """The fee for one period, from four numbers. Pure, so the what-if slider
     and the sensitivity table use exactly the arithmetic the bill does."""
     gain = level - base
-    fixed = terms["fixed_pct"] / 100 * cap_days / 365
-    hurdle = terms["hurdle_pct"] / 100 * cap_days / 365
+    fixed_pct_fee = float(terms.get("fixed_pct") or 0.0) / 100 * cap_days / 365
+    fixed_amt = float(terms.get("fixed_amount") or 0.0)
+    if fixed_amt > 0:
+        if flat_units is not None:
+            units = max(0.0, float(flat_units))
+        else:
+            per_year = _FREQ_PER_YEAR.get(terms.get("fixed_freq") or "monthly", 12)
+            units = (days * per_year / 365) if days > 0 else 0.0
+        fixed_flat_fee = fixed_amt * units
+    else:
+        fixed_flat_fee = 0.0
+    fixed = fixed_pct_fee + fixed_flat_fee
+    hurdle = float(terms.get("hurdle_pct") or 0.0) / 100 * cap_days / 365
     after_fixed = gain - fixed
-    if terms["hurdle_type"] == "soft":
+    if terms.get("hurdle_type") == "soft":
         excess = after_fixed if after_fixed > hurdle else 0.0
     else:
         excess = after_fixed - hurdle
     excess = max(excess, 0.0)
-    share = terms["share_pct"] / 100 * excess
+    share = float(terms.get("share_pct") or 0.0) / 100 * excess
     fee = fixed + share
-    gst = fee * terms["gst_pct"] / 100
-    return {"gain": gain, "fixed": fixed, "hurdle": hurdle, "excess": excess, "share": share,
-            "fee": fee, "gst": gst, "total": fee + gst,
+    gst = fee * float(terms.get("gst_pct") or 0.0) / 100
+    return {"gain": gain, "fixed": fixed, "fixed_pct_fee": fixed_pct_fee,
+            "fixed_flat_fee": fixed_flat_fee, "hurdle": hurdle, "excess": excess,
+            "share": share, "fee": fee, "gst": gst, "total": fee + gst,
             "avg_capital": (cap_days / days) if days > 0 else 0.0}
 
 
@@ -2324,7 +2377,9 @@ def client_fee(client: dict, events: list, settles: list, prices: dict, on: str,
         base_formula = (f"as settled on {_nice(settles[-1]['period_end'])}" if settles
                         else "no settlement yet, so it starts at zero")
     cd = capital_days(st, start, on)
-    m = fee_math(terms, level, base, cd, days)
+    fixed_freq = terms.get("fixed_freq") or "monthly"
+    flat_units = _elapsed_flat_units(start, on, fixed_freq) if terms.get("fixed_amount") else 0.0
+    m = fee_math(terms, level, base, cd, days, flat_units=flat_units)
     basis_word = "Booked profit" if terms["basis"] == "realised" else "Profit"
     if terms["basis"] == "realised":
         level_formula = (f"booked {_inr(lv['realised'])} + dividends {_inr(st.dividends)} "
@@ -2341,17 +2396,28 @@ def client_fee(client: dict, events: list, settles: list, prices: dict, on: str,
         {"key": "gain", "label": "New profit this period",
          "formula": f"{_inr(level)} − {_inr(base)}", "value": _r(m["gain"])},
     ]
-    if terms["fixed_pct"]:
-        steps.append({"key": "fixed", "label": "Fixed fee",
+    if terms.get("fixed_pct"):
+        steps.append({"key": "fixed", "label": "Fixed fee (%)",
                       "formula": f"{_pctx(terms['fixed_pct'])} a year × {_inr(m['avg_capital'])} average capital "
-                                 f"× {days}/365", "value": _r(m["fixed"])})
+                                 f"× {days}/365", "value": _r(m["fixed_pct_fee"])})
+    if terms.get("fixed_amount"):
+        flbl = _FREQ_LABEL.get(fixed_freq, "month")
+        if abs(flat_units - round(flat_units)) < 1e-6 and flat_units > 0:
+            u = int(round(flat_units))
+            u_txt = f"{u} {flbl}" + ("" if u == 1 else "s")
+            ff_formula = f"{_inr(terms['fixed_amount'])}/{flbl} × {u_txt}"
+        else:
+            per_yr = _FREQ_PER_YEAR.get(fixed_freq, 12)
+            ff_formula = f"{_inr(terms['fixed_amount'])}/{flbl} ({_inr(terms['fixed_amount'] * per_yr)}/yr) × {days}/365"
+        steps.append({"key": "fixed_flat", "label": "Fixed fee (flat)",
+                      "formula": ff_formula, "value": _r(m["fixed_flat_fee"])})
     if terms["share_pct"]:
         if terms["hurdle_pct"]:
             steps.append({"key": "hurdle", "label": f"Hurdle ({terms['hurdle_type']})",
                           "formula": f"{_pctx(terms['hurdle_pct'])} a year × {_inr(m['avg_capital'])} "
                                      f"average capital × {days}/365", "value": _r(m["hurdle"])})
         parts = [_inr(m["gain"])]
-        if terms["fixed_pct"]:
+        if terms.get("fixed_pct") or terms.get("fixed_amount"):
             parts.append(f"− fixed {_inr(m['fixed'])}")
         if terms["hurdle_pct"] and terms["hurdle_type"] == "hard":
             parts.append(f"− hurdle {_inr(m['hurdle'])}")
@@ -2374,12 +2440,15 @@ def client_fee(client: dict, events: list, settles: list, prices: dict, on: str,
     to_hwm = max(0.0, -m["gain"]) if terms["share_pct"] else 0.0
     return {"period_start": start, "period_end": on, "days": days, "basis": terms["basis"],
             "level": _r(level), "level_total": _r(lv["total"]), "level_realised": _r(lv["booked"]),
-            "base": _r(base), "gain": _r(m["gain"]), "fixed": _r(m["fixed"]), "hurdle": _r(m["hurdle"]),
+            "base": _r(base), "gain": _r(m["gain"]), "fixed": _r(m["fixed"]),
+            "fixed_pct_fee": _r(m["fixed_pct_fee"]), "fixed_flat_fee": _r(m["fixed_flat_fee"]),
+            "hurdle": _r(m["hurdle"]),
             "excess": _r(m["excess"]), "share": _r(m["share"]), "fee": _r(m["fee"]), "gst": _r(m["gst"]),
             "total": _r(m["total"]), "avg_capital": _r(m["avg_capital"]), "capital_days": _r(cd),
             "to_hwm": _r(to_hwm), "next_due": due, "overdue": due < on,
             "mv": _r(lv["mv"]), "steps": steps,
             "whatif": {"level": _r(level), "base": _r(base), "capital_days": _r(cd), "days": days,
+                       "flat_units": round(flat_units, 6),
                        "mv": _r(lv["mv"]) if terms["basis"] == "total" else 0.0}}
 
 
@@ -2835,7 +2904,7 @@ def compute_book(data: dict, quotes: dict, pending=None, on: str = None, market_
         for c in live:
             w = c["fee"]["whatif"]
             mm = fee_math(c["terms"], w["level"] + w["mv"] * mv_pct / 100, w["base"],
-                          w["capital_days"], w["days"])
+                          w["capital_days"], w["days"], flat_units=w.get("flat_units"))
             total += mm["total"]
         sens.append({"move": mv_pct, "fee": _r(total)})
     totals.update({"due": _r(due), "billed_fy": _r(billed_fy), "collected_fy": _r(paid_fy),

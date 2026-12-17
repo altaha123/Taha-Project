@@ -732,3 +732,54 @@ def test_corrections_and_statements_answer_404_for_another_managers_client(route
         assert e.value.status_code == 404
     out = routes.wealth_edit_event(c["id"], r["ids"][0], {"price": 3100}, authorization=ta)
     assert out["changed"] == 1
+
+
+def test_flat_rupee_fixed_fee_accrues_exact_calendar_months_and_prorata():
+    # Pure flat ₹15,000/month retainer (no profit share, no % fixed fee).
+    t = W.clean_terms({"share_pct": 0, "fixed_pct": 0, "fixed_amount": 15000,
+                       "fixed_freq": "monthly", "period": "monthly", "gst_pct": 18})
+    assert "₹15,000/month fixed" in W.terms_label(t)
+    # 1 year (365 days) = 12 × ₹15,000 = ₹1,80,000 + 18% GST.
+    yr = W.fee_math(t, level=0, base=0, cap_days=0, days=365)
+    assert yr["fixed"] == pytest.approx(180000.0)
+    assert yr["gst"] == pytest.approx(32400.0)
+    assert yr["total"] == pytest.approx(212400.0)
+    # Exact calendar month boundaries give exact ₹15,000 (not 31/365 or 28/365 drift).
+    assert W._elapsed_flat_units("2026-04-01", "2026-04-30", "monthly") == pytest.approx(1.0)
+    assert W._elapsed_flat_units("2026-04-30", "2026-05-31", "monthly") == pytest.approx(1.0)
+    assert W._elapsed_flat_units("2026-01-31", "2026-02-28", "monthly") == pytest.approx(1.0)
+    assert W._elapsed_flat_units("2026-04-15", "2026-05-15", "monthly") == pytest.approx(1.0)
+    # Full quarter at ₹15,000/month = exact 3 months = ₹45,000.
+    assert W._elapsed_flat_units("2026-03-31", "2026-06-30", "monthly") == pytest.approx(3.0)
+    # Mid-month partial period pro-rates smoothly by days/365.
+    assert W._elapsed_flat_units("2026-04-01", "2026-04-16", "monthly") == pytest.approx(15 * 12 / 365)
+    # Validation bounds.
+    with pytest.raises(ValueError, match="Fixed fee"):
+        W.clean_terms({"fixed_amount": -100})
+    with pytest.raises(ValueError, match="Fixed fee cycle"):
+        W.clean_terms({"fixed_freq": "weekly"})
+
+
+def test_flat_rupee_retainer_client_with_no_trades_bills_and_combines_with_share():
+    _, u = person("retainer@example.com")
+    desk(u["id"])
+    # Retainer-only client with zero trades/capital still accrues and settles cleanly.
+    c = client(u["id"], since="2026-04-01", terms={
+        "share_pct": 0, "fixed_pct": 0, "fixed_amount": 15000,
+        "fixed_freq": "monthly", "period": "monthly", "gst_pct": 0,
+    })
+    fee = W.client_fee(c, [], [], {}, "2026-04-30")
+    assert fee["fixed_flat_fee"] == pytest.approx(15000.0)
+    assert fee["total"] == pytest.approx(15000.0)
+    assert any(s["key"] == "fixed_flat" and s["value"] == pytest.approx(15000.0) for s in fee["steps"])
+    s1 = W.settle(u["id"], c["id"], {}, as_of="2026-04-30")
+    assert s1["amount"] == pytest.approx(15000.0) and s1["status"] == "due"
+    assert s1["detail"]["fixed"] == pytest.approx(15000.0)
+
+    # Combined flat fee + profit share: profit share is computed after deducting flat fee.
+    t_mix = W.clean_terms({"share_pct": 10, "fixed_pct": 0, "fixed_amount": 15000,
+                           "fixed_freq": "monthly", "gst_pct": 0})
+    mm = W.fee_math(t_mix, level=250000, base=0, cap_days=1_000_000 * 365, days=365)
+    assert mm["fixed"] == pytest.approx(180000.0)
+    assert mm["share"] == pytest.approx(0.10 * (250000 - 180000))
+    assert mm["total"] == pytest.approx(187000.0)

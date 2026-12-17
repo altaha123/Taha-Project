@@ -842,7 +842,8 @@ def stress_test(book: dict, preset_id: str = "crash_20", custom_shocks: dict = N
         w = (c.get("fee") or {}).get("whatif") or {}
         if w and c.get("terms"):
             mm = W.fee_math(c["terms"], (w.get("level") or 0) + delta_mv, w.get("base") or 0,
-                            w.get("capital_days") or 0, w.get("days") or 0)
+                            w.get("capital_days") or 0, w.get("days") or 0,
+                            flat_units=w.get("flat_units"))
             fee_after = mm["total"]
             drops_below_hwm = bool((c["terms"].get("share_pct") or 0) > 0 and ((w.get("level") or 0) + delta_mv) < (w.get("base") or 0))
         else:
