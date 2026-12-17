@@ -764,15 +764,15 @@ def test_flat_rupee_retainer_client_with_no_trades_bills_and_combines_with_share
     _, u = person("retainer@example.com")
     desk(u["id"])
     # Retainer-only client with zero trades/capital still accrues and settles cleanly.
-    c = client(u["id"], since="2026-04-01", terms={
+    c = client(u["id"], since="2025-04-01", terms={
         "share_pct": 0, "fixed_pct": 0, "fixed_amount": 15000,
         "fixed_freq": "monthly", "period": "monthly", "gst_pct": 0,
     })
-    fee = W.client_fee(c, [], [], {}, "2026-04-30")
+    fee = W.client_fee(c, [], [], {}, "2025-04-30")
     assert fee["fixed_flat_fee"] == pytest.approx(15000.0)
     assert fee["total"] == pytest.approx(15000.0)
     assert any(s["key"] == "fixed_flat" and s["value"] == pytest.approx(15000.0) for s in fee["steps"])
-    s1 = W.settle(u["id"], c["id"], {}, as_of="2026-04-30")
+    s1 = W.settle(u["id"], c["id"], {}, as_of="2025-04-30")
     assert s1["amount"] == pytest.approx(15000.0) and s1["status"] == "due"
     assert s1["detail"]["fixed"] == pytest.approx(15000.0)
 
