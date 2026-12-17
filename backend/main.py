@@ -1852,8 +1852,12 @@ def ideas_notify(force: bool = False, dry_run: bool = False, key: str = "",
 
 
 @app.get("/ideas/early")
-def early_opportunities(shown: bool = False, compact: bool = False):
-    """Daily watch levels plus time-stamped, confirmed intraday observations."""
+def early_opportunities(shown: bool = False, compact: bool = False, key: str = "",
+                        x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """Daily watch levels plus time-stamped, confirmed intraday observations.
+    The owner's alone: it needs the admin key (X-Admin-Key, or ?key=), and
+    the Ideas page builds the card only on a device that holds one."""
+    _require_admin(x_admin_key or key, message="Early Opportunities is for the owner: it needs the admin key.")
     return to_native(early_ideas.desk.snapshot(shown=shown and not compact, compact=compact))
 
 

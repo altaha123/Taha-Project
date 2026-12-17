@@ -30,6 +30,9 @@ fs.mkdirSync(out,{recursive:true});
     await page.addInitScript(()=>{
       localStorage.setItem('altaha-session-v1','tok-test');
       localStorage.setItem('altaha-guide-dismissed','1');
+      // The owner's admin key, except on the visitor's first visit below.
+      if (location.search.includes('visitor')) localStorage.removeItem('altaha-admin-key');
+      else localStorage.setItem('altaha-admin-key','owner-test');
       window.sent=[];
       window.Notification = class {
         static permission='granted';
@@ -37,7 +40,7 @@ fs.mkdirSync(out,{recursive:true});
         constructor(title){window.sent.push(title);}
       };
     });
-    let offline = false;
+    let offline = false, earlyAsked = 0, earlyRefused = 0;
     await page.route('**/*', route=>{
       const u = new URL(route.request().url());
       if (u.hostname === 'fixture.test'){
@@ -46,11 +49,23 @@ fs.mkdirSync(out,{recursive:true});
         if(file.startsWith(root+path.sep) && fs.existsSync(file) && fs.statSync(file).isFile()) return route.fulfill({path:file});
         return route.fulfill({status:404});
       }
+      if(u.pathname==='/ideas/early'){
+        earlyAsked++;
+        // As the server: no admin key, no answer.
+        if(route.request().headers()['x-admin-key']!=='owner-test'){ earlyRefused++; return route.fulfill({status:401,json:{detail:'owner only'}}); }
+      }
       if(u.pathname==='/ideas/early') return offline?route.fulfill({status:503}):route.fulfill({json:{
         status:'live',asof:'2026-12-15',at,persisted:true,groups,rows:u.searchParams.has('compact')?rows.filter(r=>r.alert):rows,sources:{delivery:{status:'ready',asof:'2026-12-15',read_at:at}},coverage:5,universe:5
       }});
       return route.fulfill({json:{available:false,rows:[],symbols:[],book:[],items:[],sectors:[],rankings:[],status:'idle',indices:[]}});
     });
+    // A visitor without the admin key: the desk, and no Early Opportunities.
+    await page.goto('https://fixture.test/?visitor=1',{waitUntil:'domcontentloaded'});
+    await page.locator('#idk-doors [role=tab]').first().waitFor();
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator('#idk-early, #eo-toggle').count(),0,'a visitor sees Early Opportunities');
+    assert.equal(earlyAsked,0,'a visitor\u2019s page asked for /ideas/early');
+    // The owner.
     await page.goto('https://fixture.test/',{waitUntil:'domcontentloaded'});
     await page.locator('#eo-toggle').waitFor();
     assert.equal(await page.locator('#eo-body').isVisible(),false);
@@ -105,7 +120,8 @@ fs.mkdirSync(out,{recursive:true});
     await page.locator('.eo-row').first().waitFor();
     assert.equal(await page.locator('.eo-confirm,#eo-body [data-state=triggered]').count(),0);
     assert.equal(await page.locator('#eo-alerts').isVisible(),false);
+    assert.equal(earlyRefused,0,'the owner\u2019s page asked without the key');
     assert.deepEqual(errors,[]);
-    console.log('Early Opportunities browser tests passed');
+    console.log('Early Opportunities browser tests passed (owner only)');
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
