@@ -163,7 +163,6 @@ GET     /ideas/confluence
 GET     /ideas/context
 GET     /ideas/early
 GET     /ideas/export.csv
-GET     /ideas/morning
 POST    /ideas/notify
 GET     /ideas/transformation
 GET     /index/catalog
@@ -225,7 +224,6 @@ GET     /moneyflow/brief
 GET     /moneyflow/live
 GET     /moneyflow/sector/{slug}
 GET     /moneyflow/status
-GET     /morning-watchlist
 GET     /news/press
 GET     /news/status
 GET     /og/battle.png
@@ -506,3 +504,12 @@ def test_the_list_is_in_order_with_nothing_twice():
             "EXPECTED_ROUTES is sorted by path, then method, and this line\n"
             + _line(after) + "\nis written after this one, which it belongs before:\n"
             + _line(before))
+
+
+def test_the_morning_watchlist_routes_are_gone():
+    """The Morning Watchlist was removed from the site, its backend with it.
+    morning.py stays: Early Opportunities reads its 08:00 ranks."""
+    served = {path for _, path in served_routes(main.app)}
+    assert "/ideas/morning" not in served and "/morning-watchlist" not in served
+    import importlib.util
+    assert importlib.util.find_spec("morning_watchlist") is None

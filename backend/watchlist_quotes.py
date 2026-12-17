@@ -319,16 +319,9 @@ GIANTS = ["RELIANCE", "HDFCBANK", "ICICIBANK", "BHARTIARTL", "TCS", "INFY",
           "SBIN", "LT", "ITC", "HINDUNILVR", "KOTAKBANK", "AXISBANK"]
 
 
-def featured(scan_payload=None, open_calls=None, morning_symbols=None) -> dict:
+def featured(scan_payload=None, open_calls=None) -> dict:
     """Lists everyone can see and copy. Built from what the site already holds."""
     lists = []
-    mw_syms = [str(s).upper() for s in (morning_symbols or []) if s]
-    if mw_syms:
-        lists.append({
-            "id": "f-morning", "name": "Morning watchlist", "emoji": "🌅", "color": "amber",
-            "blurb": "Pre-breakout coils, IPO bases, impulse flags & delivery accumulation ready before 9:15 AM.",
-            "symbols": mw_syms[:20],
-        })
     calls = []
     for c in open_calls or []:
         if c.get("symbol") and c["symbol"] not in calls:
