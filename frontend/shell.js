@@ -594,9 +594,9 @@
     var demoBtn = el('button', 'sh-icon sh-demo');
     demoBtn.type = 'button';
     demoBtn.id = 'sh-demo';
-    demoBtn.setAttribute('data-tip', 'Watch 48s demo');
-    demoBtn.setAttribute('aria-label', 'Watch interactive screener demo');
-    demoBtn.setAttribute('title', 'Watch 48-second screener demo');
+    demoBtn.setAttribute('data-tip', 'Watch demo');
+    demoBtn.setAttribute('aria-label', 'Watch screener walkthrough video');
+    demoBtn.setAttribute('title', 'Watch 37-second screener walkthrough');
     demoBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' +
       '<polygon points="7,4.5 20,12 7,19.5"/></svg>';
     demoBtn.addEventListener('click', function () {
@@ -607,11 +607,11 @@
       if (!document.querySelector('link[href*="screener-tour.css"]')) {
         var lk = document.createElement('link');
         lk.rel = 'stylesheet';
-        lk.href = 'screener-tour.css?v=20261217-demo1';
+        lk.href = 'screener-tour.css?v=20261217-real1';
         document.head.appendChild(lk);
       }
       var sc = document.createElement('script');
-      sc.src = 'screener-tour.js?v=20261217-demo1';
+      sc.src = 'screener-tour.js?v=20261217-real1';
       sc.onload = function () { if (window.AltahaDemoTour) window.AltahaDemoTour.open(0); };
       document.body.appendChild(sc);
     });
