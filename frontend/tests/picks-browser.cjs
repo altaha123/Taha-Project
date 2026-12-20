@@ -100,17 +100,27 @@ async function open(browser, size, mode) {
       });
       return route.fulfill({ json: {candles}, headers: cors });
     }
+    if (u.pathname === '/options/expiries') return route.fulfill({ headers: cors,
+      json: { ticker: u.searchParams.get('ticker'), expiries: ['2026-12-29'] } });
+    if (u.pathname === '/options/chain') return route.fulfill({ headers: cors,
+      json: { ticker: u.searchParams.get('ticker'), expiry: u.searchParams.get('expiry'), pcr_oi: 1.12 } });
     if (u.pathname === '/ideas/beta') {
       if (state.mode === 'down') return route.abort();
+      if (u.searchParams.has('confirm')) return route.fulfill({ headers: cors, json: {
+        session: '2026-12-21', confirmation: { symbol: u.searchParams.get('confirm'), opening: 130,
+          target: 143, close: 135, above_high: true, at: '09:25', volume_x: 3 } } });
       return route.fulfill({ headers: cors, json: {
-        status: 'ready', asof: '2026-12-18', session: '2026-12-21', opened: false, eligible: 300, market_pct: 1.23, decline: false,
-        proof: { start: '2024-01-01', through: '2026-12-18', signals: 100, hits: 23, unknown: 1,
-          touch_pct: 23, finish_pct: 11, dip_pct: 20, matched_pct: 6.5, close_net_pct: -.3,
-          loss_pct: 55, cost_pct: .49, p05_net_pct: -10.1,
-          atr: {touch_pct: 30, dip_pct: 45, close_net_pct: -.66},
-          decline: {threshold: -3, touch_pct: 25, dip_pct: 30, dates: 4, hits: 3, signals: 12} },
+        status: 'ready', asof: '2026-12-18', session: '2026-12-21', opened: size.width >= 600, eligible: 300,
+        market_pct: 1.23, decline: false, breadth_pct: 60, best_score_pct: state.mode === 'offseason' ? 19 : 32,
+        proof: { version: 2, start: '2024-01-01', through: '2026-12-18', signals: 100, target: 23, unknown: 1,
+          dates: 35, sessions: 726, stop: 50, time: 26, first_pct: 23, touch_pct: 31, finish_pct: 11,
+          matched_pct: 6.5, net_pct: -.3, median_pct: -5.49, gap_stops: 2, ambiguous: 3,
+          loss_pct: 55, cost_pct: .49, worst_five_mean_pct: -10.1, matched_prior: { target: 17, first_pct: 17 },
+          matched_atr: { target: 21, first_pct: 21 }, decline: { threshold: -3, dates: 4, target: 3, signals: 12 } },
         rows: state.mode === 'offseason' ? [] : [
-          { symbol: 'A&B', name: 'A & B <Text>', close: 125.50, change_pct: -2, volume_x: 3,
+          { symbol: 'A&B', name: 'A & B <Text>', close: 125.50, change_pct: -2, volume_x: 3, prior_high: 131,
+            target_first_pct: 32, relative_pct: 2.2, asymmetry: 1.32, range_ratio: .9,
+            context: { delivery_pct: 44, events: [{ kind: 'filing', at: '2026-12-17', text: '<b>New filing</b>' }] },
             week_pct: 7, atr_pct: 4.21, turnover_cr: 23.2 }]
       } });
     }
@@ -320,6 +330,13 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   assert.match(await panel.locator('.idk-beta-row').innerText(), /A & B <Text>/);
   assert.match(await panel.locator('.idk-beta-row a').getAttribute('href'), /A%26B/);
   assert.match(await panel.locator('.idk-beta-chart').innerText(), /23.0%/);
+  await panel.locator('.idk-beta-detail summary').click();
+  assert.match(await panel.locator('.idk-beta-detail').innerText(), /<b>New filing<\/b>/);
+  await panel.locator('[data-beta-check="bar"]').click();
+  await panel.getByText(/Breakout confirmed at 3×/).waitFor();
+  assert.match(await panel.locator('.idk-beta-detail').innerText(), /₹143.00/);
+  await panel.locator('[data-beta-check="oi"]').click();
+  await panel.getByText(/open interest 1.12/).waitFor();
   await panel.locator('.idk-beta-study summary').click();
   assert.match(await panel.locator('.idk-beta-study').innerText(), /23 of 100/);
   await panel.locator('[data-beta-decline]').click();
@@ -586,7 +603,13 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       await page.locator('[data-retry="beta"]').click();
     }
     if (mode === 'offseason') await page.getByText(/No share cleared/).waitFor();
-    else await page.locator('.idk-beta-row').waitFor();
+    else {
+      await page.locator('.idk-beta-row').waitFor();
+      await page.locator('.idk-beta-detail summary').click();
+      assert.equal(await page.locator('[data-beta-check="bar"]').count(), 0);
+      assert.match(await page.locator('.idk-beta-detail').innerText(), /start after 09:20 IST/);
+      assert.doesNotMatch(await page.locator('#idk-picks').innerText(), /undefined|NaN/);
+    }
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
     assert.equal(await pressed(page), 'beta');
     assert.deepEqual(state.errors, []);

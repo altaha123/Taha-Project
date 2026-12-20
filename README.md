@@ -156,11 +156,12 @@ multi-week picks and their paper record stay separate.
 ## Beta proprietary technique
 
 **Ideas → Technicals & Charts → Beta proprietary technique** opens at
-`#ideas/technicals/beta`. This research screen measures a +10% high from
-the next open within five NSE sessions. It shows the fifth close, downside
-risk, a same-date comparison and an optional broad-decline filter. The
-2024–2026 test averaged **−0.49%** per observation at the fifth close after
-costs. See [the full study and limitations](research/BETA.md).
+`#ideas/technicals/beta`. The long-only screen looks for +10% from the next
+open before a 5% fall, within five NSE sessions. It can skip entire sessions.
+The exploratory 2024–2026 replay recorded 71 target-first hits in 228 signals,
+one more than the highest-range shares on the same dates. Simulated exits
+averaged +0.50% after costs and 54.34% of verified outcomes lost money.
+See [the full study and limitations](research/BETA.md).
 
 `GET /ideas/beta` reads the same validated files as the morning screen.
 A dated, shared background build returns up to three names and never carries

@@ -83,7 +83,7 @@
      "Technicals" shows as Trend Pullbacks, so a door called Technicals never
      has a list called Technicals inside it; its key is unchanged. */
   var STRATS = {
-    beta: { label: 'Beta proprietary technique', hold: '5 sessions', line: 'Which NSE shares could rise 10% from the next open? Follow the five-session high and compare it with the final close.' },
+    beta: { label: 'Beta proprietary technique', hold: '5 sessions', line: 'Long only. Over five sessions, which NSE shares could rise 10% before falling 5% from the next open?' },
     transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'A company reports expansion, production or an incentive approval, then breaks out on high volume within 20 sessions.' },
     month:     { label: 'Swing / This Month', hold: '~ 1 month', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
@@ -226,72 +226,143 @@
         Math.min(100, Math.max(0, pct)) + '%;background:var(--flow-' + colour + ')"></i></i>' +
         '<b>' + pct.toFixed(1) + '%</b></div>';
     }
-    return '<div class="idk-beta-chart"><strong>Held-out test · ' + Number(p.signals).toLocaleString('en-IN') + ' signals</strong>' +
-      bar('Touched +10%', p.touch_pct, 'positive') +
-      bar('All eligible¹', p.matched_pct, 'secondary') +
-      bar('Closed ≥ +10%', p.finish_pct, 'gold') +
-      bar('Touched −7%', p.dip_pct, 'negative') +
-      '<small>¹ Same +10% test on the same dates</small></div>';
+    return '<div class="idk-beta-chart"><strong>+10% first · ' + Number(p.signals).toLocaleString('en-IN') + ' signals</strong>' +
+      bar('Beta upside', p.first_pct, 'positive') +
+      bar('Previous Beta', p.matched_prior.first_pct, 'secondary') +
+      bar('Range alone', p.matched_atr.first_pct, 'gold') +
+      bar('All eligible', p.matched_pct, 'secondary') +
+      '<small>Same dates · before a 5% fall · exploratory replay</small></div>';
+  }
+
+  function betaContext(r) {
+    var c = r.context || {}, facts = [];
+    if (c.sector) facts.push(esc(c.sector));
+    if (finite(c.sector_shift)) facts.push('Sector turnover share ' + esc(c.sector_shift) + '× its 60-day norm');
+    if (finite(c.delivery_pct)) facts.push('Delivery ' + esc(c.delivery_pct) + '%');
+    if (finite(c.delivery_x)) facts.push('Delivered value ' + esc(c.delivery_x) + '×');
+    if (finite(c.revenue_yoy)) facts.push('Sales ' + signed(c.revenue_yoy) + ' YoY');
+    if (finite(c.profit_yoy)) facts.push('Profit ' + signed(c.profit_yoy) + ' YoY');
+    if (c.results_due) facts.push('Results due ' + betaDate(c.results_due));
+    return (facts.length ? '<p>' + facts.join(' · ') + '</p>' : '') +
+      (c.events || []).map(function (item) {
+        return '<p><b>' + esc(item.kind) + '</b> · ' + betaDate(item.at.slice(0, 10)) + ' · ' + esc(item.text) + '</p>';
+      }).join('');
+  }
+
+  function betaCheck(button) {
+    var d = S.lists.beta, symbol = button.dataset.symbol, key = button.dataset.betaCheck;
+    var output = button.nextElementSibling;
+    button.disabled = true;
+    output.textContent = 'Checking…';
+    var ticker = encodeURIComponent(symbol);
+    var read = key === 'bar' ? getJSON('/ideas/beta?confirm=' + ticker, 25000).then(function (result) {
+      var c = result && result.session === d.session && result.confirmation;
+      if (!c || c.symbol !== symbol) return 'No completed session bar available. Check again after 09:20 IST.';
+      return 'Open ' + px(c.opening) + ' · +10% level ' + px(c.target) + ' · ' + c.at + ' IST close ' +
+        px(c.close) + (c.above_high ? ' above' : ' at or below') + ' the prior high. ' +
+        (c.volume_x ? 'Breakout confirmed at ' + c.volume_x + '× typical volume for this slot.'
+          : 'Breakout unconfirmed. Requires a close above the prior high by less than 6%, at least ₹10 lakh traded and 2× the usual volume for this slot.');
+    }) : getJSON('/options/expiries?ticker=' + ticker).then(function (exp) {
+      var expiry = exp && exp.ticker === symbol && (exp.expiries || []).find(function (x) { return x >= d.session; });
+      if (!expiry) return null;
+      return getJSON('/options/chain?ticker=' + ticker + '&expiry=' + encodeURIComponent(expiry)).then(function (chain) {
+        if (!chain || chain.ticker !== symbol || chain.expiry !== expiry || !finite(chain.pcr_oi)) return null;
+        return betaDate(expiry) + ' expiry · Put/call open interest ' + chain.pcr_oi +
+          ' · Contracts can include hedges. This ratio alone does not establish direction.';
+      });
+    });
+    read.then(function (value) {
+      output.textContent = value || 'Options unavailable for this share or feed.';
+    }).catch(function () { output.textContent = 'Check unavailable.'; })
+      .finally(function () { button.disabled = false; });
+  }
+
+  function betaRow(r, i, d) {
+    var symbol = esc(r.symbol), context = betaContext(r);
+    function check(key, label) {
+      return '<div class="idk-beta-filter"><button type="button" class="idk-peek-btn" data-symbol="' + symbol +
+        '" data-beta-check="' + key + '">' + label + '</button><span role="status"></span></div>';
+    }
+    return '<li class="idk-beta-row"><b class="idk-rank">' + (i + 1) + '</b><div>' +
+      '<a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' +
+      symbol + '">' + symbol + ARROW + '</a> <span>' + esc(r.name) + '</span>' +
+      '<div class="idk-peek-stats"><span>Avg. range ' + esc(r.atr_pct) + '%</span>' +
+      '<span>Upside score ' + esc(r.target_first_pct) + '%</span><span>5 days ' + signed(r.week_pct) +
+      '</span><span>Volume ' + esc(r.volume_x) + '×</span></div></div>' +
+      '<div class="idk-beta-close">' + px(r.close) + '<small class="' + tone(r.change_pct) + '">' +
+      signed(r.change_pct) + '</small></div>' +
+      '<details class="idk-history idk-beta-detail" data-beta-stock="' + symbol + '"><summary>Setup &amp; live checks</summary>' +
+      '<p>Prior high ' + px(r.prior_high) + ' · 5-day return vs market median ' + signed(r.relative_pct) +
+      ' · 3-day vs 20-day range ' + esc(r.range_ratio) + '× · Up/down return volatility ' + esc(r.asymmetry) +
+      '× · Median turnover ₹' + esc(r.turnover_cr) + ' cr</p>' +
+      '<p><b>Current context</b> · Separate from the ranking and historical test. Coverage varies.</p>' +
+      (context || '<p>No dated company updates available.</p>') +
+      (d.opened ? check('bar', 'Check 5-minute breakout') : '<p>Opening price and breakout checks start after 09:20 IST on ' + betaDate(d.session) + '.</p>') +
+      check('oi', 'Check options interest') +
+      safeBoxHTML(r.close, Math.max(5 + d.proof.cost_pct, -d.proof.worst_five_mean_pct), 'historical stress estimate using the last close') +
+      '</details></li>';
+  }
+
+  function betaStudy(p) {
+    var decline = p.decline, exits = p.exits;
+    return '<details class="idk-history idk-beta-study"><summary>How Beta was tested</summary>' +
+      '<p><b>Selection</b> · At least one eligible share must score 30% or more. Among shares scoring at least 20%, ' +
+      'Beta takes up to three with the widest 20-day average true range as a percentage of price. It skips a share if its ' +
+      '20 daily returns have a correlation of 0.85 or more with a higher pick. Scores are model estimates and can be miscalibrated.</p>' +
+      '<p>Beta uses 21 continuous NSE EQ sessions, a ₹50 minimum close, ₹5 crore traded today and ₹10 crore median turnover ' +
+      'in the previous 20 sessions. It checks momentum, breakouts, range compression, up and down volatility, trading volume and breadth.</p>' +
+      '<p><b>Walk-forward replay</b> · Annual fits used completed outcomes since 2012 through the prior year. From ' +
+      betaDate(p.start) + ' through ' + betaDate(p.through) + ', ' + Number(p.target) + ' of ' + Number(p.signals) +
+      ' signals reached +10% first. ' + Number(p.stop) + ' reached −5% first and ' + Number(p.time) +
+      ' expired at the fifth close. ' + Number(p.unknown) + ' unverified signals count as misses and have no simulated return.</p>' +
+      '<p>Ignoring the stop, ' + esc(p.touch_pct) + '% touched +10% and ' + esc(p.finish_pct) +
+      '% closed there or higher on session five. On the same dates, ranking by range alone had ' + Number(p.matched_atr.target) +
+      ' target-first hits. The earlier Beta had ' + Number(p.matched_prior.target) + '.</p>' +
+      '<p>When the market median fell at least 3% in five sessions, ' + Number(decline.target) + ' of ' +
+      Number(decline.signals) + ' signals reached +10% first across ' + Number(decline.dates) +
+      ' dates. This optional filter only hides the list outside those conditions.</p>' +
+      '<p><b>Exit assumptions</b> · Entry at the next open. The simulation caps gains at +10%. Opening gaps can exceed the stop, ' +
+      'as happened ' + Number(p.gap_stops) + ' times. The stop takes priority on ' + Number(p.ambiguous) +
+      ' daily bars with uncertain order. The worst 5% of simulated results averaged ' + signed(p.worst_five_mean_pct, 2) + '.</p>' +
+      (exits ? '<p>Average net return for the same entries with different exits · Half at +5% and half at +10% with a −5% stop ' +
+        signed(exits.half_at_five, 2) + ' · 5% trailing stop without a target ' + signed(exits.trailing_five, 2) +
+        ' · +10% target without a stop ' + signed(exits.target_only, 2) + ' · Hold to fifth close ' + signed(p.hold_net_pct, 2) + '.</p>' : '') +
+      (p.first_ci && p.net_ci ? '<p>Approximate 95% ranges from resampling 20-session blocks · Hit rate ' +
+        esc(p.first_ci[0]) + '% to ' + esc(p.first_ci[1]) + '% · Mean net return ' + signed(p.net_ci[0], 2) +
+        ' to ' + signed(p.net_ci[1], 2) + '.</p>' : '') +
+      '<p>Thresholds were compared on this history, so these estimates need forward testing. Signals can overlap. Gaps, price limits, ' +
+      'corporate actions, taxes and actual fills can change results. No return is guaranteed.</p></details>';
   }
 
   function betaHTML(d) {
     var retry = '<button type="button" class="idk-retry" data-retry="beta">Try again</button>';
-    var p = d && d.proof;
-    var drop = p && p.decline;
-    var filtered = drop && S.betaDecline && !d.decline;
-    var risk = p ? '<p class="idk-note"><strong>All signals</strong> · ' + esc(p.loss_pct) +
-      '% lost money at the fifth close. The average return was ' + signed(p.close_net_pct, 2) +
-      ' after ' + esc(p.cost_pct) + '% round-trip costs. Intraday highs can reverse before the close.</p>' : '';
+    var p = d && d.proof, filtered = d && S.betaDecline && !d.decline;
     var body = '<p class="idk-quiet">Checking 21 completed NSE sessions…</p>';
     if (d === false || (d && d.status === 'unavailable')) {
       body = '<p class="idk-quiet">The latest NSE history is unavailable. ' + retry + '</p>';
     } else if (d && d.status === 'building') {
       body = '<p class="idk-quiet">Checking the daily files through ' + betaDate(d.asof) + '… ' + retry + '</p>';
     } else if (d) {
-      body = '<header class="idk-picks-h"><div><h3>Weekly watchlist</h3><span class="idk-picks-meta">NSE close · ' +
+      body = '<header class="idk-picks-h"><div><h3>Upside watchlist</h3><span class="idk-picks-meta">NSE close · ' +
         betaDate(d.asof) + ' · ' + Number(d.eligible).toLocaleString('en-IN') + ' eligible stocks</span></div></header>' +
         '<p class="idk-note">Reference open · ' + betaDate(d.session) + (d.opened ? ' · Session already started.' : ' · Upcoming session.') +
-        ' The +10% level is 1.10 × that opening price.</p>' + risk +
-        (drop && finite(d.market_pct) ? '<div class="idk-beta-filter"><button type="button" class="idk-peek-btn' +
+        ' The +10% level is 1.10 × that opening price.</p>' +
+        (finite(d.market_pct) ? '<div class="idk-beta-filter"><button type="button" class="idk-peek-btn' +
           (S.betaDecline ? ' on' : '') + '" data-beta-decline aria-pressed="' + !!S.betaDecline +
-          '">Only after a broad decline</button><span>5-day market median ' + signed(d.market_pct, 2) +
-          ' · ' + (d.decline ? 'Meets' : 'Above') + ' the ' + signed(drop.threshold, 0) + ' threshold</span></div>' : '') +
+          '">Only after a broad decline</button><span>5-day median ' + signed(d.market_pct, 2) +
+          ' · ' + esc(d.breadth_pct) + '% advanced on the signal day</span></div>' : '') +
         (filtered ? '<p class="idk-quiet">No broad decline this session. Turn off the filter to see the full screen.</p>'
-        : d.rows.length ? '<ol class="idk-rows">' + d.rows.map(function (r, i) {
-          return '<li class="idk-beta-row"><b class="idk-rank">' + (i + 1) + '</b><div>' +
-            '<a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' +
-            esc(r.symbol) + '">' + esc(r.symbol) + ARROW + '</a> <span>' + esc(r.name) + '</span>' +
-            '<div class="idk-peek-stats"><span>5 days ' + signed(r.week_pct) + '</span>' +
-            '<span>Volume ' + esc(r.volume_x) + '×</span><span>Avg. range ' + esc(r.atr_pct) + '%</span>' +
-            '<span>Turnover ₹' + esc(r.turnover_cr) + ' cr</span></div></div>' +
-            '<div class="idk-beta-close">' + px(r.close) + '<small class="' + tone(r.change_pct) + '">' +
-            signed(r.change_pct) + '</small></div></li>';
-        }).join('') + '</ol>' : '<p class="idk-quiet">No share cleared the model threshold for this session.</p>');
+        : d.rows.length ? '<p class="idk-note">Highest score in the market ' + esc(d.best_score_pct) +
+          '% · 30% required to open the list. Shares scoring at least 20% are ranked by average range.</p>' +
+          '<ol class="idk-rows">' + d.rows.map(function (r, i) { return betaRow(r, i, d); }).join('') + '</ol>' + safeBarHTML()
+        : '<p class="idk-quiet">No share cleared the session threshold. ' + (finite(d.best_score_pct) ?
+          'Highest upside score ' + esc(d.best_score_pct) + '% · 30% required.' : 'No eligible shares.') + '</p>');
     }
     if (p) {
-      body += (d.status === 'ready' ? '' : risk) +
-        '<details class="idk-history idk-beta-study"><summary>How Beta was tested</summary>' +
-        '<p>Fit on 2017–2021 and selected on 2022–2023. From ' + betaDate(p.start) + ' through ' + betaDate(p.through) +
-        ', ' + Number(p.hits).toLocaleString('en-IN') + ' of ' + Number(p.signals).toLocaleString('en-IN') +
-        ' signals reached +10% from the next open within five sessions. ' + Number(p.unknown) +
-        ' unverified outcomes count as misses and are excluded from return figures.</p>' +
-        (p.atr ? '<p>Ranking only by the largest average true range reached +10% on ' + esc(p.atr.touch_pct) +
-          '% of signals, with ' + esc(p.atr.dip_pct) + '% falling at least 7%. The average fifth-close return after costs was ' +
-          signed(p.atr.close_net_pct, 2) + '.</p>' : '') +
-        (drop ? '<p><strong>Exploratory filter</strong> · When the median five-session return was ' +
-          signed(drop.threshold, 0) + ' or lower, ' + Number(drop.hits) + ' of ' + Number(drop.signals) + ' signals (' +
-          esc(drop.touch_pct) + '%) touched +10% across ' + Number(drop.dates) + ' dates. ' + esc(drop.dip_pct) +
-          '% touched −7%. This condition was explored after reviewing the results and needs forward testing.</p>' : '') +
-        (p.earlier_decline ? '<p>In a separate 2012–2016 stress test, the same decline filter reached +10% on ' +
-          esc(p.earlier_decline.touch_pct) + '% of signals. ' + esc(p.earlier_decline.dip_pct) +
-          '% touched −7%. The average fifth-close result after costs was ' + signed(p.earlier_decline.close_net_pct, 2) +
-          '. This backward check used a model trained on later data.</p>' : '') +
-        '<p>New lists can overlap. Highs and lows can both occur within a week. A touch does not establish a fill. ' +
-        'The lower 5% of closing returns were ' + signed(p.p05_net_pct, 2) + ' or worse after costs, before tax.</p>' +
-        '<p>Up to three NSE EQ shares with 21 continuous sessions, a close of at least ₹50 and median daily turnover of at least ₹10 crore. ' +
-        'The model weighs price, volume, volatility and market breadth. Volume and turnover use the previous 20 sessions’ medians. ' +
-        'Average range uses 20 daily true ranges as percentages of the previous close.</p>' +
-        '<p>Historical research only. Corporate actions, gaps and price limits can distort results. Future returns are uncertain.</p></details>';
+      body += '<p class="idk-note"><strong>Historical replay</strong> · Picks on ' + Number(p.dates) + ' of ' +
+        Number(p.sessions) + ' sessions. Simulated exits averaged ' + signed(p.net_pct, 2) + ' per verified signal after ' +
+        esc(p.cost_pct) + '% costs. ' + esc(p.loss_pct) + '% lost money. Median result ' + signed(p.median_pct, 2) + '.</p>' +
+        betaStudy(p);
     }
     return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + body + '</section>';
   }
@@ -1749,6 +1820,8 @@
     var budgetOpen = host.querySelector('.idk-budget-toggle[open]');
     var watchOpen = host.querySelector('.idk-change-watch[open]');
     var studyOpen = host.querySelector('.idk-beta-study[open]');
+    var expandedStocks = Array.from(host.querySelectorAll('[data-beta-stock][open]'));
+    var stockFocus = host.contains(active) && active.closest('[data-beta-stock]');
     var betaFocus = host.contains(active) && active.closest('[data-beta-decline], .idk-beta-study summary');
     host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
     drawSignal(host);
@@ -1760,6 +1833,16 @@
     }
     if (budgetOpen && host.querySelector('.idk-budget-toggle')) host.querySelector('.idk-budget-toggle').open = true;
     if (studyOpen && host.querySelector('.idk-beta-study')) host.querySelector('.idk-beta-study').open = true;
+    if (expandedStocks.length) host.querySelectorAll('[data-beta-stock]').forEach(function (el) {
+      var previous = expandedStocks.find(function (old) { return old.dataset.betaStock === el.dataset.betaStock; });
+      if (!previous) return;
+      el.open = true;
+      if (previous === stockFocus) {
+        var control = active.dataset.betaCheck ?
+          el.querySelector('[data-beta-check="' + active.dataset.betaCheck + '"]') : el.querySelector('summary');
+        if (control) control.focus({ preventScroll: true });
+      }
+    });
     if (betaFocus) {
       var replacement = host.querySelector(betaFocus.tagName === 'SUMMARY' ? '.idk-beta-study summary' : '[data-beta-decline]');
       if (replacement) replacement.focus({ preventScroll: true });
@@ -1819,7 +1902,7 @@
     S.asked[key] = true;
     var request = key === 'beta'
       ? getJSON('/ideas/beta').then(function (d) {
-          if (!d || !d.asof || !d.session || !Array.isArray(d.rows) ||
+          if (!d || !d.asof || !d.session || !d.proof || d.proof.version !== 2 || !Array.isArray(d.rows) ||
               ['building', 'unavailable', 'ready'].indexOf(d.status) < 0) return null;
           return d;
         })
@@ -1990,6 +2073,8 @@
     host.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
+      var check = t.closest('[data-beta-check]');
+      if (check) { betaCheck(check); return; }
       if (t.closest('[data-beta-decline]')) {
         S.betaDecline = !S.betaDecline;
         paintPicks();

@@ -261,6 +261,9 @@
 .idk-beta-chart small{ font-size:var(--fs-label) }
 .idk-beta-row{ display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:var(--sp-2); align-items:baseline;
   padding:var(--sp-3) 0; overflow-wrap:anywhere; font-size:var(--fs-small); color:var(--text-secondary) }
+.idk-beta-row .idk-beta-detail{ grid-column:2 / -1; margin:0 }
+.idk-beta-row .idk-beta-filter{ margin-top:var(--sp-2) }
+.idk-beta-row .idk-beta-filter span{ flex:1 1 14em }
 .idk-beta-row .idk-peek-stats{ margin-top:var(--sp-2) }
 .idk-beta-row .idk-peek-open{ font-size:var(--fs-body); margin-right:var(--sp-2) }
 .idk-beta-close{ display:grid; gap:var(--sp-1); text-align:right; color:var(--text-primary); font:600 var(--fs-body) var(--font-mono) }
