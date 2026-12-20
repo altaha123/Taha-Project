@@ -1426,10 +1426,10 @@ def _idea_names(data, *keys):
 
 
 @app.get("/ideas/beta")
-def beta_ideas():
-    """Weekly NSE observations measured from the next open."""
+def beta_ideas(confirm: str = ""):
+    """Long-only Beta snapshot, with optional intraday evidence for a listed name."""
     import beta_feed
-    return beta_feed.feed()
+    return beta_feed.feed(_state.get("payload"), confirm, dhan)
 
 
 @app.get("/ideas/transformation")
