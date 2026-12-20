@@ -159,6 +159,7 @@ GET     /health
 GET     /health/memory
 GET     /holders
 GET     /ideas
+GET     /ideas/beta
 GET     /ideas/confluence
 GET     /ideas/context
 GET     /ideas/early

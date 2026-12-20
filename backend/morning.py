@@ -21,6 +21,7 @@ WINDOW = 20
 DAY = dt.timedelta(days=1)
 START = dt.time(8)
 _lock = threading.Lock()
+_history_lock = threading.Lock()
 _running = False
 _retry_at = 0
 _snapshot = None
@@ -137,6 +138,18 @@ def _load(day, client, http):
     return result
 
 
+def load_history(dates):
+    """Morning and Beta share checked daily files, including the first cold load."""
+    with _history_lock:
+        ROOT.mkdir(parents=True, exist_ok=True)
+        client = backup.R2() if backup.configured() else None
+        http = bhav_archive._session()
+        try:
+            return [_load(d, client, http) for d in dates]
+        finally:
+            http.close()
+
+
 def _build(day):
     ROOT.mkdir(parents=True, exist_ok=True)
     dates = sessions(day)
@@ -150,12 +163,7 @@ def _build(day):
                 return saved
         except (ValueError, KeyError, OSError):
             log.warning("Rebuilding unreadable morning snapshot")
-    client = backup.R2() if backup.configured() else None
-    http = bhav_archive._session()
-    try:
-        history = [_load(d, client, http) for d in dates]
-    finally:
-        http.close()
+    history = load_history(dates)
     rows = rank(history)
     result = dict(session=str(day), asof=str(dates[-1]), status="ready",
                   generated_at=market.now().isoformat(timespec="seconds"),

@@ -251,7 +251,23 @@
 .idk-change-state strong{ color:var(--gain) }
 .idk-change-watch{ border-top:1px solid var(--border); padding-top:var(--sp-2) }
 .idk-budget-toggle summary,.idk-change-watch summary{ cursor:pointer; font-weight:600; font-size:var(--fs-small); padding:var(--sp-2) 0; color:var(--text-primary) }
-.idk-strat[data-list="transformation"] .idk-strat-name{ white-space:normal }
+.idk-beta-filter{ display:flex; gap:var(--sp-2); align-items:center; flex-wrap:wrap; font-size:var(--fs-caption); color:var(--text-secondary) }
+.idk-beta-filter button{ min-height:36px; width:auto; padding-inline:var(--sp-3) }
+.idk-beta-chart{ display:grid; gap:var(--sp-2); font-size:var(--fs-caption); color:var(--flow-secondary) }
+.idk-beta-chart strong{ color:var(--flow-type); font-size:var(--fs-small); font-weight:600 }
+.idk-beta-chart > div{ display:grid; grid-template-columns:8em minmax(0,1fr) 4em; gap:var(--sp-1); align-items:center }
+.idk-beta-chart b{ color:var(--flow-type); font-variant-numeric:tabular-nums; text-align:right }
+.idk-beta-chart i{ height:7px; display:block; border-radius:var(--r-pill); background:var(--flow-line) }
+.idk-beta-chart small{ font-size:var(--fs-label) }
+.idk-beta-row{ display:grid; grid-template-columns:20px minmax(0,1fr) auto; gap:var(--sp-2); align-items:baseline;
+  padding:var(--sp-3) 0; overflow-wrap:anywhere; font-size:var(--fs-small); color:var(--text-secondary) }
+.idk-beta-row .idk-peek-stats{ margin-top:var(--sp-2) }
+.idk-beta-row .idk-peek-open{ font-size:var(--fs-body); margin-right:var(--sp-2) }
+.idk-beta-close{ display:grid; gap:var(--sp-1); text-align:right; color:var(--text-primary); font:600 var(--fs-body) var(--font-mono) }
+.idk-beta-close small{ font-size:var(--fs-caption) }
+.idk-beta-close .up{ color:var(--gain) }
+.idk-beta-close .dn{ color:var(--loss) }
+.idk-strat[data-list="beta"] .idk-strat-name, .idk-strat[data-list="transformation"] .idk-strat-name{ white-space:normal }
 .idk-rows{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:minmax(0,1fr) }
 .idk-rows > li + li{ border-top:1px solid var(--border) }
 .idk-rows.is-fresh > li{ animation:idk-row-in 380ms var(--ease-out) both; animation-delay:calc(var(--r, 0) * 38ms) }

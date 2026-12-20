@@ -153,6 +153,20 @@ top five observations at the open, high, low and close. The screen has no
 position sizing, trade orders or assumed fills at a target. The existing
 multi-week picks and their paper record stay separate.
 
+## Beta proprietary technique
+
+**Ideas → Technicals & Charts → Beta proprietary technique** opens at
+`#ideas/technicals/beta`. This research screen measures a +10% high from
+the next open within five NSE sessions. It shows the fifth close, downside
+risk, a same-date comparison and an optional broad-decline filter. The
+2024–2026 test averaged **−0.49%** per observation at the fifth close after
+costs. See [the full study and limitations](research/BETA.md).
+
+`GET /ideas/beta` reads the same validated files as the morning screen.
+A dated, shared background build returns up to three names and never carries
+yesterday's names across a missing close. It is separate from the call log,
+portfolio, broker and notification systems.
+
 ## Stock picks — five lists, tested
 
 `#research`, the home page (`backend/leaders.py`, `frontend/picks.js`, `frontend/ideas-desk.js`).

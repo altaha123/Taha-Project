@@ -34,7 +34,7 @@
 
    ADDRESSES (nav.js reads them; this file keeps them current)
      #ideas/fundamentals[/month|results|long|transformation]
-     #ideas/technicals[/breakout|technical|quick|flow|emerging]
+     #ideas/technicals[/breakout|technical|quick|flow|emerging|beta]
      #ideas/intraday[/select|classic]
    and the old ones: #discover/live, #live and ?go=live open Intraday;
    #research/ideas/long, #ideas/long and #ideas/week (the Stock picks page's)
@@ -70,7 +70,7 @@
 
   var PILLARS = [
     { id: 'fundamentals', name: 'Fundamentals', short: 'Fundamentals', lists: ['month', 'results', 'long', 'transformation'], unit: 'active picks' },
-    { id: 'technicals', name: 'Technicals & Charts', short: 'Charts', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging'], unit: 'active setups' },
+    { id: 'technicals', name: 'Technicals & Charts', short: 'Charts', lists: ['breakout', 'technical', 'quick', 'flow', 'emerging', 'beta'], unit: 'active setups' },
     { id: 'intraday', name: 'Swing & Radar', short: 'Alerts', lists: [], unit: '' }
   ];
   var IDS = PILLARS.map(function (p) { return p.id; });
@@ -83,6 +83,7 @@
      "Technicals" shows as Trend Pullbacks, so a door called Technicals never
      has a list called Technicals inside it; its key is unchanged. */
   var STRATS = {
+    beta: { label: 'Beta proprietary technique', hold: '5 sessions', line: 'Which NSE shares could rise 10% from the next open? Follow the five-session high and compare it with the final close.' },
     transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'A company reports expansion, production or an incentive approval, then breaks out on high volume within 20 sessions.' },
     month:     { label: 'Swing / This Month', hold: '~ 1 month', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
@@ -94,10 +95,13 @@
     emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed 6–18 months in a rising trend, near highs and ahead of the market.' }
   };
 
-  /* A small sketch of each chart setup (Technicals & Charts — 5 setups). Drawn
+  /* A small sketch of each chart setup (Technicals & Charts — 6 setups). Drawn
      in token-coloured classes (.k-gain, .k-loss, .k-hl, .k-mute) so both
      Ivory & Navy and Midnight & Cognac read cleanly. */
   var SKETCH = {
+    beta:
+      '<path class="k-mute k-dash" d="M5 9H59"/><path class="k-gain" d="M5 32l12-8 9 4L43 6l7 12 9-3"/>' +
+      '<circle class="k-dot" cx="43" cy="6" r="2.6"/>',
     breakout:
       '<rect class="k-box" x="5" y="17" width="31" height="15" rx="2"/>' +
       '<path class="k-mute" d="M7 28l5-7 5 6 5-7 5 6 5-6 3 3"/>' +
@@ -207,11 +211,96 @@
       '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 1 3 6.7M3 5v7h7"/></svg>Replay</button></div></div>';
   }
 
+  function betaDate(date) {
+    return new Date(date + 'T00:00:00Z').toLocaleDateString('en-IN',
+      { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+
+  function betaChart(d) {
+    var p = d && d.proof;
+    if (!p) return '';
+    function bar(label, value, colour) {
+      if (!finite(value)) return '';
+      var pct = Number(value);
+      return '<div><span>' + label + '</span><i aria-hidden="true"><i style="width:' +
+        Math.min(100, Math.max(0, pct)) + '%;background:var(--flow-' + colour + ')"></i></i>' +
+        '<b>' + pct.toFixed(1) + '%</b></div>';
+    }
+    return '<div class="idk-beta-chart"><strong>Held-out test · ' + Number(p.signals).toLocaleString('en-IN') + ' signals</strong>' +
+      bar('Touched +10%', p.touch_pct, 'positive') +
+      bar('All eligible¹', p.matched_pct, 'secondary') +
+      bar('Closed ≥ +10%', p.finish_pct, 'gold') +
+      bar('Touched −7%', p.dip_pct, 'negative') +
+      '<small>¹ Same +10% test on the same dates</small></div>';
+  }
+
+  function betaHTML(d) {
+    var retry = '<button type="button" class="idk-retry" data-retry="beta">Try again</button>';
+    var p = d && d.proof;
+    var drop = p && p.decline;
+    var filtered = drop && S.betaDecline && !d.decline;
+    var risk = p ? '<p class="idk-note"><strong>All signals</strong> · ' + esc(p.loss_pct) +
+      '% lost money at the fifth close. The average return was ' + signed(p.close_net_pct, 2) +
+      ' after ' + esc(p.cost_pct) + '% round-trip costs. Intraday highs can reverse before the close.</p>' : '';
+    var body = '<p class="idk-quiet">Checking 21 completed NSE sessions…</p>';
+    if (d === false || (d && d.status === 'unavailable')) {
+      body = '<p class="idk-quiet">The latest NSE history is unavailable. ' + retry + '</p>';
+    } else if (d && d.status === 'building') {
+      body = '<p class="idk-quiet">Checking the daily files through ' + betaDate(d.asof) + '… ' + retry + '</p>';
+    } else if (d) {
+      body = '<header class="idk-picks-h"><div><h3>Weekly watchlist</h3><span class="idk-picks-meta">NSE close · ' +
+        betaDate(d.asof) + ' · ' + Number(d.eligible).toLocaleString('en-IN') + ' eligible stocks</span></div></header>' +
+        '<p class="idk-note">Reference open · ' + betaDate(d.session) + (d.opened ? ' · Session already started.' : ' · Upcoming session.') +
+        ' The +10% level is 1.10 × that opening price.</p>' + risk +
+        (drop && finite(d.market_pct) ? '<div class="idk-beta-filter"><button type="button" class="idk-peek-btn' +
+          (S.betaDecline ? ' on' : '') + '" data-beta-decline aria-pressed="' + !!S.betaDecline +
+          '">Only after a broad decline</button><span>5-day market median ' + signed(d.market_pct, 2) +
+          ' · ' + (d.decline ? 'Meets' : 'Above') + ' the ' + signed(drop.threshold, 0) + ' threshold</span></div>' : '') +
+        (filtered ? '<p class="idk-quiet">No broad decline this session. Turn off the filter to see the full screen.</p>'
+        : d.rows.length ? '<ol class="idk-rows">' + d.rows.map(function (r, i) {
+          return '<li class="idk-beta-row"><b class="idk-rank">' + (i + 1) + '</b><div>' +
+            '<a class="idk-peek-open" href="stock.html?ticker=' + encodeURIComponent(r.symbol) + '" data-t="' +
+            esc(r.symbol) + '">' + esc(r.symbol) + ARROW + '</a> <span>' + esc(r.name) + '</span>' +
+            '<div class="idk-peek-stats"><span>5 days ' + signed(r.week_pct) + '</span>' +
+            '<span>Volume ' + esc(r.volume_x) + '×</span><span>Avg. range ' + esc(r.atr_pct) + '%</span>' +
+            '<span>Turnover ₹' + esc(r.turnover_cr) + ' cr</span></div></div>' +
+            '<div class="idk-beta-close">' + px(r.close) + '<small class="' + tone(r.change_pct) + '">' +
+            signed(r.change_pct) + '</small></div></li>';
+        }).join('') + '</ol>' : '<p class="idk-quiet">No share cleared the model threshold for this session.</p>');
+    }
+    if (p) {
+      body += (d.status === 'ready' ? '' : risk) +
+        '<details class="idk-history idk-beta-study"><summary>How Beta was tested</summary>' +
+        '<p>Fit on 2017–2021 and selected on 2022–2023. From ' + betaDate(p.start) + ' through ' + betaDate(p.through) +
+        ', ' + Number(p.hits).toLocaleString('en-IN') + ' of ' + Number(p.signals).toLocaleString('en-IN') +
+        ' signals reached +10% from the next open within five sessions. ' + Number(p.unknown) +
+        ' unverified outcomes count as misses and are excluded from return figures.</p>' +
+        (p.atr ? '<p>Ranking only by the largest average true range reached +10% on ' + esc(p.atr.touch_pct) +
+          '% of signals, with ' + esc(p.atr.dip_pct) + '% falling at least 7%. The average fifth-close return after costs was ' +
+          signed(p.atr.close_net_pct, 2) + '.</p>' : '') +
+        (drop ? '<p><strong>Exploratory filter</strong> · When the median five-session return was ' +
+          signed(drop.threshold, 0) + ' or lower, ' + Number(drop.hits) + ' of ' + Number(drop.signals) + ' signals (' +
+          esc(drop.touch_pct) + '%) touched +10% across ' + Number(drop.dates) + ' dates. ' + esc(drop.dip_pct) +
+          '% touched −7%. This condition was explored after reviewing the results and needs forward testing.</p>' : '') +
+        (p.earlier_decline ? '<p>In a separate 2012–2016 stress test, the same decline filter reached +10% on ' +
+          esc(p.earlier_decline.touch_pct) + '% of signals. ' + esc(p.earlier_decline.dip_pct) +
+          '% touched −7%. The average fifth-close result after costs was ' + signed(p.earlier_decline.close_net_pct, 2) +
+          '. This backward check used a model trained on later data.</p>' : '') +
+        '<p>New lists can overlap. Highs and lows can both occur within a week. A touch does not establish a fill. ' +
+        'The lower 5% of closing returns were ' + signed(p.p05_net_pct, 2) + ' or worse after costs, before tax.</p>' +
+        '<p>Up to three NSE EQ shares with 21 continuous sessions, a close of at least ₹50 and median daily turnover of at least ₹10 crore. ' +
+        'The model weighs price, volume, volatility and market breadth. Volume and turnover use the previous 20 sessions’ medians. ' +
+        'Average range uses 20 daily true ranges as percentages of the previous close.</p>' +
+        '<p>Historical research only. Corporate actions, gaps and price limits can distort results. Future returns are uncertain.</p></details>';
+    }
+    return '<section class="idk-picks" aria-labelledby="idk-picks-t">' + body + '</section>';
+  }
+
   function featureHTML(key) {
     var s = STRATS[key];
     return '<div class="idk-copy"><span class="idk-period">' + esc(s.hold.replace(/^~ /, 'About ')) + '</span>' +
       '<h2 class="idk-picks-title" id="idk-picks-t">' + esc(s.label) + '</h2>' +
-      '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' + exampleHTML(key);
+      '<p class="idk-picks-idea">' + esc(s.line) + '</p></div>' + (key === 'beta' ? betaChart(S.lists.beta) : exampleHTML(key));
   }
 
   var TAB_ICONS = {
@@ -387,7 +476,7 @@
     if (want.pillar === 'intraday') {
       if (LANES.indexOf(want.sub) >= 0) S.lane = want.sub;
     } else if (want.sub) {
-      var key = want.sub !== 'transformation' && picks() && picks().resolve ? picks().resolve(want.sub) : want.sub;
+      var key = want.sub !== 'transformation' && want.sub !== 'beta' && picks() && picks().resolve ? picks().resolve(want.sub) : want.sub;
       if (pillar(want.pillar).lists.indexOf(key) >= 0) S.chosen[want.pillar] = key;
     }
   }
@@ -789,12 +878,16 @@
     if (key === 'transformation') {
       count = d ? d.rows.length + ' confirmed · ' + d.watch.length + ' watching' : d === false ? 'Unavailable' : 'Checking filings…';
     }
+    if (key === 'beta') {
+      count = d && d.status === 'ready' ? plural(d.rows.length, 'match', 'matches') + ' · +10% study' :
+        d === false || (d && d.status === 'unavailable') ? 'Unavailable' : 'Checking NSE…';
+    }
     var art = SKETCH[key] ? '<svg class="idk-sketch" viewBox="0 0 64 40" aria-hidden="true">' + SKETCH[key] + '</svg>'
       : FSKETCH[key] ? '<svg class="idk-fsketch" viewBox="0 0 64 40" aria-hidden="true">' + FSKETCH[key] + '</svg>' : '';
     return art +
       '<span class="idk-strat-main">' +
         '<span class="idk-strat-row"><span class="idk-strat-name">' + esc(s.label) + '</span><span class="idk-hold">' + esc(s.hold) + '</span></span>' +
-        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + (key === 'transformation' ? '' : proofHTML(d)) + '</span>' +
+        '<span class="idk-strat-meta"><span class="idk-count">' + count + '</span>' + (key === 'transformation' || key === 'beta' ? '' : proofHTML(d)) + '</span>' +
       '</span>';
   }
 
@@ -1261,6 +1354,7 @@
   }
 
   function picksHTML(key, animate) {
+    if (key === 'beta') return betaHTML(S.lists[key]);
     if (key === 'transformation') return transformationHTML(S.lists[key]);
     var d = S.lists[key], P = picks(), owned = portfolioSet();
     var allRows = (d && d.rows) || [];
@@ -1654,6 +1748,8 @@
     var focus = host.contains(active) && active.closest('[data-timing-only], [data-primary-only], [data-peek]');
     var budgetOpen = host.querySelector('.idk-budget-toggle[open]');
     var watchOpen = host.querySelector('.idk-change-watch[open]');
+    var studyOpen = host.querySelector('.idk-beta-study[open]');
+    var betaFocus = host.contains(active) && active.closest('[data-beta-decline], .idk-beta-study summary');
     host.innerHTML = picksHTML(S.chosen[S.pillar], !!animate);
     drawSignal(host);
     if (focus) {
@@ -1663,6 +1759,11 @@
       if (button) button.focus({ preventScroll: true });
     }
     if (budgetOpen && host.querySelector('.idk-budget-toggle')) host.querySelector('.idk-budget-toggle').open = true;
+    if (studyOpen && host.querySelector('.idk-beta-study')) host.querySelector('.idk-beta-study').open = true;
+    if (betaFocus) {
+      var replacement = host.querySelector(betaFocus.tagName === 'SUMMARY' ? '.idk-beta-study summary' : '[data-beta-decline]');
+      if (replacement) replacement.focus({ preventScroll: true });
+    }
     if (watchOpen && host.querySelector('.idk-change-watch')) host.querySelector('.idk-change-watch').open = true;
     var fresh = host.querySelector('.idk-rows.is-fresh');
     clearTimeout(host._idkFresh);
@@ -1716,7 +1817,13 @@
     var P = picks();
     if (!P || !P.load || (S.asked[key] && !force)) return;
     S.asked[key] = true;
-    var request = key === 'transformation'
+    var request = key === 'beta'
+      ? getJSON('/ideas/beta').then(function (d) {
+          if (!d || !d.asof || !d.session || !Array.isArray(d.rows) ||
+              ['building', 'unavailable', 'ready'].indexOf(d.status) < 0) return null;
+          return d;
+        })
+      : key === 'transformation'
       ? getJSON('/ideas/transformation').then(function (d) {
           return d && d.asof && Array.isArray(d.rows) && Array.isArray(d.watch) ? d : null;
         })
@@ -1724,6 +1831,13 @@
     request.then(function (d) {
       S.lists[key] = d || false;
       if (!d) S.asked[key] = false;
+      if (key === 'beta') {
+        clearTimeout(S.betaTimer);
+        S.betaTimer = setTimeout(function () {
+          S.asked.beta = false;
+          if (S.on && !document.hidden && S.pillar === 'technicals' && S.chosen.technicals === 'beta') loadList('beta');
+        }, d && d.status === 'building' ? 5000 : 90000);
+      }
       if (d && d.regime) paintRegime(d.regime);
       paintDoors();
       var p = pillar(S.pillar);
@@ -1731,7 +1845,10 @@
         var card = S.host && S.host.querySelector('.idk-strat[data-list="' + key + '"]');
         // The tile stays; what it says is filled in (a press on it still lands).
         if (card) card.innerHTML = stratInner(key);
-        if (S.chosen[p.id] === key) { paintPicks(); loadQuotes(key); }
+        if (S.chosen[p.id] === key) {
+          if (key === 'beta') S.host.querySelector('.idk-feature').innerHTML = featureHTML(key);
+          paintPicks(); loadQuotes(key);
+        }
         paintScan();
       }
     });
@@ -1743,7 +1860,7 @@
 
   /* The day's price beside the picks on show: one request for them. */
   function loadQuotes(key) {
-    if (key === 'transformation') return;
+    if (key === 'transformation' || key === 'beta') return;
     var d = S.lists[key];
     if (!d || !d.rows || !d.rows.length) return;
     var now = Date.now();
@@ -1790,6 +1907,7 @@
   function tick() {
     if (!S.on) return;
     if (document.hidden) { schedule(); return; }
+    if (S.pillar === 'technicals' && S.chosen.technicals === 'beta') loadList('beta');
     if (!logic()) { schedule(); return; }
     loadAlerts().then(schedule);
   }
@@ -1872,6 +1990,11 @@
     host.addEventListener('click', function (e) {
       var t = e.target.closest ? e.target : null;
       if (!t) return;
+      if (t.closest('[data-beta-decline]')) {
+        S.betaDecline = !S.betaDecline;
+        paintPicks();
+        return;
+      }
       if (t.closest('[data-primary-only]')) {
         S.primaryOnly = !S.primaryOnly;
         S.peek = null;

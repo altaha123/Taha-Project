@@ -1425,6 +1425,13 @@ def _idea_names(data, *keys):
     return {**data, **{k: scanner.named_ideas(data[k]) for k in keys if isinstance(data.get(k), list)}}
 
 
+@app.get("/ideas/beta")
+def beta_ideas():
+    """Weekly NSE observations measured from the next open."""
+    import beta_feed
+    return beta_feed.feed()
+
+
 @app.get("/ideas/transformation")
 def transformation_ideas():
     """Business Transformation with volume confirmation, separate from the ranked lists."""

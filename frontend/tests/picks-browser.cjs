@@ -7,7 +7,7 @@
 
      · Ideas opens on the Fundamentals door, its four lists as equal tiles, and the first
        list's top five picks on the first screen. The Technicals & Charts
-       door holds the five setup lists and no Morning Watchlist, "technical" shown as Trend Pullbacks
+       door holds the six setup lists and no Morning Watchlist, "technical" shown as Trend Pullbacks
      · a tile switches the list; "See all" shows every pick of it in the
        server's order, on the same page, and folds back to five
      · every address the removed page had (#research/ideas/long, #ideas/week,
@@ -57,7 +57,7 @@ const SETUP_LABELS = ['Breakouts', 'Trend pullbacks', 'Swing dips', 'Money flow'
 const SETUPS = ['breakout', 'technical', 'quick', 'flow', 'emerging'];
 /* The same lists as the desk's cards name them. */
 const DESK_HOLD = ['Swing / This Month', 'After Results', 'Long Term', 'Business Transformation'];
-const DESK_SETUPS = ['Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging'];
+const DESK_SETUPS = ['Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging', 'Beta proprietary technique'];
 const CHIPS = ['~ 1 month', '~ 1 month', '~ 1 year', 'Volume breakout'];
 /* Advice words the new copy never uses. */
 const ADVICE = /\b(buy|sell|should|recommend)/i;
@@ -99,6 +99,20 @@ async function open(browser, size, mode) {
         return [Date.UTC(2026,0,1+i)/1000,c-.4,c+1,c-1,c,200000+i*500];
       });
       return route.fulfill({ json: {candles}, headers: cors });
+    }
+    if (u.pathname === '/ideas/beta') {
+      if (state.mode === 'down') return route.abort();
+      return route.fulfill({ headers: cors, json: {
+        status: 'ready', asof: '2026-12-18', session: '2026-12-21', opened: false, eligible: 300, market_pct: 1.23, decline: false,
+        proof: { start: '2024-01-01', through: '2026-12-18', signals: 100, hits: 23, unknown: 1,
+          touch_pct: 23, finish_pct: 11, dip_pct: 20, matched_pct: 6.5, close_net_pct: -.3,
+          loss_pct: 55, cost_pct: .49, p05_net_pct: -10.1,
+          atr: {touch_pct: 30, dip_pct: 45, close_net_pct: -.66},
+          decline: {threshold: -3, touch_pct: 25, dip_pct: 30, dates: 4, hits: 3, signals: 12} },
+        rows: state.mode === 'offseason' ? [] : [
+          { symbol: 'A&B', name: 'A & B <Text>', close: 125.50, change_pct: -2, volume_x: 3,
+            week_pct: 7, atr_pct: 4.21, turnover_cr: 23.2 }]
+      } });
     }
     if (u.pathname === '/ideas/transformation') {
       const row = { name: 'Example Industries Limited', symbol: '512065', reason: 'Capacity addition',
@@ -286,20 +300,35 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   assert.match(await combined.innerText(), /4 sessions left/);
   await panel.locator('[data-list="month"]').click();
 
-  // The second door: the five setup lists, each with its sketch. None is
+  // The second door: the six setup lists, each with its sketch. None is
   // called "Technicals" inside a door called Technicals & Charts.
   await panel.locator('#idk-tab-technicals').click();
   await panel.locator('.idk-strat[data-list="breakout"]').waitFor();
-  // Exactly the five setups: the Morning Watchlist is gone from the desk,
+  // Exactly the six setups: the Morning Watchlist is gone from the desk,
   // its tile, its button in the header and its link under Breakouts alike.
-  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), SETUPS);
+  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), [...SETUPS, 'beta']);
   assert.deepEqual((await panel.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_SETUPS);
-  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 5, 'a setup lost its sketch');
+  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 6, 'a setup lost its sketch');
   assert.match(page.url(), /#ideas\/technicals$/);
   assert.equal(await pressed(panel), 'breakout');
   await checkExample(page, 'Resistance');
   assert.equal(await page.locator('[data-mw-orb], [data-jump-mw]').count(), 0, 'a Morning Watchlist control is left');
   assert.doesNotMatch(await panel.innerText(), /Morning Watchlist/);
+  await panel.locator('[data-list="beta"]').click();
+  await panel.locator('.idk-beta-row').waitFor();
+  assert.match(page.url(), /#ideas\/technicals\/beta$/);
+  assert.match(await panel.locator('.idk-beta-row').innerText(), /A & B <Text>/);
+  assert.match(await panel.locator('.idk-beta-row a').getAttribute('href'), /A%26B/);
+  assert.match(await panel.locator('.idk-beta-chart').innerText(), /23.0%/);
+  await panel.locator('.idk-beta-study summary').click();
+  assert.match(await panel.locator('.idk-beta-study').innerText(), /23 of 100/);
+  await panel.locator('[data-beta-decline]').click();
+  assert.equal(await panel.locator('.idk-beta-row').count(), 0);
+  assert.match(await panel.locator('#idk-picks').innerText(), /No broad decline/);
+  await panel.locator('[data-beta-decline]').click();
+  assert.equal(await panel.locator('.idk-beta-row').count(), 1);
+  assert.ok(!state.asked.includes('beta'));
+  await panel.locator('[data-list="breakout"]').click();
   await panel.locator('#idk-tab-fundamentals').click();
   await panel.locator('.idk-strat[data-list="month"]').waitFor();
 
@@ -522,7 +551,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       await page.screenshot({ path: path.join(output, 'transformation-phone.png'), fullPage: true });
       await toggle.click();
       await page.locator('#view-ideahub [data-list="month"]').click();
-      // The whole list, and the five setups, fit a phone too.
+      // The whole list, and the six setups, fit a phone too.
       await page.locator('#view-ideahub .idk-seeall[data-see="month"]').click();
       await page.waitForFunction(n => document.querySelectorAll('#view-ideahub .idk-row').length === n, FIX.month.rows.length);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the whole list scrolls sideways on a phone');
@@ -539,12 +568,28 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       await toggle.click();
       await page.locator('#view-ideahub .idk-strat[data-list="emerging"]').waitFor();
       const tiles = await boxes(page.locator('#view-ideahub .idk-strat'));
-      assert.equal(tiles.length, 5);
+      assert.equal(tiles.length, 6);
       tiles.forEach((t, i) => assert.ok(t.left >= 0 && t.right <= 390, `setup ${i + 1} runs off a phone screen`));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the setups scroll sideways on a phone');
       await page.screenshot({ path: path.join(output, 'setups-phone.png') });
     }
     assert.deepEqual(state.errors, [], `the page threw on a phone (${mode})`);
+    await context.close();
+  }
+
+  for (const mode of ['picks', 'offseason', 'down']) {
+    const { context, page, state } = await open(browser, { width: 390, height: 844 }, mode);
+    await page.goto(url('#ideas/technicals/beta'));
+    if (mode === 'down') {
+      await page.locator('[data-retry="beta"]').waitFor();
+      state.mode = 'picks';
+      await page.locator('[data-retry="beta"]').click();
+    }
+    if (mode === 'offseason') await page.getByText(/No share cleared/).waitFor();
+    else await page.locator('.idk-beta-row').waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
+    assert.equal(await pressed(page), 'beta');
+    assert.deepEqual(state.errors, []);
     await context.close();
   }
 
@@ -582,7 +627,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   }
   await browser.close();
   server.close();
-  console.log('picks: the Ideas home page, four lists and five setups (no Morning Watchlist), See all in place, the removed page’s addresses, ' +
+  console.log('picks: the Ideas home page, four lists and six setups (no Morning Watchlist), See all in place, the removed page’s addresses, ' +
               'measuring and measured records, old scan, older recipe, results between seasons, unreachable API and phone all hold');
 })().catch(err => {
   console.error(err && err.stack || err);
