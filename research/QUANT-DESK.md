@@ -104,3 +104,49 @@ holding 25, not 10. What did not: scores that re-weight themselves at every list
 markets. Inverse-volatility weights made no difference.
 
 2022-26 has now been read many times here. Only live results are new evidence.
+
+## Third round: company results, stress tests and the ceiling (22 December 2026)
+
+**Results in the model** (`quant_desk_filings.py`, `quant-desk-filings.json`). About
+50,000 quarterly filings, each used from the first close after it reached the
+exchange: growth, surprise, margins, debt, cash, earnings yield and the share's move
+on the day. Four arms declared in advance, the second round's trading rule unchanged,
+read on 2020-26. Every arm uses only shares with a filing on file; that table holds
+companies listed today, so **all absolute returns here are too good** and only the
+comparison is sound.
+
+| Inputs, learning horizon | A year | Lead over the average share (17.2%), t |
+|---|---|---|
+| Prices, 1 month | 23.7% | 1.5 |
+| Prices, 1 and 3 months | 24.0% | 1.5 |
+| Prices + results, 1 month | 21.9% | 1.1 |
+| Prices + results, 1 and 3 months | 22.8% | 1.1 |
+
+Filings changed the month by −0.04% (t = −0.2). **Helps: failed. Edge: failed.**
+
+Stress on the last arm, a year: double costs 21.2%, bought a day late 21.2%, larger
+half by turnover 18.7% (average share 16.0%), ten best companies removed 20.1%. It
+beat all 1,000 random baskets charged the same costs. So the lead is not one lucky
+draw or a few lucky names, but it is a tilt (towards momentum) that can go cold for
+years: 2020-22 showed almost none of it.
+
+**The ceiling** (`quant_desk_ceiling.py`, `quant-desk-ceiling.json`). Imaginary models
+of known skill on real 2022-26 returns, best 10 shares, after costs:
+
+| Rank correlation with the next month | Average month | Months up |
+|---|---|---|
+| 0 (guessing) | +0.6% | 54% |
+| 0.03 | +1.2% | 58% |
+| **0.06 (this engine)** | +2.2% | 63% |
+| 0.10 | +3.2% | 68% |
+| 0.20 | +5.7% | 80% |
+| 0.30 | +8.7% | 87% |
+| 0.40 | +11.9% | 94% |
+
+Ten per cent a month needs a skill near 0.35, about six times this engine's. The real
+engine also earns less than an imaginary model of equal skill, because its errors
+bunch together.
+
+**How long proof takes.** At the lead measured here (t = 1.5 in seven years), t = 2
+would take about twelve years. A paper record of 6-12 months can expose a broken
+engine; it cannot prove a working one.
