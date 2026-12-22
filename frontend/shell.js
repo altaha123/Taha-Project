@@ -85,6 +85,7 @@
     pulse:    '<path d="M3 12h3.5l2.2-6 3.4 12 2.6-7.5 1.4 1.5H21"/>',
     /* A share coming to market: off the line and up. */
     ipo:      '<path d="M4 20h16"/><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/>',
+    atom:     '<ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(36 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-36 12 12)"/><circle cx="12" cy="12" r="1"/>',
     target:   '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.6"/><circle cx="12" cy="12" r="1"/>',
     bars:     '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
     shield:   '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
@@ -269,6 +270,7 @@
         /* One entry. "Call log" and "Track record" sat here as two, and were
            one thing: every idea, dated, and what it has returned since. */
         { tab: 'calls', g: 'proof', label: 'Track record', icon: 'target', hint: 'Every idea, the day it was made, and its return since', kw: 'track record tracker performance returns calls call log history dated when called buy zone stop target' },
+        { tab: 'quantum', g: 'find', label: 'Quantum Research', icon: 'atom', hint: 'Model forecasts, portfolio tests and paper trades', kw: 'quant quantitative machine learning beta backtest long-only simulation CAGR' },
         { tab: 'query', g: 'find', label: 'Screener', icon: 'funnel', hint: 'Pick what you want in a company, or write your own query', kw: 'query filter screen screener finder roe roce pe debt pledge promoter dividend growth cheap' },
         /* One entry for the styles and for the stocks several of them agree
            on: "Convergence" was a second door into the same idea, and is a

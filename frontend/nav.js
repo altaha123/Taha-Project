@@ -82,6 +82,7 @@
       icon: '<circle cx="12" cy="12" r="9"/><path d="m15.6 8.4-2.3 5-5 2.2 2.3-5Z"/>',
       tabs: [
         { id: 'ideahub',     label: 'Overview',        hint: 'Fundamentals, Technicals & Charts and Intraday Alerts, in three doors' },
+        { id: 'quantum',     label: 'Quantum Research', hint: 'Long-only forecasts, portfolio research and paper results' },
         { id: 'calls',       label: 'Track record',    hint: 'Every idea, the day it was made, and its return since' },
         { id: 'query',       label: 'Screener',        hint: 'Pick what you want in a company, or write your own query' },
         { id: 'lenses',      label: 'Investor styles', hint: 'Stocks picked the way great investors pick them, and the ones several styles agree on' },
@@ -519,6 +520,7 @@
   var lastWritten = null;
 
   function hashFor(sectionId, tabId) {
+    if (tabId === 'quantum') return '#ideas/quantum';
     return '#' + sectionId + (tabId && tabId !== sectionId ? '/' + tabId : '');
   }
 
@@ -550,6 +552,7 @@
        Stock picks page: the list opens on Ideas' page, behind its door.
        (Read before the tools: "results" is both the After results list and
        the Results calendar.) */
+    if (sectionId === 'ideas' && tabId === 'quantum') return { section: 'research', tab: 'quantum' };
     if (sectionId === 'ideas' && tabId) return { section: 'research', tab: 'ideahub', sub: listDoor(tabId) };
     if (tabId === 'ideas') return { section: 'research', tab: 'ideahub', sub: listDoor(raw[2]) };
     if (tabId) {
