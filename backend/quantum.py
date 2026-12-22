@@ -1,5 +1,7 @@
 """Long-only Ideas research. Keep daily forecasts separate from later public evidence."""
+import csv
 import datetime as dt
+from pathlib import Path
 import logging
 import threading
 import time
@@ -104,7 +106,58 @@ def forecast(history):
     return dict(rows=rows,regime=regime(traces))
 
 
-def context(row,scan,levels,delivery,events,day):
+FACTS = ('revenue_yoy_pct','pat_yoy_pct','prev_pat_yoy_pct','roce_pct',
+         'debt_equity_x','pledge_pct','cfo_to_pat')
+
+
+def _industry_map(rows):
+    """Static identity labels only. Never use the directory to select the universe."""
+    with Path(__file__).with_name('nse_industries.csv').open(encoding='utf-8-sig') as f:
+        industries={(r['Symbol'].strip(),r['ISIN Code'].strip()):r['Industry'].strip()
+                    for r in csv.DictReader(f) if r['Industry'].strip() and r['ISIN Code'].strip()}
+    return {r['symbol']:industries[(r['symbol'],r['isin'])] for r in rows
+            if (r['symbol'],r['isin']) in industries}
+
+
+def _statements(symbols,industries,day):
+    """Use the existing local store, with no network calls or live-only overlays."""
+    import scan
+    import fund_snapshot
+    import fundamentals_store
+
+    conn=fundamentals_store._connect()
+    result={}
+    for start in range(0,len(symbols),scan.SNAPSHOT_CHUNK):
+        chunk=symbols[start:start+scan.SNAPSHOT_CHUNK]
+        tables=[scan._snapshot_rows(conn,k,chunk,day) for k in ('quarterly','annual','cashflow','balance')]
+        for sym in chunk:
+            records=[[r for r in table.get(sym,()) if r.get('filed_at') and
+                      str(r['filed_at'])[:10]<=str(day)] for table in tables]
+            if not records[0]:
+                continue
+            facts=fund_snapshot.build(*records,sector=industries.get(sym),asof=day)
+            if facts and facts.get('filed_at'):
+                result[sym]={k:number(facts.get(k)) for k in FACTS}
+    return result
+
+
+def reference(rows,day):
+    # Once per daily build, after ranking. Neither source is required for a forecast.
+    try:
+        sectors=_industry_map(rows)
+    except Exception:
+        log.exception('NSE industry directory unavailable')
+        sectors={}
+    try:
+        statements=_statements([r['symbol'] for r in rows],sectors,day)
+    except Exception:
+        log.exception('Filed financial statements unavailable')
+        statements={}
+    return {s:dict(sector=sectors.get(s),financials=statements.get(s))
+            for s in sectors.keys()|statements.keys()}
+
+
+def context(row,scan,levels,delivery,events,day,reference=None):
     sym=row['symbol']
     tape=scan.get(sym) or {}
     if tape.get('asof')!=day:
@@ -115,11 +168,14 @@ def context(row,scan,levels,delivery,events,day):
     d=delivery.get(sym) or level.get('delivery') or {}
     if d.get('asof')!=day:
         d={}
-    fund=tape.get('financials') or {}
-    facts={k:number(fund.get(k)) for k in ('revenue_yoy_pct','pat_yoy_pct','prev_pat_yoy_pct',
-                                            'roce_pct','debt_equity_x','pledge_pct','cfo_to_pat')}
+    fallback=reference or {}
+    fund=tape.get('financials') or fallback.get('financials') or {}
+    facts={k:number(fund.get(k)) for k in FACTS}
+    sector=tape.get('sector') or level.get('sector')
     items=events.get(sym,[])
-    return dict(sector=tape.get('sector') or level.get('sector'), delivery=number(d.get('pct')),
+    return dict(sector=sector or fallback.get('sector'),delivery=number(d.get('pct')),
+                sector_source='scan' if sector else 'directory' if fallback.get('sector') else None,
+                financials_source='scan' if tape.get('financials') else 'filings' if fund else None,
                 delivered=number(d.get('value_x')),shift=number(tape.get('sector_shift')),
                 facts=facts,events=[{k:v for k,v in e.items() if k in ('at','kind','text','url','score')}
                                     for e in items])
@@ -161,7 +217,8 @@ def enrich(base,payload,day,now):
     groups={}
     for original in base['rows']:
         row=dict(original,**context(original,payload.get('tape_ideas') or {},
-                                  payload.get('early_levels') or {},deliveries,events,day))
+                                  payload.get('early_levels') or {},deliveries,events,day,
+                                  base.get('reference',{}).get(original['symbol'])))
         row['signals']=signals(row)
         rows.append(row)
         if row['sector']:
@@ -185,6 +242,7 @@ def _worker(dates,session,payload):
     try:
         history=morning.load_history(dates)
         base=forecast(history)
+        base['reference']=reference(base['rows'],dates[-1])
         now=market.now()
         ready=enrich(base,payload,str(dates[-1]),now)
         try:

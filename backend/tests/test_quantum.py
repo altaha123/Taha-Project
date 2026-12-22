@@ -92,3 +92,39 @@ def test_price_gap_and_locked_entry_are_unverified():
     assert paper.settle(r,[good,good],2)['hit']
     for invalid in (None, ['A',125,128,124,125], ['A',100,100,100,100]):
         assert paper.settle(r,[invalid,good],2) is None
+
+
+def test_reference_only_enriches_matching_companies():
+    shares = [{'symbol':'360ONE', 'isin':'INE466L01038'}]
+    assert quantum._industry_map(shares) == {'360ONE': 'Financial Services'}
+    assert not quantum._industry_map([dict(shares[0],isin='NEW')])
+    assert not quantum._industry_map([dict(shares[0],symbol='RENAMED')])
+    fallback = {'sector':'Finance','financials':{'pat_yoy_pct':12}}
+    row = shares[0]
+    tape = {'360ONE': {'asof':'2026-12-17', 'sector':'Wrong day','sector_shift':3}}
+    context = quantum.context(row,tape,{},{},{},'2026-12-18',fallback)
+    assert context['sector'] == 'Finance' and context['shift'] is None
+    assert context['sector_source'] == 'directory' and context['financials_source'] == 'filings'
+    assert context['facts']['pat_yoy_pct'] == 12
+    tape['360ONE'].update(asof='2026-12-18',sector='Current',financials={'pat_yoy_pct':-1})
+    context = quantum.context(row,tape,{},{},{},'2026-12-18',fallback)
+    assert context['sector'] == 'Current' and context['facts']['pat_yoy_pct'] == -1
+
+
+def test_fallback_uses_only_dated_statements(monkeypatch):
+    import fund_snapshot
+    import fundamentals_store
+    import scan
+    day = dt.date(2026,12,18)
+    monkeypatch.setattr(fundamentals_store, '_connect', lambda: None)
+    def reports(*args):
+        return {'A':[{'filed_at':None},{'filed_at':'2026-12-19'},{'filed_at':str(day)}],
+                'B':[{'filed_at':'2026-12-19'}]}
+    monkeypatch.setattr(scan, '_snapshot_rows', reports)
+    def build(*tables,sector,asof):
+        assert len(tables) == 4 and all(t == [{'filed_at':str(day)}] for t in tables)
+        assert sector == 'Finance' and asof == day
+        return {'filed_at':str(day), 'pat_yoy_pct':10}
+    monkeypatch.setattr(fund_snapshot, 'build', build)
+    result = quantum._statements(['A','B'], {'A':'Finance'}, day)
+    assert list(result) == ['A'] and result['A']['pat_yoy_pct'] == 10
