@@ -1432,6 +1432,13 @@ def beta_ideas(confirm: str = ""):
     return beta_feed.feed(_state.get("payload"), confirm, dhan)
 
 
+@app.get("/ideas/quantum")
+def quantum_research():
+    """Daily long-only signals with versioned, forward-only observations."""
+    import quantum
+    return quantum.feed(_state.get("payload"))
+
+
 @app.get("/ideas/transformation")
 def transformation_ideas():
     """Business Transformation with volume confirmation, separate from the ranked lists."""
@@ -8148,6 +8155,12 @@ def cron_tick():
             early_ideas.desk.refresh(now_early)
         except Exception as exc:
             print(f"[early] pre-market refresh failed ({type(exc).__name__})", flush=True)
+    if now_early.hour == 8 and now_early.minute >= 10 and market_calendar.trading_day(now_early.date()):
+        try:
+            import quantum
+            quantum.feed(_state.get("payload"), warm=True)
+        except Exception as exc:
+            print(f"[research] pre-open refresh failed ({type(exc).__name__})", flush=True)
     if idea_outcomes is not None:
         idea_outcomes.schedule()
         if (_state.get("payload") or {}).get("idea_dates"):
