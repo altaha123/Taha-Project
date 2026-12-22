@@ -2,7 +2,33 @@
 
 Open **Ideas → Quantum Research** at `#ideas/quantum`. This research view never sends orders. It measures a long-only hypothesis and keeps the existing Beta strategy separate.
 
-## What each tool measures
+## The four main views
+
+**Today** shows one time horizon, a market check and at most three daily candidates. The initial view uses five sessions. When no entry qualifies, a watch-only list shows research examples with zero new allocation. Expand a symbol to see its stop distance, estimated probability, average net return for similar scores and an editable price illustration. **Backtest** shows the historical account, sensitivity to the start date, individual rule comparisons and a trade download. **Paper trades** follows non-overlapping forward portfolios. **Tools** holds the original fourteen detailed views described below. Selecting a period on the first three tabs does not change the original research settings.
+
+### What the new models predict
+
+The path experiment uses the existing panel, annual splits and 27 inputs. For each test year it fits five binary boosted-tree models and three return regressions. The two shorter classifiers estimate whether the price reaches 10% above the next open before the stop within five or ten sessions. Initial stop distance is 1.7 times the preceding 20-session mean true range in percentage terms, clipped to 4–10%. The open is observed first. A gap through the floor fills at the open, a gap over the target fills at the target, and if both levels are touched after the open the stop wins.
+
+For 60 sessions, three classifiers estimate two consecutive closes at least 20%, 35% or 50% above the next open before the stop. The initial stop uses 2.5 average ranges bounded to 7–15%. From the session after the first close at +20% or higher, the floor rises to the higher of entry or the highest completed close discounted by 70% of the original percentage distance. Gains can continue beyond +50%. At the end of each strategy window remaining holdings exit at the close.
+
+Each classifier uses isotonic calibration on 20 groups of raw scores during the preceding two years. Higher milestones cannot have higher reported probabilities. The return model for each window learns its realised exit return after a 0.49% round trip, clipping training labels to −25% through +80%. Each decile of its calibration scores supplies a mean and variance of **unclipped** net outcomes. The next year uses these frozen estimates. The new scores do not change the original Beta or target-touch models.
+
+The market must have a nonnegative median five-session return and at least 45% of eligible shares advancing. A qualifying share must meet the 75th percentile of calibrated probabilities for the primary goal and have a positive estimated growth contribution. Position weights use half the mean divided by variance in fractional return units, capped at 12% of capital, 0.75% of capital at the initial stop including costs and 0.1% of typical traded value for the reference account. Weights round down to basis points. Rank by weight times net mean minus half the squared weight times variance, with probability then the raw return forecast breaking ties. This is an individual approximation. Correlated losses, gap risk and uncertain inputs can exceed those limits.
+
+### Historical evidence and forward testing
+
+| Sessions | Dates from 1 Jan 2024 through | Trades | CAGR | Max drawdown | Median CAGR across start dates | CAGR with 0.99% costs |
+|---:|---|---:|---:|---:|---:|---:|
+| 5 | 18 Dec 2026 | 68 | +0.46% | −3.80% | −0.23% | −0.62% |
+| 10 | 18 Dec 2026 | 64 | −2.49% | −9.52% | −2.38% | −3.38% |
+| 60 | 4 Dec 2026 | 15 | +1.20% | −4.10% | −0.43% | +1.02% |
+
+The primary simulation starts with ₹10 lakh and reviews entries every N sessions. It compounds gains and losses using whole shares, reapplies the liquidity cap to the current account and reserves each slot until the group ends. Drawdown uses daily closes. Each sensitivity run shifts the first entry by zero through N−1 sessions using complete groups only. The start dates overlap heavily. The other comparisons each vary one rule, leaving early exits in cash. A fixed 5% initial stop outperformed the variable stop for both short horizons on the primary dates. The 60-session capped comparison earned more than the uncapped rule. The market filter reduced exposure and losses in the shorter experiments. None of these findings establishes a profitable edge.
+
+The same calendar has been examined before. Purging labels across training and calibration boundaries protects chronological evaluation, but the historical results still carry selection bias. Only prospective observations test these rules on genuinely new sessions. The new SQLite table `forward_books` uses a separate `path-2026-1` version and one ₹10 lakh account per window. A book can start before 09:15 IST only. Its selections, weights and stops are frozen, even if the choice was cash. The next group waits for the scheduled end. A missing price, changed identifier, large discontinuity or one-price opening session makes a trade unverifiable. Its slot stays in cash. No past periods are manufactured. Paper performance appears after settlement. The original daily ledger remains accessible under Tools.
+
+## What each original tool measures
 
 | Tool | Inputs and interpretation |
 | --- | --- |
@@ -21,7 +47,7 @@ Open **Ideas → Quantum Research** at `#ideas/quantum`. This research view neve
 | Paper trading | Versioned public signal snapshots, observed outcomes and a parallel recalibration experiment. |
 | Quantum lab | Up to eight shares, three selected when possible. Exhaustive search sets the reference for simulated annealing and a CPU QAOA state vector on a 49-point angle grid. The objective sums estimated chances less a positive correlation penalty. Measurement probabilities describe baskets, not stock returns. |
 
-## Study and baseline results
+## Original study and baseline results
 
 The archive has 2,521 NSE weekday equity files from October 2016 through 18 December 2026. The 2017 onward panel has 1,024,009 eligible share dates. Each signal uses 21 completed sessions of the then-current universe. The shared Beta filters require continuity of symbol and ISIN, price at least ₹50, ₹5 crore current traded value, ₹10 crore median prior turnover and no large discontinuity, one-price session or apparent closing lock.
 
@@ -33,7 +59,7 @@ Through 18 December 2026 the model ended at **₹7,36,256** across 212 trades an
 
 Prices are unadjusted. Suspensions, corporate actions and missing records can bias results. The study discards outcomes with changed identifiers, gaps of 21% or more, missing sessions or a one-price entry. An unknown never causes selection of a replacement. Replay keeps those slots in cash or applies a 20% stress loss. Daily top-three hit rates treat unknowns as misses, and means omit unknowns. Daily signals overlap. No execution queue, intraday liquidity, actual tax bill or trading halt model is available. Historical comparisons are exploratory because repeated selection can overfit these dates.
 
-## Forward record
+## Original forward record
 
 `GET /ideas/quantum` schedules a background build and returns a dated status. The existing pre-open cron also warms it. Data comes from the shared NSE daily cache. Optional scan and event coverage can refresh independently. When the daily company scan lacks matching records, the view can label sectors from the packaged NSE industry directory using both symbol and ISIN. Financial screens can use the local statements store, excluding undated reports and filings after the signal day. These contextual fallbacks never affect eligibility, model scores, replay or recorded ranks. The API labels each source. Turnover shifts still require a matching scan. The first successful build before 09:15 IST freezes all eligible forecasts under the entry session in `morning_cache/research.sqlite` on the data volume. A late first visit cannot create an earlier record. Preserve this file across deployments. Each horizon settles after its last session using stored daily bars, with gaps flagged as unknown.
 
@@ -49,9 +75,10 @@ export OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1
 python research/quantum_lab.py build train
 python research/quantum_challengers.py
 python research/quantum_lab.py publish
-python -m pytest backend/tests/test_quantum.py
+python research/quantum_paths.py build fit publish
+python -m pytest backend/tests/test_quantum.py backend/tests/test_quantum_strategy.py
 node frontend/quantum-math.test.js
 node frontend/tests/quantum-browser.cjs
 ```
 
-The calendar checksum in beta_study.py rejects incomplete archive sets. Export verifies each compact tree scorer against XGBoost. Review both generated files, the dated study, cache version and regression values together when advancing the date window. The browser test uses Playwright with Chromium and accepts CHROMIUM_PATH or a saved public QR_SAMPLE JSON response for integration checks.
+The calendar checksum in beta_study.py rejects incomplete archive sets. Export verifies each compact tree scorer against XGBoost. The additional path study publishes backend/quantum_strategy.json and frontend/quantum-paths.json. Review all generated files, the dated study, cache version and regression values together when advancing the date window. The browser test uses Playwright with Chromium and accepts CHROMIUM_PATH or a saved public QR_SAMPLE JSON response for integration checks.

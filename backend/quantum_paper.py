@@ -8,6 +8,7 @@ import zlib
 import market_calendar as market
 import morning
 import quantum_model as model
+import quantum_strategy as strategy
 
 VERSION = 'qr-2026-1'
 COST = .49
@@ -37,6 +38,86 @@ def settle(row, path, n):
                 peak=round(peak,2),low=round(low,2),net=round(100*(prior/op-1)-COST,3))
 
 
+def _window(day, asof, n):
+    cursor = dt.date.fromisoformat(day)
+    dates = []
+    while str(cursor) <= asof and len(dates) < n:
+        if market.trading_day(cursor):
+            dates.append(str(cursor))
+        cursor += morning.DAY
+    return dates
+
+
+def _finish_book(db, plan, dates, n):
+    """Settle only from the exact future dates, even after a brief outage."""
+    paths = [[] for _ in plan['picks']]
+    for day in dates:
+        record = db.execute('SELECT prices FROM bars WHERE day=?', (day,)).fetchone()
+        prices = unpack(record[0]) if record else {}
+        for i, item in enumerate(plan['picks']):
+            paths[i].append(prices.get(item['symbol']))
+    checked = []
+    for item, path in zip(plan['picks'], paths):
+        # Same missing, locked, ISIN and discontinuity rules as the model labels.
+        valid = settle(item, path, n) is not None
+        checked.append([b[1:] for b in path] if valid else None)
+    nav, trades, missing = strategy.cohort(plan['picks'], checked, n, plan['cash'])
+    for t in trades:
+        t['finish'] = dates[t['end']]
+    return dict(cash=float(nav[-1]), end=dates[-1], trades=trades, missing=missing)
+
+
+def _books(db, data, session, asof, now):
+    """One independent, non-overlapping ₹10 lakh paper portfolio per horizon."""
+    daily = data.get('strategy')
+    if not daily or daily.get('version') != strategy.VERSION:
+        return None
+    db.execute('''CREATE TABLE IF NOT EXISTS forward_books(
+        version TEXT, n INTEGER, day TEXT, saved TEXT, plan BLOB NOT NULL, result BLOB,
+        PRIMARY KEY(version,n,day))''')
+    summaries = {}
+    for n in strategy.TERMS:
+        key = (strategy.VERSION, n)
+        cash = strategy.CAPITAL
+        history = []
+        pending = None
+        total = missing = closed = 0
+        for day, saved, blob, label in db.execute(
+                'SELECT day,saved,plan,result FROM forward_books WHERE version=? AND n=? ORDER BY day',key):
+            plan = unpack(blob)
+            if label is None:
+                dates = _window(day, asof, n)
+                if len(dates) == n:
+                    label = pack(_finish_book(db, plan, dates, n))
+                    db.execute('UPDATE forward_books SET result=? WHERE version=? AND n=? AND day=? AND result IS NULL',
+                               (label, *key, day))
+                else:
+                    pending = dict(day=day, saved=saved, elapsed=len(dates), **plan)
+                    break
+            actual = unpack(label)
+            cash = actual['cash']
+            missing += actual['missing']
+            closed += 1
+            total += len(actual['trades'])
+            history.append(dict(day=day, **actual))
+        if pending is None and data['rows'] and now < dt.datetime.combine(session,dt.time(9,15),market.IST):
+            by_name = {r['symbol']:r for r in data['rows']}
+            picks = []
+            for item in daily['plans'][str(n)]['rows']:
+                if item['weight'] <= 0:
+                    continue
+                row = by_name[item['symbol']]
+                picks.append(dict(item, isin=row['isin'], close=row['close']))
+            plan = dict(cash=cash, picks=picks, market=daily['market'])
+            saved = now.isoformat(timespec='seconds')
+            db.execute('INSERT INTO forward_books VALUES(?,?,?,?,?,NULL)',
+                       (*key, str(session), saved, pack(plan)))
+            pending = dict(day=str(session), saved=saved, elapsed=0, **plan)
+        summaries[str(n)] = dict(cash=round(cash,2), total=total, missing=missing, closed=closed,
+                                 history=history[-12:][::-1], pending=pending)
+    return dict(version=strategy.VERSION, plans=summaries)
+
+
 def _mature(db,asof):
     # Only revisit still-open horizons. Early sessions can be recovered from
     # the shared daily cache during short outages.
@@ -44,12 +125,7 @@ def _mature(db,asof):
                         WHERE p.version=? AND t.result IS NULL AND p.day<=? ORDER BY p.day''',
                       (VERSION,asof)).fetchall()
     for day,n in active:
-        cursor=dt.date.fromisoformat(day)
-        dates=[]
-        while str(cursor)<=asof and len(dates)<n:
-            if market.trading_day(cursor):
-                dates.append(str(cursor))
-            cursor+=morning.DAY
+        dates=_window(day,asof,n)
         if len(dates)<n:
             continue
         doc=unpack(db.execute('SELECT snapshot FROM runs WHERE version=? AND day=?',(VERSION,day)).fetchone()[0])
@@ -144,5 +220,6 @@ def record(data,dates,history,session,now):
                            [(VERSION,day,n,pack(_metrics(rows,day,n))) for n in model.HORIZONS])
             stats=_summary(db)
             saved=db.execute('SELECT saved FROM runs WHERE day=? AND version=?',(day,VERSION)).fetchone()
-        return dict(saved=saved[0] if saved else None,version=VERSION,stats=stats,
+        books=_books(db,data,session,str(dates[-1]),now)
+        return dict(saved=saved[0] if saved else None,version=VERSION,stats=stats,books=books,
                     days=db.execute('SELECT COUNT(*) FROM runs WHERE version=?',(VERSION,)).fetchone()[0])

@@ -3,14 +3,14 @@
   'use strict';
   const Q=window.AltahaQuantumMath, host=document.getElementById('view-quantum');
   const api=typeof API_BASE!=='undefined'?API_BASE:'https://taha-project.onrender.com';
-  const s={page:'rank',n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
+  const s={page:'today',plan:5,n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
     method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',basket:[],search:'',limit:10,
     daily:null,study:null,pending:false,on:false,entry:0,high:0,offset:0};
   const target={2:3,5:5,10:10,20:15,60:25};
-  const names={rank:'Opportunity ranks',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
+  const names={rank:'All share forecasts',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
     news:'Business events',breaks:'Breakout signals',strategies:'Seven strategies',exit:'Exit planner',
     weights:'Portfolio lab',replay:'Backtesting',validation:'Validation',models:'Model comparison',
-    paper:'Paper trading',quantum:'Quantum lab'};
+    paper:'Original forecast record',quantum:'Quantum lab'};
   const groups=[['Explore','rank','market','rotation','flow','news'],['Plan','breaks','strategies','exit','weights'],
     ['Test','replay','validation','models','paper','quantum']];
   const glyphs={
@@ -49,29 +49,171 @@
   const stock=r=>'<button type="button" class="qr-ticker" data-stock="'+esc(r.symbol)+'">'+esc(r.symbol)+'</button>';
   const returns=r=>r.trace.reduce((a,x)=>a.concat(a[a.length-1]*(1+x/100)),[100]);
   let graphId=0;
-  function graph(series,caption,small=false,compare=null){
-    const id='qrFill'+(++graphId),W=small?118:620,H=small?36:152,hi=Math.max(...series,...(compare||[])),lo=Math.min(...series,...(compare||[]));
+  function graph(series,caption,small=false,compare=null,breadth=false){
+    const id='qrFill'+(++graphId),W=small?118:620,H=small?36:152,hi=breadth?100:Math.max(...series,...(compare||[])),lo=breadth?0:Math.min(...series,...(compare||[]));
     const x=i=>5+(W-10)*i/Math.max(1,series.length-1),y=v=>H-7-(H-14)*(v-lo)/(hi-lo||1);
     const path=a=>a.map((v,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2)).join('');
     const line=path(series);
     return '<svg class="qr-graph'+(small?' small':'')+'" role="img" aria-label="'+esc(caption)+'" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'+
       '<defs><linearGradient id="'+id+'" x1="0" y1="0" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".3"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>'+
-      (small?'':[.15,.4,.65,.9].map(t=>'<path d="M0 '+H*t+'H620" stroke="currentColor" opacity=".16" stroke-dasharray="3 5"/>').join(''))+
+      (breadth?'<path d="M0 '+y(45)+'H620" stroke="var(--flow-gold)" stroke-dasharray="7 6" stroke-width="1.6"/>':small?'':[.15,.4,.65,.9].map(t=>'<path d="M0 '+H*t+'H620" stroke="currentColor" opacity=".16" stroke-dasharray="3 5"/>').join(''))+
       '<path d="'+line+'L'+(W-5)+' '+H+'H5Z" fill="url(#'+id+')"/>'+
       (compare?'<path d="'+path(compare)+'" class="qr-alt" stroke-width="2" fill="none"/>':'')+
       '<path pathLength="1" class="qr-draw" d="'+line+'" stroke-width="'+(small?1.6:2.5)+'" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none"/>'+
       '<circle cx="'+(W-5)+'" cy="'+y(series[series.length-1])+'" r="'+(small?2.6:4)+'" fill="currentColor"/></svg>';
   }
 
-  function rail(){
-    return '<nav class="qr-rail" aria-label="Research tools">'+groups.map(([group,...items])=>'<div><h3>'+group+'</h3>'+
-      items.map(k=>'<button type="button" data-page="'+k+'" aria-current="'+(s.page===k?'page':'false')+'">'+icon(k)+names[k]+'</button>').join('')+'</div>').join('')+'</nav>'+
-      '<label class="qr-mobile">Research tool<select data-opt="page">'+groups.map(([g,...a])=>'<optgroup label="'+g+'">'+a.map(k=>'<option value="'+k+'"'+(s.page===k?' selected':'')+'>'+names[k]+'</option>').join('')+'</optgroup>').join('')+'</select></label>';
+  const pages={today:'Today',results:'Backtest',journal:'Paper trades',tools:'Tools'};
+  const plans={5:'5 sessions · +10%',10:'10 sessions · +10%',60:'60 sessions · +20–50%'};
+  const fold=(key,title,content)=>'<details data-fold="'+esc(key)+'" class="qr-fold"><summary>'+title+'</summary><div>'+content+'</div></details>';
+  const captions={
+    rank:'Search every stock by its chance of touching a target.',market:'See how many shares are rising.',
+    rotation:'Compare industries and their leaders.',flow:'Check delivery and disclosed deals.',
+    news:'Read company announcements.',breaks:'Inspect volatility and price trends.',
+    strategies:'Compare Beta and six other screens.',exit:'Try different prices and stop distances.',
+    weights:'Build a basket and test position sizes.',replay:'Change the original entry and exit assumptions.',
+    validation:'Stress test the original strategy.',models:'Compare nine forecasting methods.',
+    paper:'Review the original daily forecasts.',quantum:'Compare three ways to select a basket.'
+  };
+  function navigation(){
+    const main=s.page in pages?s.page:'tools';
+    const tabs='<nav class="qr-tabs" aria-label="Quantum Research">'+Object.entries(pages).map(([k,title])=>
+      '<button type="button" data-page="'+k+'"'+(main===k?' aria-current="page"':'')+'>'+title+'</button>').join('')+'</nav>';
+    const select=(key,items,label)=>'<select aria-label="'+label+'" data-opt="'+key+'">'+Object.entries(items).map(([n,t])=>
+      '<option value="'+n+'"'+(+n===s[key]?' selected':'')+'>'+t+'</option>').join('')+'</select>';
+    const plan=main==='tools'?'':select('plan',plans,'Strategy period');
+    let back='';
+    if(!(s.page in pages)){
+      const term=['rank','strategies','exit','weights','replay','validation','models','paper','quantum'].includes(s.page);
+      back='<div class="qr-flex qr-back"><button type="button" data-page="tools">← All tools</button>'+
+        (term?select('n',Object.fromEntries(Object.entries(target).map(([n,t])=>[n,n+' sessions · +'+t+'%'])),'Original target'):'')+'</div>';
+    }
+    return '<div class="qr-navigate">'+tabs+plan+'</div>'+back;
+  }
+  function tools(){
+    return '<div class="qr-directory">'+groups.map(([title,...keys])=>'<section><h2>'+title+'</h2>'+
+      keys.map(k=>'<button type="button" data-page="'+k+'">'+icon(k)+'<span><b>'+names[k]+'</b><small>'+captions[k]+'</small></span></button>').join('')+
+      '</section>').join('')+'</div>';
+  }
+  const goal=()=>s.plan===60?20:10;
+  const objective=()=>s.plan===60?'Two closes in a row at least 20% above entry before the stop.':'A 10% rise from the opening price before the stop.';
+  function rules(){
+    return fold('rules','How does the screen work?',
+      '<ol><li><b>Check the market.</b> The median five-session return must be at least zero and at least 45% of shares must have risen in the last session.</li>'+
+      '<li><b>Estimate the upside.</b> '+objective()+' The model uses the next opening price as entry. Forecasts must reach the top quarter of scores from the calibration period.</li>'+
+      '<li><b>Check the cost.</b> A second model groups similar return estimates. Their average after 0.49% trading costs must be positive.</li>'+
+      '<li><b>Size the position.</b> Rank by estimated growth after risk and costs. Limit each share to 12% of capital and budget 0.75% for a stop and costs. A gap can lose more.</li>'+
+      '<li><b>Follow the exit.</b> '+(s.plan===60?
+        'The stop starts 2.5 average ranges below entry, bounded to 7–15%. After a close at least 20% above entry, it rises to the higher of entry or the highest close less 70% of the original percentage distance. There is no profit cap.':
+        'The stop sits 1.7 average ranges below entry, bounded to 4–10%. A target exits at +10%. If both levels are crossed within a daily bar, the stop takes priority after the opening price.')+
+      ' Any remaining shares exit at the close of session '+s.plan+'.</li></ol>'+(s.page==='today'?jump('results','See historical results'):''));
+  }
+  function illustrate(distance,price,peak){
+    if(!Number.isFinite(price)||price<=0)return 'Enter a positive price.';
+    const level=price*(1+goal()/100);
+    const trailing=s.plan===60&&peak>=level;
+    const floor=trailing?Math.max(price,peak*(1-.7*distance/100)):price*(1-distance/100);
+    return (trailing?'Trailing stop ':'Initial stop ')+money(floor,2)+' · '+(s.plan===60?'First milestone ':'Target ')+money(level,2);
+  }
+  function preview(item,r){
+    const g=goal(),long=s.plan===60;
+    const exposure=item.weight>0?pct(item.weight,2)+' of paper capital':'Watch only';
+    const lead=long?'Chance to hold +20%':'Chance of +10% first';
+    const name=esc(r.symbol);
+    const why=item.weight>0?'':!s.daily.strategy.market?'The market filter paused new entries.':
+      item.mean<=0?'Similar forecasts lost money on average after costs.':'The estimated probability or position size was too low.';
+    return '<details class="qr-candidate" data-fold="watch-'+name+'"><summary>'+
+      '<span class="qr-identity"><b>'+name+'</b><small>'+esc(r.name)+'</small></span>'+
+      graph(returns(r),'Last 20 sessions for '+r.symbol,true)+
+      '<span><b>'+money(r.close,2)+'</b><small class="'+tone(r.change_pct)+'">'+sign(r.change_pct)+'</small></span>'+
+      '<span><b>'+pct(item.p[g])+'</b><small>'+lead+'</small></span><i aria-hidden="true"></i></summary>'+
+      '<div class="qr-explain"><p><b>'+exposure+'</b> · '+objective()+'</p>'+
+      (long?'<p>Estimated chance of two consecutive closes at +35% or higher is '+pct(item.p[35])+'. At +50% it is '+pct(item.p[50])+'.</p>':'')+
+      (why?note(why):'')+
+      '<div class="qr-levels"><span>Initial stop<b>'+pct(item.stop,2)+' below entry</b></span>'+
+      '<span>Average net return for similar scores<b>'+val(item.mean)+'</b></span>'+
+      '<span>Typical daily range<b>'+pct(r.atr_pct,2)+'</b></span></div>'+
+      '<div class="qr-example" data-distance="'+item.stop+'"><div class="qr-controls"><label>Example entry ₹<input data-example="entry" type="number" min=".01" step=".01" value="'+r.close+'" inputmode="decimal"></label>'+
+      (long?'<label>Highest close ₹<input data-example="peak" type="number" min=".01" step=".01" value="'+r.close+'" inputmode="decimal"></label>':'')+
+      '<output>'+illustrate(item.stop,r.close,r.close)+'</output></div></div>'+
+      '<div class="qr-flex"><a class="qr-link" href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">Stock analysis</a>'+
+      btn('data-pin="'+name+'"',s.basket.includes(r.symbol)?'Remove from basket':'+ Basket')+'</div></div></details>';
+  }
+  function today(d){
+    const a=d.strategy, plan=a?.plans?.[s.plan];
+    if(!plan)return empty('The new daily screen is unavailable. The historical test and research tools are still available.')+jump('results','View backtest');
+    const count=plan.count,watch=count===0;
+    const text=!a.market?'No new positions':watch?'No shares passed':count===1?'One share passed':count+' shares passed';
+    const reason=[];
+    if(a.week<0)reason.push('The median share fell '+pct(-a.week,2)+' over five sessions.');
+    if(a.breadth<45)reason.push('Only '+pct(a.breadth)+' rose last session. The minimum is 45%.');
+    const why=!a.market?(reason.join(' ')||'The market fell just below the entry threshold.'):watch?'Market conditions passed. No share cleared both the probability and net return checks.':
+      'The market passed both checks. These shares also met the probability and after-cost return thresholds.';
+    const items=plan.rows.slice(0,count||3);
+    const breadth=d.regime.track.map(t=>t[1]);
+    const chart='<div class="qr-breadth"><div class="qr-flex"><span>Shares rising</span><b>'+pct(a.breadth)+'</b></div>'+
+      graph(breadth,'Percentage of shares rising each session, with a 45% reference line',false,null,true)+
+      '<div class="qr-axis"><span>20 sessions</span><span>45% minimum</span></div></div>';
+    return '<section class="qr-today"><div><div class="qr-cap">Paper screen &nbsp; / &nbsp; '+day(d.session)+'</div><h2>'+text+'</h2>'+
+      '<p>'+why+'</p></div>'+chart+'</section>'+
+      '<section class="qr-shortlist"><div class="qr-flex"><h2>'+(watch?'Watch only':'Paper shortlist')+'</h2><span>'+num(d.rows.length,0)+' NSE shares screened</span></div>'+
+      '<p>'+(watch?'The screen assigned no new capital.':'Paper trades follow a separate schedule.')+
+      ' Select a share for risks and exit levels.</p><div class="qr-candidates">'+items.map(item=>{
+        const r=d.rows.find(r=>r.symbol===item.symbol);
+        return r?preview(item,r):'';
+      }).join('')+'</div></section>'+rules();
   }
 
-  function horizons(){
-    return '<div class="qr-terms" role="group" aria-label="Target and session window">'+Object.entries(target).map(([n,t])=>
-      '<button type="button" data-term="'+n+'" aria-pressed="'+(s.n===+n)+'"><b>+'+t+'%</b><span>'+n+' sessions</span></button>').join('')+'</div>';
+  function results(){
+    const t=s.paths?.results?.[s.plan];
+    if(!t)return s.paths===false?empty('Historical results unavailable.')+btn('data-retry-paths','Try again'):empty('Loading historical results…');
+    const start=t.starts, check=t.checks;
+    const rows=[['Selected rules',t],['Without the market filter',check.unfiltered],['Fixed 5% initial stop',check.fixed],
+      ['10% per position',check.equal],['Costs raised to 0.99%',check.expensive],['Missing trades lose 20%',check.stress]];
+    if(check.capped)rows.push(['Take profit at +20%',check.capped]);
+    return '<section class="qr-performance">'+
+      '<div><div class="qr-cap">Historical simulation</div><h2>'+money(t.cash)+'</h2><p>From ₹10 lakh · '+day(t.start)+' to '+day(t.end)+'</p></div>'+
+      '<div class="'+tone(t.cagr)+'">'+graph(t.curve,'Account value at each group end')+'<div class="qr-axis"><span>₹10 lakh</span><span>'+money(t.cash)+'</span></div></div></section>'+
+      kpis([['Annual return (CAGR)',val(t.cagr)],['Worst drawdown',val(t.dd)],['Profitable trades',t.winners+' of '+t.trades],['Periods in cash',t.flat+' of '+t.groups]])+
+      card('How reliable is this result?','<p>Moving the start by 0 to '+(s.plan-1)+' sessions gave annual returns of '+val(start[0])+' to '+val(start[2])+'. The median was '+val(start[1])+'.</p>'+
+      '<p>'+(s.plan===10?'The original ten-session strategy returned −9.82% a year and fell 28.37% from its peak over the same dates. ':
+        s.plan===5?'Higher trading costs changed the annual return to '+val(check.expensive.cagr)+'. ':'Only '+t.trades+' trades closed in the main run. ')+
+      'These historical dates were used in earlier research. The forward paper record is the independent test.</p>'+jump('journal','View paper trades'))+
+      fold('checks','Compare changes to the rules',table(['Change','Annual return','Drawdown','Trades'],rows.map(([title,o])=>[title,val(o.cagr),val(o.dd),o.trades]))+
+        note('Each comparison changes one rule with the same entry calendar. The fixed stop comparison keeps the same shares and sizes.'))+
+      fold('log','Review the trades',table(['Entry','Share','Exit','Reason','Net'],t.history.slice(-10).reverse().map(v=>[day(v.start),esc(v.symbol),day(v.finish),esc(v.reason),val(v.net)]))+btn('data-path-csv','Download all trades'))+
+      fold('method','Data and assumptions','<p>'+objective()+' Signals use completed NSE sessions. The models were trained on earlier years and calibrated on the two years before each test year.</p>'+
+        '<p>Of '+num(t.accuracy.count,0)+' verified stock dates, '+pct(t.accuracy.observed)+' met the goal. The average forecast was '+pct(t.accuracy.predicted)+'.</p>'+
+        '<p>Every '+s.plan+' sessions, up to three shares enter at the next open. Whole shares use the current account value. Unused cash earns zero. '+t.paused+' periods failed the market test. '+t.unknown+' unverifiable trades stayed in cash.</p>'+
+        '<p>The curve shows period ends. Drawdown uses daily closes. Round trips cost 0.49%. Taxes, trading halts and actual fills can change returns. The prices are unadjusted.</p>')+rules();
+  }
+
+  function journal(d){
+    const book=d.ledger?.books?.plans?.[s.plan];
+    if(!book)return empty('Forward records unavailable for this strategy. No simulated history is substituted.');
+    const current=book.pending;
+    const status=!current?'Waiting for the next pre-open record':current.picks.length?'Tracking '+current.picks.length+' paper positions':'This period stays in cash';
+    const desc=!current?'The system records a forecast only before the entry session opens. It never backdates a trade.':
+      'Recorded '+day(current.saved)+' at '+esc(current.saved.slice(11,16))+' IST. Entry session '+day(current.day)+'. '+current.elapsed+' of '+s.plan+' sessions complete.';
+    return head('Forward paper trades','Each strategy starts with ₹10 lakh of simulated capital. No orders are sent.')+
+      card(status,'<p>'+desc+'</p>'+(current?.picks.length?table(['Share','Weight','Initial stop'],current.picks.map(r=>[esc(r.symbol),pct(r.weight,2),pct(r.stop,2)+' below entry'])):'')+
+        note('The screen updates daily. This account starts a new group only after the previous period ends, even when it stayed in cash.'))+
+      (book.closed?kpis([['Settled value',money(book.cash)],['Closed trades',book.total],['Completed periods',book.closed],['Unverified trades',book.missing]])+
+      book.history.map(row=>fold(row.day,day(row.day)+' – '+day(row.end)+' · '+money(row.cash),
+        (row.trades.length?table(['Share','Exit','Reason','Net'],row.trades.map(t=>[esc(t.symbol),day(t.finish),esc(t.reason),val(t.net)])):'<p>No verified trades.</p>')+note(row.missing+' unknown trades stayed in cash.'))).join(''):
+      note('Performance appears after the first full period. Historical simulations are in Backtest.'))+
+      jump('paper','Original forecast record');
+  }
+
+  async function loadPaths(){
+    if(s.fetchingPaths)return;
+    s.fetchingPaths=true;
+    try{
+      const data=await fetchJSON('quantum-paths.json?v=20261222-qr2');
+      s.paths=data?.results&&data.version==='path-2026-1'?data:false;
+    }catch(_){s.paths=false;}
+    s.fetchingPaths=false;
+    if(s.page==='results')paint();
   }
 
   function feature(r){
@@ -97,12 +239,12 @@
   }
   function ranks(r){
     const a=r.levels[s.n];
-    return feature(r)+kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Similar scores · mean net',val(a.mean)],['Bottom 5% cutoff',val(a.tail)]])+
+    return note('Original ranking · The forecast counts any target touch, even after a stop.')+feature(r)+fold('stats','Market and risk details',kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Similar scores · mean net',val(a.mean)],['Bottom 5% cutoff',val(a.tail)]]))+
     '<div class="qr-two"><section class="qr-card qr-list"><div class="qr-flex"><h3>Opportunity ranks</h3><input type="search" aria-label="Search shares" placeholder="Search '+s.daily.rows.length+' shares" value="'+esc(s.search)+'" id="qr-search"></div><div id="qr-rows">'+picks()+'</div></section>'+
     '<div class="qr-stack">'+card('Across five horizons',Object.entries(target).map(([n,t])=>'<button class="qr-hbar" data-term="'+n+'" aria-pressed="'+(s.n===+n)+'"><span>+'+t+'% · '+n+'d</span>'+meter(r.levels[n].p)+'<b>'+pct(r.levels[n].p)+'</b></button>').join('')+
        note('Each horizon has a different target. A high touch rate can coexist with a negative closing return.'))+
-    card('What moved',facts(r)+jump('breaks','Inspect breakout'))+
-    card('How to read this',note('The model ranks potential highs, without a stop. The net mean and lower cutoff use final closes from similar calibration scores, after 0.49% costs. Rankings use unrounded scores before calibration.')+jump('models','See model evidence'))+'</div></div>';
+    fold('moves','What moved',facts(r)+jump('breaks','Inspect breakout'))+
+    fold('read','How to read this',note('The model ranks potential highs, without a stop. The net mean and lower cutoff use final closes from similar calibration scores, after 0.49% costs. Rankings use unrounded scores before calibration.')+jump('models','See model evidence'))+'</div></div>';
   }
   function facts(r){
     return '<ul class="qr-facts"><li>Volume is <b>'+num(r.volume_x,2)+'×</b> its preceding 20-day median.</li><li>Five-day lead over the market median <b>'+sign(r.relative_pct)+'</b>.</li><li>Close versus prior 20-day high <b>'+sign(r.breakout_pct)+'</b>.</li></ul>';
@@ -143,7 +285,7 @@
     const t=r.stats;
     return feature(r)+head('Breakout signals','Measurements of the latest 20 returns. Short histories make the estimates noisy.')+
       kpis([['Gap to prior high',val(r.breakout_pct)],['Range 3d / 20d',num(r.range_ratio,2)+'×'],['Close location',pct(r.location*100)],['True range',pct(r.atr_pct)]])+
-      card('Price diagnostics',table(['Measure','Value','Interpretation'],[
+      fold('metrics','Price diagnostics',table(['Measure','Value','Interpretation'],[
         ['Hurst estimate',num(t.hurst,2),'Four-day versus one-day scaling. Above 0.5 suggests persistence.'],
         ['Shannon entropy',num(t.entropy,2)+' bits','Near 1 means an even split of up and other days.'],
         ['Katz dimension',num(t.fractal,2),'Higher values indicate a more irregular path.'],
@@ -180,7 +322,7 @@
       kpis([['Reference',money(op,2)],['Target',money(goal,2)],['Fixed stop',money(op*(1-s.stop/100),2)],['Trailing floor',money(trail,2)]])+
       '<p>'+(extended?'Target reached in the scenario. The trailing distance halves from the next session.':'The trailing floor rises with each new closing high. It never moves down during a trade.')+'</p>'+
       note('A gap can fill below the floor. Price levels are examples and do not place an order. The final time limit is '+s.n+' sessions.'))+
-      card('Continuation evidence',facts(r)+note('Select another share through Opportunity ranks. Compare the fixed target, trailing and time exits using the same historical entries.'))+jump('replay','Compare historical exits');
+      card('Continuation evidence',facts(r)+note('Choose a share in All share forecasts. Compare the fixed target, trailing and time exits using the same historical entries.'))+jump('replay','Compare historical exits');
   }
 
   function assets(){
@@ -209,7 +351,7 @@
       kpis([['Simulated qubits',rows.length],['Possible states',2**rows.length],['Feasible baskets',q.states.length],['Feasible mass',pct(q.mass*100)]])+
       card('Same objective, three methods',table(['Search','Basket','Score'],[['Exhaustive',q.best],['Simulated annealing',q.anneal],['QAOA simulation',q.sim]].map(([k,v])=>[k,v.names.map(esc).join(' · '),num(v.score,4)]))+
        note('The exact search defines the best possible score. The simulator selects the most probable feasible state after a 49-angle grid search. Annealing uses 500 seeded proposals.'))+
-      card('Simulated measurement probabilities',q.states.slice(0,6).map(item=>'<div class="qr-bar"><span>'+item.names.map(esc).join(' · ')+'</span>'+meter(100*item.p/q.sim.p)+'<b>'+pct(100*item.p,2)+'</b></div>').join('')+
+      fold('prob','Simulated measurement probabilities',q.states.slice(0,6).map(item=>'<div class="qr-bar"><span>'+item.names.map(esc).join(' · ')+'</span>'+meter(100*item.p/q.sim.p)+'<b>'+pct(100*item.p,2)+'</b></div>').join('')+
         note('Bars are scaled to the most frequent feasible basket. The percentages are absolute quantum state probabilities. They do not estimate a profit. The score sums model chances and subtracts the penalty times positive pair correlations.'))+jump('models','View quantum kernel results');
   }
 
@@ -222,8 +364,8 @@
       input('cost','Cost %',0,5,.01)+(s.mode==='fixed'||s.mode==='trail'?input('stop','Stop %',1,20,.5):'')+
       '<label>First group'+choose('offset',{0:'First',1:'Second',2:'Third'})+'</label></div>'+
       '<label class="qr-check"><input type="checkbox" data-stress '+(s.stress?'checked':'')+'> Stress unverified slots at −20% each</label>';
-    const intro=head(validation?'Validation':'Portfolio backtest','Every '+s.n+' sessions, take the top three on the prior close. Enter at the next open and reserve each position’s capital through the end of its group.')+
-      card('',form+note(day(t.dates[0])+' – '+day(t.dates[t.dates.length-1])+' · '+batches.length+' groups · '+t.unknown+' unverified slots. Whole shares, idle cash earns zero, no leverage or taxes.'))+
+    const intro=head(validation?'Original strategy validation':'Original strategy backtest','Every '+s.n+' sessions, take the top three on the prior close. Enter at the next open and reserve each position’s capital through the end of its group.')+
+      fold('assumptions','Change backtest settings',form+note(day(t.dates[0])+' – '+day(t.dates[t.dates.length-1])+' · '+batches.length+' groups · '+t.unknown+' unverified slots. Whole shares, idle cash earns zero, no leverage or taxes.'))+
       kpis([['Model CAGR',val(t.cagr)],['Range CAGR',val(b.cagr)],['Worst drawdown',val(t.dd)],['Ending value',money(t.cash)]]);
     if(validation){
       const stats=Q.validate(t,b),range=v=>sign(v[0])+' to '+sign(v[1]);
@@ -246,7 +388,7 @@
       card('Execution record',note(t.trades.length+' trades · '+money(t.fees)+' modelled costs · '+num(t.turnover,2)+'× annual purchases vs equity. Ratios assume zero risk-free return and 252 sessions.')+
       table(['Entry','Share','Exit','Net','P&L'],t.trades.slice(-8).reverse().map(x=>[day(x.date),esc(x.symbol),x.why,val(x.net),money(x.pnl)]))+
       '<div class="qr-flex">'+btn('data-export','Download trades')+jump('validation','Stress test')+'</div>')+
-      card('Doubling goal',note('100% CAGR requires 5.95% compounded each month. On this interval, doubling every year would end at '+money(s.budget*2**t.years)+'. This is an arithmetic comparison, with no promised return.'))+
+      fold('goal','Doubling goal',note('100% CAGR requires 5.95% compounded each month. On this interval, doubling every year would end at '+money(s.budget*2**t.years)+'. This is an arithmetic comparison, with no promised return.'))+
       note('Missing slots otherwise remain in cash. Costs apply once per round trip. Stops win ambiguous bars and can gap lower. A trailing floor rises with each close and tightens after the target. Daily bars assume fills even at price limits. This replay is separate from Beta and the paper ledger.');
   }
 
@@ -260,7 +402,7 @@
        note('Grouped by 10-point probability bands. AUC measures ordering. Smaller Brier error means more accurate probability estimates.'))+
       card('Top three each day',table(['Signal year','Signals','Unknown','Target touch','Mean net close'],Object.entries(study.years).map(([k,v])=>[k,v.count,v.unknown,pct(v.hits,2),val(v.net)]))+
       note('Daily signals overlap. Unverified outcomes count as misses and are omitted from average returns.'))+
-      card('Challengers · +10% in 10 sessions',table(['Model','AUC','Brier','Top 3 hit','Net close'],rows.map(([name,o])=>[esc(name),num(o.auc,4),num(o.brier,5),pct(o.hits,2),val(o.net)]))+
+      fold('models','Compare nine models · +10% in 10 sessions',table(['Model','AUC','Brier','Top 3 hit','Net close'],rows.map(([name,o])=>[esc(name),num(o.auc,4),num(o.brier,5),pct(o.hits,2),val(o.net)]))+
         note('Fixed comparison across '+num(rows[0][1].count,0)+' verified stock dates. Trained on 2017–21, calibrated on 2022–23 and evaluated from 2024 through '+day(s.study.through)+'. The best result can arise by chance.')+
         note('Temporal fusion uses a compact gated LSTM and attention. The graph uses five correlated peers. Quantum kernel uses four simulated qubits. Challengers do not replace the daily model automatically.'))+jump('validation');
   }
@@ -273,13 +415,15 @@
       card('Latest observations',note((log.saved?'Latest snapshot frozen '+day(log.saved)+' · '+log.saved.slice(11,16)+' IST.':'No pre-open snapshot for this session. Late visits cannot backdate a signal.')+
         ' '+h.missing+' unverified outcomes. Version '+esc(log.version)+'.')+
         (h.rows.length?table(['Entry session','Share','Estimate','Target','Net close'],h.rows.map(x=>[day(x.session),esc(x.symbol),pct(x.p),x.result?(x.result.hit?'Reached':'Missed'):(x.end?'Unknown':'Pending'),x.result?val(x.result.net):'—'])):empty('The first eligible pre-open observation starts this record.')))+
-      card('Learning in parallel',kpis([['All matured forecasts',h.all_count],['Model Brier',num(h.all_count?h.squared/h.all_count:null,4)],['Updated Brier',num(h.all_count?h.shadow/h.all_count:null,4)]])+
+      fold('learn','Learning in parallel',kpis([['All matured forecasts',h.all_count],['Model Brier',num(h.all_count?h.squared/h.all_count:null,4)],['Updated Brier',num(h.all_count?h.shadow/h.all_count:null,4)]])+
         note('Each completed window updates the observed rate within its forecast band. The next parallel estimate starts with 20 observations of weight on the original model. Only outcomes known at prediction time are used. Lower error is better.'))+
       note('Paper entries can overlap. They are independent measurements with 0.49% round-trip costs. No actual trades, brokerage connection or realised portfolio performance.');
   }
 
   function area(){
     const d=s.daily;
+    if(s.page==='tools')return tools();
+    if(s.page==='results')return results();
     if(needsStudy()){
       if(!s.study)return empty(s.study===false?'Historical files unavailable. '+btn('data-refresh','Retry'):'Loading verified historical observations…');
       return s.page==='models'?models():backtest(s.page==='validation');
@@ -293,6 +437,8 @@
     if(!d.rows.length)return empty('No eligible shares on '+day(d.asof)+'.');
     const r=focus();
     switch(s.page){
+      case 'today':return today(d);
+      case 'journal':return journal(d);
       case 'rank':return ranks(r);
       case 'market':return marketPage(d);
       case 'rotation':case 'news':case 'flow':return evidence(d);
@@ -311,13 +457,15 @@
     const d=s.daily,ready=d&&d.status==='ready';
     const prev=host.contains(document.activeElement)?document.activeElement:null;
     const key=prev&&['page','term','sleeve','opt','num','stock','pin'].find(k=>prev.dataset[k]!=null);
-    host.innerHTML='<div class="qr"><header class="qr-top"><div><div class="qr-cap">Ideas &nbsp; / &nbsp; Long-only research</div><h1>Quantum Research</h1></div>'+
-      '<div class="qr-status"><span>'+(ready?'NSE close · '+day(d.asof)+'<small>Next open · '+day(d.session)+(d.opened?' · started':'')+'</small>':'End-of-day NSE data')+'</span>'+
+    const keep=host.dataset.page===s.page && host.dataset.plan===String(s.plan);
+    const expanded=keep?new Set(Array.from(host.querySelectorAll('details[open]'),d=>d.dataset.fold)):new Set();
+    host.dataset.page=s.page;host.dataset.plan=s.plan;
+    host.innerHTML='<div class="qr"><header class="qr-top"><h1>Quantum Research</h1>'+
+      '<div class="qr-status"><span>'+(ready?'NSE close · '+day(d.asof):'NSE daily data')+'</span>'+
       btn('data-refresh aria-label="Refresh research"',icon('replay'))+'</div></header>'+
-      '<div class="qr-body">'+rail()+'<div class="qr-content">'+
-      (!['market','news','flow','rotation'].includes(s.page)?horizons():'')+
-      '<div class="qr-main" id="qr-main">'+area()+'</div>'+
-      '<footer>Experimental research · Scores can be wrong. Historical results assume fills and exclude taxes. No orders are sent.</footer></div></div></div>';
+      navigation()+'<div class="qr-main" id="qr-main">'+area()+'</div>'+
+      '<footer>Paper research only · Forecasts can be wrong. No orders are sent.</footer></div>';
+    host.querySelectorAll('details').forEach(d=>{if(expanded.has(d.dataset.fold))d.open=true;});
     if(key){
       const next=Array.from(host.querySelectorAll('[data-'+key+']')).find(x=>x.dataset[key]===prev.dataset[key]&&x.offsetWidth);
       if(next)next.focus({preventScroll:true});
@@ -327,6 +475,7 @@
   function show(page){
     s.page=page;s.limit=10;s.search='';paint(true);
     if(needsStudy()&&s.study==null)loadStudy();
+    if(s.page==='results'&&s.paths==null)loadPaths();
   }
   let timer,epoch=0;
   async function fetchJSON(path){
@@ -360,15 +509,17 @@
       s.daily=d;
     }catch(_){if(request!==epoch)return;s.daily=false;}
     if(!s.on)return;
-    if(!needsStudy()||!host.childElementCount)paint();
-    else if(!host.contains(document.activeElement))paint();
+    if(!host.querySelector('input:focus, summary:focus')||!host.querySelector('.qr-main>*:not(.qr-wait)'))paint();
     timer=setTimeout(()=>{if(!document.hidden&&s.on)refresh();},s.daily?.status==='building'?5000:120000);
   }
   function csv(){
     const runs=Q.replay(s.study.batches[s.n].slice(s.offset),{...s,goal:target[s.n]});
     const lines=[['Share','Entry','Exit','Reason','Net percent','Profit rupees'],...runs.trades.map(t=>[t.symbol,t.date,t.end,t.why,t.net,t.pnl])];
+    download(lines,'Altaha-'+s.n+'-sessions.csv');
+  }
+  function download(lines,filename){
     const url=URL.createObjectURL(new Blob([lines.map(line=>line.map(v=>typeof v==='number'?v.toFixed(4):'"'+String(v).replace(/^[=+@-]/,"'$&").replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'}));
-    const a=document.createElement('a');a.href=url;a.download='Altaha-'+s.n+'-sessions.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    const a=document.createElement('a');a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   host.addEventListener('click',e=>{
     const b=e.target.closest('button');
@@ -378,6 +529,12 @@
     if('refresh' in x){
       if(needsStudy())loadStudy();
       s.daily=null;paint();refresh();return;
+    }
+    if('retryPaths' in x)return loadPaths();
+    if('pathCsv' in x){
+      const data=s.paths.results[s.plan].history;
+      return download([['Share','Entry date','Entry price','Shares','Exit date','Exit price','Exit rule','Net percent','Profit rupees'],
+        ...data.map(t=>[t.symbol,t.start,t.entry,t.qty,t.finish,t.exit,t.reason,t.net,t.pnl])],'Altaha-paper-study-'+s.plan+'.csv');
     }
     if('export' in x)return csv();
     if(x.term){
@@ -397,6 +554,12 @@
     paint(!!x.stock);
   });
   host.addEventListener('input',e=>{
+    if(e.target.hasAttribute('data-example')){
+      const box=e.target.closest('.qr-example');
+      box.querySelector('output').textContent=illustrate(+box.dataset.distance,
+        +box.querySelector('[data-example="entry"]').value,Number(box.querySelector('[data-example="peak"]')?.value));
+      return;
+    }
     if(e.target.id!=='qr-search')return;
     s.search=e.target.value;s.limit=10;
     host.querySelector('#qr-rows').innerHTML=picks();
@@ -404,7 +567,7 @@
   host.addEventListener('change',e=>{
     const el=e.target,{opt,num}=el.dataset;
     if(opt==='page')return show(el.value);
-    if(opt)s[opt]=opt==='offset'?Number(el.value):el.value;
+    if(opt)s[opt]=['offset','plan','n'].includes(opt)?Number(el.value):el.value;
     else if(num){
       const value=Math.max(+el.min,Math.min(+el.max,Number(el.value)||0));
       s[num]=num==='depth'?Math.round(value):value;
@@ -418,6 +581,7 @@
     if(s.on)return;
     s.on=true;paint();refresh();
     if(needsStudy()&&s.study==null)loadStudy();
+    if(s.page==='results'&&s.paths==null)loadPaths();
   },close(){s.on=false;++epoch;clearTimeout(timer);}};
   // A direct link can select this view before the deferred module arrives.
   if(host.style.display==="block")window.AltahaQuantum.open();

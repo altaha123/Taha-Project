@@ -87,7 +87,10 @@ def export(clf, x):
         f,c,l,r = trees[0][node]
         node = l if x[0,f] < np.float32(c) else r
     model = dict(depth=3, base=base-trees[0][node][1], trees=trees)
-    np.testing.assert_allclose(qm.raw(x, model), clf.predict_proba(x)[:,1],atol=2e-6)
+    if hasattr(clf,'predict_proba'):
+        np.testing.assert_allclose(qm.raw(x, model), clf.predict_proba(x)[:,1],atol=2e-6)
+    else:
+        np.testing.assert_allclose(qm.margin(x, model), clf.predict(x),atol=2e-6)
     return model
 
 
