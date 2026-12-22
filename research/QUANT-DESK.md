@@ -150,3 +150,27 @@ bunch together.
 **How long proof takes.** At the lead measured here (t = 1.5 in seven years), t = 2
 would take about twelve years. A paper record of 6-12 months can expose a broken
 engine; it cannot prove a working one.
+
+## Live, for the owner (22 December 2026)
+
+**Ideas → Quantum Research → Quant Desk**, on a device that holds the admin key.
+`backend/quant_desk.py` is the method, `backend/quant_desk_feed.py` the live record,
+`research/quant_desk_build.py` the training and the check. The same `features()` serves
+both, so what is live is what was tested. On 21 December the server's own path and the
+research files ranked 668 shares alike (rank correlation 0.998, 23 of the first 25 shared).
+
+The live engine drops delivery and the price-made industries, which the server does not
+have to hand. Bar declared first: within two points a year of the fuller engine, and ahead
+of the Nifty 500. **Passed:** 15.7% a year over 2022-26 against 9.9% for the Nifty 500 and
+12.7% for the average share (t = 0.7 on that lead: still not proof). Worst fall 31.7%.
+
+**The risk meter failed as machine learning and ships as a table.** Trees on 33 inputs
+scored AUC 0.625 for touching +10% and 0.600 for −10%; the plain 21-session range scored
+0.648 and 0.641. Read off the range alone, fitted only on earlier years, 134,149 cases in
+2022-26 were given 36.0% for a rise (36.0% happened) and 30.1% for a fall (30.7% happened).
+
+The record: ranks are saved once, only before 09:15 IST; the basket is reviewed every 20
+sessions; its value is recomputed from prices each time. A held share that changes its
+symbol is counted as sold and bought again at a review. Keep `morning_cache/desk.sqlite`
+(about 25 MB) across deployments. Refit each January: rebuild with
+`quant_desk_build.py --rows --check --export` and bump the version, which starts a new record.

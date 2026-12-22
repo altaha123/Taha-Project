@@ -1439,6 +1439,15 @@ def quantum_research():
     return quantum.feed(_state.get("payload"))
 
 
+@app.get("/ideas/quantum/desk")
+def quant_desk_ranks(x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """The Quant Desk: slow ranks, two-sided odds and a paper basket. The owner's alone
+    until its live record earns a wider audience."""
+    _require_admin(x_admin_key, message="The Quant Desk is for the owner: it needs the admin key.")
+    import quant_desk_feed
+    return quant_desk_feed.feed()
+
+
 @app.get("/ideas/transformation")
 def transformation_ideas():
     """Business Transformation with volume confirmation, separate from the ranked lists."""
@@ -8161,6 +8170,13 @@ def cron_tick():
             quantum.feed(_state.get("payload"), warm=True)
         except Exception as exc:
             print(f"[research] pre-open refresh failed ({type(exc).__name__})", flush=True)
+    # The desk's ranks count only if saved before 09:15, so any tick of the hour starts them.
+    if now_early.hour in (8, 9) and market_calendar.trading_day(now_early.date()):
+        try:
+            import quant_desk_feed
+            quant_desk_feed.feed(warm=True)
+        except Exception as exc:
+            print(f"[quant desk] pre-open refresh failed ({type(exc).__name__})", flush=True)
     if idea_outcomes is not None:
         idea_outcomes.schedule()
         if (_state.get("payload") or {}).get("idea_dates"):

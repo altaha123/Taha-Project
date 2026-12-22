@@ -5,14 +5,18 @@
   const api=typeof API_BASE!=='undefined'?API_BASE:'https://taha-project.onrender.com';
   const s={page:'rank',n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
     method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',basket:[],search:'',limit:10,
-    daily:null,study:null,pending:false,on:false,entry:0,high:0,offset:0};
+    daily:null,desk:null,deskSearch:'',study:null,pending:false,on:false,entry:0,high:0,offset:0};
   const target={2:3,5:5,10:10,20:15,60:25};
   const names={rank:'Opportunity ranks',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
     news:'Business events',breaks:'Breakout signals',strategies:'Seven strategies',exit:'Exit planner',
     weights:'Portfolio lab',replay:'Backtesting',validation:'Validation',models:'Model comparison',
-    paper:'Paper trading',quantum:'Quantum lab'};
+    paper:'Paper trading',quantum:'Quantum lab',desk:'Quant Desk'};
   const groups=[['Explore','rank','market','rotation','flow','news'],['Plan','breaks','strategies','exit','weights'],
     ['Test','replay','validation','models','paper','quantum']];
+  // The Quant Desk is the owner's: the tool shows only on a device that holds the admin key,
+  // and the server refuses the route without it.
+  const ownerKey=()=>{try{return localStorage.getItem('altaha-admin-key')||'';}catch(_){return '';}};
+  const tools=()=>ownerKey()?[['Owner','desk'],...groups]:groups;
   const glyphs={
     rank:'M4 5h16M4 12h11M4 19h6', market:'M2 13h5l3-9 4 16 3-7h5',rotation:'M12 3a9 9 0 1 0 9 9H12ZM15 2v7h7a8 8 0 0 0-7-7Z',
     flow:'M4 20v-5m5 5V8m5 12V4m5 16V9',news:'M5 3h11l4 4v14H5zM9 9h4m-4 4h7m-7 4h5',
@@ -20,6 +24,7 @@
     exit:'M11 4H4v16h7m-2-8h12m-5-5 5 5-5 5',weights:'M3 8h18v12H3zm5 0V4h8v4M3 13h18m-10-1h2v3h-2z',
     replay:'M3 12a9 9 0 1 1 3 7M3 5v7h6m3-5v6l3 2',validation:'m12 2 8 3v6q0 7-8 11-8-4-8-11V5Zm-4 9 3 3 5-6',
     models:'M3 5h18v14H3zM7 15v-4m5 4V8m5 7v-2',paper:'M6 4h12v17l-3-2-3 2-3-2-3 2zm3 4h6m-6 4h6m-6 4h3',
+    desk:'M3 20h18M6 16v-5m6 5V4m6 12V8',
     quantum:'M4 4C-2 10 16 24 20 20S9 0 4 4ZM4 20C0 15 15 0 20 4S10 25 4 20ZM11 12h2'
   };
   const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -64,9 +69,9 @@
   }
 
   function rail(){
-    return '<nav class="qr-rail" aria-label="Research tools">'+groups.map(([group,...items])=>'<div><h3>'+group+'</h3>'+
+    return '<nav class="qr-rail" aria-label="Research tools">'+tools().map(([group,...items])=>'<div><h3>'+group+'</h3>'+
       items.map(k=>'<button type="button" data-page="'+k+'" aria-current="'+(s.page===k?'page':'false')+'">'+icon(k)+names[k]+'</button>').join('')+'</div>').join('')+'</nav>'+
-      '<label class="qr-mobile">Research tool<select data-opt="page">'+groups.map(([g,...a])=>'<optgroup label="'+g+'">'+a.map(k=>'<option value="'+k+'"'+(s.page===k?' selected':'')+'>'+names[k]+'</option>').join('')+'</optgroup>').join('')+'</select></label>';
+      '<label class="qr-mobile">Research tool<select data-opt="page">'+tools().map(([g,...a])=>'<optgroup label="'+g+'">'+a.map(k=>'<option value="'+k+'"'+(s.page===k?' selected':'')+'>'+names[k]+'</option>').join('')+'</optgroup>').join('')+'</select></label>';
   }
 
   function horizons(){
@@ -236,7 +241,7 @@
         card('Stress tests',table(['Scenario','Result'],[
           ['Round-trip costs +0.50 points',sign(risk.cagr)+' CAGR'],['Unverified slots lose 20%',sign(missing.cagr)+' CAGR'],
           ['Worst day · '+day(t.dates[worst+1]),sign(t.daily[worst]*100)],
-          ['Deflated Sharpe probability',pct(stats.deflated==null?null:stats.deflated*100)],
+          ['Deflated Sharpe probability',pct(stats.deflated)],
           ['Adjusted one-sided p-value',num(stats.adjusted,4)]])+
           note('Approximate deflated Sharpe uses skew, kurtosis and 20 assumed independent trials. Bonferroni adjustment covers five horizons × four exits. Additional tuning increases the true number of trials.'))+jump('replay');
     }
@@ -278,7 +283,48 @@
       note('Paper entries can overlap. They are independent measurements with 0.49% round-trip costs. No actual trades, brokerage connection or realised portfolio performance.');
   }
 
+  function deskRows(rows){
+    return table(['Rank','Share','Close','Touch +10%','Touch −10%','Momentum','Linear','Trees'],rows.map(r=>[r.rank,
+      '<a href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">'+esc(r.symbol)+'</a>'+(r.held&&rows.length!==s.desk.rule.size?' · held':''),
+      money(r.close,2),pct(r.up,0)+meter(r.up),pct(r.down,0)+meter(r.down,true),r.momentum,r.linear,r.trees]));
+  }
+  function deskList(d){
+    const q=s.deskSearch.toLowerCase(),found=d.rows.filter(r=>(r.symbol+' '+r.name).toLowerCase().includes(q));
+    return (found.length?deskRows(found.slice(0,s.limit)):empty('No eligible share matches your search.'))+
+      (found.length>s.limit?btn('data-more','Show more · '+(found.length-s.limit)+' remaining'):'');
+  }
+  function deskPage(){
+    const d=s.desk;
+    if(!ownerKey())return empty('The Quant Desk needs the admin key on this device.');
+    if(!d||d.status!=='ready'){
+      const p=d&&d.progress;
+      return '<div class="qr-card qr-wait">'+icon('desk')+'<h2>'+(d===false||(d&&d.status==='unavailable')?'Quant Desk unavailable':'Preparing the Quant Desk')+'</h2><p>'+
+        (d===false?'The server did not answer. Try again in a minute.':d&&d.status==='unavailable'?'NSE’s latest file could not be read. The server tries again by itself.':
+        'The first build reads over a year of daily NSE files and takes a few minutes.'+(p?' '+p[0]+' of '+p[1]+' sessions ready.':''))+'</p>'+btn('data-refresh','Check again')+'</div>';
+    }
+    const c=d.paper.curve,last=c[c.length-1],from=v=>v==null?'—':val(v-100),past=d.proof['2022-26'],risk=d.proof.risk,live=d.settled;
+    const held=d.rows.filter(r=>r.held),review=d.paper.reviews[0];
+    const away=review?review.held.filter(x=>!held.some(r=>r.symbol===x)):[];
+    return head('Quant Desk','Ranks slowly, holds '+d.rule.size+' shares and shows both sides of the risk. A paper record, visible only to you.')+
+      kpis([['Paper basket',last?from(last[1]):'Starts at the open'],['Nifty 500',last?from(last[3]):'—'],['Average share',last?from(last[2]):'—'],['Mornings saved',num(d.frozen,0)]])+
+      (c.length>1?card('Paper value since '+day(c[0][0]),legend('Basket','Average share')+graph([100,...c.map(x=>x[1])],'Paper basket and average share, starting at 100',false,[100,...c.map(x=>x[2])])):'')+
+      card('The basket',(review?note('Chosen before the open on '+day(review.day)+', in equal parts. Reviewed every '+d.rule.review+' sessions. A share stays while it ranks in the first '+d.rule.keep+'. Its value is after '+d.rule.cost+'% costs. The other two lines pay none.')+
+        deskRows(held)+(away.length?note('Held, but not ranked today: '+away.map(esc).join(', ')+'.'):''):empty('The first basket is saved the next time the ranks are ready before 09:15 IST.')))+
+      card('Every ranked share','<div class="qr-controls"><label>Find a share<input type="search" id="qr-desk-search" value="'+esc(s.deskSearch)+'"></label></div><div id="qr-desk-rows">'+deskList(d)+'</div>'+
+        note('The two chances cover the next 21 sessions from the next open and come from the share’s average daily range. Both can happen in one month. They say how far a share may move, not which way. The last three columns are each method’s opinion out of 100.')+
+        (d.saved?'':note('Today’s ranks were not ready before 09:15 IST, so they are not in the record.')))+
+      card('Scorecard',live.mornings?table(['After 21 sessions','Said','Happened'],[['Touched +10%',pct(live.up_said),pct(live.up_was)],['Touched −10%',pct(live.down_said),pct(live.down_was)]])+
+        kpis([['First '+d.rule.size+' ranks · month',val(live.top)],['Average share · month',val(live.average)],['Mornings judged',num(live.mornings,0)]]):
+        empty('The first live results arrive 21 sessions after the first saved morning.'))+
+      card('What the past test found',table(['2022 to 2026','Quant Desk','Nifty 500','Average share'],[
+        ['A year',val(past.year),val(past.nifty500_year),val(past.average_share_year)]])+
+        kpis([['Worst fall',val(past.worst_fall)],['Months up',pct(past.months_up)],['Months of +10%',pct(past.months_over_10)]])+
+        note('After '+d.rule.cost+'% costs for the basket, before tax. Its lead over the average share could be chance: t is '+num(past.t_vs_average,1)+', and 2 is the usual bar. In the same years the meter said '+
+        pct(risk.up.said)+' for a rise and '+pct(risk.up.happened)+' happened, and '+pct(risk.down.said)+' for a fall and '+pct(risk.down.happened)+' happened. Trained through '+day(d.through)+'.'));
+  }
+
   function area(){
+    if(s.page==='desk')return deskPage();
     const d=s.daily;
     if(needsStudy()){
       if(!s.study)return empty(s.study===false?'Historical files unavailable. '+btn('data-refresh','Retry'):'Loading verified historical observations…');
@@ -315,7 +361,7 @@
       '<div class="qr-status"><span>'+(ready?'NSE close · '+day(d.asof)+'<small>Next open · '+day(d.session)+(d.opened?' · started':'')+'</small>':'End-of-day NSE data')+'</span>'+
       btn('data-refresh aria-label="Refresh research"',icon('replay'))+'</div></header>'+
       '<div class="qr-body">'+rail()+'<div class="qr-content">'+
-      (!['market','news','flow','rotation'].includes(s.page)?horizons():'')+
+      (!['market','news','flow','rotation','desk'].includes(s.page)?horizons():'')+
       '<div class="qr-main" id="qr-main">'+area()+'</div>'+
       '<footer>Experimental research · Scores can be wrong. Historical results assume fills and exclude taxes. No orders are sent.</footer></div></div></div>';
     if(key){
@@ -327,6 +373,7 @@
   function show(page){
     s.page=page;s.limit=10;s.search='';paint(true);
     if(needsStudy()&&s.study==null)loadStudy();
+    if(page==='desk')loadDesk();
   }
   let timer,epoch=0;
   async function fetchJSON(path){
@@ -346,6 +393,21 @@
     }catch(_){s.study=false;}
     s.loading=false;
     if(needsStudy())paint();
+  }
+  let deskTimer;
+  async function loadDesk(){
+    clearTimeout(deskTimer);
+    const key=ownerKey();
+    if(!key)return;
+    try{
+      const response=await fetch(api+'/ideas/quantum/desk',{headers:{'X-Admin-Key':key},cache:'no-cache'});
+      if(response.status===401){try{localStorage.removeItem('altaha-admin-key');}catch(_){}}
+      const d=response.ok?await response.json():false;
+      s.desk=d&&(d.status!=='ready'||Array.isArray(d.rows))?d:false;
+    }catch(_){s.desk=false;}
+    if(!s.on||s.page!=='desk')return;
+    if(document.activeElement?.id!=='qr-desk-search')paint();
+    if(s.desk&&s.desk.status!=='ready')deskTimer=setTimeout(()=>{if(s.on&&s.page==='desk'&&!document.hidden)loadDesk();},8000);
   }
   async function refresh(){
     const request=++epoch;
@@ -377,6 +439,7 @@
     if(x.page)return show(x.page);
     if('refresh' in x){
       if(needsStudy())loadStudy();
+      if(s.page==='desk'){s.desk=null;paint();loadDesk();return;}
       s.daily=null;paint();refresh();return;
     }
     if('export' in x)return csv();
@@ -397,6 +460,11 @@
     paint(!!x.stock);
   });
   host.addEventListener('input',e=>{
+    if(e.target.id==='qr-desk-search'){
+      s.deskSearch=e.target.value;s.limit=10;
+      host.querySelector('#qr-desk-rows').innerHTML=deskList(s.desk);
+      return;
+    }
     if(e.target.id!=='qr-search')return;
     s.search=e.target.value;s.limit=10;
     host.querySelector('#qr-rows').innerHTML=picks();

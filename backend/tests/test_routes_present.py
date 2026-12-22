@@ -166,6 +166,7 @@ GET     /ideas/early
 GET     /ideas/export.csv
 POST    /ideas/notify
 GET     /ideas/quantum
+GET     /ideas/quantum/desk
 GET     /ideas/transformation
 GET     /index/catalog
 GET     /index/composition

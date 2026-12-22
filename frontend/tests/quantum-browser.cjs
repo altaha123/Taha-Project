@@ -1,6 +1,11 @@
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const deskData={status:'ready',asof:'2026-12-18',session:'2026-12-21',through:'2026-11-17',version:'t',rule:{size:25,keep:75,review:20,cost:.49,move:10},saved:null,frozen:2,
+  proof:{'2022-26':{year:15.7,nifty500_year:9.9,average_share_year:12.7,worst_fall:-31.7,months_up:66.8,months_over_10:3.7,t_vs_average:.74},risk:{up:{said:36,happened:36},down:{said:30.1,happened:30.7}}},
+  settled:{mornings:1,cases:600,up_said:35,up_was:33,down_said:30,down_was:31,top:1.2,average:.8},
+  paper:{curve:[['2026-12-17',100.4,100.1,null],['2026-12-18',101.2,99.6,null]],reviews:[{day:'2026-12-17',held:['D&G','GONE'],replaced:100}]},
+  rows:Array.from({length:14},(_,i)=>({symbol:i?'DESK'+i:'D&G',name:'Desk <b>',close:100+i,rank:i+1,up:40-i,down:30-i,momentum:90,linear:80,trees:70,held:!i}))};
 const root=path.resolve('frontend'), out=path.resolve('test-results/quantum');
 fs.mkdirSync(out,{recursive:true});
 const server=http.createServer((req,res)=>{
@@ -31,6 +36,10 @@ const data=process.env.QR_SAMPLE?JSON.parse(fs.readFileSync(process.env.QR_SAMPL
     if(u.hostname==='127.0.0.1')return route.continue();
     if(u.pathname==='/ideas/quantum'&&down)return route.abort();
     if(route.request().resourceType()==='font')return route.abort();
+    if(u.pathname==='/ideas/quantum/desk'){
+     const ok=route.request().headers()['x-admin-key']==='good';
+     return route.fulfill({status:ok?200:401,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'x-admin-key'},json:ok?deskData:{detail:'key'}});
+    }
     return route.fulfill({headers:{'access-control-allow-origin':'*'},json:u.pathname==='/ideas/quantum'?data:{}});
    });
    const url='http://127.0.0.1:'+server.address().port+'/index.html#ideas/quantum';
@@ -77,6 +86,25 @@ const data=process.env.QR_SAMPLE?JSON.parse(fs.readFileSync(process.env.QR_SAMPL
    down=false;
    await q.getByText('Check again').click();
    await q.locator('.qr-feature').waitFor();
+   // The Quant Desk: hidden without the owner's key (14 tools above), working with it, gone when refused.
+   await page.evaluate(()=>localStorage.setItem('altaha-admin-key','good'));
+   await page.goto(url);
+   await q.locator('.qr-feature').waitFor();
+   await move('desk');
+   await q.getByText('Scorecard',{exact:true}).waitFor();
+   await q.getByText('Held, but not ranked today: GONE.').waitFor();
+   await q.locator('#qr-desk-search').fill('desk1');
+   assert.equal(await q.locator('#qr-desk-rows tbody tr').count(),5);
+   await q.locator('#qr-desk-search').fill('');
+   assert.equal(await q.locator('#qr-desk-rows tbody tr').count(),10);
+   assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in desk');
+   await page.evaluate(()=>window.scrollTo(0,0));
+   await page.screenshot({path:path.join(out,'desk-'+width+'.png'),fullPage:true});
+   await page.evaluate(()=>localStorage.setItem('altaha-admin-key','bad'));
+   await q.getByLabel('Refresh research').click();
+   await q.getByText('The Quant Desk needs the admin key on this device.').waitFor();
+   assert.equal(await page.evaluate(()=>localStorage.getItem('altaha-admin-key')),null);
    assert.deepEqual(errors,[]);
    await context.close();
   }
