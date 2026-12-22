@@ -153,7 +153,7 @@ engine; it cannot prove a working one.
 
 ## Live, for the owner (22 December 2026)
 
-**Ideas → Quantum Research → Quant Desk**, on a device that holds the admin key.
+**Ideas → Quantum Research → Tools → Quant Desk**, on a device that holds the admin key.
 `backend/quant_desk.py` is the method, `backend/quant_desk_feed.py` the live record,
 `research/quant_desk_build.py` the training and the check. The same `features()` serves
 both, so what is live is what was tested. On 21 December the server's own path and the

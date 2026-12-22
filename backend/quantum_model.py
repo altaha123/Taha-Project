@@ -17,8 +17,8 @@ def load():
     return pack
 
 
-def raw(x, model):
-    """XGBoost binary logits with exact float32 comparisons and self-linked leaves."""
+def margin(x, model):
+    """XGBoost margins with exact float32 comparisons and self-linked leaves."""
     x = np.asarray(x, dtype=np.float32)
     if not np.isfinite(x).all():
         raise ValueError('Missing features')
@@ -33,7 +33,11 @@ def raw(x, model):
             go_left = x[rows, feature[ids]] < cut[ids]
             ids = np.where(go_left, left[ids], right[ids]).astype(int)
         scores += cut[ids]
-    return 1/(1+np.exp(-scores))
+    return scores
+
+
+def raw(x, model):
+    return 1/(1+np.exp(-margin(x, model)))
 
 
 def score(features, pack=None):
