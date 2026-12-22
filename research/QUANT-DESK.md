@@ -79,3 +79,28 @@ fast market would be worse than 0.49%. The Nifty 500 comes from Yahoo, matching 
 own files within 0.004% on the 892 days compared.
 
 Run with scikit-learn 1.10 and lightgbm 4.7, neither of which is deployed.
+
+## Second round: a self-learning engine (22 December 2026)
+
+`quant_desk_engine.py`, numbers in `quant-desk-engine.json`. The same signals, with
+better portfolio mathematics: scores that re-weight 32 signals at every list from
+finished windows, 10 or 25 shares, holding a share while it stays in the top three
+baskets' worth instead of replacing all, inverse-volatility weights, and cutting
+exposure when the market is volatile. Eighty versions, chosen on 2016-21, bar declared first.
+
+Here 0.49% is charged only on the part of the basket that changes and the average
+share is charged nothing, so these figures do not line up with the tables above.
+
+Chosen: *blend, 25 shares, keep while good, equal weights, fully invested*. On
+2022-26 it made **17.2% a year** after costs, against 11.2% for the Nifty 500 and
+13.2% for the average share. Average month +1.41%, 63% of months up, 4% at +10% or
+more, worst fall 28.4%. The lead has t = 1.0 on the average share and 1.6 on the
+Nifty 500. **Edge: failed the t > 2 bar.** It is the best rule chosen in advance so
+far, and worth a live paper record; it is not proof.
+
+What helped, averaged over all versions in both periods: keeping good shares and
+holding 25, not 10. What did not: scores that re-weight themselves at every list
+(the adaptive one was the worst of the five in both), and scaling down in volatile
+markets. Inverse-volatility weights made no difference.
+
+2022-26 has now been read many times here. Only live results are new evidence.
