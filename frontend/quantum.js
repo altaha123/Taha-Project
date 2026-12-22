@@ -7,6 +7,9 @@
     method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',basket:[],search:'',limit:10,
     daily:null,desk:null,deskSearch:'',study:null,pending:false,on:false,entry:0,high:0,offset:0};
   const target={2:3,5:5,10:10,20:15,60:25};
+  // What the daily first three made on average, 2024 to 18 Dec 2026, after 0.49% costs.
+  // From quantum-study.json; quantum-math.test.js fails if the two part.
+  const topThree={2:-1.16,5:-0.7,10:-0.38,20:-0.68,60:-2.63};
   const names={rank:'Opportunity ranks',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
     news:'Business events',breaks:'Breakout signals',strategies:'Seven strategies',exit:'Exit planner',
     weights:'Portfolio lab',replay:'Backtesting',validation:'Validation',models:'Model comparison',
@@ -102,12 +105,13 @@
   }
   function ranks(r){
     const a=r.levels[s.n];
-    return feature(r)+kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Similar scores · mean net',val(a.mean)],['Bottom 5% cutoff',val(a.tail)]])+
+    return '<div class="qr-card qr-warn" role="note"><p><b>These shares move a lot, in both directions.</b> In our tests from 2024 to 2026, buying the top three each day and holding for '+s.n+' sessions lost '+pct(-topThree[s.n],2)+' a trade on average, after costs. Use this list for research, not as a list of shares to buy.</p></div>'+
+    feature(r)+kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Top three · average trade',val(topThree[s.n])],['Bottom 5% cutoff',val(a.tail)]])+
     '<div class="qr-two"><section class="qr-card qr-list"><div class="qr-flex"><h3>Opportunity ranks</h3><input type="search" aria-label="Search shares" placeholder="Search '+s.daily.rows.length+' shares" value="'+esc(s.search)+'" id="qr-search"></div><div id="qr-rows">'+picks()+'</div></section>'+
     '<div class="qr-stack">'+card('Across five horizons',Object.entries(target).map(([n,t])=>'<button class="qr-hbar" data-term="'+n+'" aria-pressed="'+(s.n===+n)+'"><span>+'+t+'% · '+n+'d</span>'+meter(r.levels[n].p)+'<b>'+pct(r.levels[n].p)+'</b></button>').join('')+
        note('Each horizon has a different target. A high touch rate can coexist with a negative closing return.'))+
     card('What moved',facts(r)+jump('breaks','Inspect breakout'))+
-    card('How to read this',note('The model ranks potential highs, without a stop. The net mean and lower cutoff use final closes from similar calibration scores, after 0.49% costs. Rankings use unrounded scores before calibration.')+jump('models','See model evidence'))+'</div></div>';
+    card('How to read this',note('The model ranks potential highs, without a stop. The lower cutoff uses final closes from similar calibration scores, after 0.49% costs. Rankings use unrounded scores before calibration.')+jump('models','See model evidence'))+'</div></div>';
   }
   function facts(r){
     return '<ul class="qr-facts"><li>Volume is <b>'+num(r.volume_x,2)+'×</b> its preceding 20-day median.</li><li>Five-day lead over the market median <b>'+sign(r.relative_pct)+'</b>.</li><li>Close versus prior 20-day high <b>'+sign(r.breakout_pct)+'</b>.</li></ul>';
@@ -202,8 +206,8 @@
       card('Allocation settings','<div class="qr-controls"><label>Method'+choose('method',{parity:'Risk parity',growth:'Expected log growth',kelly:'Quarter Kelly',range:'Range sizing'})+
       '</label>'+input('budget','Capital ₹',1000,100000000)+input('size','Stock cap %',1,30)+input('risk','Tail limit %',.1,10,.1)+input('cost','Costs %',0,5,.01)+'</div>'+basketControls(rows))+
       kpis([['Cash',money(p.cash)],['Invested',pct(100*(1-p.cash/s.budget))],['Daily tail loss',pct(p.tail,2)],['Annualised volatility',pct(p.volatility)]])+
-      card('Illustrative holdings',table(['Share','Weight','Units','Position','Similar scores · net'],rows.map((r,i)=>[stock(r),pct(p.weights[i],2),p.units[i],money(p.units[i]*r.close),val(r.levels[s.n].mean+.49-s.cost)]))+
-        note('Risk parity balances contributions before caps. Growth and Kelly use historical calibration averages, which can be negative. Range sizing budgets 0.5% per stock at one average range. All methods limit each position to 0.1% of median turnover.')+
+      card('Illustrative holdings',table(['Share','Weight','Units','Position'],rows.map((r,i)=>[stock(r),pct(p.weights[i],2),p.units[i],money(p.units[i]*r.close)]))+
+        note('Risk parity balances contributions before caps. Growth and Kelly lean on historical averages that proved too hopeful for the highest ranks, so treat their weights with care. Range sizing budgets 0.5% per stock at one average range. All methods limit each position to 0.1% of median turnover.')+
         note('Daily tail loss is the mean of the two worst days in 20 sessions. Covariance shrinks off-diagonal estimates by 30%. This sample cannot bound future losses.'))+jump('quantum','Compare basket searches');
   }
   function quantum(){

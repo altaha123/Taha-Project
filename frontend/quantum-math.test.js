@@ -55,4 +55,11 @@ assert.equal(sim.states.length,56);
 assert.ok(sim.states.every(x=>x.score<=sim.best.score));
 near(sim.norm,1);
 assert.ok(sim.mass>0&&sim.mass<=1);
+// The warning above the public ranks must say what the published study says, and be a loss.
+const page = require('node:fs').readFileSync(require('node:path').join(__dirname,'quantum.js'),'utf8');
+for (const [,n,shown] of page.match(/topThree=\{(.*?)\}/)[1].matchAll(/(\d+):(-?[\d.]+)/g)) {
+  const years = Object.values(data.study[n].years), seen = v => v.count-v.unknown;
+  const net = years.reduce((a,v)=>a+v.net*seen(v),0)/years.reduce((a,v)=>a+seen(v),0);
+  assert.ok(Math.abs(net-shown)<.006 && shown<0, n+' sessions: '+net);
+}
 console.log('Quantum Research scenarios passed');

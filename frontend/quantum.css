@@ -61,6 +61,7 @@
 .qr-wait>svg { width:50px; height:50px; color:var(--highlight) }
 .qr-head h2,.qr-wait h2 { font:500 var(--fs-panel)/var(--lh-h2) var(--font-display) }
 .qr-head p,.qr-wait p { color:var(--text-secondary); margin-top:var(--sp-1); max-width:76ch }
+.qr-warn { border-color:var(--highlight); background:var(--highlight-subtle) }
 .qr-card h3 { font:600 var(--fs-h3)/var(--lh-label) var(--font-sans) }
 .qr-card .qr-kpis { background:var(--surface-raised) }
 .qr .qr-list input { width:144px; font-weight:400 }

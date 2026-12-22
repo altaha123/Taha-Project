@@ -49,6 +49,8 @@ const data=process.env.QR_SAMPLE?JSON.parse(fs.readFileSync(process.env.QR_SAMPL
    const desk=await q.locator('.qr-rail').isVisible();
    const move=async k=>{if(desk)await q.locator('.qr-rail [data-page="'+k+'"]').click();else await q.locator('[data-opt="page"]').selectOption(k);};
    assert.equal(await q.locator('.qr-rail button').count(),14);
+   await q.getByText('lost 0.38% a trade on average').waitFor();
+   assert.equal(await q.getByText('mean net').count(),0);
    await q.locator('.qr-rank').nth(1).click();
    await q.locator('.qr-terms [data-term="5"]').click();
    assert.equal(await q.locator('.qr-terms [data-term="5"]').getAttribute('aria-pressed'),'true');

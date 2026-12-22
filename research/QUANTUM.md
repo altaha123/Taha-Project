@@ -74,4 +74,7 @@ Recomputed from `frontend/quantum-study.json` with the page's own calculator.
 - **The quantum kernel had the lowest AUC of the nine models** (0.658). The Quantum lab's exhaustive
   search over eight shares is already exact, so the simulation cannot improve on it.
 - **Fixed:** the deflated Sharpe probability was multiplied by 100 twice on the Validation page.
+- **Changed:** Opportunity ranks opens with a warning that states what the daily top three lost at the
+  chosen horizon, and "Similar scores · mean net" is gone from it and from the Portfolio lab.
+  Update `topThree` in `frontend/quantum.js` when the study is republished; a test compares them.
 - **Added:** the Quant Desk, a separate, slower method for the owner. See `QUANT-DESK.md`.
