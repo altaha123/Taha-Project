@@ -15,6 +15,7 @@ import market_calendar as market
 import morning
 import quantum_model as model
 import quantum_paper as paper
+import quantum_strategy as strategy
 from setup_signals import number
 
 log = logging.getLogger(__name__)
@@ -103,7 +104,12 @@ def forecast(history):
         rows.append(dict(symbol=sym,name=last.name,isin=last.isin,close=last.close,
                          beta=beta_list.get(sym),levels=levels,trace=(traces[i]*100).round(4).tolist(),
                          stats={k:round(float(v[i]),3) for k,v in diag.items()},**fields))
-    return dict(rows=rows,regime=regime(traces))
+    try:
+        plans=strategy.daily(symbols,f)
+    except Exception:
+        log.exception('Strategy forecasts unavailable')
+        plans=None
+    return dict(rows=rows,regime=regime(traces),strategy=plans)
 
 
 FACTS = ('revenue_yoy_pct','pat_yoy_pct','prev_pat_yoy_pct','roce_pct',
@@ -233,7 +239,7 @@ def enrich(base,payload,day,now):
     sectors.sort(key=lambda v:-v['week'])
     lists={k:[s['symbol'] for s in sorted((r for r in rows if k in r['signals']),
              key=lambda s:-s['signals'][k])[:3]] for k in STRATEGIES}
-    return dict(rows=rows,regime=base['regime'],sectors=sectors,lists=lists,
+    return dict(rows=rows,regime=base['regime'],strategy=base.get('strategy'),sectors=sectors,lists=lists,
                 sources={k:v['status'] for k,v in health.items()})
 
 
