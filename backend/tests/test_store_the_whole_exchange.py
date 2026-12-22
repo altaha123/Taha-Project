@@ -13,6 +13,8 @@ residual-momentum regression, so putting 1,845 illiquid stocks into the file
 would move that median and quietly re-score every name in the book. These
 tests exist to prove that did not happen.
 """
+from unittest.mock import patch
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -141,6 +143,13 @@ def test_a_thin_company_now_has_a_delivery_record(wide, monkeypatch):
     assert all(r["deliv_pct"] is not None for r in out["rows"])
 
 
+def _missing_at_panel_close(panel):
+    # Keep the entire fixed fixture inside the 500-day lookback as real time advances.
+    with patch.object(special, "dt", wraps=special.dt) as clock:
+        clock.date.today.return_value = DAYS[-1].date()
+        return set(special._missing(panel, days_back=500, blanks=set()))
+
+
 def test_a_store_written_before_the_widening_is_refetched_whole(wide):
     """A pruned store carries no schema marker, so every day it holds is
     thin — which is the case that matters, because on the live instance every
@@ -153,9 +162,7 @@ def test_a_store_written_before_the_widening_is_refetched_whole(wide):
     flagged = special._thin_days(P)
     assert flagged == {d.date() for d in P["deliv"].index}
 
-    missing = special._missing(P, days_back=500, blanks=set())
-    inside = {d for d in flagged if d in set(missing)}
-    assert inside, "a store written before the widening must be refetched"
+    assert flagged <= _missing_at_panel_close(P), "a store written before the widening must be refetched"
 
 
 def test_a_partly_widened_store_refetches_only_what_is_still_narrow(wide):
@@ -169,8 +176,8 @@ def test_a_partly_widened_store_refetches_only_what_is_still_narrow(wide):
     flagged = special._thin_days(P)
     assert flagged == {d.date() for d in thin_dates}
 
-    missing = set(special._missing(P, days_back=500, blanks=set()))
-    assert flagged & missing, "still-narrow days must be refetched"
+    missing = _missing_at_panel_close(P)
+    assert flagged <= missing, "still-narrow days must be refetched"
     # Days that already carry the whole exchange are not fetched again.
     assert not ({d.date() for d in P["deliv"].index[10:]} & missing)
 
