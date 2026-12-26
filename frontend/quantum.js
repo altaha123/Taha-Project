@@ -12,7 +12,7 @@
   const topThree={2:-1.16,5:-0.7,10:-0.38,20:-0.68,60:-2.63};
   // The same test for the model that trains again on new results (research/quantum-daily.json, 'fresh').
   const topLearned={2:-1.25,5:-0.54,10:0.04,20:0.15,60:-3.19};
-  const taught=()=>!!s.daily?.ledger?.learning?.through&&s.daily.ledger.learning.score[s.n].active;
+  const taught=()=>!!s.daily?.ledger?.learning?.using&&s.daily.ledger.learning.score[s.n].active;
   const names={rank:'All share forecasts',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
     news:'Business events',breaks:'Breakout signals',strategies:'Seven strategies',exit:'Exit planner',
     weights:'Portfolio lab',replay:'Backtesting',validation:'Validation',models:'Model comparison',
@@ -252,7 +252,7 @@
   function ranks(r){
     const a=r.levels[s.n],test=(taught()?topLearned:topThree)[s.n];
     return '<div class="qr-card qr-warn" role="note"><p><b>These shares move a lot, in both directions.</b> In our tests from 2024 to 2026, buying the top three each day and holding for '+s.n+' sessions '+(test<0?'lost '+pct(-test,2):'made only '+pct(test,2))+' a trade on average, after costs. Use this list for research, not as a list of shares to buy.</p></div>'+
-    note((taught()?'Trained on results to '+day(s.daily.ledger.learning.through)+' · ':'Original model · ')+'The forecast counts any target touch, even after a stop.')+feature(r)+fold('stats','Market and risk details',kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Top three · average trade',val(test)],['Bottom 5% cutoff',val(a.tail)]]))+
+    note((taught()?'Trained on results to '+day(s.daily.ledger.learning.using)+' · ':'Original model · ')+'The forecast counts any target touch, even after a stop.')+feature(r)+fold('stats','Market and risk details',kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Top three · average trade',val(test)],['Bottom 5% cutoff',val(a.tail)]]))+
     '<div class="qr-two"><section class="qr-card qr-list"><div class="qr-flex"><h3>Opportunity ranks</h3><input type="search" aria-label="Search shares" placeholder="Search '+s.daily.rows.length+' shares" value="'+esc(s.search)+'" id="qr-search"></div><div id="qr-rows">'+picks()+'</div></section>'+
     '<div class="qr-stack">'+card('Across five horizons',Object.entries(target).map(([n,t])=>'<button class="qr-hbar" data-term="'+n+'" aria-pressed="'+(s.n===+n)+'"><span>+'+t+'% · '+n+'d</span>'+meter(r.levels[n].p)+'<b>'+pct(r.levels[n].p)+'</b></button>').join('')+
        note('Each horizon has a different target. A high touch rate can coexist with a negative closing return.'))+
@@ -485,11 +485,12 @@
     const terms=Object.keys(target),night=l.students[0],news=night&&Math.max(...terms.map(n=>night.added[n]||0));
     const judged=Math.max(...terms.map(n=>l.score[n].mornings));
     const verdict=n=>{const r=l.score[n];
-      return !l.through?'Original in use':!r.active?'Original is back in use':r.mornings<l.proof?'Too early · '+r.mornings+' of '+l.proof:r.t>2?'Learning is ahead':'No clear difference';};
+      return !l.using?'Original in use':!r.active?'Original is back in use':r.mornings<l.proof?'Too early · '+r.mornings+' of '+l.proof:r.t>2?'Learning is ahead':'No clear difference';};
     return top+
       kpis([['Trained on results to',l.through?day(l.through):'Not yet'],['Times retrained',num(l.nights,0)],['Mornings saved',num(l.saved,0)],['Mornings compared',num(judged,0)]])+
       card('Latest lesson',night?'<p>'+(news?'The model studied about '+num(news,0)+' new results':'The model studied every result')+' on '+day(night.trained)+'. It has now seen up to '+num(Math.max(...Object.values(night.rows)),0)+' past cases since '+day(night.first)+'.</p>'+
-          table(['Forecast','What it relies on most'],terms.map(n=>['+'+target[n]+'% in '+n+' sessions',night.inputs[n].map(([k,v])=>esc(inputs[k]||k)+' '+pct(v,0)).join(' · ')])):
+          table(['Forecast','What it relies on most'],terms.map(n=>['+'+target[n]+'% in '+n+' sessions',night.inputs[n].map(([k,v])=>esc(inputs[k]||k)+' '+pct(v,0)).join(' · ')]))+
+        (l.through===l.using?'':note('This model starts with the next forecasts to be saved. Today’s were saved '+(l.using?'with the one trained to '+day(l.using):'with the original model')+'.')):
         empty('The first nightly training has not finished yet. Until then every forecast comes from the original model.'))+
       card('Is learning helping?',table(['Forecast','Accuracy gain','First three, learned','First three, original','Verdict'],terms.map(n=>{const r=l.score[n];
           return ['+'+target[n]+'% in '+n+' sessions',r.better==null?'—':val(r.better),r.learned?val(r.learned.top):'—',r.original?val(r.original.top):'—',verdict(n)];}))+
