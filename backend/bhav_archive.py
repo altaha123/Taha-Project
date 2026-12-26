@@ -65,6 +65,9 @@ PREFIX = "bhavcopy/"
 ABSENT_KEY = PREFIX + "absent.json"
 KINDS = ("cm", "full")
 YEARS = int(os.environ.get("BHAV_ARCHIVE_YEARS", "5") or 5)
+# The nightly learner (research/quantum_nightly.py) trains on prices from here.
+# Before the five-year window only the bhavcopy is kept, not the delivery file.
+PRICES_FROM = dt.date(2016, 10, 3)
 UDIFF_FROM = dt.date(2024, 7, 8)      # NSE's new bhavcopy format starts here
 # Today's and yesterday's files may not be out yet (NSE publishes the same
 # evening, now and then the next morning), so a 404 for them is not written
@@ -300,6 +303,11 @@ def _load_absent(client):
     return {k: set(d.get(k) or []) for k in KINDS}
 
 
+def known_absent():
+    """Days NSE has no bhavcopy for, as ISO dates."""
+    return _load_absent(backup.R2())["cm"]
+
+
 def _held(client):
     """{kind: {date: bytes}} for every file the archive holds."""
     held = {k: {} for k in KINDS}
@@ -310,10 +318,12 @@ def _held(client):
     return held
 
 
-def _needs(day, held, absent):
+def _needs(day, held, absent, full_from=dt.date.min):
     """The kinds still to fetch for a day: the bhavcopy first, and the
     delivery file only once the bhavcopy says the day traded."""
     iso = day.isoformat()
+    if day < full_from:
+        return [] if day in held["cm"] or iso in absent["cm"] else ["cm"]
     if day not in held["cm"]:
         return [] if iso in absent["cm"] else ["cm", "full"]
     if day not in held["full"] and iso not in absent["full"]:
@@ -325,8 +335,9 @@ def todo(held, absent, today=None, years=None):
     """Days in the window with something still to fetch, newest first."""
     start, end = window(today, years)
     out, day = [], end
-    while day >= start:
-        if _needs(day, held, absent):
+    first = min(start, PRICES_FROM) if years is None else start
+    while day >= first:
+        if _needs(day, held, absent, start):
             out.append(day)
         day -= dt.timedelta(days=1)
     return out
@@ -369,7 +380,7 @@ def run(client=None, http=None, limit=40, budget_s=240, today=None, years=None,
                 stopped = "refused"
                 break
             resolved, young_absent = True, False
-            for kind in _needs(day, held, absent):
+            for kind in _needs(day, held, absent, window(today, years)[0]):
                 if kind == "full" and day not in held["cm"]:
                     break                       # the bhavcopy did not land
                 state, body, url = fetch(http, kind, day)

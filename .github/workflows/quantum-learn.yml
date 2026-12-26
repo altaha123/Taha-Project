@@ -1,0 +1,64 @@
+name: Quantum Research learns from today's results
+
+# Every evening, once the day's NSE file is in the archive, this refits the
+# five touch-forecast models on every result known so far and hands them to the
+# API, which checks them before using them (backend/quantum_learn.py). The
+# method and its test are in research/quantum_daily.py. It runs here because
+# the training needs far more memory than the server has.
+#
+# It follows the bhavcopy job instead of a clock: GitHub starts timed jobs
+# hours late. Until that job has filled the archive back to October 2016, this
+# one stops without training, and the site keeps the model it has.
+#
+# Needs ALTAHA_ADMIN_KEY, like the bhavcopy job.
+
+on:
+  workflow_run:
+    workflows: ["Keep five years of NSE bhavcopy"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quantum-learn
+  cancel-in-progress: false
+
+jobs:
+  learn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      API: https://taha-project.onrender.com
+      IDEAS_DATA: ${{ github.workspace }}/.learning
+      OPENBLAS_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r backend/requirements.txt xgboost-cpu==3.5.0 scikit-learn==1.10.0
+      - name: Bring back the price files already fetched
+        uses: actions/cache/restore@v4
+        with:
+          path: .learning/bhav
+          key: nse-prices-${{ github.run_id }}
+          restore-keys: nse-prices-
+      - name: Fetch new price files from the archive
+        env:
+          ADMIN_KEY: ${{ secrets.ALTAHA_ADMIN_KEY }}
+        run: python -u research/quantum_nightly.py fetch
+      - name: Keep the price files for tomorrow
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .learning/bhav
+          key: nse-prices-${{ github.run_id }}
+      - name: Learn from every result so far
+        run: python -u research/quantum_nightly.py learn
+      - name: Hand the new model to the site
+        env:
+          ADMIN_KEY: ${{ secrets.ALTAHA_ADMIN_KEY }}
+        run: python -u research/quantum_nightly.py send

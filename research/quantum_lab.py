@@ -27,7 +27,12 @@ def build():
     stamp = ','.join(day.strftime('%Y%m%d') for day, _ in paths)
     if hashlib.sha256(stamp.encode()).hexdigest() != lab.CALENDAR:
         raise ValueError('Check the NSE archive calendar')
-    CACHE.mkdir(exist_ok=True)
+    assemble(paths)
+
+
+def assemble(paths):
+    """Inputs and outcomes from the given session files. The nightly job passes its own five years."""
+    CACHE.mkdir(parents=True, exist_ok=True)
     history = deque(maxlen=21)
     parts, daily = [], []
     for i, (day, path) in enumerate(paths):

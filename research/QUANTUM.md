@@ -107,3 +107,36 @@ Recomputed from `frontend/quantum-study.json` with the page's own calculator.
   chosen horizon, and "Similar scores · mean net" is gone from it and from the Portfolio lab.
   Update `topThree` in `frontend/quantum.js` when the study is republished; a test compares them.
 - **Added:** the Quant Desk, a separate, slower method for the owner. See `QUANT-DESK.md`.
+
+## Learning every night, 26 December 2026
+
+`research/quantum_daily.py` rebuilt the study (the same 1,024,009 rows) and asked whether learning
+from each day's outcomes helps. Rules were declared first; settings were chosen on 2020-23 and
+2024-26 was read once per method. Change in Brier error against the fixed yearly model, 2024-26
+(plus is better), with Newey-West t:
+
+| Method | 2 | 5 | 10 | 20 | 60 sessions | Within-day AUC, t | Result |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Counting every share (the page's first experiment) | −0.5% | −0.8% | −0.9% | −1.0% | −3.6% | same ranks | Failed |
+| Careful daily correction | −0.1% | −0.3% | −0.4% | −1.0% | −3.3% | same ranks | Failed |
+| Daily factor learner | −0.1% | −0.3% | −0.4% | −1.0% | −3.6% | −0.8 | Failed |
+| Refit on all results so far | +0.1% | +0.1% | +0.5% | +0.8% | +2.6% | +2.1 | **Passed** |
+| Refit on the last five years only | +0.1% | −0.1% | +0.1% | +0.5% | +1.5% | +0.9 | Failed |
+
+The last two were added after the first three failed, so allow for five looks. The refit also
+passed on 2020-23. Its gain is small, and the daily first three still made −1.25%, −0.54%, +0.04%,
++0.15% and −3.19% a trade at the five horizons. The test refitted quarterly; the site refits
+nightly, which is the same method with fresher data but was not itself tested.
+
+**How it runs.** `quantum-learn.yml` follows the bhavcopy job each evening. `quantum_nightly.py`
+fetches the archive's files through the API, refits, and posts the models to
+`/admin/quantum/model`. `backend/quantum_learn.py` refuses a malformed, older or far-off model.
+The job will not train unless its sessions match the study's calendar. The archive now also
+collects bhavcopies back to October 2016, so the first evenings only fill it in.
+
+**The referee.** Both models' forecasts are frozen together before 09:15 and graded on the same
+shares. After 60 graded mornings, a horizon where learning is worse with t < −2 returns to the
+original by itself. The Learned tab shows all of it, including missed mornings.
+
+**Missed mornings.** 24 December was not saved: GitHub starts the 08:00 IST job about six hours
+late. `backend/research_clock.py` now starts both forward records from the server at 06:30.

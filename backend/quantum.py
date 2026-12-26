@@ -13,6 +13,7 @@ import beta_feed
 import early_sources
 import market_calendar as market
 import morning
+import quantum_learn as learn
 import quantum_model as model
 import quantum_paper as paper
 import quantum_strategy as strategy
@@ -82,6 +83,14 @@ def diagnostics(r):
                 skew=np.mean(((r-r.mean(axis=1)[:,None])/vol[:,None])**3,axis=1))
 
 
+def levels(scores):
+    """Per share, each horizon's chance, rank and tested outcome of similar scores."""
+    ranks={n:np.argsort(np.argsort(-s['signal'],kind='stable')) for n,s in scores.items()}
+    size=len(next(iter(ranks.values())))
+    return [{str(n):dict(p=round(100*float(s['odds'][i]),2),rank=int(ranks[n][i])+1,
+                         mean=float(s['mean'][i]),tail=float(s['tail'][i])) for n,s in scores.items()} for i in range(size)]
+
+
 def forecast(history):
     symbols,f=beta.features(history,extended=True)
     if not symbols:
@@ -90,19 +99,18 @@ def forecast(history):
     traces=np.column_stack([f[k] for k in beta.RETURNS])
     diag=diagnostics(traces)
     beta_list={r['symbol']:r['target_first_pct'] for r in beta.rank(history)['rows']}
-    ranks={}
-    for n,s in scores.items():
-        ranks[n]=np.argsort(np.argsort(-s['signal'],kind='stable'))
+    table=levels(scores)
+    # Tonight's learner beside the original. Both are frozen, so both can be graded.
+    student=learn.load()
+    taught=levels(model.score(f,student)) if student else None
     rows=[]
     for i,sym in enumerate(symbols):
         last=history[-1][sym]
         fields={k:round(float(f[k][i]),3) for k in model.load()['keys']}
-        levels={}
-        for n,s in scores.items():
-            levels[str(n)]=dict(p=round(100*float(s['odds'][i]),2),rank=int(ranks[n][i])+1,
-                                mean=float(s['mean'][i]),tail=float(s['tail'][i]))
+        if taught:
+            fields['learned']=taught[i]
         rows.append(dict(symbol=sym,name=last.name,isin=last.isin,close=last.close,
-                         beta=beta_list.get(sym),levels=levels,trace=(traces[i]*100).round(4).tolist(),
+                         beta=beta_list.get(sym),levels=table[i],trace=(traces[i]*100).round(4).tolist(),
                          stats={k:round(float(v[i]),3) for k,v in diag.items()},**fields))
     try:
         plans=strategy.daily(symbols,f)
@@ -256,6 +264,7 @@ def _worker(dates,session,payload):
         except Exception:
             log.exception('Could not update the forward research ledger')
             ledger=None
+        learn.apply(base['rows'],ledger)
         with _lock:
             _snapshot=(tuple(dates),base,ledger)
             _retry=0

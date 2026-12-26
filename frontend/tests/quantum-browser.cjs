@@ -1,6 +1,7 @@
 const fs=require('node:fs'),http=require('node:http'),path=require('node:path');
 const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
+const learning={"score":{"2":{"graded":11,"mornings":8,"t":null,"better":0.26,"active":true,"said":27.4,"was":27.0,"original":{"order":0.6521,"top":-0.639},"learned":{"order":0.6545,"top":-0.4164}},"5":{"graded":8,"mornings":70,"t":2.3,"better":0.19,"active":true,"said":28.4,"was":25.4,"original":{"order":0.6421,"top":-1.8142},"learned":{"order":0.6429,"top":0.372}},"10":{"graded":4,"mornings":70,"t":-2.4,"better":-0.32,"active":false,"said":19.6,"was":15.2,"original":{"order":0.6948,"top":2.573},"learned":{"order":0.6874,"top":-2.759}},"20":{"graded":0,"mornings":0,"t":null,"better":null,"active":true},"60":{"graded":0,"mornings":0,"t":null,"better":null,"active":true}},"diary":[{"day":"2026-12-18","items":[{"n":10,"morning":"2026-12-07","said":18.63,"was":14.65,"count":710,"top":-2.759},{"n":2,"morning":"2026-12-17","said":27.06,"was":36.83,"count":695,"top":2.037}]},{"day":"2026-12-17","items":[{"n":10,"morning":"2026-12-04","said":19.58,"was":15.23,"count":709,"top":-1.616},{"n":5,"morning":"2026-12-11","said":26.81,"was":24.47,"count":707,"top":-3.668},{"n":2,"morning":"2026-12-16","said":26.47,"was":23.23,"count":706,"top":0.727}]},{"day":"2026-12-16","items":[{"n":10,"morning":"2026-12-03","said":19.55,"was":14.47,"count":712,"top":-3.608},{"n":5,"morning":"2026-12-10","said":27.2,"was":19.5,"count":718,"top":1.857},{"n":2,"morning":"2026-12-15","said":26.37,"was":15.23,"count":696,"top":1.166}]}],"students":[{"inputs":{"2":[["atr_pct",40.6],["atr5_pct",30.8],["market_pct",4.7]],"5":[["atr_pct",44.8],["atr5_pct",21.5],["market_pct",5.7]],"10":[["atr_pct",39.8],["atr5_pct",15.5],["down_rms",8.2]],"20":[["atr_pct",47.5],["atr5_pct",13.2],["down_rms",5.7]],"60":[["atr_pct",53.2],["atr5_pct",9.2],["upside_pct",8.6]]},"sessions":2522,"first":"2017-01-02","added":{"2":700,"5":701,"10":712,"20":690,"60":640},"rows":{"2":1022138,"5":1018450,"10":1012367,"20":1000334,"60":953488},"through":"2026-12-01","trained":"2026-12-07T08:00:00+05:30"}],"nights":1,"missed":["2026-12-14"],"saved":13,"proof":60,"through":"2026-12-01"};
 const deskData={status:'ready',asof:'2026-12-18',session:'2026-12-21',through:'2026-11-17',version:'t',rule:{size:25,keep:75,review:20,cost:.49,move:10},saved:null,frozen:2,
   proof:{'2022-26':{year:15.7,nifty500_year:9.9,average_share_year:12.7,worst_fall:-31.7,months_up:66.8,months_over_10:3.7,t_vs_average:.74},risk:{up:{said:36,happened:36},down:{said:30.1,happened:30.7}}},
   settled:{mornings:1,cases:600,up_said:35,up_was:33,down_said:30,down_was:31,top:1.2,average:.8},
@@ -23,7 +24,7 @@ const data=process.env.QR_SAMPLE?JSON.parse(fs.readFileSync(process.env.QR_SAMPL
 if(!process.env.QR_SAMPLE){
   const rows=data.rows.slice(0,3).map(r=>({symbol:r.symbol,stop:6.2,weight:8,mean:.8,p:{10:35,20:20,35:8,50:2}}));
   data.strategy={market:true,week:1.2,breadth:56,plans:Object.fromEntries([5,10,60].map(n=>[n,{rows,count:3}]))};
-  data.ledger={days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
+  data.ledger={learning,days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
 }
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -64,7 +65,7 @@ if(!process.env.QR_SAMPLE){
      assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in '+k);
    };
-   assert.equal(await q.locator('.qr-tabs button').count(),4);
+   assert.equal(await q.locator('.qr-tabs button').count(),5);
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
    if(!process.env.QR_SAMPLE)await q.getByText('3 shares passed').waitFor();
@@ -90,6 +91,13 @@ if(!process.env.QR_SAMPLE){
    await tab('journal');
    await q.getByText('Forward paper trades',{exact:true}).waitFor();
    await capture('journal');
+   await tab('learned');
+   await q.getByText('What I learned',{exact:true}).waitFor();
+   await q.getByText('Original is back in use').waitFor();
+   await q.getByText('Learning is ahead').waitFor();
+   await q.getByText(/No forecast was saved before 09:15/).waitFor();
+   await capture('learned');
+   await page.screenshot({path:path.join(out,'learned-full-'+width+'.png'),fullPage:true});
    await tab('tools');
    await capture('tools');
    await move('rank');
