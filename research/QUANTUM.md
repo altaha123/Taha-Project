@@ -82,3 +82,28 @@ node frontend/tests/quantum-browser.cjs
 ```
 
 The calendar checksum in beta_study.py rejects incomplete archive sets. Export verifies each compact tree scorer against XGBoost. The additional path study publishes backend/quantum_strategy.json and frontend/quantum-paths.json. Review all generated files, the dated study, cache version and regression values together when advancing the date window. The browser test uses Playwright with Chromium and accepts CHROMIUM_PATH or a saved public QR_SAMPLE JSON response for integration checks.
+
+
+## Review, 22 December 2026
+
+This covers the original ranking and its tools, not the target-before-stop screen on Today.
+Recomputed from `frontend/quantum-study.json` with the page's own calculator.
+
+- **17 of the 20 horizon and exit combinations lost money** from 2024 to 18 December 2026 at the
+  default settings. The best, +15% in 20 sessions with a target only, made 4.4% a year on
+  100 trades, with a deflated Sharpe probability of 19%: the size of luck when twenty are tried.
+- **The rank finds movement, not direction.** At ten sessions its AUC is 0.682; sorting by average
+  range alone gives 0.679. The daily top three touched +10% 34 to 37% of the time and still lost
+  0.2 to 0.6% on average each year.
+- **"Similar scores · mean net" is too kind to the leaders.** It pools days, and the highest scores
+  cluster on market rebounds. On 22 December the first share at ten sessions was shown +0.81%,
+  while the daily top three averaged a loss in every tested year.
+- **The highest chances are overstated:** at ten sessions 61% was said and 49% happened, at twenty
+  57% and 39%. The middle of the range is well calibrated.
+- **The quantum kernel had the lowest AUC of the nine models** (0.658). The Quantum lab's exhaustive
+  search over eight shares is already exact, so the simulation cannot improve on it.
+- **Fixed:** the deflated Sharpe probability was multiplied by 100 twice on the Validation page.
+- **Changed:** All share forecasts opens with a warning that states what the daily top three lost at the
+  chosen horizon, and "Similar scores · mean net" is gone from it and from the Portfolio lab.
+  Update `topThree` in `frontend/quantum.js` when the study is republished; a test compares them.
+- **Added:** the Quant Desk, a separate, slower method for the owner. See `QUANT-DESK.md`.

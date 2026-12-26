@@ -1,0 +1,297 @@
+{
+ "universe_median": 404,
+ "arms": {
+  "price_21": {
+   "month": 1.9,
+   "year": 23.7,
+   "nifty500_year": 14.6,
+   "average_share_year": 17.2,
+   "sharpe": 1.08,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -30.9,
+   "months_up": 66.0,
+   "months_over_10": 6.7,
+   "replaced": 29,
+   "nifty500_month": 1.25,
+   "t_vs_average": 1.52,
+   "t_vs_nifty500": 2.23,
+   "rank_ic": 0.058,
+   "2020-22": {
+    "month": 1.52,
+    "year": 17.3,
+    "nifty500_year": 15.6,
+    "average_share_year": 15.4,
+    "sharpe": 0.78,
+    "nifty500_sharpe": 0.72,
+    "worst_fall": -30.9,
+    "months_up": 68.5,
+    "months_over_10": 4.7,
+    "replaced": 26,
+    "nifty500_month": 1.43,
+    "t_vs_average": 0.05,
+    "t_vs_nifty500": 0.25
+   },
+   "2023-26": {
+    "month": 2.19,
+    "year": 29.0,
+    "nifty500_year": 13.8,
+    "average_share_year": 18.7,
+    "sharpe": 1.38,
+    "nifty500_sharpe": 1.0,
+    "worst_fall": -29.0,
+    "months_up": 64.1,
+    "months_over_10": 8.3,
+    "replaced": 32,
+    "nifty500_month": 1.11,
+    "t_vs_average": 2.18,
+    "t_vs_nifty500": 2.63
+   }
+  },
+  "price_both": {
+   "month": 1.92,
+   "year": 24.0,
+   "nifty500_year": 14.6,
+   "average_share_year": 17.2,
+   "sharpe": 1.09,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -32.2,
+   "months_up": 66.0,
+   "months_over_10": 6.2,
+   "replaced": 25,
+   "nifty500_month": 1.25,
+   "t_vs_average": 1.47,
+   "t_vs_nifty500": 2.12,
+   "rank_ic": 0.0572,
+   "2020-22": {
+    "month": 1.56,
+    "year": 17.8,
+    "nifty500_year": 15.6,
+    "average_share_year": 15.4,
+    "sharpe": 0.81,
+    "nifty500_sharpe": 0.72,
+    "worst_fall": -32.2,
+    "months_up": 67.8,
+    "months_over_10": 3.4,
+    "replaced": 21,
+    "nifty500_month": 1.43,
+    "t_vs_average": 0.11,
+    "t_vs_nifty500": 0.29
+   },
+   "2023-26": {
+    "month": 2.2,
+    "year": 29.0,
+    "nifty500_year": 13.8,
+    "average_share_year": 18.7,
+    "sharpe": 1.35,
+    "nifty500_sharpe": 1.0,
+    "worst_fall": -31.6,
+    "months_up": 64.6,
+    "months_over_10": 8.3,
+    "replaced": 28,
+    "nifty500_month": 1.11,
+    "t_vs_average": 2.24,
+    "t_vs_nifty500": 2.53
+   }
+  },
+  "filings_21": {
+   "month": 1.79,
+   "year": 21.9,
+   "nifty500_year": 14.6,
+   "average_share_year": 17.2,
+   "sharpe": 1.0,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -34.3,
+   "months_up": 63.3,
+   "months_over_10": 5.9,
+   "replaced": 26,
+   "nifty500_month": 1.25,
+   "t_vs_average": 1.06,
+   "t_vs_nifty500": 1.8,
+   "rank_ic": 0.0528,
+   "2020-22": {
+    "month": 1.68,
+    "year": 19.2,
+    "nifty500_year": 15.6,
+    "average_share_year": 15.4,
+    "sharpe": 0.82,
+    "nifty500_sharpe": 0.72,
+    "worst_fall": -34.3,
+    "months_up": 65.1,
+    "months_over_10": 8.1,
+    "replaced": 24,
+    "nifty500_month": 1.43,
+    "t_vs_average": 0.4,
+    "t_vs_nifty500": 0.6
+   },
+   "2023-26": {
+    "month": 1.88,
+    "year": 24.1,
+    "nifty500_year": 13.8,
+    "average_share_year": 18.7,
+    "sharpe": 1.2,
+    "nifty500_sharpe": 1.0,
+    "worst_fall": -26.0,
+    "months_up": 62.0,
+    "months_over_10": 4.2,
+    "replaced": 27,
+    "nifty500_month": 1.11,
+    "t_vs_average": 1.13,
+    "t_vs_nifty500": 1.84
+   }
+  },
+  "filings_both": {
+   "month": 1.86,
+   "year": 22.8,
+   "nifty500_year": 14.6,
+   "average_share_year": 17.2,
+   "sharpe": 1.02,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -29.5,
+   "months_up": 64.2,
+   "months_over_10": 6.5,
+   "replaced": 22,
+   "nifty500_month": 1.25,
+   "t_vs_average": 1.11,
+   "t_vs_nifty500": 1.72,
+   "rank_ic": 0.0536,
+   "2020-22": {
+    "month": 1.69,
+    "year": 19.7,
+    "nifty500_year": 15.6,
+    "average_share_year": 15.4,
+    "sharpe": 0.86,
+    "nifty500_sharpe": 0.72,
+    "worst_fall": -29.5,
+    "months_up": 65.8,
+    "months_over_10": 6.0,
+    "replaced": 19,
+    "nifty500_month": 1.43,
+    "t_vs_average": 0.34,
+    "t_vs_nifty500": 0.53
+   },
+   "2023-26": {
+    "month": 1.99,
+    "year": 25.3,
+    "nifty500_year": 13.8,
+    "average_share_year": 18.7,
+    "sharpe": 1.17,
+    "nifty500_sharpe": 1.0,
+    "worst_fall": -27.7,
+    "months_up": 63.0,
+    "months_over_10": 6.8,
+    "replaced": 25,
+    "nifty500_month": 1.11,
+    "t_vs_average": 1.29,
+    "t_vs_nifty500": 1.78
+   }
+  }
+ },
+ "helps": {
+  "month": -0.04,
+  "t": -0.22
+ },
+ "verdict": {
+  "helps": false,
+  "edge": false
+ },
+ "by_year": {
+  "2020": {
+   "net": 1.58,
+   "avg": 1.86,
+   "n500": 1.96
+  },
+  "2021": {
+   "net": 2.64,
+   "avg": 2.74,
+   "n500": 2.04
+  },
+  "2022": {
+   "net": 0.83,
+   "avg": -0.13,
+   "n500": 0.27
+  },
+  "2023": {
+   "net": 4.5,
+   "avg": 3.64,
+   "n500": 2.12
+  },
+  "2024": {
+   "net": 2.21,
+   "avg": 1.13,
+   "n500": 1.08
+  },
+  "2025": {
+   "net": 0.68,
+   "avg": 0.21,
+   "n500": 0.69
+  },
+  "2026": {
+   "net": 0.38,
+   "avg": 0.99,
+   "n500": 0.47
+  }
+ },
+ "stress": {
+  "double costs": {
+   "month": 1.75,
+   "year": 21.2,
+   "nifty500_year": 14.6,
+   "average_share_year": 17.2,
+   "sharpe": 0.96,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -29.5,
+   "months_up": 63.0,
+   "months_over_10": 6.5,
+   "replaced": 22,
+   "nifty500_month": 1.25,
+   "t_vs_average": 0.77,
+   "t_vs_nifty500": 1.42
+  },
+  "bought a day late": {
+   "month": 1.75,
+   "year": 21.2,
+   "nifty500_year": 14.6,
+   "average_share_year": 16.7,
+   "sharpe": 0.97,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -33.6,
+   "months_up": 64.7,
+   "months_over_10": 5.9,
+   "replaced": 22,
+   "nifty500_month": 1.25,
+   "t_vs_average": 0.9,
+   "t_vs_nifty500": 1.43
+  },
+  "larger half by turnover": {
+   "month": 1.56,
+   "year": 18.7,
+   "nifty500_year": 14.6,
+   "average_share_year": 16.0,
+   "sharpe": 0.92,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -31.9,
+   "months_up": 63.9,
+   "months_over_10": 5.9,
+   "replaced": 15,
+   "nifty500_month": 1.25,
+   "t_vs_average": 0.55,
+   "t_vs_nifty500": 1.15
+  },
+  "ten best companies never existed": {
+   "month": 1.68,
+   "year": 20.1,
+   "nifty500_year": 14.6,
+   "average_share_year": 16.8,
+   "sharpe": 0.93,
+   "nifty500_sharpe": 0.8,
+   "worst_fall": -31.0,
+   "months_up": 63.9,
+   "months_over_10": 6.5,
+   "replaced": 22,
+   "nifty500_month": 1.25,
+   "t_vs_average": 0.63,
+   "t_vs_nifty500": 1.23
+  }
+ },
+ "random_baskets_beaten_pct": 100.0
+}
