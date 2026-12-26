@@ -5,11 +5,15 @@ import json
 import sqlite3
 import zlib
 
+import logging
+
 import market_calendar as market
 import morning
+import quantum_learn as learn
 import quantum_model as model
 import quantum_strategy as strategy
 
+log = logging.getLogger(__name__)
 VERSION = 'qr-2026-1'
 COST = .49
 
@@ -187,16 +191,35 @@ def _summary(db):
     return report
 
 
-def record(data,dates,history,session,now):
+def connect():
     morning.ROOT.mkdir(parents=True,exist_ok=True)
-    with closing(sqlite3.connect(morning.ROOT/'research.sqlite',timeout=8)) as db, db:
-        db.executescript('''
-            CREATE TABLE IF NOT EXISTS bars(day TEXT PRIMARY KEY, prices BLOB);
-            CREATE TABLE IF NOT EXISTS runs(version TEXT, day TEXT, saved TEXT, snapshot BLOB,
-                                           PRIMARY KEY(version,day));
-            CREATE TABLE IF NOT EXISTS terms(version TEXT, day TEXT, n INTEGER, result BLOB, finished TEXT, summary BLOB NOT NULL,
-                                            PRIMARY KEY(version,day,n));
-        ''')
+    db=sqlite3.connect(morning.ROOT/'research.sqlite',timeout=8)
+    db.executescript('''
+        CREATE TABLE IF NOT EXISTS bars(day TEXT PRIMARY KEY, prices BLOB);
+        CREATE TABLE IF NOT EXISTS runs(version TEXT, day TEXT, saved TEXT, snapshot BLOB,
+                                       PRIMARY KEY(version,day));
+        CREATE TABLE IF NOT EXISTS terms(version TEXT, day TEXT, n INTEGER, result BLOB, finished TEXT, summary BLOB NOT NULL,
+                                        PRIMARY KEY(version,day,n));
+    ''')
+    return db
+
+
+def _learning(db,asof,session):
+    """The learner's lessons are an extra. A fault there never costs the saved record."""
+    db.execute('SAVEPOINT learning')
+    try:
+        learn.grade(db,VERSION)
+        result=dict(learning=learn.state(db,VERSION,asof,session),frozen=learn.frozen(db,VERSION,session))
+        db.execute('RELEASE learning')
+        return result
+    except Exception:
+        log.exception('Could not update the lessons')
+        db.execute('ROLLBACK TO learning')
+        return dict(learning=None,frozen=None)
+
+
+def record(data,dates,history,session,now):
+    with closing(connect()) as db, db:
         for d,bars in zip(dates,history):
             if not db.execute('SELECT 1 FROM bars WHERE day=?',(str(d),)).fetchone():
                 prices={s:[b.isin,b.open,b.high,b.low,b.close] for s,b in bars.items()}
@@ -221,5 +244,5 @@ def record(data,dates,history,session,now):
             stats=_summary(db)
             saved=db.execute('SELECT saved FROM runs WHERE day=? AND version=?',(day,VERSION)).fetchone()
         books=_books(db,data,session,str(dates[-1]),now)
-        return dict(saved=saved[0] if saved else None,version=VERSION,stats=stats,books=books,
+        return dict(saved=saved[0] if saved else None,version=VERSION,stats=stats,books=books,**_learning(db,str(dates[-1]),session),
                     days=db.execute('SELECT COUNT(*) FROM runs WHERE version=?',(VERSION,)).fetchone()[0])

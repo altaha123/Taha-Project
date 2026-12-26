@@ -50,6 +50,7 @@ GET     /admin/bars
 POST    /admin/bars/archive
 GET     /admin/bhavcopy
 POST    /admin/bhavcopy/archive
+GET     /admin/bhavcopy/file
 GET     /admin/broker
 POST    /admin/broker/halt
 GET     /admin/forum
@@ -71,6 +72,7 @@ POST    /admin/moneyflow/run
 GET     /admin/pro
 GET     /admin/pro-waitlist
 POST    /admin/pro/grant
+POST    /admin/quantum/model
 GET     /admin/query/ai
 POST    /admin/query/ai
 GET     /admin/research

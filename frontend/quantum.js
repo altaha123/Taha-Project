@@ -10,6 +10,9 @@
   // What the daily first three made on average, 2024 to 18 Dec 2026, after 0.49% costs.
   // From quantum-study.json; quantum-math.test.js fails if the two part.
   const topThree={2:-1.16,5:-0.7,10:-0.38,20:-0.68,60:-2.63};
+  // The same test for the model that trains again on new results (research/quantum-daily.json, 'fresh').
+  const topLearned={2:-1.25,5:-0.54,10:0.04,20:0.15,60:-3.19};
+  const taught=()=>!!s.daily?.ledger?.learning?.through&&s.daily.ledger.learning.score[s.n].active;
   const names={rank:'All share forecasts',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
     news:'Business events',breaks:'Breakout signals',strategies:'Seven strategies',exit:'Exit planner',
     weights:'Portfolio lab',replay:'Backtesting',validation:'Validation',models:'Model comparison',
@@ -71,7 +74,7 @@
       '<circle cx="'+(W-5)+'" cy="'+y(series[series.length-1])+'" r="'+(small?2.6:4)+'" fill="currentColor"/></svg>';
   }
 
-  const pages={today:'Today',results:'Backtest',journal:'Paper trades',tools:'Tools'};
+  const pages={today:'Today',results:'Backtest',journal:'Paper trades',learned:'Learned',tools:'Tools'};
   const plans={5:'5 sessions · +10%',10:'10 sessions · +10%',60:'60 sessions · +20–50%'};
   const fold=(key,title,content)=>'<details data-fold="'+esc(key)+'" class="qr-fold"><summary>'+title+'</summary><div>'+content+'</div></details>';
   const captions={
@@ -90,7 +93,7 @@
       '<button type="button" data-page="'+k+'"'+(main===k?' aria-current="page"':'')+'>'+title+'</button>').join('')+'</nav>';
     const select=(key,items,label)=>'<select aria-label="'+label+'" data-opt="'+key+'">'+Object.entries(items).map(([n,t])=>
       '<option value="'+n+'"'+(+n===s[key]?' selected':'')+'>'+t+'</option>').join('')+'</select>';
-    const plan=main==='tools'?'':select('plan',plans,'Strategy period');
+    const plan=main==='tools'||main==='learned'?'':select('plan',plans,'Strategy period');
     let back='';
     if(!(s.page in pages)){
       const term=['rank','strategies','exit','weights','replay','validation','models','paper','quantum'].includes(s.page);
@@ -247,9 +250,9 @@
     (filtered.length>s.limit?btn('data-more','Show more · '+(filtered.length-s.limit)+' remaining'):'');
   }
   function ranks(r){
-    const a=r.levels[s.n];
-    return '<div class="qr-card qr-warn" role="note"><p><b>These shares move a lot, in both directions.</b> In our tests from 2024 to 2026, buying the top three each day and holding for '+s.n+' sessions lost '+pct(-topThree[s.n],2)+' a trade on average, after costs. Use this list for research, not as a list of shares to buy.</p></div>'+
-    note('Original ranking · The forecast counts any target touch, even after a stop.')+feature(r)+fold('stats','Market and risk details',kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Top three · average trade',val(topThree[s.n])],['Bottom 5% cutoff',val(a.tail)]]))+
+    const a=r.levels[s.n],test=(taught()?topLearned:topThree)[s.n];
+    return '<div class="qr-card qr-warn" role="note"><p><b>These shares move a lot, in both directions.</b> In our tests from 2024 to 2026, buying the top three each day and holding for '+s.n+' sessions '+(test<0?'lost '+pct(-test,2):'made only '+pct(test,2))+' a trade on average, after costs. Use this list for research, not as a list of shares to buy.</p></div>'+
+    note((taught()?'Trained on results to '+day(s.daily.ledger.learning.through)+' · ':'Original model · ')+'The forecast counts any target touch, even after a stop.')+feature(r)+fold('stats','Market and risk details',kpis([['Market',esc(s.daily.regime.state)],['Median week',val(r.market_pct)],['Top three · average trade',val(test)],['Bottom 5% cutoff',val(a.tail)]]))+
     '<div class="qr-two"><section class="qr-card qr-list"><div class="qr-flex"><h3>Opportunity ranks</h3><input type="search" aria-label="Search shares" placeholder="Search '+s.daily.rows.length+' shares" value="'+esc(s.search)+'" id="qr-search"></div><div id="qr-rows">'+picks()+'</div></section>'+
     '<div class="qr-stack">'+card('Across five horizons',Object.entries(target).map(([n,t])=>'<button class="qr-hbar" data-term="'+n+'" aria-pressed="'+(s.n===+n)+'"><span>+'+t+'% · '+n+'d</span>'+meter(r.levels[n].p)+'<b>'+pct(r.levels[n].p)+'</b></button>').join('')+
        note('Each horizon has a different target. A high touch rate can coexist with a negative closing return.'))+
@@ -425,8 +428,8 @@
       card('Latest observations',note((log.saved?'Latest snapshot frozen '+day(log.saved)+' · '+log.saved.slice(11,16)+' IST.':'No pre-open snapshot for this session. Late visits cannot backdate a signal.')+
         ' '+h.missing+' unverified outcomes. Version '+esc(log.version)+'.')+
         (h.rows.length?table(['Entry session','Share','Estimate','Target','Net close'],h.rows.map(x=>[day(x.session),esc(x.symbol),pct(x.p),x.result?(x.result.hit?'Reached':'Missed'):(x.end?'Unknown':'Pending'),x.result?val(x.result.net):'—'])):empty('The first eligible pre-open observation starts this record.')))+
-      fold('learn','Learning in parallel',kpis([['All matured forecasts',h.all_count],['Model Brier',num(h.all_count?h.squared/h.all_count:null,4)],['Updated Brier',num(h.all_count?h.shadow/h.all_count:null,4)]])+
-        note('Each completed window updates the observed rate within its forecast band. The next parallel estimate starts with 20 observations of weight on the original model. Only outcomes known at prediction time are used. Lower error is better.'))+
+      fold('learn','First learning experiment',kpis([['All matured forecasts',h.all_count],['Model Brier',num(h.all_count?h.squared/h.all_count:null,4)],['Updated Brier',num(h.all_count?h.shadow/h.all_count:null,4)]])+
+        note('Each completed window updates the observed rate within its forecast band. The next parallel estimate starts with 20 observations of weight on the original model. Lower error is better. In our 2024 to 2026 test this method made the forecasts worse, so it is recorded here but never used. See Learned for the method in use.'))+
       note('Paper entries can overlap. They are independent measurements with 0.49% round-trip costs. No actual trades, brokerage connection or realised portfolio performance.');
   }
 
@@ -470,6 +473,35 @@
         pct(risk.up.said)+' for a rise and '+pct(risk.up.happened)+' happened, and '+pct(risk.down.said)+' for a fall and '+pct(risk.down.happened)+' happened. Trained through '+day(d.through)+'.'));
   }
 
+  const inputs={atr_pct:'Daily range, 20 days',atr5_pct:'Daily range, 5 days',market_pct:'Market’s week',down_rms:'Size of falls',up_rms:'Size of rises',
+    upside_pct:'Room to the recent high',downside_pct:'Room to the recent low',breadth:'Shares rising',volatility:'Volatility',turnover_cr:'Turnover',
+    volume_x:'Volume',sustained_x:'Lasting volume',change_pct:'Day’s move',week_pct:'Week’s move',month_pct:'Month’s move',gap_pct:'Opening gap',
+    location:'Close within the day',breakout_pct:'Distance to breakout',range_ratio:'Range change',best_day:'Best day',worst_day:'Worst day',gap_bias:'Usual gap',
+    volume_pressure:'Buying pressure',relative_pct:'Strength against the market',close_volume:'Volume near the high',impulse:'Impulse',asymmetry:'Rises against falls'};
+  function learned(d){
+    const l=d.ledger?.learning;
+    const top=head('What I learned','Each evening the forecasts are marked against real prices and the model is trained again on every result so far. The original model stays beside it as a referee.');
+    if(!l)return top+empty('The lessons are unavailable right now. The saved forecasts are not affected.');
+    const terms=Object.keys(target),night=l.students[0],news=night&&Math.max(...terms.map(n=>night.added[n]||0));
+    const judged=Math.max(...terms.map(n=>l.score[n].mornings));
+    const verdict=n=>{const r=l.score[n];
+      return !l.through?'Original in use':!r.active?'Original is back in use':r.mornings<l.proof?'Too early · '+r.mornings+' of '+l.proof:r.t>2?'Learning is ahead':'No clear difference';};
+    return top+
+      kpis([['Trained on results to',l.through?day(l.through):'Not yet'],['Times retrained',num(l.nights,0)],['Mornings saved',num(l.saved,0)],['Mornings compared',num(judged,0)]])+
+      card('Latest lesson',night?'<p>'+(news?'The model studied about '+num(news,0)+' new results':'The model studied every result')+' on '+day(night.trained)+'. It has now seen up to '+num(Math.max(...Object.values(night.rows)),0)+' past cases since '+day(night.first)+'.</p>'+
+          table(['Forecast','What it relies on most'],terms.map(n=>['+'+target[n]+'% in '+n+' sessions',night.inputs[n].map(([k,v])=>esc(inputs[k]||k)+' '+pct(v,0)).join(' · ')])):
+        empty('The first nightly training has not finished yet. Until then every forecast comes from the original model.'))+
+      card('Is learning helping?',table(['Forecast','Accuracy gain','First three, learned','First three, original','Verdict'],terms.map(n=>{const r=l.score[n];
+          return ['+'+target[n]+'% in '+n+' sessions',r.better==null?'—':val(r.better),r.learned?val(r.learned.top):'—',r.original?val(r.original.top):'—',verdict(n)];}))+
+        note('A plus in the second column means smaller mistakes than the original on the same shares. The next two columns are the average result per trade after costs. After '+l.proof+' mornings, if learning is clearly worse, the original takes over again by itself.'))+
+      card('Marked homework',l.diary.length?l.diary.map((x,i)=>'<details data-fold="lesson-'+x.day+'" class="qr-fold"'+(i?'':' open')+'><summary>'+day(x.day)+'</summary><div>'+
+          table(['Forecast','Made on','Said','Happened'],x.items.map(r=>['+'+target[r.n]+'% in '+r.n+' sessions',day(r.morning),pct(r.said),pct(r.was)]))+'</div></details>').join(''):
+        empty('The first forecasts are marked when their time is up.'))+
+      (l.missed.length?card('Mornings missed','<p>No forecast was saved before 09:15 on '+l.missed.map(day).join(', ')+'. Those days teach nothing, and they are never filled in later.</p>'):'')+
+      card('What the test said first','<p>Several ways of learning were tried on 2020 to 2026. Correcting the percentages every day made 2024 to 2026 slightly worse, so it is not used. Training again on all the results made the errors 0.1% to 2.6% smaller. That is a real but small gain.</p>'+
+        note('In that test the model trained again each quarter. Learning makes the chances more accurate. It has not made the first three ranks profitable at every period.'));
+  }
+
   function area(){
     if(s.page==='desk')return deskPage();
     const d=s.daily;
@@ -490,6 +522,7 @@
     switch(s.page){
       case 'today':return today(d);
       case 'journal':return journal(d);
+      case 'learned':return learned(d);
       case 'rank':return ranks(r);
       case 'market':return marketPage(d);
       case 'rotation':case 'news':case 'flow':return evidence(d);

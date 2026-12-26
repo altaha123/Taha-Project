@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Body, Response, Header, Request
 from typing import Optional
 from fastapi.responses import (JSONResponse, StreamingResponse,
                                HTMLResponse, PlainTextResponse)
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 import numpy as np
 import pandas as pd
@@ -3945,6 +3946,44 @@ def admin_bhavcopy_status(key: str = "",
         raise HTTPException(503, f"The archive could not be read: {str(e)[:200]}")
 
 
+@app.get("/admin/bhavcopy/file")
+def admin_bhavcopy_file(day: str = "", key: str = "",
+                        x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """One archived NSE daily file, for the nightly learning job (quantum-learn.yml)."""
+    _require_admin(x_admin_key or key)
+    try:
+        wanted = _dt_mod.date.fromisoformat(day)
+    except ValueError:
+        raise HTTPException(400, "day must be YYYY-MM-DD.")
+    if bhav_archive is None or backup_job is None or not backup_job.configured():
+        raise HTTPException(503, "The bhavcopy archive is off.")
+    try:
+        body = backup_job.R2().get(bhav_archive.key("cm", wanted))
+    except Exception as e:
+        raise HTTPException(503, f"The archive could not be read ({type(e).__name__}).")
+    if body is None:
+        if wanted.isoformat() in bhav_archive.known_absent():
+            raise HTTPException(404, "NSE has no file for that day.")
+        raise HTTPException(409, "That day is not in the archive yet.")
+    return Response(content=body, media_type="application/zip")
+
+
+@app.post("/admin/quantum/model")
+async def admin_quantum_model(request: Request, key: str = "",
+                              x_admin_key: Optional[str] = Header(None, alias="X-Admin-Key")):
+    """Tonight's refitted Quantum Research models, checked before they are used."""
+    _require_admin(x_admin_key or key)
+    import quantum_learn
+    body = await request.body()
+    if len(body) > quantum_learn.LIMIT:
+        raise HTTPException(413, "The model is too large.")
+    try:
+        pack = json.loads(body)
+        return await run_in_threadpool(quantum_learn.accept, pack)
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        raise HTTPException(422, f"The model was refused: {str(e)[:200]}")
+
+
 def _bars_ready():
     """The bar archive's module and settings, or the 503 that says what is missing."""
     if bar_archive is None or backup_job is None:
@@ -6682,6 +6721,16 @@ def _start_digest_clock():
     return True
 
 
+def _start_research_clock():
+    """The clock that saves each morning's research forecasts before the open.
+    Only on the deployed server, so a test run or a laptop never fetches NSE files."""
+    if not os.environ.get("RENDER"):
+        return False
+    import research_clock
+    research_clock.start(lambda: _state.get("payload"))
+    return True
+
+
 def _digest_clock_status():
     t = _digest_clock["thread"]
     at = _digest_at_min()
@@ -8164,19 +8213,8 @@ def cron_tick():
             early_ideas.desk.refresh(now_early)
         except Exception as exc:
             print(f"[early] pre-market refresh failed ({type(exc).__name__})", flush=True)
-    if now_early.hour == 8 and now_early.minute >= 10 and market_calendar.trading_day(now_early.date()):
-        try:
-            import quantum
-            quantum.feed(_state.get("payload"), warm=True)
-        except Exception as exc:
-            print(f"[research] pre-open refresh failed ({type(exc).__name__})", flush=True)
-    # The desk's ranks count only if saved before 09:15, so any tick of the hour starts them.
-    if now_early.hour in (8, 9) and market_calendar.trading_day(now_early.date()):
-        try:
-            import quant_desk_feed
-            quant_desk_feed.feed(warm=True)
-        except Exception as exc:
-            print(f"[quant desk] pre-open refresh failed ({type(exc).__name__})", flush=True)
+    # The two forward records keep their own pre-open time (research_clock.py).
+    _start_research_clock()
     if idea_outcomes is not None:
         idea_outcomes.schedule()
         if (_state.get("payload") or {}).get("idea_dates"):
@@ -8267,6 +8305,10 @@ try:
     _start_digest_clock()
 except Exception as _e:                                      # pragma: no cover
     print(f"[digest-clock] not started: {type(_e).__name__}: {_e}", flush=True)
+try:
+    _start_research_clock()
+except Exception as _e:                                      # pragma: no cover
+    print(f"[research-clock] not started: {type(_e).__name__}: {_e}", flush=True)
 
 
 # ---------------------------------------------------------------------------

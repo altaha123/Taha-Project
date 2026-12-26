@@ -62,4 +62,7 @@ for (const [,n,shown] of page.match(/topThree=\{(.*?)\}/)[1].matchAll(/(\d+):(-?
   const net = years.reduce((a,v)=>a+v.net*seen(v),0)/years.reduce((a,v)=>a+seen(v),0);
   assert.ok(Math.abs(net-shown)<.006 && shown<0, n+' sessions: '+net);
 }
+const daily = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname,'../research/quantum-daily.json'),'utf8'));
+for (const [,n,shown] of page.match(/topLearned=\{(.*?)\}/)[1].matchAll(/(\d+):(-?[\d.]+)/g))
+  assert.equal(+shown,daily.fresh['test '+n].net);
 console.log('Quantum Research scenarios passed');
