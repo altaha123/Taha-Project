@@ -218,6 +218,12 @@ def _learning(db,asof,session):
         return dict(learning=None,frozen=None)
 
 
+def lessons(asof,using):
+    """The Learned page's figures on their own, for when a new model arrives between daily builds."""
+    with closing(connect()) as db, db:
+        return dict(learn.state(db,VERSION,str(asof),None),using=using)
+
+
 def record(data,dates,history,session,now):
     with closing(connect()) as db, db:
         for d,bars in zip(dates,history):

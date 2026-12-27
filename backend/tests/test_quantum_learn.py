@@ -93,6 +93,24 @@ def test_both_models_are_saved_and_the_saved_one_is_shown():
     row = again['rows'][0]
     assert row['levels'] == want and row['original'] == {n: v['p'] for n, v in plain.items()} and 'learned' not in row
     assert 'frozen' not in ledger
+    # The page names the model behind today's forecasts, not the newest one held.
+    assert ledger['learning']['using'] == '2026-12-17' and ledger['learning']['through'] == '2026-12-18'
+
+
+def test_a_first_model_shows_at_once_but_does_not_claim_saved_forecasts(monkeypatch):
+    session, dates = dt.date(2026, 12, 21), [dt.date(2026, 12, 18)]
+    base = quantum.forecast(history())
+    ledger = paper.record(base, dates, history()[:1], session, NOW)
+    learn.apply(base['rows'], ledger, base['student'])
+    monkeypatch.setattr(quantum, '_snapshot', (tuple(dates), base, ledger))
+    learn.accept(pack(), NOW)
+    now = quantum._snapshot[2]['learning']
+    assert now['nights'] == 1 and now['through'] == '2026-12-18' and now['using'] is None
+    # The same after a restart, when the forecast is built again with the new model at hand.
+    again = quantum.forecast(history())
+    ledger = paper.record(again, dates, history()[:1], session, NOW)
+    learn.apply(again['rows'], ledger, again['student'])
+    assert ledger['learning']['using'] is None and 'original' not in again['rows'][0]
 
 
 def lesson(db, i, better, n=5):

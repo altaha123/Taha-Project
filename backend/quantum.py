@@ -117,7 +117,7 @@ def forecast(history):
     except Exception:
         log.exception('Strategy forecasts unavailable')
         plans=None
-    return dict(rows=rows,regime=regime(traces),strategy=plans)
+    return dict(rows=rows,regime=regime(traces),strategy=plans,student=student['through'] if student else None)
 
 
 FACTS = ('revenue_yoy_pct','pat_yoy_pct','prev_pat_yoy_pct','roce_pct',
@@ -247,7 +247,7 @@ def enrich(base,payload,day,now):
     sectors.sort(key=lambda v:-v['week'])
     lists={k:[s['symbol'] for s in sorted((r for r in rows if k in r['signals']),
              key=lambda s:-s['signals'][k])[:3]] for k in STRATEGIES}
-    return dict(rows=rows,regime=base['regime'],strategy=base.get('strategy'),sectors=sectors,lists=lists,
+    return dict(rows=rows,regime=base['regime'],strategy=base.get('strategy'),student=base.get('student'),sectors=sectors,lists=lists,
                 sources={k:v['status'] for k,v in health.items()})
 
 
@@ -264,7 +264,7 @@ def _worker(dates,session,payload):
         except Exception:
             log.exception('Could not update the forward research ledger')
             ledger=None
-        learn.apply(base['rows'],ledger)
+        learn.apply(base['rows'],ledger,base.get('student'))
         with _lock:
             _snapshot=(tuple(dates),base,ledger)
             _retry=0
@@ -275,6 +275,14 @@ def _worker(dates,session,payload):
     finally:
         with _lock:
             _running=False
+
+
+def relearn():
+    """Show a new model's arrival at once. The day's saved forecasts stay as they are."""
+    with _lock:
+        ledger=_snapshot[2] if _snapshot else None
+    if ledger and ledger.get('learning'):
+        ledger['learning']=paper.lessons(*_snapshot[0][-1:],ledger['learning'].get('using'))
 
 
 def feed(payload=None,warm=False):

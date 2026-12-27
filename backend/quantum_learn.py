@@ -117,6 +117,11 @@ def accept(pack, now=None):
         tmp.replace(path)
         db.execute('INSERT OR REPLACE INTO students VALUES(?,?,?)',
                    (pack['through'], now.isoformat(timespec='seconds'), json.dumps(body, allow_nan=False)))
+    try:
+        import quantum
+        quantum.relearn()
+    except Exception:
+        log.exception('The page will show the new model after its next daily build')
     return dict(accepted=True, through=pack['through'], added=news)
 
 
@@ -221,17 +226,23 @@ def frozen(db, version, session):
     """The learner's forecasts as saved for this session. A model that arrives later waits a day."""
     import quantum_paper as paper
     row = db.execute('SELECT snapshot FROM runs WHERE version=? AND day=?', (version, str(session))).fetchone()
-    return {r['symbol']: r.get('learned') for r in paper.unpack(row[0])['rows']} if row else None
+    if not row:
+        return None
+    doc = paper.unpack(row[0])
+    return dict(rows={r['symbol']: r.get('learned') for r in doc['rows']}, student=doc.get('student'))
 
 
-def apply(rows, ledger):
+def apply(rows, ledger, student=None):
     """Show the learner where it is active. The saved record keeps both."""
     learning = (ledger or {}).get('learning')
     held = (ledger or {}).pop('frozen', None)
+    if learning:
+        # Which model today's forecasts came from. It can be older than the newest one held.
+        learning['using'] = held['student'] if held else student
     for r in rows:
         mine = r.pop('learned', None)
         if held is not None:
-            mine = held.get(r['symbol'])
+            mine = held['rows'].get(r['symbol'])
         if not learning or not mine:
             continue
         r['original'] = {n: v['p'] for n, v in r['levels'].items()}
