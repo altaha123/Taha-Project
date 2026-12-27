@@ -133,26 +133,37 @@ def _load_concalls(now):
     return out
 
 
+def policy_mentions(item):
+    """The brief names affected stocks individually. A sector can have both winners and losers."""
+    stocks = item.get('stocks') or []
+    if isinstance(stocks, str):  # old records
+        stocks = [dict(symbol=s) for s in re.findall(r'\b[A-Z][A-Z0-9&-]{1,19}\b', stocks)]
+    for mention in stocks:
+        if isinstance(mention, dict) and mention.get('symbol'):
+            direction = {'helped': 'positive', 'hurt': 'negative'}.get(mention.get('direction'), item.get('impact'))
+            yield mention['symbol'].strip().upper(), direction, mention.get('reason') or ''
+
+
 def _load_policy(asof):
-    """Read local DGFT/RBI/SEBI/PIB regulatory circulars mapped to symbols and sectors."""
+    """Read local DGFT/RBI/SEBI/PIB circulars mapped to symbols and sectors."""
     by_sym, by_sector = {}, {}
     try:
         import policy_brief
         today = dt.date.fromisoformat(str(asof)[:10])
         doc = policy_brief.brief(days=10, today=today)
         for item in doc.get('items') or []:
-            impact = str(item.get('impact') or '').lower()
-            if impact not in ('positive', 'negative'):
+            if max(item.get('date') or '', item.get('first_seen') or '') > str(today):
                 continue
+            impact = item.get('impact')
             entry = dict(
                 kind='policy', impact=impact, source=item.get('source') or 'Circular',
                 at=item.get('date') or str(asof),
-                text=f"{item.get('source') or 'Policy'} ({impact}): {item.get('summary') or item.get('title') or ''}"[:215],
+                text=f"{item.get('source') or 'Policy'} · {item.get('summary') or item.get('title') or ''}"[:215],
                 url=item.get('link') if str(item.get('link') or '').startswith('https://') else None,
             )
-            stocks_raw = item.get('stocks') or ''
-            for token in re.findall(r'\b[A-Z][A-Z0-9&-]{1,19}\b', stocks_raw):
-                by_sym.setdefault(token, []).append(entry)
+            for symbol, direction, reason in policy_mentions(item):
+                if direction in ('positive', 'negative'):
+                    by_sym.setdefault(symbol, []).append(dict(entry, impact=direction))
             for sec in item.get('sectors') or []:
                 by_sector.setdefault(str(sec).strip(), []).append(entry)
     except Exception:

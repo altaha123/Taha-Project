@@ -2,9 +2,40 @@
 
 Open **Ideas → Quantum Research** at `#ideas/quantum`. This research view never sends orders. It measures a long-only hypothesis and keeps the existing Beta strategy separate.
 
-## The four main views
+## Daily 20-session shortlist
 
-**Today** shows one time horizon, a market check and at most three daily candidates. The initial view uses five sessions. When no entry qualifies, a watch-only list shows research examples with zero new allocation. Expand a symbol to see its stop distance, estimated probability, average net return for similar scores and an editable price illustration. **Backtest** shows the historical account, sensitivity to the start date, individual rule comparisons and a trade download. **Paper trades** follows non-overlapping forward portfolios. **Tools** holds the original fourteen detailed views described below. Selecting a period on the first three tabs does not change the original research settings.
+**Today** shows the first 5, 10 or 15 shares from one ranked list. There may be fewer. Expand a share for the evidence available at ranking time. **What it learned** tracks the new experiment. **Tools** keeps the older screens. The separate news trial is available from Today. Its 60-session results and the older price backtests do not measure this ranking.
+
+### What counts as success
+
+For each saved morning, the test starts at that day's NSE open. It counts touches of +10%, +15% and +20% during the next 20 trading sessions including entry day. Independently, it records the worst low and the return at the twentieth close less an estimated 0.49% round trip. A stock can hit all three targets and still finish at a loss. No stop, order or target execution is assumed. The percentage on the stock row is the existing price model's +15% estimate only. The combined ranking has no validated probability or historical profitability claim.
+
+The lists for comparison use the same screen and filters. One drops the circuit feature and fits its own coefficients. One sorts only by the existing price forecast. Rankings share many names and dates. Hit rates use verified observations and returns are averages of individual trades, not a portfolio simulation. The design is prospective because the live feeds are incomplete historically.
+
+### Evidence and selection
+
+* Use the existing liquid NSE universe and the active 20-session XGBoost forecast. Check for positive momentum or evidence from a business event, disclosure, delivery, net dealing or policy. Exclude extreme prior runs, active results warnings, adverse news and negative policy links. Broader market weakness appears as a caution. This is a watchlist.
+* Match delivery to the last completed session. Compare delivered value with its usual value, and count the last five sessions with delivered quantity at least 1.5 times the median of the 20 sessions before the latest close. Rising versus falling volume pressure determines direction.
+* Combine recent stored and current NSE bulk and block disclosures for the last five trading days. Deduplicate, net each client's trades by day, remove identified proprietary desks and near round trips, and use up to four net buyers and four sellers per symbol per day with at least ₹1 crore each. The card shows up to eight entries. Classification as an institution is a name-based estimate. Delivery cannot identify a person or prove continuing ownership.
+* A client's history uses only purchases present by the morning after the trade. Compare the +15% hit with that day's universe and shrink the average difference toward zero using 20 neutral observations. A delayed disclosure can contribute to recent flow without being retrospectively credited as an earlier forecast. Name variants can split records.
+* Join dated disclosures, orders, company news, expansions, results and the daily policy brief (PIB, DGFT, RBI, SEBI). Named policy directions take precedence. Other policy links require company evidence on the same topic or a specific nuclear exposure hypothesis. NTPC, BHEL, LT and MTARTECH are initial research links for a matching recent release such as a SHANTI Act notification. The rule does not establish a contract or a financial benefit. Review the source and exposure mapping regularly. Keyword readings may misinterpret context and miss material events.
+* The source panel reports gaps. A missing source supplies no positive signal and can conceal risks. A preview with only market inputs is possible. No fabricated news is inserted.
+
+### Learning and scheduling
+
+The existing Render research clock requests a build before the open, warms news from 08:40 IST and revisits the preview from 08:55 until 09:15. A successful build within the final window saves one immutable snapshot of the full universe, features, shortlist evidence and comparison lists. A late first build stays unrecorded. Keep the data volume and `morning_cache/research.sqlite` across deployments. The new tables are `twenty_runs` and `twenty_results`, keyed by version and session. Change VERSION in quantum_twenty.py when changing feature definitions, costs or outcome rules.
+
+Every build settles outstanding observations from the shared bars. Missing session files wait. Missing symbols, identifier changes, large gaps or an untradeable opening session remain unverified. The first verified close can adjust the next list. The full learning target gives 20% weight to each milestone, 30% to net return scaled by 15%, and 10% to the lowest move scaled by 10%. Return and downside inputs are bounded to ±1. The auxiliary one-day target uses the net close scaled by 5%. Ridge regression centres observations within each cohort and accumulates sufficient statistics once per horizon. It adds small one-day and larger 20-day corrections to explicit starting weights. Those initial weights are design choices. Better performance must be demonstrated on new mornings.
+
+### Quantum calculation
+
+For every stock, encode trend, delivery, disclosed flow and event strength in four qubits with Y rotations, a ring of controlled-Z gates and data-dependent Y rotations. The difference in squared overlaps with two reference states contributes to rank and is also a learned input. It is a similarity measure. The server simulates all 16 amplitudes exactly on CPU with NumPy. No quantum advantage is assumed.
+
+For an independent check, save the public JSON response from `/ideas/quantum` as `snapshot.json` after it reports ready. In a separate research environment with Qiskit, run `python research/quantum_hardware.py snapshot.json`. The default uses Qiskit's exact statevector. With qiskit-ibm-runtime, an IBM account and explicit `--ibm-backend NAME`, the command submits two overlap circuits per finalist at 4,096 shots each, which can incur charges. Only circuit parameters are needed. This produces a separate hardware ranking of the finalists and never overwrites the paper record.
+
+## Earlier price screen under Tools
+
+**Price screen** shows up to three candidates. **Price screen backtest** and **Price screen paper trades** follow those specific rules. The original all-share target experiment has its own backtesting and validation screens.
 
 ### What the new models predict
 
@@ -14,7 +45,7 @@ For 60 sessions, three classifiers estimate two consecutive closes at least 20%,
 
 Each classifier uses isotonic calibration on 20 groups of raw scores during the preceding two years. Higher milestones cannot have higher reported probabilities. The return model for each window learns its realised exit return after a 0.49% round trip, clipping training labels to −25% through +80%. Each decile of its calibration scores supplies a mean and variance of **unclipped** net outcomes. The next year uses these frozen estimates. The new scores do not change the original Beta or target-touch models.
 
-The market must have a nonnegative median five-session return and at least 45% of eligible shares advancing. A qualifying share must meet the 75th percentile of calibrated probabilities for the primary goal and have a positive estimated growth contribution. Position weights use half the mean divided by variance in fractional return units, capped at 12% of capital, 0.75% of capital at the initial stop including costs and 0.1% of typical traded value for the reference account. Weights round down to basis points. Rank by weight times net mean minus half the squared weight times variance, with probability then the raw return forecast breaking ties. This is an individual approximation. Correlated losses, gap risk and uncertain inputs can exceed those limits.
+The market must have a nonnegative median five-session return and at least 45% of eligible shares advancing. A qualifying share must meet the 75th percentile of calibrated probabilities for the primary goal and have a positive estimated growth contribution. Position weights use half the mean divided by variance in fractional return units, capped at 12% of capital, 0.75% of capital at the initial stop including costs and 0.1% of typical traded value for the reference account. Weights round down to basis points. Qualifying shares are ordered by target probability, raw return forecast and then risk-adjusted growth. This is an individual approximation. Correlated losses, gap risk and uncertain inputs can exceed those limits.
 
 ### Historical evidence and forward testing
 
@@ -86,7 +117,7 @@ The calendar checksum in beta_study.py rejects incomplete archive sets. Export v
 
 ## Review, 22 December 2026
 
-This covers the original ranking and its tools, not the target-before-stop screen on Today.
+This covers the original ranking and its tools, not the target-before-stop screen in Tools.
 Recomputed from `frontend/quantum-study.json` with the page's own calculator.
 
 - **17 of the 20 horizon and exit combinations lost money** from 2024 to 18 December 2026 at the

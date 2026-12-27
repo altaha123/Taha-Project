@@ -243,7 +243,7 @@ def _lessons(db, weights, term):
     return sorted(out, key=lambda r: -r['good'])
 
 
-def daily(history, dates, session, now, fetch=_fetch):
+def daily(history, dates, session, now, fetch=_fetch, research=None):
     """Save, learn, rank, and before the open freeze. Called once by the evening or morning build."""
     pack, asof = base(), str(dates[-1])
     with closing(paper.connect()) as db, db:
@@ -273,6 +273,8 @@ def daily(history, dates, session, now, fetch=_fetch):
                 if r['warned'] and r['symbol'] not in fresh:
                     fresh.add(r['symbol'])
                     still.append(dict(r, fell=day, close=history[-1][r['symbol']].close if r['symbol'] in history[-1] else r['close']))
+        if research is not None:
+            research.update(active_warnings=sorted(fresh), filings={r['symbol']: r['filings'] for r in rows})
         five = [r for r in rows if r['passed'] and r['symbol'] not in fresh][:TOP]
         # An empty list is a decision too. A failed read is not, and is never saved as one.
         if body and paper._can_freeze(session, now):

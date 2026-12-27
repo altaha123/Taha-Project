@@ -3,7 +3,7 @@
   'use strict';
   const Q=window.AltahaQuantumMath, host=document.getElementById('view-quantum');
   const api=typeof API_BASE!=='undefined'?API_BASE:'https://taha-project.onrender.com';
-  const s={page:'today',plan:5,n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
+  const s={page:'today',count:5,plan:5,n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
     method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',catFilter:'all',basket:[],search:'',limit:10,
     daily:null,desk:null,deskSearch:'',study:null,on:false,entry:0,high:0,offset:0};
   const target={2:3,5:5,10:10,20:15,60:25};
@@ -13,7 +13,7 @@
   // The same test for the model that trains again on new results (research/quantum-daily.json, 'fresh').
   const topLearned={2:-1.25,5:-0.54,10:0.04,20:0.15,60:-3.19};
   const taught=()=>!!s.daily?.ledger?.learning?.using&&s.daily.ledger.learning.score[s.n].active;
-  const names={rank:'All share forecasts',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
+  const names={newsTrial:'News trial',newsLessons:'News results',rank:'All share forecasts',market:'Market regime',rotation:'Sector rotation',flow:'Accumulation',
     news:'Business events',catalysts:'Filing scorecard',screen:'Price screen',results:'Price screen backtest',journal:'Price screen paper trades',lessons:'Price model lessons',breaks:'Breakout signals',strategies:'Seven strategies',exit:'Exit planner',
     weights:'Portfolio lab',replay:'Backtesting',validation:'Validation',models:'Model comparison',
     paper:'Original forecast record',quantum:'Quantum lab',desk:'Quant Desk'};
@@ -121,7 +121,7 @@
       '<ol><li><b>Check the market.</b> The median five-session return must be at least zero and at least 45% of shares must have risen in the last session.</li>'+
       '<li><b>Estimate the upside.</b> '+objective()+' The model uses the next opening price as entry. Forecasts must reach the top quarter of scores from the calibration period.</li>'+
       '<li><b>Check the cost.</b> A second model groups similar return estimates. Their average after 0.49% trading costs must be positive.</li>'+
-      '<li><b>Size the position.</b> Rank by estimated growth after risk and costs. Limit each share to 12% of capital and budget 0.75% for a stop and costs. A gap can lose more.</li>'+
+      '<li><b>Size the position.</b> Rank qualified shares by target chance, then return forecast and risk-adjusted growth. Limit each share to 12% of capital and budget 0.75% for a stop and costs. A gap can lose more.</li>'+
       '<li><b>Follow the exit.</b> '+(s.plan===60?
         'The stop starts 2.5 average ranges below entry, bounded to 7–15%. After a close at least 20% above entry, it rises to the higher of entry or the highest close less 70% of the original percentage distance. There is no profit cap.':
         'The stop sits 1.7 average ranges below entry, bounded to 4–10%. A target exits at +10%. If both levels are crossed within a daily bar, the stop takes priority after the opening price.')+
@@ -156,7 +156,7 @@
       (long?'<label>Highest close ₹<input data-example="peak" type="number" min=".01" step=".01" value="'+r.close+'" inputmode="decimal"></label>':'')+
       '<output>'+illustrate(item.stop,r.close,r.close)+'</output></div></div>'+
       '<div class="qr-flex"><a class="qr-link" href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">Stock analysis</a>'+
-      btn('data-pin="'+name+'"',s.basket.includes(r.symbol)?'Remove from basket':'+ Basket')+'</div></div></details>';
+      (s.daily.rows.some(v=>v.symbol===r.symbol)?btn('data-pin="'+name+'"',s.basket.includes(r.symbol)?'Remove from basket':'+ Basket'):note('Outside the basket’s price and liquidity filters.'))+'</div></div></details>';
   }
   function priceScreen(d){
     const a=d.strategy, plan=a?.plans?.[s.plan];
@@ -196,7 +196,7 @@
     return '<details class="qr-candidate qr-news" data-fold="'+(warned?'warn-':'five-')+name+'"><summary>'+
       '<span class="qr-identity"><b>'+name+'</b><small>'+esc(r.labels.join(' · '))+'</small></span>'+
       '<span><b>'+money(r.close,2)+'</b><small>Last close</small></span>'+
-      '<span><b class="'+tone(r.move)+'">'+sign(r.move)+'</b><small>'+(warned?'Fell '+day(r.fell).slice(0,-5):'On the news')+'</small></span><i aria-hidden="true"></i></summary>'+
+      '<span><b class="'+tone(r.move)+'">'+sign(r.move)+'</b><small>'+(warned?'Fell '+day(r.fell).slice(0,-5):'vs median share')+'</small></span><i aria-hidden="true"></i></summary>'+
       '<div class="qr-explain"><h3>'+esc(r.name)+'</h3><ul class="qr-facts">'+r.filings.map(source).join('')+'</ul>'+
       (warned?'<p>It lagged the market sharply on the day. Shares that did this on their results trailed the average share by '+pct(-w[5].second.lead,2)+' over the next 5 sessions and '+
           pct(-w[20].second.lead,2)+' over 20, measured on '+num(w[5].second.events,0)+' cases in 2023–2026.</p>'+note(pct(100-w[5].second.behind,0)+' of them beat the average anyway. This is a reason to wait, not a forecast for one share.'):
@@ -204,7 +204,83 @@
         '<span>Exit in the test<b>Close of session '+n.term+'</b></span></div>'+
         '<p><b>Main risk.</b> In 2023–2026, one in twenty of these lost '+pct(-t.worst,0)+' or more. From '+money(r.close,2)+' that is '+money(r.close*(1+t.worst/100),2)+' or lower. The test used no stop.</p>')+
       '<div class="qr-flex"><a class="qr-link" href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">Stock analysis</a>'+
-      btn('data-pin="'+name+'"',s.basket.includes(r.symbol)?'Remove from basket':'+ Basket')+'</div></div></details>';
+      (s.daily.rows.some(v=>v.symbol===r.symbol)?btn('data-pin="'+name+'"',s.basket.includes(r.symbol)?'Remove from basket':'+ Basket'):note('Outside the basket’s price and liquidity filters.'))+'</div></div></details>';
+  }
+  const sizePicker=()=>'<div class="qr-flex qr-sizes" role="group" aria-label="Shortlist size">'+[5,10,15].map(n=>
+    btn('data-count="'+n+'" aria-pressed="'+(n===s.count)+'"','Top '+n,n===s.count)).join('')+'</div>';
+  const datedSource=e=>'<li><b>'+day(e.at)+'</b> · '+esc(e.text)+
+    (/^https:\/\//i.test(e.url||'')?' <a class="qr-link" href="'+esc(e.url)+'" target="_blank" rel="noopener noreferrer">Source ↗</a>':'')+'</li>';
+  function twentyShare(r,i){
+    const sym=esc(r.symbol),reasons=r.drivers.join(' · ')||'Relative rank';
+    const buyers=r.buyers.map(b=>'<li><b>'+esc(b.client)+'</b> '+(b.side==='buy'?'bought':'sold')+
+      ' a net ₹'+num(b.value_cr,2)+' cr on '+day(b.at)+(b.institutional?' · likely institution by name':'')+
+      (b.past?' · '+b.hits+' of '+b.past+' prior observed purchases touched +15%':'')+'</li>').join('');
+    const flow=r.delivery==null?'Delivery unavailable':pct(r.delivery)+' delivered'+
+      (r.multiple==null?'':' · '+num(r.multiple,2)+'× usual delivered value');
+    return '<details class="qr-candidate qr-twenty" data-fold="twenty-'+sym+'"><summary>'+
+      '<span class="qr-identity"><b>'+String(i+1).padStart(2,'0')+'　'+sym+'</b><small>'+esc(reasons)+'</small></span>'+
+      '<span><b>'+money(r.close,2)+'</b><small>Last close</small></span>'+
+      '<span><b class="'+tone(r.week)+'">'+sign(r.week)+'</b><small>Last 5 days</small></span>'+
+      '<span><b>'+pct(r.price_p)+'</b><small>Chance of +15%¹</small></span><i aria-hidden="true"></i></summary>'+
+      '<div class="qr-explain"><div><h3>'+esc(r.name)+'</h3>'+note(esc(r.sector||'NSE')+' · '+money(r.close,2)+' · '+sign(r.change)+' last session')+'</div>'+
+      '<p><b>Why it ranked</b> · '+esc(reasons)+'</p>'+
+      '<div class="qr-levels"><span>Delivery<b>'+flow+'</b></span><span>High delivery quantity<b>'+
+      (r.repeat==null?'History unavailable':r.repeat+' of 5 sessions')+'</b></span><span>Typical daily range<b>'+pct(r.atr)+'</b></span></div>'+
+      '<div><b>Disclosed large trades</b> · <a class="qr-link" href="https://www.nseindia.com/market-data/large-deals" target="_blank" rel="noopener noreferrer">NSE ↗</a>'+(buyers?'<ul class="qr-facts">'+buyers+'</ul>':note('No matching buyer or seller in the available disclosures.'))+
+      note('NSE bulk and block deals · Net trades of ₹1 crore or more per client per day. Delivery alone cannot identify a buyer.')+'</div>'+
+      '<div><b>Company developments</b>'+(r.events.length?'<ul class="qr-facts">'+r.events.map(datedSource).join('')+'</ul>':note('No matching event in available feeds.'))+'</div>'+
+      '<div><b>Government and regulatory policy</b>'+(r.policies.length?'<ul class="qr-facts">'+r.policies.map(datedSource).join('')+'</ul>':note('No specific policy link found.'))+'</div>'+
+      '<p><b>Risk</b> · '+esc(r.risks.join(' · ')||'The share could fall before reaching any target.')+' The test has no stop loss.</p>'+
+      note('Four-qubit simulation · '+num(r.quantum,3)+' similarity difference. Positive values favour the stronger reference profile. This is a ranking input, not a return.')+
+      '<div class="qr-flex"><a class="qr-link" href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">Stock analysis ↗</a>'+
+      btn('data-pin="'+sym+'"',s.basket.includes(r.symbol)?'Remove from basket':'+ Basket')+'</div></div></details>';
+  }
+  function shortlist(d){
+    const t=d.twenty;
+    if(!t)return empty('The 20-session ranking is unavailable. No older list has been substituted.')+jump('tools','Research tools');
+    const rows=t.rows.slice(0,s.count), status=t.saved?'Saved before open · '+esc(t.saved.slice(11,16))+' IST':
+        d.opened?'Unrecorded · missed pre-open window':'Preview · locks from 08:55 IST';
+    const m=d.strategy;
+    const partial=Object.entries(t.coverage).some(([k,v])=>['waiting','unavailable','delayed','stale','no dated records','no recent items'].includes(v)||String(v).startsWith('0 of'));
+    return '<section class="qr-today"><div><div class="qr-cap">'+day(t.session)+' · '+status+'</div>'+
+      '<h2>20-session shortlist</h2><p>Tracking rises of 10%, 15% and 20% from the opening price. These are research targets. A stock can miss all three.</p></div>'+
+      '<dl class="qr-tally"><div><dt>Shares screened</dt><dd>'+num(t.screened,0)+'</dd></div><div><dt>Passed filters</dt><dd>'+num(t.eligible,0)+'</dd></div>'+
+      '<div><dt>Market over 5 sessions</dt><dd>'+sign(m?.week)+'</dd></div></dl></section>'+
+      '<section class="qr-shortlist"><div class="qr-flex"><h2>Ranked stocks</h2>'+sizePicker()+'</div>'+
+      '<p>Machine learning + four-qubit simulation · Paper test only'+(m&&!m.market?' · Weak market, extra caution':'')+'</p>'+
+      (partial?note('Some data is missing. Check coverage below before interpreting these ranks.'):'')+
+      (rows.length?'<div class="qr-candidates">'+rows.map(twentyShare).join('')+'</div>':empty('No stocks passed the evidence and risk checks.'))+
+      (rows.length&&rows.length<s.count?note('Only '+rows.length+' qualified. The list stops here.'):'')+
+      note('¹ Price model alone estimates the chance of touching +15% during 20 sessions. The combined rank has no proven hit rate. Open a stock to see buyers, news and risks.')+'</section>'+
+      fold('coverage',(partial?'Partial coverage':'Data coverage')+' · '+day(t.observed)+' at '+esc(t.observed.slice(11,16))+' IST',
+        table(['Input','At ranking time'],Object.entries(t.coverage).map(([k,v])=>[esc(k),esc(v)]))+
+        note('Missing evidence earns no confirmation. A missing feed can also hide risks.'))+
+      fold('method20','How does a stock qualify?',
+        '<p>We start with liquid NSE stocks, then look for relative strength or supporting business, policy or buying evidence. We exclude flagged disclosures, adverse policy matches, active results warnings and extreme recent run-ups.</p>'+
+        '<p>The trained price model is combined with momentum, delivered value, repeated delivery spikes, disclosed trades, orders, results, filings and news. High delivery means at least 1.5× the median quantity over the 20 sessions preceding the latest close.</p>'+
+        '<p>A simulated quantum circuit compares four inputs with strong and weak examples. Each completed day and 20-session period can change model weights. These initial rules are experimental.</p>'+
+        '<p>Policy links are estimates. A policy can favour an industry without generating an order for a company. Read the source before relying on it.</p>')+
+      '<div class="qr-flex">'+jump('learned','Check the track record')+jump('newsTrial','Separate news study')+'</div>';
+  }
+  function report20(d){
+    const t=d.twenty,l=t?.learning;
+    if(!l)return empty('The 20-session record is unavailable.');
+    const fast=l.terms[1],full=l.terms[20],last=l.last;
+    const rows=[['hybrid','Combined'],['classical','Without quantum'],['price','Price rank only']].map(([id,name])=>{
+      const rec=l.performance[id+s.count];
+      return [name,rec?num(rec.count,0):'—',...[0,1,2].map(i=>rec?.count?pct(100*rec.hits[i]/rec.count):'—'),rec?.count?val(rec.net):'—',rec?.missing??'—'];
+    });
+    return head('What it learned','We save every screened stock before the open, including those that miss the shortlist. Each result is counted once per horizon.')+
+      kpis([['Saved mornings',num(l.saved,0)],['One-day outcomes',num(fast.count,0)],['20-day outcomes',num(full.count,0)],['Completed lists',num(full.days,0)]])+
+      card('Daily learning',note('Last one-day update · '+day(fast.through)+'　 Full test · '+day(full.through)+' · Buyers with completed records · '+num(l.buyers_learned,0))+
+        (l.changes.length?table(['Largest weight changes since launch','Rank points'],l.changes.map(c=>[esc(c.feature),num(c.delta,2)])):
+          '<p>Starting with the trained price model and initial rules. The first adjustment needs a verified closing price after a saved morning.</p>')+
+        note('One-day performance makes a small adjustment. The main test rewards reaching each milestone and finishing higher, and penalises steep falls. A higher weight gives that input more influence per unit.'))+
+      card('Did the shortlist work?',sizePicker()+(full.days?table(['Ranking','Verified','Hit 10%','Hit 15%','Hit 20%','Mean net','Unknown'],rows):
+        empty('The first full result needs 20 completed trading sessions.'))+
+        note('Targets use intraday highs. Mean net uses the day 20 close after 0.49% estimated costs from the first open. Same filters for all three lists. Overlapping observations are not independent or compounded returns.'))+
+      (last?card('Latest completed list · '+day(last.day)+' to '+day(last.end),table(['Stock','Highest gain','Lowest move','Net at close'],last.rows.slice(0,s.count).map(r=>[esc(r.symbol),val(r.peak),val(r.low),val(r.net)]))):'')+
+      '<div class="qr-flex">'+jump('today','View shortlist')+jump('newsLessons','Separate news study results')+'</div>';
   }
   function today(d){
     const n=d.news;
@@ -223,7 +299,7 @@
         '<p>'+(l.proven?'The highest expected lead among the day’s news, held '+n.term+' sessions.':
           'The news reader’s five favourites, saved each morning so it can be graded. In 2023–2026 this method made '+val(t.lead)+' a morning against the average share after costs. Do not treat them as recommendations.')+'</p>'+
         (n.five.length?'<div class="qr-candidates">'+n.five.map(r=>newsShare(r,n,false)).join('')+'</div>':empty('Nothing in the news cleared its own trading cost.'))+'</section>'+
-      '<div class="qr-flex">'+jump('learned','See what it learned')+jump('tools','All tools')+'</div>';
+      '<div class="qr-flex">'+jump('newsLessons','See what it learned')+jump('tools','All tools')+'</div>';
   }
   function learned(d){
     const n=d.news,top=head('What it learned','Every evening it reads the exchange’s filings, saves every company with news and marks the ones whose time is up. Those results change the next ranking.');
@@ -677,12 +753,14 @@
     if(!d.rows.length)return empty('No eligible shares on '+day(d.asof)+'.');
     const r=focus();
     switch(s.page){
-      case 'today':return today(d);
+      case 'today':return shortlist(d);
+      case 'newsTrial':return today(d);
       case 'screen':return priceScreen(d);
       case 'lessons':return lessons(d);
       case 'catalysts':return catalystsPage(d);
       case 'journal':return journal(d);
-      case 'learned':return learned(d);
+      case 'learned':return report20(d);
+      case 'newsLessons':return learned(d);
       case 'rank':return ranks(r);
       case 'market':return marketPage(d);
       case 'rotation':case 'news':case 'flow':return evidence(d);
@@ -700,7 +778,7 @@
     if(!s.on)return;
     const d=s.daily,ready=d&&d.status==='ready';
     const prev=host.contains(document.activeElement)?document.activeElement:null;
-    const key=prev&&['page','term','sleeve','opt','num','stock','pin'].find(k=>prev.dataset[k]!=null);
+    const key=prev&&['page','count','term','sleeve','opt','num','stock','pin'].find(k=>prev.dataset[k]!=null);
     const keep=host.dataset.page===s.page && host.dataset.plan===String(s.plan);
     const expanded=keep?new Set(Array.from(host.querySelectorAll('details[open]'),d=>d.dataset.fold)):new Set();
     host.dataset.page=s.page;host.dataset.plan=s.plan;
@@ -786,6 +864,7 @@
     if(!b)return;
     const x=b.dataset;
     if(x.page)return show(x.page);
+    if(x.count){s.count=Number(x.count);paint();return;}
     if('refresh' in x){
       if(s.page==='results'){s.paths=null;paint();loadPaths();return;}
       if(needsStudy()){s.study=null;paint();loadStudy();return;}

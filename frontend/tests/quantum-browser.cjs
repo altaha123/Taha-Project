@@ -46,6 +46,14 @@ if(!process.env.QR_SAMPLE){
   data.ledger={learning,days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
 }
 if(!process.env.QR_SAMPLE){
+  data.twenty={session:data.session,asof:data.asof,observed:'2026-12-21T08:55:00+05:30',saved:'2026-12-21T08:55:01+05:30',
+    coverage:{delivery:'15 of 15 shares',news:'ready',policy:'2 recent items'},screened:153,eligible:31,
+    rows:Array.from({length:15},(_,i)=>({symbol:i?'SHARE'+i:'A&B',name:'India <Test>',sector:'Capital Goods',
+      drivers:['momentum','delivery','policy'],price_p:24-i,change:2,week:3,close:250,atr:4,delivery:62,multiple:2.1,repeat:3,
+      quantum:.27,risks:[],buyers:[{client:'Fund <script>',at:'2026-12-18',side:'buy',value_cr:3,institutional:true}],
+      events:[{at:'2026-12-18',text:'Order win',url:'javascript:alert(1)'}],
+      policies:[{at:'2026-12-16',text:'SHANTI Act · Possible nuclear link',url:'https://www.pib.gov.in/'}]})),
+    learning:{saved:2,terms:{1:{count:12,through:'2026-12-18'},20:{count:0,days:0}},changes:[],performance:{}}};
   const record=JSON.parse(fs.readFileSync('backend/quantum_events.json')).record;
   const share=(symbol,extra)=>({symbol,name:'India <Test>',close:120,move:4.2,react:1.3,lead:1.6,cost:.49,labels:['Order win'],
     filings:[{at:'2026-12-18T11:20:00',text:'Order <script>',url:'javascript:alert(1)'}],...extra});
@@ -98,6 +106,21 @@ if(!process.env.QR_SAMPLE){
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
    if(!process.env.QR_SAMPLE){
+     assert.equal(await q.locator('.qr-twenty').count(),5);
+     for(const k of [10,15,5]){
+       await q.locator('[data-count="'+k+'"]').click();
+       assert.equal(await q.locator('.qr-twenty').count(),k);
+     }
+     await q.locator('.qr-twenty summary').first().click();
+     await q.getByText('Fund <script>',{exact:true}).first().waitFor();
+     await q.getByText(/SHANTI Act/).first().waitFor();
+     assert.equal(await q.locator('a[href^="javascript"]').count(),0);
+     await capture('expanded');
+     await tab('learned');
+     await q.getByText(/first full result/).waitFor();
+     await capture('forward');
+     await tab('today');
+     await q.locator('[data-page="newsTrial"]').click();
      await q.getByText('Nothing proven to buy today').waitFor();
      await q.locator('.qr-candidate summary').first().click();
      await q.getByText(/Shares that did this on their results trailed/).waitFor();
@@ -105,7 +128,7 @@ if(!process.env.QR_SAMPLE){
      await q.getByText(/one in twenty of these lost/).first().waitFor();
      assert.equal(await q.locator('a[href^="javascript"]').count(),0);
      await page.screenshot({path:path.join(out,'today-full-'+width+'.png'),fullPage:true});
-     await tab('learned');
+     await q.locator('[data-page="newsLessons"]').click();
      await q.getByText('What did hold up',{exact:true}).waitFor();
      await q.locator('[data-fold="kinds"] summary').click();
      await capture('learned');
@@ -114,6 +137,7 @@ if(!process.env.QR_SAMPLE){
      const kept=data.news;data.news={...kept,status:'unavailable'};
      await q.getByLabel('Refresh research').click();
      await tab('today');
+     await q.locator('[data-page="newsTrial"]').click();
      await q.getByText(/could not be read/).waitFor();
      data.news=kept;
      await q.getByLabel('Refresh research').click();
