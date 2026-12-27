@@ -1,0 +1,3385 @@
+{
+ "generated": "2026-12-27",
+ "sessions": 2710,
+ "to": "2026-12-24",
+ "events": 180496,
+ "chosen": "ridge 60",
+ "edge": false,
+ "news_helps": {
+  "days": 920,
+  "lead": -0.43,
+  "t": -0.79
+ },
+ "warning": {
+  "5": {
+   "first": {
+    "events": 1763,
+    "lead": -1.06,
+    "t": -5.7,
+    "behind": 63.5,
+    "without_news": 0.13,
+    "gap": -1.2,
+    "gap_t": -5.2
+   },
+   "second": {
+    "events": 4078,
+    "lead": -0.87,
+    "t": -5.1,
+    "behind": 61.5,
+    "without_news": 0.01,
+    "gap": -0.87,
+    "gap_t": -4.7
+   }
+  },
+  "20": {
+   "first": {
+    "events": 1763,
+    "lead": -0.92,
+    "t": -2.2,
+    "behind": 59.4,
+    "without_news": -0.3,
+    "gap": -0.63,
+    "gap_t": -1.4
+   },
+   "second": {
+    "events": 4069,
+    "lead": -1.05,
+    "t": -3.8,
+    "behind": 60.9,
+    "without_news": 0.0,
+    "gap": -1.05,
+    "gap_t": -3.7
+   }
+  },
+  "60": {
+   "first": {
+    "events": 1763,
+    "lead": -1.99,
+    "t": -2.9,
+    "behind": 59.4,
+    "without_news": -0.91,
+    "gap": -1.09,
+    "gap_t": -1.3
+   },
+   "second": {
+    "events": 3741,
+    "lead": -1.07,
+    "t": -2.8,
+    "behind": 61.2,
+    "without_news": -0.29,
+    "gap": -0.78,
+    "gap_t": -2.0
+   }
+  }
+ },
+ "table": {
+  "points 5": {
+   "first": {
+    "picks": 2855,
+    "days": 827,
+    "lead": -0.77,
+    "t": -5.4,
+    "made": -0.59,
+    "up": 40.5,
+    "median": -1.15,
+    "worst": -10.0,
+    "best": 11.7,
+    "average_share": 0.12,
+    "big": 6.4
+   },
+   "second": {
+    "picks": 3481,
+    "days": 916,
+    "lead": -0.84,
+    "t": -7.65,
+    "made": -0.76,
+    "up": 41.9,
+    "median": -0.98,
+    "worst": -9.6,
+    "best": 9.0,
+    "average_share": 0.12,
+    "big": 4.0
+   },
+   "years": {
+    "2019": {
+     "picks": 608,
+     "days": 191,
+     "lead": -0.56,
+     "t": -1.88,
+     "made": -1.09,
+     "up": 39.1,
+     "median": -1.18,
+     "worst": -9.9,
+     "best": 8.9,
+     "average_share": -0.61,
+     "big": 3.9
+    },
+    "2020": {
+     "picks": 743,
+     "days": 208,
+     "lead": -1.04,
+     "t": -3.23,
+     "made": 0.12,
+     "up": 44.7,
+     "median": -0.58,
+     "worst": -11.0,
+     "best": 14.6,
+     "average_share": 0.95,
+     "big": 9.2
+    },
+    "2021": {
+     "picks": 732,
+     "days": 206,
+     "lead": -1.07,
+     "t": -3.8,
+     "made": -0.67,
+     "up": 39.2,
+     "median": -1.69,
+     "worst": -9.7,
+     "best": 13.2,
+     "average_share": 0.33,
+     "big": 7.9
+    },
+    "2022": {
+     "picks": 772,
+     "days": 222,
+     "lead": -0.43,
+     "t": -1.94,
+     "made": -0.82,
+     "up": 38.9,
+     "median": -1.14,
+     "worst": -9.8,
+     "best": 9.0,
+     "average_share": -0.31,
+     "big": 4.1
+    },
+    "2023": {
+     "picks": 793,
+     "days": 223,
+     "lead": -0.58,
+     "t": -2.64,
+     "made": -0.01,
+     "up": 45.4,
+     "median": -0.38,
+     "worst": -7.3,
+     "best": 8.7,
+     "average_share": 0.55,
+     "big": 4.3
+    },
+    "2024": {
+     "picks": 848,
+     "days": 225,
+     "lead": -0.81,
+     "t": -3.84,
+     "made": -0.7,
+     "up": 44.2,
+     "median": -0.77,
+     "worst": -10.0,
+     "best": 10.0,
+     "average_share": 0.22,
+     "big": 5.1
+    },
+    "2025": {
+     "picks": 904,
+     "days": 237,
+     "lead": -1.09,
+     "t": -5.24,
+     "made": -1.23,
+     "up": 37.8,
+     "median": -1.4,
+     "worst": -10.4,
+     "best": 9.0,
+     "average_share": -0.23,
+     "big": 3.5
+    },
+    "2026": {
+     "picks": 936,
+     "days": 231,
+     "lead": -0.85,
+     "t": -3.78,
+     "made": -1.0,
+     "up": 40.8,
+     "median": -1.29,
+     "worst": -10.2,
+     "best": 8.2,
+     "average_share": -0.0,
+     "big": 3.1
+    }
+   }
+  },
+  "points 20": {
+   "first": {
+    "picks": 2855,
+    "days": 827,
+    "lead": -0.82,
+    "t": -3.23,
+    "made": 0.79,
+    "up": 48.8,
+    "median": -0.27,
+    "worst": -17.1,
+    "best": 23.7,
+    "average_share": 1.45,
+    "big": 17.4
+   },
+   "second": {
+    "picks": 3428,
+    "days": 902,
+    "lead": -0.62,
+    "t": -2.42,
+    "made": 0.62,
+    "up": 48.4,
+    "median": -0.41,
+    "worst": -15.2,
+    "best": 20.0,
+    "average_share": 1.33,
+    "big": 16.5
+   },
+   "years": {
+    "2019": {
+     "picks": 608,
+     "days": 191,
+     "lead": -0.35,
+     "t": -0.58,
+     "made": -0.09,
+     "up": 45.7,
+     "median": -0.84,
+     "worst": -16.7,
+     "best": 15.2,
+     "average_share": -0.32,
+     "big": 11.8
+    },
+    "2020": {
+     "picks": 743,
+     "days": 208,
+     "lead": -1.4,
+     "t": -2.77,
+     "made": 2.29,
+     "up": 56.1,
+     "median": 1.82,
+     "worst": -21.6,
+     "best": 29.1,
+     "average_share": 3.6,
+     "big": 22.2
+    },
+    "2021": {
+     "picks": 732,
+     "days": 206,
+     "lead": -1.01,
+     "t": -2.17,
+     "made": 2.27,
+     "up": 50.5,
+     "median": 0.15,
+     "worst": -14.6,
+     "best": 25.8,
+     "average_share": 3.2,
+     "big": 21.6
+    },
+    "2022": {
+     "picks": 772,
+     "days": 222,
+     "lead": -0.5,
+     "t": -1.48,
+     "made": -1.38,
+     "up": 42.5,
+     "median": -2.04,
+     "worst": -17.7,
+     "best": 16.7,
+     "average_share": -0.89,
+     "big": 13.3
+    },
+    "2023": {
+     "picks": 793,
+     "days": 223,
+     "lead": -0.04,
+     "t": -0.09,
+     "made": 3.33,
+     "up": 60.3,
+     "median": 2.53,
+     "worst": -11.5,
+     "best": 20.5,
+     "average_share": 3.61,
+     "big": 20.8
+    },
+    "2024": {
+     "picks": 848,
+     "days": 225,
+     "lead": -0.35,
+     "t": -0.75,
+     "made": 0.9,
+     "up": 49.4,
+     "median": -0.1,
+     "worst": -15.0,
+     "best": 22.4,
+     "average_share": 1.54,
+     "big": 17.2
+    },
+    "2025": {
+     "picks": 904,
+     "days": 237,
+     "lead": -1.62,
+     "t": -3.01,
+     "made": -1.65,
+     "up": 38.5,
+     "median": -2.65,
+     "worst": -17.0,
+     "best": 16.5,
+     "average_share": -0.36,
+     "big": 11.0
+    },
+    "2026": {
+     "picks": 883,
+     "days": 217,
+     "lead": -0.4,
+     "t": -0.92,
+     "made": 0.23,
+     "up": 46.9,
+     "median": -0.6,
+     "worst": -16.4,
+     "best": 19.7,
+     "average_share": 0.81,
+     "big": 17.6
+    }
+   }
+  },
+  "points 60": {
+   "first": {
+    "picks": 2855,
+    "days": 827,
+    "lead": -0.3,
+    "t": -0.62,
+    "made": 4.07,
+    "up": 54.8,
+    "median": 2.2,
+    "worst": -30.0,
+    "best": 44.4,
+    "average_share": 4.41,
+    "big": 34.2
+   },
+   "second": {
+    "picks": 3256,
+    "days": 863,
+    "lead": -0.27,
+    "t": -0.48,
+    "made": 4.1,
+    "up": 52.7,
+    "median": 1.15,
+    "worst": -23.9,
+    "best": 41.1,
+    "average_share": 4.69,
+    "big": 32.7
+   },
+   "years": {
+    "2019": {
+     "picks": 608,
+     "days": 191,
+     "lead": -0.83,
+     "t": -0.75,
+     "made": -1.09,
+     "up": 49.8,
+     "median": -0.03,
+     "worst": -31.2,
+     "best": 26.7,
+     "average_share": -0.65,
+     "big": 24.3
+    },
+    "2020": {
+     "picks": 743,
+     "days": 208,
+     "lead": -0.1,
+     "t": -0.1,
+     "made": 8.83,
+     "up": 64.7,
+     "median": 9.52,
+     "worst": -46.8,
+     "best": 58.1,
+     "average_share": 9.53,
+     "big": 49.1
+    },
+    "2021": {
+     "picks": 732,
+     "days": 206,
+     "lead": -0.6,
+     "t": -0.71,
+     "made": 8.19,
+     "up": 58.9,
+     "median": 3.45,
+     "worst": -18.9,
+     "best": 51.3,
+     "average_share": 8.46,
+     "big": 37.6
+    },
+    "2022": {
+     "picks": 772,
+     "days": 222,
+     "lead": 0.27,
+     "t": 0.48,
+     "made": -0.36,
+     "up": 45.2,
+     "median": -1.58,
+     "worst": -25.7,
+     "best": 29.0,
+     "average_share": -0.37,
+     "big": 24.4
+    },
+    "2023": {
+     "picks": 793,
+     "days": 223,
+     "lead": 2.34,
+     "t": 3.52,
+     "made": 13.34,
+     "up": 71.6,
+     "median": 9.96,
+     "worst": -14.0,
+     "best": 52.2,
+     "average_share": 12.66,
+     "big": 49.9
+    },
+    "2024": {
+     "picks": 848,
+     "days": 225,
+     "lead": -0.12,
+     "t": -0.2,
+     "made": 2.15,
+     "up": 49.6,
+     "median": -0.12,
+     "worst": -25.9,
+     "best": 38.3,
+     "average_share": 2.31,
+     "big": 30.0
+    },
+    "2025": {
+     "picks": 904,
+     "days": 237,
+     "lead": -2.08,
+     "t": -4.94,
+     "made": -0.79,
+     "up": 42.9,
+     "median": -2.25,
+     "worst": -26.5,
+     "best": 28.2,
+     "average_share": 0.77,
+     "big": 23.2
+    },
+    "2026": {
+     "picks": 711,
+     "days": 178,
+     "lead": -1.3,
+     "t": -1.76,
+     "made": 2.33,
+     "up": 47.5,
+     "median": -0.97,
+     "worst": -23.3,
+     "best": 40.2,
+     "average_share": 3.63,
+     "big": 29.0
+    }
+   }
+  },
+  "move 5": {
+   "first": {
+    "picks": 3000,
+    "days": 893,
+    "lead": -0.84,
+    "t": -5.52,
+    "made": -0.64,
+    "up": 41.5,
+    "median": -1.09,
+    "worst": -10.2,
+    "best": 10.5,
+    "average_share": 0.13,
+    "big": 6.0
+   },
+   "second": {
+    "picks": 4326,
+    "days": 959,
+    "lead": -0.75,
+    "t": -6.92,
+    "made": -0.53,
+    "up": 42.8,
+    "median": -0.94,
+    "worst": -9.9,
+    "best": 10.0,
+    "average_share": 0.14,
+    "big": 5.1
+   },
+   "years": {
+    "2019": {
+     "picks": 559,
+     "days": 201,
+     "lead": -0.33,
+     "t": -1.11,
+     "made": -0.56,
+     "up": 42.0,
+     "median": -0.87,
+     "worst": -9.2,
+     "best": 9.1,
+     "average_share": -0.34,
+     "big": 3.9
+    },
+    "2020": {
+     "picks": 652,
+     "days": 221,
+     "lead": -0.76,
+     "t": -1.93,
+     "made": 0.01,
+     "up": 46.8,
+     "median": -0.4,
+     "worst": -10.6,
+     "best": 12.8,
+     "average_share": 0.59,
+     "big": 8.4
+    },
+    "2021": {
+     "picks": 887,
+     "days": 236,
+     "lead": -1.05,
+     "t": -4.08,
+     "made": -0.58,
+     "up": 41.1,
+     "median": -1.26,
+     "worst": -10.1,
+     "best": 10.9,
+     "average_share": 0.38,
+     "big": 6.3
+    },
+    "2022": {
+     "picks": 902,
+     "days": 235,
+     "lead": -1.13,
+     "t": -4.82,
+     "made": -1.23,
+     "up": 37.8,
+     "median": -1.45,
+     "worst": -10.3,
+     "best": 10.1,
+     "average_share": -0.15,
+     "big": 5.1
+    },
+    "2023": {
+     "picks": 1051,
+     "days": 239,
+     "lead": -0.75,
+     "t": -3.73,
+     "made": -0.07,
+     "up": 46.2,
+     "median": -0.45,
+     "worst": -8.5,
+     "best": 9.7,
+     "average_share": 0.65,
+     "big": 4.9
+    },
+    "2024": {
+     "picks": 1085,
+     "days": 243,
+     "lead": -0.61,
+     "t": -2.28,
+     "made": -0.34,
+     "up": 43.6,
+     "median": -0.94,
+     "worst": -10.9,
+     "best": 12.2,
+     "average_share": 0.09,
+     "big": 6.8
+    },
+    "2025": {
+     "picks": 1088,
+     "days": 243,
+     "lead": -0.85,
+     "t": -5.07,
+     "made": -0.95,
+     "up": 39.2,
+     "median": -1.36,
+     "worst": -9.7,
+     "best": 8.9,
+     "average_share": -0.12,
+     "big": 3.7
+    },
+    "2026": {
+     "picks": 1102,
+     "days": 234,
+     "lead": -0.78,
+     "t": -3.68,
+     "made": -0.75,
+     "up": 42.2,
+     "median": -1.22,
+     "worst": -10.5,
+     "best": 9.9,
+     "average_share": -0.04,
+     "big": 4.9
+    }
+   }
+  },
+  "move 20": {
+   "first": {
+    "picks": 3000,
+    "days": 893,
+    "lead": -1.07,
+    "t": -3.85,
+    "made": 0.27,
+    "up": 47.9,
+    "median": -0.47,
+    "worst": -18.2,
+    "best": 21.7,
+    "average_share": 1.14,
+    "big": 16.6
+   },
+   "second": {
+    "picks": 4259,
+    "days": 944,
+    "lead": -0.5,
+    "t": -2.41,
+    "made": 0.88,
+    "up": 49.5,
+    "median": -0.14,
+    "worst": -15.9,
+    "best": 21.1,
+    "average_share": 1.28,
+    "big": 17.8
+   },
+   "years": {
+    "2019": {
+     "picks": 559,
+     "days": 201,
+     "lead": -0.34,
+     "t": -0.76,
+     "made": -0.3,
+     "up": 47.8,
+     "median": -0.43,
+     "worst": -16.7,
+     "best": 15.7,
+     "average_share": -0.17,
+     "big": 12.2
+    },
+    "2020": {
+     "picks": 652,
+     "days": 221,
+     "lead": -0.68,
+     "t": -1.01,
+     "made": 2.09,
+     "up": 55.8,
+     "median": 1.88,
+     "worst": -26.6,
+     "best": 30.7,
+     "average_share": 2.41,
+     "big": 25.9
+    },
+    "2021": {
+     "picks": 887,
+     "days": 236,
+     "lead": -1.97,
+     "t": -4.46,
+     "made": 1.2,
+     "up": 49.6,
+     "median": -0.04,
+     "worst": -14.7,
+     "best": 21.7,
+     "average_share": 2.92,
+     "big": 17.1
+    },
+    "2022": {
+     "picks": 902,
+     "days": 235,
+     "lead": -1.14,
+     "t": -2.14,
+     "made": -1.61,
+     "up": 40.5,
+     "median": -2.84,
+     "worst": -19.2,
+     "best": 19.2,
+     "average_share": -0.7,
+     "big": 12.2
+    },
+    "2023": {
+     "picks": 1051,
+     "days": 239,
+     "lead": -0.1,
+     "t": -0.26,
+     "made": 3.59,
+     "up": 61.1,
+     "median": 2.41,
+     "worst": -11.4,
+     "best": 22.4,
+     "average_share": 3.8,
+     "big": 22.2
+    },
+    "2024": {
+     "picks": 1085,
+     "days": 243,
+     "lead": -0.8,
+     "t": -1.8,
+     "made": 0.74,
+     "up": 47.4,
+     "median": -0.68,
+     "worst": -17.4,
+     "best": 22.3,
+     "average_share": 1.07,
+     "big": 19.6
+    },
+    "2025": {
+     "picks": 1088,
+     "days": 243,
+     "lead": -0.83,
+     "t": -2.08,
+     "made": -1.18,
+     "up": 43.0,
+     "median": -1.38,
+     "worst": -17.2,
+     "best": 16.4,
+     "average_share": -0.4,
+     "big": 11.2
+    },
+    "2026": {
+     "picks": 1035,
+     "days": 219,
+     "lead": -0.22,
+     "t": -0.5,
+     "made": 0.45,
+     "up": 46.7,
+     "median": -0.85,
+     "worst": -16.4,
+     "best": 21.6,
+     "average_share": 0.7,
+     "big": 18.3
+    }
+   }
+  },
+  "move 60": {
+   "first": {
+    "picks": 3000,
+    "days": 893,
+    "lead": -0.72,
+    "t": -1.61,
+    "made": 3.44,
+    "up": 52.7,
+    "median": 1.08,
+    "worst": -28.6,
+    "best": 43.5,
+    "average_share": 3.74,
+    "big": 31.8
+   },
+   "second": {
+    "picks": 4062,
+    "days": 904,
+    "lead": 0.06,
+    "t": 0.16,
+    "made": 4.65,
+    "up": 54.7,
+    "median": 2.1,
+    "worst": -24.8,
+    "best": 43.2,
+    "average_share": 4.57,
+    "big": 34.1
+   },
+   "years": {
+    "2019": {
+     "picks": 559,
+     "days": 201,
+     "lead": -0.89,
+     "t": -2.45,
+     "made": -0.95,
+     "up": 50.1,
+     "median": 0.03,
+     "worst": -32.6,
+     "best": 27.7,
+     "average_share": -0.75,
+     "big": 24.5
+    },
+    "2020": {
+     "picks": 652,
+     "days": 221,
+     "lead": 0.94,
+     "t": 0.73,
+     "made": 10.29,
+     "up": 66.4,
+     "median": 10.04,
+     "worst": -42.9,
+     "best": 57.3,
+     "average_share": 9.17,
+     "big": 50.2
+    },
+    "2021": {
+     "picks": 887,
+     "days": 236,
+     "lead": -1.94,
+     "t": -2.71,
+     "made": 5.85,
+     "up": 53.8,
+     "median": 1.38,
+     "worst": -21.3,
+     "best": 47.3,
+     "average_share": 7.26,
+     "big": 32.7
+    },
+    "2022": {
+     "picks": 902,
+     "days": 235,
+     "lead": -0.92,
+     "t": -1.67,
+     "made": -1.15,
+     "up": 43.2,
+     "median": -3.11,
+     "worst": -27.4,
+     "best": 30.3,
+     "average_share": -0.86,
+     "big": 22.3
+    },
+    "2023": {
+     "picks": 1051,
+     "days": 239,
+     "lead": 1.29,
+     "t": 2.58,
+     "made": 13.65,
+     "up": 75.5,
+     "median": 9.5,
+     "worst": -12.9,
+     "best": 51.8,
+     "average_share": 12.79,
+     "big": 49.2
+    },
+    "2024": {
+     "picks": 1085,
+     "days": 243,
+     "lead": -0.54,
+     "t": -0.7,
+     "made": 1.82,
+     "up": 46.8,
+     "median": -1.65,
+     "worst": -28.3,
+     "best": 42.7,
+     "average_share": 1.69,
+     "big": 29.6
+    },
+    "2025": {
+     "picks": 1088,
+     "days": 243,
+     "lead": -0.57,
+     "t": -0.77,
+     "made": -0.36,
+     "up": 46.1,
+     "median": -1.86,
+     "worst": -27.3,
+     "best": 29.4,
+     "average_share": 0.32,
+     "big": 25.6
+    },
+    "2026": {
+     "picks": 838,
+     "days": 179,
+     "lead": 0.06,
+     "t": 0.14,
+     "made": 3.51,
+     "up": 50.1,
+     "median": 0.08,
+     "worst": -24.4,
+     "best": 43.4,
+     "average_share": 3.5,
+     "big": 32.0
+    }
+   }
+  },
+  "kinds 5": {
+   "first": {
+    "picks": 0
+   },
+   "second": {
+    "picks": 0
+   },
+   "years": {
+    "2019": {
+     "picks": 0
+    },
+    "2020": {
+     "picks": 0
+    },
+    "2021": {
+     "picks": 0
+    },
+    "2022": {
+     "picks": 0
+    },
+    "2023": {
+     "picks": 0
+    },
+    "2024": {
+     "picks": 0
+    },
+    "2025": {
+     "picks": 0
+    },
+    "2026": {
+     "picks": 0
+    }
+   }
+  },
+  "kinds 20": {
+   "first": {
+    "picks": 390,
+    "days": 253,
+    "lead": -1.49,
+    "t": -2.42,
+    "made": -1.07,
+    "up": 46.7,
+    "median": -0.91,
+    "worst": -24.6,
+    "best": 20.3,
+    "average_share": 0.43,
+    "big": 13.8
+   },
+   "second": {
+    "picks": 746,
+    "days": 310,
+    "lead": 0.11,
+    "t": 0.1,
+    "made": -0.31,
+    "up": 43.3,
+    "median": -1.93,
+    "worst": -20.2,
+    "best": 27.9,
+    "average_share": 0.07,
+    "big": 16.8
+   },
+   "years": {
+    "2019": {
+     "picks": 215,
+     "days": 132,
+     "lead": -0.74,
+     "t": -0.91,
+     "made": -0.83,
+     "up": 44.2,
+     "median": -1.12,
+     "worst": -15.8,
+     "best": 14.9,
+     "average_share": 0.19,
+     "big": 11.2
+    },
+    "2020": {
+     "picks": 150,
+     "days": 97,
+     "lead": -2.41,
+     "t": -2.23,
+     "made": -1.16,
+     "up": 50.7,
+     "median": 0.32,
+     "worst": -31.7,
+     "best": 25.2,
+     "average_share": 1.04,
+     "big": 19.3
+    },
+    "2021": {
+     "picks": 9
+    },
+    "2022": {
+     "picks": 16
+    },
+    "2023": {
+     "picks": 39,
+     "days": 34,
+     "lead": 3.07,
+     "t": 3.07,
+     "made": 9.31,
+     "up": 76.9,
+     "median": 5.25,
+     "worst": -6.9,
+     "best": 40.1,
+     "average_share": 5.48,
+     "big": 30.8
+    },
+    "2024": {
+     "picks": 600,
+     "days": 214,
+     "lead": 0.47,
+     "t": 0.34,
+     "made": 0.49,
+     "up": 45.5,
+     "median": -1.49,
+     "worst": -18.3,
+     "best": 28.0,
+     "average_share": 0.57,
+     "big": 18.2
+    },
+    "2025": {
+     "picks": 98,
+     "days": 53,
+     "lead": -2.88,
+     "t": -2.3,
+     "made": -9.04,
+     "up": 16.3,
+     "median": -8.62,
+     "worst": -27.4,
+     "best": 6.8,
+     "average_share": -5.32,
+     "big": 2.0
+    },
+    "2026": {
+     "picks": 9
+    }
+   }
+  },
+  "kinds 60": {
+   "first": {
+    "picks": 3644,
+    "days": 914,
+    "lead": 0.03,
+    "t": 0.05,
+    "made": 4.11,
+    "up": 56.4,
+    "median": 2.6,
+    "worst": -30.5,
+    "best": 42.6,
+    "average_share": 4.13,
+    "big": 34.5
+   },
+   "second": {
+    "picks": 3481,
+    "days": 880,
+    "lead": 0.21,
+    "t": 0.17,
+    "made": 4.04,
+    "up": 49.9,
+    "median": -0.05,
+    "worst": -27.3,
+    "best": 48.2,
+    "average_share": 4.13,
+    "big": 31.5
+   },
+   "years": {
+    "2019": {
+     "picks": 1181,
+     "days": 244,
+     "lead": 1.77,
+     "t": 3.34,
+     "made": 0.71,
+     "up": 52.0,
+     "median": 0.61,
+     "worst": -24.7,
+     "best": 27.2,
+     "average_share": -1.11,
+     "big": 26.2
+    },
+    "2020": {
+     "picks": 961,
+     "days": 236,
+     "lead": 0.46,
+     "t": 0.41,
+     "made": 8.99,
+     "up": 68.8,
+     "median": 11.82,
+     "worst": -50.3,
+     "best": 58.1,
+     "average_share": 8.58,
+     "big": 52.8
+    },
+    "2021": {
+     "picks": 846,
+     "days": 229,
+     "lead": -0.58,
+     "t": -0.35,
+     "made": 7.97,
+     "up": 60.3,
+     "median": 3.76,
+     "worst": -16.9,
+     "best": 48.0,
+     "average_share": 9.84,
+     "big": 35.7
+    },
+    "2022": {
+     "picks": 656,
+     "days": 205,
+     "lead": -1.85,
+     "t": -3.7,
+     "made": -1.9,
+     "up": 41.2,
+     "median": -3.49,
+     "worst": -25.6,
+     "best": 27.2,
+     "average_share": -0.32,
+     "big": 21.5
+    },
+    "2023": {
+     "picks": 691,
+     "days": 213,
+     "lead": 3.41,
+     "t": 1.43,
+     "made": 15.82,
+     "up": 76.6,
+     "median": 10.26,
+     "worst": -11.7,
+     "best": 58.4,
+     "average_share": 12.89,
+     "big": 50.4
+    },
+    "2024": {
+     "picks": 961,
+     "days": 241,
+     "lead": 1.57,
+     "t": 0.67,
+     "made": 3.75,
+     "up": 48.4,
+     "median": -0.6,
+     "worst": -28.5,
+     "best": 53.1,
+     "average_share": 2.22,
+     "big": 30.3
+    },
+    "2025": {
+     "picks": 1053,
+     "days": 246,
+     "lead": -2.48,
+     "t": -1.84,
+     "made": -1.96,
+     "up": 39.7,
+     "median": -5.08,
+     "worst": -32.6,
+     "best": 36.7,
+     "average_share": 0.47,
+     "big": 23.6
+    },
+    "2026": {
+     "picks": 776,
+     "days": 180,
+     "lead": -1.72,
+     "t": -0.95,
+     "made": 2.07,
+     "up": 42.0,
+     "median": -3.11,
+     "worst": -25.8,
+     "best": 48.4,
+     "average_share": 3.66,
+     "big": 26.9
+    }
+   }
+  },
+  "cells 5": {
+   "first": {
+    "picks": 75,
+    "days": 64,
+    "lead": -0.19,
+    "t": -0.36,
+    "made": -1.23,
+    "up": 42.7,
+    "median": -1.53,
+    "worst": -9.4,
+    "best": 7.2,
+    "average_share": -0.59,
+    "big": 1.3
+   },
+   "second": {
+    "picks": 170,
+    "days": 125,
+    "lead": -0.41,
+    "t": -1.11,
+    "made": 0.17,
+    "up": 47.6,
+    "median": -0.31,
+    "worst": -7.2,
+    "best": 9.3,
+    "average_share": 0.41,
+    "big": 3.5
+   },
+   "years": {
+    "2019": {
+     "picks": 14
+    },
+    "2020": {
+     "picks": 11
+    },
+    "2021": {
+     "picks": 22
+    },
+    "2022": {
+     "picks": 28
+    },
+    "2023": {
+     "picks": 38,
+     "days": 31,
+     "lead": -1.07,
+     "t": -1.54,
+     "made": -0.23,
+     "up": 47.4,
+     "median": -0.15,
+     "worst": -7.1,
+     "best": 7.0,
+     "average_share": 0.69,
+     "big": 2.6
+    },
+    "2024": {
+     "picks": 33,
+     "days": 26,
+     "lead": -0.22,
+     "t": -0.33,
+     "made": -0.16,
+     "up": 39.4,
+     "median": -0.92,
+     "worst": -6.9,
+     "best": 9.0,
+     "average_share": 0.05,
+     "big": 3.0
+    },
+    "2025": {
+     "picks": 58,
+     "days": 39,
+     "lead": -0.08,
+     "t": -0.13,
+     "made": 0.96,
+     "up": 58.6,
+     "median": 0.63,
+     "worst": -6.6,
+     "best": 9.9,
+     "average_share": 0.43,
+     "big": 5.2
+    },
+    "2026": {
+     "picks": 41,
+     "days": 29,
+     "lead": -0.31,
+     "t": -0.36,
+     "made": -0.3,
+     "up": 39.0,
+     "median": -0.75,
+     "worst": -7.1,
+     "best": 7.6,
+     "average_share": 0.41,
+     "big": 2.4
+    }
+   }
+  },
+  "cells 20": {
+   "first": {
+    "picks": 1160,
+    "days": 550,
+    "lead": 0.14,
+    "t": 0.43,
+    "made": 1.04,
+    "up": 51.2,
+    "median": 0.22,
+    "worst": -17.4,
+    "best": 23.7,
+    "average_share": 0.93,
+    "big": 18.0
+   },
+   "second": {
+    "picks": 2022,
+    "days": 581,
+    "lead": 0.44,
+    "t": 0.95,
+    "made": 1.47,
+    "up": 51.1,
+    "median": 0.23,
+    "worst": -14.8,
+    "best": 23.2,
+    "average_share": 1.15,
+    "big": 18.3
+   },
+   "years": {
+    "2019": {
+     "picks": 231,
+     "days": 124,
+     "lead": 0.09,
+     "t": 0.15,
+     "made": -0.49,
+     "up": 47.2,
+     "median": -0.43,
+     "worst": -14.5,
+     "best": 12.9,
+     "average_share": -0.03,
+     "big": 10.4
+    },
+    "2020": {
+     "picks": 287,
+     "days": 148,
+     "lead": -0.89,
+     "t": -1.28,
+     "made": 2.23,
+     "up": 59.9,
+     "median": 2.98,
+     "worst": -28.8,
+     "best": 26.8,
+     "average_share": 3.22,
+     "big": 25.1
+    },
+    "2021": {
+     "picks": 331,
+     "days": 153,
+     "lead": 0.58,
+     "t": 1.14,
+     "made": 3.09,
+     "up": 53.2,
+     "median": 0.72,
+     "worst": -13.1,
+     "best": 29.3,
+     "average_share": 2.04,
+     "big": 20.2
+    },
+    "2022": {
+     "picks": 311,
+     "days": 125,
+     "lead": 0.89,
+     "t": 1.36,
+     "made": -1.1,
+     "up": 44.1,
+     "median": -1.76,
+     "worst": -18.9,
+     "best": 19.8,
+     "average_share": -1.67,
+     "big": 14.8
+    },
+    "2023": {
+     "picks": 418,
+     "days": 130,
+     "lead": 0.14,
+     "t": 0.23,
+     "made": 4.36,
+     "up": 66.0,
+     "median": 3.44,
+     "worst": -10.4,
+     "best": 23.7,
+     "average_share": 4.22,
+     "big": 23.4
+    },
+    "2024": {
+     "picks": 657,
+     "days": 185,
+     "lead": 0.98,
+     "t": 0.85,
+     "made": 1.57,
+     "up": 48.9,
+     "median": -0.26,
+     "worst": -16.5,
+     "best": 25.7,
+     "average_share": 1.3,
+     "big": 19.2
+    },
+    "2025": {
+     "picks": 456,
+     "days": 138,
+     "lead": 0.54,
+     "t": 0.72,
+     "made": -0.69,
+     "up": 42.5,
+     "median": -1.81,
+     "worst": -14.9,
+     "best": 17.2,
+     "average_share": -1.37,
+     "big": 13.2
+    },
+    "2026": {
+     "picks": 491,
+     "days": 128,
+     "lead": -0.16,
+     "t": -0.25,
+     "made": 0.87,
+     "up": 49.5,
+     "median": -0.07,
+     "worst": -14.0,
+     "best": 20.4,
+     "average_share": 0.69,
+     "big": 17.5
+    }
+   }
+  },
+  "cells 60": {
+   "first": {
+    "picks": 3662,
+    "days": 915,
+    "lead": -0.0,
+    "t": -0.0,
+    "made": 4.04,
+    "up": 55.9,
+    "median": 2.64,
+    "worst": -33.3,
+    "best": 44.2,
+    "average_share": 3.83,
+    "big": 34.1
+   },
+   "second": {
+    "picks": 3588,
+    "days": 870,
+    "lead": 0.38,
+    "t": 0.42,
+    "made": 4.13,
+    "up": 51.6,
+    "median": 0.73,
+    "worst": -26.4,
+    "best": 45.8,
+    "average_share": 3.91,
+    "big": 32.5
+   },
+   "years": {
+    "2019": {
+     "picks": 1175,
+     "days": 244,
+     "lead": 1.73,
+     "t": 2.25,
+     "made": 0.85,
+     "up": 53.5,
+     "median": 1.01,
+     "worst": -26.2,
+     "best": 28.2,
+     "average_share": -1.01,
+     "big": 26.9
+    },
+    "2020": {
+     "picks": 910,
+     "days": 226,
+     "lead": -0.1,
+     "t": -0.09,
+     "made": 8.42,
+     "up": 65.7,
+     "median": 11.21,
+     "worst": -51.6,
+     "best": 62.2,
+     "average_share": 8.37,
+     "big": 52.5
+    },
+    "2021": {
+     "picks": 847,
+     "days": 231,
+     "lead": -0.59,
+     "t": -0.39,
+     "made": 8.58,
+     "up": 61.2,
+     "median": 3.91,
+     "worst": -16.7,
+     "best": 51.9,
+     "average_share": 9.61,
+     "big": 35.5
+    },
+    "2022": {
+     "picks": 730,
+     "days": 214,
+     "lead": -1.24,
+     "t": -3.64,
+     "made": -1.56,
+     "up": 41.4,
+     "median": -3.52,
+     "worst": -24.6,
+     "best": 28.3,
+     "average_share": -0.72,
+     "big": 21.2
+    },
+    "2023": {
+     "picks": 698,
+     "days": 202,
+     "lead": 2.18,
+     "t": 1.35,
+     "made": 14.5,
+     "up": 75.5,
+     "median": 9.96,
+     "worst": -12.2,
+     "best": 51.8,
+     "average_share": 12.67,
+     "big": 49.9
+    },
+    "2024": {
+     "picks": 999,
+     "days": 242,
+     "lead": 1.17,
+     "t": 0.69,
+     "made": 3.04,
+     "up": 48.7,
+     "median": -0.42,
+     "worst": -28.5,
+     "best": 46.3,
+     "average_share": 2.03,
+     "big": 30.0
+    },
+    "2025": {
+     "picks": 1084,
+     "days": 246,
+     "lead": -1.51,
+     "t": -1.17,
+     "made": -1.13,
+     "up": 40.4,
+     "median": -4.01,
+     "worst": -30.5,
+     "best": 36.1,
+     "average_share": 0.3,
+     "big": 24.6
+    },
+    "2026": {
+     "picks": 807,
+     "days": 180,
+     "lead": -0.13,
+     "t": -0.09,
+     "made": 3.56,
+     "up": 49.3,
+     "median": -0.28,
+     "worst": -24.2,
+     "best": 46.2,
+     "average_share": 3.49,
+     "big": 31.2
+    }
+   }
+  },
+  "ridge 5": {
+   "first": {
+    "picks": 541,
+    "days": 342,
+    "lead": -0.14,
+    "t": -0.69,
+    "made": -0.14,
+    "up": 43.8,
+    "median": -0.39,
+    "worst": -5.9,
+    "best": 6.1,
+    "average_share": 0.05,
+    "big": 1.8
+   },
+   "second": {
+    "picks": 1044,
+    "days": 444,
+    "lead": -0.28,
+    "t": -1.48,
+    "made": -0.15,
+    "up": 46.4,
+    "median": -0.39,
+    "worst": -8.3,
+    "best": 8.4,
+    "average_share": 0.11,
+    "big": 4.1
+   },
+   "years": {
+    "2019": {
+     "picks": 140,
+     "days": 94,
+     "lead": -0.15,
+     "t": -0.39,
+     "made": -0.27,
+     "up": 39.3,
+     "median": -0.6,
+     "worst": -5.3,
+     "best": 4.5,
+     "average_share": -0.2,
+     "big": 2.1
+    },
+    "2020": {
+     "picks": 105,
+     "days": 66,
+     "lead": -0.04,
+     "t": -0.09,
+     "made": 0.44,
+     "up": 44.8,
+     "median": -0.54,
+     "worst": -4.9,
+     "best": 8.1,
+     "average_share": 0.74,
+     "big": 1.9
+    },
+    "2021": {
+     "picks": 121,
+     "days": 76,
+     "lead": -0.03,
+     "t": -0.08,
+     "made": 0.56,
+     "up": 53.7,
+     "median": 0.36,
+     "worst": -5.9,
+     "best": 7.2,
+     "average_share": 0.55,
+     "big": 2.5
+    },
+    "2022": {
+     "picks": 175,
+     "days": 106,
+     "lead": -0.25,
+     "t": -0.77,
+     "made": -0.85,
+     "up": 40.0,
+     "median": -0.54,
+     "worst": -7.2,
+     "best": 5.4,
+     "average_share": -0.51,
+     "big": 1.1
+    },
+    "2023": {
+     "picks": 375,
+     "days": 142,
+     "lead": -0.55,
+     "t": -2.14,
+     "made": -0.05,
+     "up": 45.9,
+     "median": -0.26,
+     "worst": -5.7,
+     "best": 6.4,
+     "average_share": 0.48,
+     "big": 2.4
+    },
+    "2024": {
+     "picks": 194,
+     "days": 91,
+     "lead": -0.01,
+     "t": -0.02,
+     "made": 0.13,
+     "up": 46.9,
+     "median": -0.41,
+     "worst": -9.5,
+     "best": 12.2,
+     "average_share": -0.26,
+     "big": 7.2
+    },
+    "2025": {
+     "picks": 241,
+     "days": 102,
+     "lead": -0.24,
+     "t": -0.58,
+     "made": -0.52,
+     "up": 42.7,
+     "median": -0.7,
+     "worst": -7.6,
+     "best": 8.4,
+     "average_share": -0.38,
+     "big": 2.9
+    },
+    "2026": {
+     "picks": 234,
+     "days": 109,
+     "lead": -0.21,
+     "t": -0.45,
+     "made": -0.17,
+     "up": 50.4,
+     "median": 0.05,
+     "worst": -10.6,
+     "best": 10.1,
+     "average_share": 0.35,
+     "big": 5.6
+    }
+   }
+  },
+  "ridge 20": {
+   "first": {
+    "picks": 3174,
+    "days": 843,
+    "lead": -0.64,
+    "t": -2.09,
+    "made": 0.26,
+    "up": 49.0,
+    "median": -0.19,
+    "worst": -16.2,
+    "best": 17.2,
+    "average_share": 0.65,
+    "big": 14.3
+   },
+   "second": {
+    "picks": 3382,
+    "days": 881,
+    "lead": -0.32,
+    "t": -1.0,
+    "made": 0.96,
+    "up": 50.6,
+    "median": 0.13,
+    "worst": -16.0,
+    "best": 20.8,
+    "average_share": 1.19,
+    "big": 17.4
+   },
+   "years": {
+    "2019": {
+     "picks": 981,
+     "days": 238,
+     "lead": 0.19,
+     "t": 0.37,
+     "made": 0.15,
+     "up": 50.6,
+     "median": 0.09,
+     "worst": -15.7,
+     "best": 14.7,
+     "average_share": 0.11,
+     "big": 12.4
+    },
+    "2020": {
+     "picks": 649,
+     "days": 167,
+     "lead": -0.3,
+     "t": -0.46,
+     "made": 0.85,
+     "up": 53.8,
+     "median": 0.75,
+     "worst": -26.4,
+     "best": 25.6,
+     "average_share": 0.84,
+     "big": 21.0
+    },
+    "2021": {
+     "picks": 762,
+     "days": 216,
+     "lead": -1.23,
+     "t": -2.4,
+     "made": 1.7,
+     "up": 53.0,
+     "median": 0.54,
+     "worst": -11.5,
+     "best": 18.9,
+     "average_share": 2.75,
+     "big": 15.7
+    },
+    "2022": {
+     "picks": 782,
+     "days": 222,
+     "lead": -1.2,
+     "t": -1.85,
+     "made": -1.51,
+     "up": 39.0,
+     "median": -2.22,
+     "worst": -14.7,
+     "best": 14.3,
+     "average_share": -0.89,
+     "big": 9.6
+    },
+    "2023": {
+     "picks": 999,
+     "days": 233,
+     "lead": -0.93,
+     "t": -1.52,
+     "made": 2.8,
+     "up": 60.3,
+     "median": 2.18,
+     "worst": -11.1,
+     "best": 19.4,
+     "average_share": 3.6,
+     "big": 17.9
+    },
+    "2024": {
+     "picks": 805,
+     "days": 225,
+     "lead": 0.08,
+     "t": 0.13,
+     "made": 1.46,
+     "up": 50.1,
+     "median": 0.04,
+     "worst": -17.1,
+     "best": 24.1,
+     "average_share": 0.92,
+     "big": 20.1
+    },
+    "2025": {
+     "picks": 834,
+     "days": 225,
+     "lead": -0.35,
+     "t": -0.6,
+     "made": -1.04,
+     "up": 41.5,
+     "median": -2.14,
+     "worst": -17.4,
+     "best": 18.6,
+     "average_share": -0.58,
+     "big": 14.7
+    },
+    "2026": {
+     "picks": 744,
+     "days": 198,
+     "lead": -0.0,
+     "t": -0.0,
+     "made": 0.17,
+     "up": 48.3,
+     "median": -0.68,
+     "worst": -17.7,
+     "best": 21.5,
+     "average_share": 0.23,
+     "big": 16.9
+    }
+   }
+  },
+  "ridge 60": {
+   "first": {
+    "picks": 4604,
+    "days": 955,
+    "lead": 1.3,
+    "t": 2.84,
+    "made": 3.92,
+    "up": 54.1,
+    "median": 1.6,
+    "worst": -27.8,
+    "best": 41.7,
+    "average_share": 2.83,
+    "big": 32.3
+   },
+   "second": {
+    "picks": 4598,
+    "days": 920,
+    "lead": -0.04,
+    "t": -0.06,
+    "made": 4.6,
+    "up": 52.7,
+    "median": 1.53,
+    "worst": -29.1,
+    "best": 46.6,
+    "average_share": 4.64,
+    "big": 35.3
+   },
+   "years": {
+    "2019": {
+     "picks": 1193,
+     "days": 244,
+     "lead": 1.36,
+     "t": 1.8,
+     "made": 0.01,
+     "up": 50.3,
+     "median": 0.11,
+     "worst": -28.1,
+     "best": 25.5,
+     "average_share": -1.37,
+     "big": 24.1
+    },
+    "2020": {
+     "picks": 939,
+     "days": 215,
+     "lead": 2.0,
+     "t": 1.97,
+     "made": 7.03,
+     "up": 61.9,
+     "median": 6.87,
+     "worst": -41.6,
+     "best": 54.2,
+     "average_share": 6.05,
+     "big": 44.9
+    },
+    "2021": {
+     "picks": 1236,
+     "days": 248,
+     "lead": -0.22,
+     "t": -0.28,
+     "made": 7.14,
+     "up": 58.2,
+     "median": 3.14,
+     "worst": -22.7,
+     "best": 48.4,
+     "average_share": 7.36,
+     "big": 35.4
+    },
+    "2022": {
+     "picks": 1236,
+     "days": 248,
+     "lead": 2.16,
+     "t": 3.94,
+     "made": 2.09,
+     "up": 47.7,
+     "median": -1.22,
+     "worst": -23.9,
+     "best": 37.8,
+     "average_share": -0.08,
+     "big": 27.3
+    },
+    "2023": {
+     "picks": 1225,
+     "days": 245,
+     "lead": -0.43,
+     "t": -0.62,
+     "made": 12.0,
+     "up": 70.9,
+     "median": 8.95,
+     "worst": -15.9,
+     "best": 50.4,
+     "average_share": 12.43,
+     "big": 48.0
+    },
+    "2024": {
+     "picks": 1230,
+     "days": 246,
+     "lead": 1.03,
+     "t": 0.82,
+     "made": 2.73,
+     "up": 46.8,
+     "median": -1.07,
+     "worst": -32.5,
+     "best": 48.1,
+     "average_share": 1.71,
+     "big": 31.6
+    },
+    "2025": {
+     "picks": 1238,
+     "days": 248,
+     "lead": -2.05,
+     "t": -2.74,
+     "made": -1.57,
+     "up": 40.1,
+     "median": -4.73,
+     "worst": -33.1,
+     "best": 37.4,
+     "average_share": 0.5,
+     "big": 25.3
+    },
+    "2026": {
+     "picks": 905,
+     "days": 181,
+     "lead": 1.82,
+     "t": 1.66,
+     "made": 5.58,
+     "up": 53.3,
+     "median": 1.89,
+     "worst": -27.7,
+     "best": 49.1,
+     "average_share": 3.77,
+     "big": 36.6
+    }
+   }
+  },
+  "prices 5": {
+   "first": {
+    "picks": 111,
+    "days": 89,
+    "lead": -0.82,
+    "t": -2.1,
+    "made": 0.07,
+    "up": 43.2,
+    "median": -0.31,
+    "worst": -4.6,
+    "best": 5.1,
+    "average_share": 0.68,
+    "big": 0.9
+   },
+   "second": {
+    "picks": 212,
+    "days": 166,
+    "lead": -0.09,
+    "t": -0.22,
+    "made": -0.32,
+    "up": 44.3,
+    "median": -0.52,
+    "worst": -6.7,
+    "best": 8.8,
+    "average_share": -0.28,
+    "big": 3.3
+   },
+   "years": {
+    "2019": {
+     "picks": 31,
+     "days": 30,
+     "lead": -1.27,
+     "t": -1.88,
+     "made": -0.8,
+     "up": 25.8,
+     "median": -0.89,
+     "worst": -4.9,
+     "best": 3.9,
+     "average_share": 0.38,
+     "big": 0.0
+    },
+    "2020": {
+     "picks": 14
+    },
+    "2021": {
+     "picks": 28
+    },
+    "2022": {
+     "picks": 38,
+     "days": 29,
+     "lead": -1.42,
+     "t": -2.79,
+     "made": -0.24,
+     "up": 42.1,
+     "median": -0.38,
+     "worst": -4.9,
+     "best": 3.4,
+     "average_share": 0.71,
+     "big": 2.6
+    },
+    "2023": {
+     "picks": 56,
+     "days": 44,
+     "lead": -0.54,
+     "t": -1.22,
+     "made": -0.29,
+     "up": 50.0,
+     "median": -0.02,
+     "worst": -4.9,
+     "best": 3.1,
+     "average_share": 0.25,
+     "big": 0.0
+    },
+    "2024": {
+     "picks": 27
+    },
+    "2025": {
+     "picks": 71,
+     "days": 51,
+     "lead": 1.37,
+     "t": 1.84,
+     "made": 0.63,
+     "up": 46.5,
+     "median": -0.4,
+     "worst": -5.2,
+     "best": 9.3,
+     "average_share": -0.53,
+     "big": 4.2
+    },
+    "2026": {
+     "picks": 58,
+     "days": 49,
+     "lead": -0.76,
+     "t": -1.19,
+     "made": -0.96,
+     "up": 39.7,
+     "median": -1.5,
+     "worst": -7.2,
+     "best": 9.5,
+     "average_share": -0.41,
+     "big": 5.2
+    }
+   }
+  },
+  "prices 20": {
+   "first": {
+    "picks": 1868,
+    "days": 708,
+    "lead": -1.37,
+    "t": -3.73,
+    "made": -0.52,
+    "up": 45.0,
+    "median": -0.83,
+    "worst": -14.2,
+    "best": 13.7,
+    "average_share": 0.52,
+    "big": 9.7
+   },
+   "second": {
+    "picks": 1807,
+    "days": 689,
+    "lead": -1.13,
+    "t": -2.21,
+    "made": 0.52,
+    "up": 50.4,
+    "median": 0.07,
+    "worst": -17.7,
+    "best": 21.2,
+    "average_share": 1.46,
+    "big": 15.8
+   },
+   "years": {
+    "2019": {
+     "picks": 612,
+     "days": 215,
+     "lead": -1.12,
+     "t": -1.54,
+     "made": -1.11,
+     "up": 43.6,
+     "median": -1.0,
+     "worst": -14.2,
+     "best": 11.7,
+     "average_share": -0.19,
+     "big": 6.9
+    },
+    "2020": {
+     "picks": 390,
+     "days": 135,
+     "lead": -1.66,
+     "t": -2.52,
+     "made": 0.03,
+     "up": 48.7,
+     "median": -0.25,
+     "worst": -22.3,
+     "best": 19.6,
+     "average_share": 0.65,
+     "big": 15.6
+    },
+    "2021": {
+     "picks": 398,
+     "days": 179,
+     "lead": -2.06,
+     "t": -3.19,
+     "made": 0.72,
+     "up": 50.5,
+     "median": 0.16,
+     "worst": -10.8,
+     "best": 14.8,
+     "average_share": 2.59,
+     "big": 12.1
+    },
+    "2022": {
+     "picks": 468,
+     "days": 179,
+     "lead": -0.75,
+     "t": -0.99,
+     "made": -1.25,
+     "up": 39.1,
+     "median": -1.72,
+     "worst": -12.7,
+     "best": 11.8,
+     "average_share": -0.43,
+     "big": 6.4
+    },
+    "2023": {
+     "picks": 761,
+     "days": 216,
+     "lead": -1.85,
+     "t": -2.69,
+     "made": 1.5,
+     "up": 56.8,
+     "median": 1.25,
+     "worst": -10.9,
+     "best": 16.4,
+     "average_share": 3.41,
+     "big": 12.6
+    },
+    "2024": {
+     "picks": 231,
+     "days": 136,
+     "lead": -0.74,
+     "t": -0.66,
+     "made": 1.01,
+     "up": 48.5,
+     "median": -0.25,
+     "worst": -20.1,
+     "best": 24.5,
+     "average_share": 0.58,
+     "big": 21.6
+    },
+    "2025": {
+     "picks": 380,
+     "days": 170,
+     "lead": -0.09,
+     "t": -0.1,
+     "made": -0.76,
+     "up": 42.9,
+     "median": -1.54,
+     "worst": -17.3,
+     "best": 22.3,
+     "average_share": -0.64,
+     "big": 15.3
+    },
+    "2026": {
+     "picks": 435,
+     "days": 167,
+     "lead": -1.6,
+     "t": -1.3,
+     "made": -0.32,
+     "up": 46.9,
+     "median": -0.95,
+     "worst": -21.0,
+     "best": 26.4,
+     "average_share": 0.36,
+     "big": 18.6
+    }
+   }
+  },
+  "prices 60": {
+   "first": {
+    "picks": 4455,
+    "days": 948,
+    "lead": 0.61,
+    "t": 0.8,
+    "made": 2.84,
+    "up": 50.7,
+    "median": 0.2,
+    "worst": -27.2,
+    "best": 40.6,
+    "average_share": 2.4,
+    "big": 28.8
+   },
+   "second": {
+    "picks": 4590,
+    "days": 920,
+    "lead": 0.39,
+    "t": 0.49,
+    "made": 5.05,
+    "up": 54.0,
+    "median": 1.88,
+    "worst": -28.3,
+    "best": 47.0,
+    "average_share": 4.66,
+    "big": 35.6
+   },
+   "years": {
+    "2019": {
+     "picks": 1174,
+     "days": 243,
+     "lead": -0.07,
+     "t": -0.07,
+     "made": -1.5,
+     "up": 46.2,
+     "median": -1.31,
+     "worst": -28.1,
+     "best": 22.2,
+     "average_share": -1.55,
+     "big": 18.5
+    },
+    "2020": {
+     "picks": 847,
+     "days": 209,
+     "lead": 2.59,
+     "t": 1.13,
+     "made": 6.57,
+     "up": 57.9,
+     "median": 5.29,
+     "worst": -35.0,
+     "best": 53.2,
+     "average_share": 4.56,
+     "big": 41.8
+    },
+    "2021": {
+     "picks": 1205,
+     "days": 248,
+     "lead": -1.31,
+     "t": -1.36,
+     "made": 5.86,
+     "up": 55.2,
+     "median": 1.72,
+     "worst": -21.6,
+     "best": 44.6,
+     "average_share": 7.24,
+     "big": 33.4
+    },
+    "2022": {
+     "picks": 1229,
+     "days": 248,
+     "lead": 1.52,
+     "t": 2.03,
+     "made": 1.45,
+     "up": 45.6,
+     "median": -1.79,
+     "worst": -24.5,
+     "best": 38.9,
+     "average_share": -0.07,
+     "big": 25.3
+    },
+    "2023": {
+     "picks": 1225,
+     "days": 245,
+     "lead": -1.47,
+     "t": -2.29,
+     "made": 10.96,
+     "up": 70.1,
+     "median": 8.22,
+     "worst": -16.4,
+     "best": 48.0,
+     "average_share": 12.43,
+     "big": 44.9
+    },
+    "2024": {
+     "picks": 1229,
+     "days": 246,
+     "lead": 1.65,
+     "t": 0.85,
+     "made": 3.37,
+     "up": 48.4,
+     "median": -0.62,
+     "worst": -32.5,
+     "best": 45.9,
+     "average_share": 1.71,
+     "big": 33.6
+    },
+    "2025": {
+     "picks": 1233,
+     "days": 248,
+     "lead": -0.62,
+     "t": -0.61,
+     "made": -0.1,
+     "up": 44.7,
+     "median": -2.89,
+     "worst": -30.4,
+     "best": 39.0,
+     "average_share": 0.52,
+     "big": 27.4
+    },
+    "2026": {
+     "picks": 903,
+     "days": 181,
+     "lead": 2.59,
+     "t": 2.28,
+     "made": 6.34,
+     "up": 52.6,
+     "median": 1.61,
+     "worst": -28.6,
+     "best": 55.0,
+     "average_share": 3.77,
+     "big": 37.0
+    }
+   }
+  },
+  "trees 5": {
+   "first": {
+    "picks": 579,
+    "days": 336,
+    "lead": -0.02,
+    "t": -0.07,
+    "made": -0.55,
+    "up": 41.8,
+    "median": -0.74,
+    "worst": -11.7,
+    "best": 10.5,
+    "average_share": -0.31,
+    "big": 5.7
+   },
+   "second": {
+    "picks": 395,
+    "days": 188,
+    "lead": 0.25,
+    "t": 0.63,
+    "made": 0.23,
+    "up": 48.4,
+    "median": -0.25,
+    "worst": -9.4,
+    "best": 11.6,
+    "average_share": 0.11,
+    "big": 8.1
+   },
+   "years": {
+    "2019": {
+     "picks": 11
+    },
+    "2020": {
+     "picks": 165,
+     "days": 107,
+     "lead": -0.84,
+     "t": -1.37,
+     "made": -1.31,
+     "up": 44.8,
+     "median": -0.68,
+     "worst": -18.3,
+     "best": 10.1,
+     "average_share": -0.4,
+     "big": 6.1
+    },
+    "2021": {
+     "picks": 236,
+     "days": 123,
+     "lead": -0.09,
+     "t": -0.19,
+     "made": -0.27,
+     "up": 42.4,
+     "median": -0.7,
+     "worst": -9.1,
+     "best": 9.5,
+     "average_share": 0.02,
+     "big": 4.7
+    },
+    "2022": {
+     "picks": 167,
+     "days": 95,
+     "lead": 1.16,
+     "t": 1.71,
+     "made": -0.15,
+     "up": 38.3,
+     "median": -0.77,
+     "worst": -10.5,
+     "best": 11.7,
+     "average_share": -0.72,
+     "big": 6.6
+    },
+    "2023": {
+     "picks": 6
+    },
+    "2024": {
+     "picks": 1
+    },
+    "2025": {
+     "picks": 245,
+     "days": 102,
+     "lead": 0.47,
+     "t": 0.91,
+     "made": 0.31,
+     "up": 49.4,
+     "median": -0.02,
+     "worst": -8.4,
+     "best": 11.2,
+     "average_share": 0.0,
+     "big": 7.8
+    },
+    "2026": {
+     "picks": 143,
+     "days": 79,
+     "lead": 0.42,
+     "t": 0.8,
+     "made": 0.33,
+     "up": 48.3,
+     "median": -0.38,
+     "worst": -9.7,
+     "best": 12.0,
+     "average_share": 0.27,
+     "big": 9.1
+    }
+   }
+  },
+  "trees 20": {
+   "first": {
+    "picks": 4411,
+    "days": 949,
+    "lead": -0.08,
+    "t": -0.25,
+    "made": 1.03,
+    "up": 52.5,
+    "median": 0.6,
+    "worst": -15.6,
+    "best": 19.7,
+    "average_share": 1.08,
+    "big": 16.1
+   },
+   "second": {
+    "picks": 4406,
+    "days": 953,
+    "lead": -0.28,
+    "t": -0.94,
+    "made": 1.07,
+    "up": 50.0,
+    "median": -0.03,
+    "worst": -16.3,
+    "best": 22.8,
+    "average_share": 1.32,
+    "big": 17.3
+   },
+   "years": {
+    "2019": {
+     "picks": 1094,
+     "days": 237,
+     "lead": 0.4,
+     "t": 0.56,
+     "made": 0.23,
+     "up": 50.9,
+     "median": 0.18,
+     "worst": -11.7,
+     "best": 11.4,
+     "average_share": -0.09,
+     "big": 7.5
+    },
+    "2020": {
+     "picks": 949,
+     "days": 220,
+     "lead": -0.44,
+     "t": -0.58,
+     "made": 1.33,
+     "up": 56.1,
+     "median": 1.46,
+     "worst": -25.4,
+     "best": 23.6,
+     "average_share": 1.81,
+     "big": 24.0
+    },
+    "2021": {
+     "picks": 1180,
+     "days": 246,
+     "lead": -0.21,
+     "t": -0.38,
+     "made": 2.73,
+     "up": 59.3,
+     "median": 1.98,
+     "worst": -12.9,
+     "best": 21.8,
+     "average_share": 2.88,
+     "big": 18.4
+    },
+    "2022": {
+     "picks": 1188,
+     "days": 246,
+     "lead": -0.08,
+     "t": -0.19,
+     "made": -0.17,
+     "up": 44.4,
+     "median": -1.55,
+     "worst": -16.7,
+     "best": 19.8,
+     "average_share": -0.23,
+     "big": 15.5
+    },
+    "2023": {
+     "picks": 1175,
+     "days": 245,
+     "lead": -1.59,
+     "t": -5.09,
+     "made": 1.79,
+     "up": 58.3,
+     "median": 1.74,
+     "worst": -10.8,
+     "best": 15.6,
+     "average_share": 3.43,
+     "big": 12.0
+    },
+    "2024": {
+     "picks": 1178,
+     "days": 245,
+     "lead": 0.56,
+     "t": 0.86,
+     "made": 1.96,
+     "up": 51.4,
+     "median": 0.36,
+     "worst": -16.6,
+     "best": 26.3,
+     "average_share": 1.17,
+     "big": 21.5
+    },
+    "2025": {
+     "picks": 1124,
+     "days": 247,
+     "lead": -0.42,
+     "t": -0.84,
+     "made": -0.62,
+     "up": 40.9,
+     "median": -2.27,
+     "worst": -18.1,
+     "best": 22.0,
+     "average_share": -0.09,
+     "big": 17.6
+    },
+    "2026": {
+     "picks": 929,
+     "days": 216,
+     "lead": 0.4,
+     "t": 0.81,
+     "made": 1.07,
+     "up": 48.4,
+     "median": -0.53,
+     "worst": -17.3,
+     "best": 25.1,
+     "average_share": 0.56,
+     "big": 18.4
+    }
+   }
+  },
+  "trees 60": {
+   "first": {
+    "picks": 4765,
+    "days": 975,
+    "lead": 0.45,
+    "t": 0.76,
+    "made": 3.95,
+    "up": 55.8,
+    "median": 2.47,
+    "worst": -27.5,
+    "best": 40.8,
+    "average_share": 3.46,
+    "big": 32.9
+   },
+   "second": {
+    "picks": 4600,
+    "days": 920,
+    "lead": 0.63,
+    "t": 0.76,
+    "made": 5.26,
+    "up": 54.7,
+    "median": 2.46,
+    "worst": -27.8,
+    "best": 46.6,
+    "average_share": 4.64,
+    "big": 36.4
+   },
+   "years": {
+    "2019": {
+     "picks": 1204,
+     "days": 244,
+     "lead": 0.66,
+     "t": 0.55,
+     "made": -0.51,
+     "up": 49.5,
+     "median": -0.08,
+     "worst": -25.9,
+     "best": 21.9,
+     "average_share": -1.21,
+     "big": 22.4
+    },
+    "2020": {
+     "picks": 1094,
+     "days": 235,
+     "lead": -0.87,
+     "t": -0.87,
+     "made": 7.27,
+     "up": 65.6,
+     "median": 9.21,
+     "worst": -43.2,
+     "best": 49.2,
+     "average_share": 8.19,
+     "big": 47.8
+    },
+    "2021": {
+     "picks": 1235,
+     "days": 248,
+     "lead": -0.17,
+     "t": -0.14,
+     "made": 7.2,
+     "up": 62.3,
+     "median": 4.35,
+     "worst": -20.2,
+     "best": 45.4,
+     "average_share": 7.35,
+     "big": 34.5
+    },
+    "2022": {
+     "picks": 1232,
+     "days": 248,
+     "lead": 2.13,
+     "t": 4.27,
+     "made": 2.11,
+     "up": 46.8,
+     "median": -1.03,
+     "worst": -26.1,
+     "best": 38.5,
+     "average_share": -0.08,
+     "big": 28.4
+    },
+    "2023": {
+     "picks": 1225,
+     "days": 245,
+     "lead": -0.35,
+     "t": -0.64,
+     "made": 12.08,
+     "up": 72.5,
+     "median": 9.41,
+     "worst": -15.7,
+     "best": 47.3,
+     "average_share": 12.43,
+     "big": 49.0
+    },
+    "2024": {
+     "picks": 1230,
+     "days": 246,
+     "lead": 1.83,
+     "t": 1.09,
+     "made": 3.53,
+     "up": 51.1,
+     "median": 0.68,
+     "worst": -30.8,
+     "best": 46.4,
+     "average_share": 1.71,
+     "big": 34.2
+    },
+    "2025": {
+     "picks": 1240,
+     "days": 248,
+     "lead": -1.51,
+     "t": -1.65,
+     "made": -1.02,
+     "up": 41.1,
+     "median": -4.16,
+     "worst": -31.3,
+     "best": 39.2,
+     "average_share": 0.48,
+     "big": 26.0
+    },
+    "2026": {
+     "picks": 905,
+     "days": 181,
+     "lead": 3.24,
+     "t": 1.81,
+     "made": 7.01,
+     "up": 54.0,
+     "median": 2.72,
+     "worst": -26.5,
+     "best": 58.2,
+     "average_share": 3.77,
+     "big": 36.6
+    }
+   }
+  }
+ },
+ "kinds": {
+  "order": {
+   "all 5": [
+    4603,
+    -0.36
+   ],
+   "good 5": [
+    888,
+    -0.35
+   ],
+   "bad 5": [
+    180,
+    -0.47
+   ],
+   "all 20": [
+    4542,
+    -0.12
+   ],
+   "good 20": [
+    872,
+    -0.47
+   ],
+   "bad 20": [
+    178,
+    0.21
+   ],
+   "all 60": [
+    4333,
+    0.79
+   ],
+   "good 60": [
+    829,
+    0.92
+   ],
+   "bad 60": [
+    165,
+    1.51
+   ]
+  },
+  "results": {
+   "all 5": [
+    26703,
+    -0.41
+   ],
+   "good 5": [
+    5270,
+    0.15
+   ],
+   "bad 5": [
+    5985,
+    -0.9
+   ],
+   "all 20": [
+    26684,
+    -0.31
+   ],
+   "good 20": [
+    5268,
+    0.95
+   ],
+   "bad 20": [
+    5985,
+    -1.06
+   ],
+   "all 60": [
+    25540,
+    -0.35
+   ],
+   "good 60": [
+    5034,
+    1.63
+   ],
+   "bad 60": [
+    5678,
+    -1.68
+   ]
+  },
+  "capacity": {
+   "all 5": [
+    1837,
+    -0.1
+   ],
+   "good 5": [
+    325,
+    -0.1
+   ],
+   "bad 5": [
+    97,
+    0.43
+   ],
+   "all 20": [
+    1807,
+    0.11
+   ],
+   "good 20": [
+    323,
+    0.46
+   ],
+   "bad 20": [
+    97,
+    1.55
+   ],
+   "all 60": [
+    1713,
+    0.72
+   ],
+   "good 60": [
+    307,
+    0.88
+   ],
+   "bad 60": [
+    88,
+    2.61
+   ]
+  },
+  "approval": {
+   "all 5": [
+    900,
+    0.06
+   ],
+   "good 5": [
+    143,
+    -1.09
+   ],
+   "bad 5": [
+    37,
+    0.34
+   ],
+   "all 20": [
+    891,
+    0.56
+   ],
+   "good 20": [
+    141,
+    -0.03
+   ],
+   "bad 20": [
+    37,
+    2.48
+   ],
+   "all 60": [
+    874,
+    0.15
+   ],
+   "good 60": [
+    137,
+    -0.84
+   ],
+   "bad 60": [
+    36,
+    3.78
+   ]
+  },
+  "deal": {
+   "all 5": [
+    11253,
+    -0.11
+   ],
+   "good 5": [
+    1581,
+    -0.57
+   ],
+   "bad 5": [
+    827,
+    -0.47
+   ],
+   "all 20": [
+    11087,
+    -0.16
+   ],
+   "good 20": [
+    1553,
+    -0.57
+   ],
+   "bad 20": [
+    821,
+    -1.19
+   ],
+   "all 60": [
+    10665,
+    -0.24
+   ],
+   "good 60": [
+    1480,
+    -0.79
+   ],
+   "bad 60": [
+    778,
+    -2.24
+   ]
+  },
+  "funds": {
+   "all 5": [
+    2887,
+    -0.47
+   ],
+   "good 5": [
+    431,
+    -0.84
+   ],
+   "bad 5": [
+    254,
+    -0.67
+   ],
+   "all 20": [
+    2852,
+    -0.75
+   ],
+   "good 20": [
+    428,
+    -1.26
+   ],
+   "bad 20": [
+    253,
+    -0.52
+   ],
+   "all 60": [
+    2737,
+    -1.01
+   ],
+   "good 60": [
+    404,
+    0.54
+   ],
+   "bad 60": [
+    243,
+    -1.84
+   ]
+  },
+  "buyback": {
+   "all 5": [
+    958,
+    -0.28
+   ],
+   "good 5": [
+    153,
+    -0.72
+   ],
+   "bad 5": [
+    94,
+    0.22
+   ],
+   "all 20": [
+    943,
+    -1.11
+   ],
+   "good 20": [
+    150,
+    -1.65
+   ],
+   "bad 20": [
+    90,
+    -1.39
+   ],
+   "all 60": [
+    919,
+    -1.43
+   ],
+   "good 60": [
+    148,
+    -0.08
+   ],
+   "bad 60": [
+    87,
+    -1.63
+   ]
+  },
+  "bonus": {
+   "all 5": [
+    879,
+    -0.65
+   ],
+   "good 5": [
+    174,
+    -0.77
+   ],
+   "bad 5": [
+    102,
+    -0.86
+   ],
+   "all 20": [
+    873,
+    -2.3
+   ],
+   "good 20": [
+    173,
+    -3.73
+   ],
+   "bad 20": [
+    102,
+    -0.79
+   ],
+   "all 60": [
+    861,
+    -2.3
+   ],
+   "good 60": [
+    171,
+    -2.9
+   ],
+   "bad 60": [
+    98,
+    -1.49
+   ]
+  },
+  "dividend": {
+   "all 5": [
+    10777,
+    -0.18
+   ],
+   "good 5": [
+    1968,
+    0.25
+   ],
+   "bad 5": [
+    1710,
+    -0.85
+   ],
+   "all 20": [
+    10767,
+    -0.37
+   ],
+   "good 20": [
+    1966,
+    0.52
+   ],
+   "bad 20": [
+    1709,
+    -1.2
+   ],
+   "all 60": [
+    10599,
+    -0.01
+   ],
+   "good 60": [
+    1926,
+    1.23
+   ],
+   "bad 60": [
+    1668,
+    -1.17
+   ]
+  },
+  "upgrade": {
+   "all 5": [
+    281,
+    0.05
+   ],
+   "good 5": [
+    38,
+    -0.13
+   ],
+   "bad 5": [
+    8,
+    0.02
+   ],
+   "all 20": [
+    277,
+    1.01
+   ],
+   "good 20": [
+    37,
+    -1.22
+   ],
+   "bad 20": [
+    8,
+    -3.56
+   ],
+   "all 60": [
+    270,
+    1.87
+   ],
+   "good 60": [
+    36,
+    -3.14
+   ],
+   "bad 60": [
+    8,
+    -3.32
+   ]
+  },
+  "downgrade": {
+   "all 5": [
+    24,
+    2.0
+   ],
+   "good 5": [
+    3,
+    -0.09
+   ],
+   "bad 5": [
+    2,
+    7.21
+   ],
+   "all 20": [
+    24,
+    -1.51
+   ],
+   "good 20": [
+    3,
+    5.91
+   ],
+   "bad 20": [
+    2,
+    -3.25
+   ],
+   "all 60": [
+    24,
+    -4.21
+   ],
+   "good 60": [
+    3,
+    8.94
+   ],
+   "bad 60": [
+    2,
+    11.5
+   ]
+  },
+  "trouble": {
+   "all 5": [
+    1651,
+    -0.24
+   ],
+   "good 5": [
+    168,
+    -0.25
+   ],
+   "bad 5": [
+    117,
+    0.01
+   ],
+   "all 20": [
+    1629,
+    -0.71
+   ],
+   "good 20": [
+    167,
+    0.03
+   ],
+   "bad 20": [
+    114,
+    -1.52
+   ],
+   "all 60": [
+    1566,
+    -1.29
+   ],
+   "good 60": [
+    158,
+    -0.27
+   ],
+   "bad 60": [
+    105,
+    -1.3
+   ]
+  },
+  "leaving": {
+   "all 5": [
+    1284,
+    -0.66
+   ],
+   "good 5": [
+    139,
+    -0.5
+   ],
+   "bad 5": [
+    146,
+    -0.85
+   ],
+   "all 20": [
+    1271,
+    -1.13
+   ],
+   "good 20": [
+    138,
+    0.84
+   ],
+   "bad 20": [
+    144,
+    -0.3
+   ],
+   "all 60": [
+    1219,
+    -1.8
+   ],
+   "good 60": [
+    132,
+    1.98
+   ],
+   "bad 60": [
+    134,
+    -3.38
+   ]
+  },
+  "pledge": {
+   "all 5": [
+    131,
+    -0.06
+   ],
+   "good 5": [
+    22,
+    -0.12
+   ],
+   "bad 5": [
+    8,
+    -2.92
+   ],
+   "all 20": [
+    130,
+    -0.69
+   ],
+   "good 20": [
+    22,
+    2.86
+   ],
+   "bad 20": [
+    8,
+    -4.98
+   ],
+   "all 60": [
+    127,
+    -3.63
+   ],
+   "good 60": [
+    22,
+    -0.72
+   ],
+   "bad 60": [
+    8,
+    -10.25
+   ]
+  },
+  "call": {
+   "all 5": [
+    104041,
+    0.0
+   ],
+   "good 5": [
+    12821,
+    -0.1
+   ],
+   "bad 5": [
+    8400,
+    -0.47
+   ],
+   "all 20": [
+    103359,
+    0.06
+   ],
+   "good 20": [
+    12736,
+    0.12
+   ],
+   "bad 20": [
+    8361,
+    -0.58
+   ],
+   "all 60": [
+    99486,
+    0.14
+   ],
+   "good 60": [
+    12212,
+    0.54
+   ],
+   "bad 60": [
+    7912,
+    -0.9
+   ]
+  },
+  "press": {
+   "all 5": [
+    26062,
+    -0.18
+   ],
+   "good 5": [
+    4279,
+    0.0
+   ],
+   "bad 5": [
+    2785,
+    -0.91
+   ],
+   "all 20": [
+    25850,
+    -0.21
+   ],
+   "good 20": [
+    4241,
+    0.25
+   ],
+   "bad 20": [
+    2772,
+    -1.12
+   ],
+   "all 60": [
+    25025,
+    -0.24
+   ],
+   "good 60": [
+    4073,
+    0.41
+   ],
+   "bad 60": [
+    2631,
+    -1.59
+   ]
+  },
+  "stake": {
+   "all 5": [
+    9053,
+    0.04
+   ],
+   "good 5": [
+    902,
+    -0.08
+   ],
+   "bad 5": [
+    372,
+    -0.02
+   ],
+   "all 20": [
+    9031,
+    -0.09
+   ],
+   "good 20": [
+    900,
+    -0.38
+   ],
+   "bad 20": [
+    372,
+    -0.4
+   ],
+   "all 60": [
+    8993,
+    -0.22
+   ],
+   "good 60": [
+    896,
+    -0.74
+   ],
+   "bad 60": [
+    367,
+    -0.78
+   ]
+  },
+  "query": {
+   "all 5": [
+    8453,
+    -0.22
+   ],
+   "good 5": [
+    1138,
+    -0.33
+   ],
+   "bad 5": [
+    794,
+    0.7
+   ],
+   "all 20": [
+    8360,
+    -0.51
+   ],
+   "good 20": [
+    1122,
+    -0.72
+   ],
+   "bad 20": [
+    787,
+    0.62
+   ],
+   "all 60": [
+    8258,
+    -0.91
+   ],
+   "good 60": [
+    1106,
+    -0.37
+   ],
+   "bad 60": [
+    773,
+    -0.17
+   ]
+  },
+  "board": {
+   "all 5": [
+    14036,
+    -0.39
+   ],
+   "good 5": [
+    2604,
+    -0.05
+   ],
+   "bad 5": [
+    2753,
+    -0.91
+   ],
+   "all 20": [
+    13969,
+    -0.32
+   ],
+   "good 20": [
+    2597,
+    0.57
+   ],
+   "bad 20": [
+    2744,
+    -1.01
+   ],
+   "all 60": [
+    13697,
+    -0.43
+   ],
+   "good 60": [
+    2546,
+    1.01
+   ],
+   "bad 60": [
+    2691,
+    -1.43
+   ]
+  }
+ }
+}

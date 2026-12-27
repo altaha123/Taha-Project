@@ -129,3 +129,17 @@ def test_catalyst_pre_open_freeze_and_5d_grading(tmp_path, monkeypatch):
     assert t5['avg_net'] == pytest.approx(11.51, abs=0.05)
     assert t5['by_kind'][0]['kind'] == 'results'
     json.dumps(graded, allow_nan=False)
+
+
+def test_sector_circular_never_scores_a_company():
+    tail = dict(kind='policy', impact='positive', at='2026-12-24', text='PIB (positive): two railway lines in Odisha')
+    assert cat.score_row(_row(delivery=None, delivered=None), policy_sector=[tail]) is None
+    order = [dict(kind='order', score=12, at='2026-12-26T10:00:00+05:30', text='Order ₹550.0 Cr · 31.2% of trailing sales')]
+    alone, beside = (cat.score_row(_row(events=order), policy_sector=p) for p in (None, [tail]))
+    assert alone['score'] == beside['score'] and 'policy' not in beside['families']
+
+
+def test_two_filings_about_one_project_count_once():
+    one = dict(kind='transformation', confirmed=False, reason='Capacity addition', at='2026-12-23', text='Capacity addition')
+    first, second = (cat.score_row(_row(), transformations=t) for t in ([one], [one, dict(one, reason='Business expansion')]))
+    assert first['pillars'] == second['pillars']

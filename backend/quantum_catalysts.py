@@ -23,7 +23,7 @@ import morning
 import quantum_paper as paper
 
 log = logging.getLogger(__name__)
-VERSION = 'cat-2026-1'
+VERSION = 'cat-2026-2'
 HORIZONS = (5, 20, 60)
 COST = 0.49
 MAX_AI_PER_DAY = int(os.environ.get('QUANTUM_AI_DAILY_CAP', '8') or 8)
@@ -240,7 +240,8 @@ def score_row(row, *, transformations=None, concall=None, policy_sym=None, polic
                 red_flags.append(f'Negative press alert: {text[:140]}')
                 triggers.append(dict(kind='caution', label='News red flag', points=-18.0, text=text, at=at, url=url))
 
-    for tr_item in (transformations or []):
+    # Two filings about one project are one event. The strongest counts.
+    for tr_item in sorted(transformations or [], key=lambda x: not x.get('confirmed'))[:1]:
         pts = 26.0 if tr_item.get('confirmed') else 14.0
         materiality += pts
         positive_families.add('transformation')
@@ -264,15 +265,12 @@ def score_row(row, *, transformations=None, concall=None, policy_sym=None, polic
             red_flags.append(f"Policy headwind: {pol['text'][:140]}")
             triggers.append(dict(kind='caution', label='Policy headwind', points=-14.0, text=pol['text'], at=pol.get('at'), url=pol.get('url')))
 
-    if not policy_sym and policy_sector:
+    # A circular about a whole sector says nothing about one company: two railway lines in Odisha
+    # once lifted every capital goods share. It is shown beside a real event and scores nothing.
+    if triggers and not policy_sym and policy_sector:
         pol = policy_sector[0]
-        if pol.get('impact') == 'positive':
-            materiality += 8.0
-            positive_families.add('policy')
-            triggers.append(dict(kind='policy', label='Sector policy tailwind', points=8.0, text=pol['text'], at=pol.get('at'), url=pol.get('url')))
-        else:
-            risk_adj -= 6.0
-            red_flags.append(f"Sector policy headwind: {pol['text'][:140]}")
+        triggers.append(dict(kind='policy', label='Sector policy, not scored', points=0.0,
+                             text=pol['text'], at=pol.get('at'), url=pol.get('url')))
 
     # Multi-catalyst confluence bonus
     if len(positive_families) >= 2:
@@ -436,7 +434,7 @@ def _write_ai_briefs(items, session):
             return
         import anthropic
         client = anthropic.Anthropic(api_key=api_key, timeout=25)
-        today_prefix = str(session)[:10]
+        today_prefix = str(market.now().date())      # `created` is the clock's day, not the session's
         with closing(paper.connect()) as db:
             _tables(db)
             used = db.execute("SELECT COUNT(*) FROM catalyst_briefs WHERE created LIKE ?", (today_prefix + '%',)).fetchone()[0]
@@ -470,7 +468,7 @@ def _write_ai_briefs(items, session):
                         db.execute('INSERT OR IGNORE INTO catalyst_briefs VALUES(?,?,?,?)',
                                    (key, market.now().isoformat(timespec='seconds'), AI_MODEL, text))
     except Exception:
-        log.debug('Optional catalyst AI brief skipped', exc_info=True)
+        log.warning('Catalyst AI notes failed', exc_info=True)      # silent before: none was ever written
     finally:
         with _ai_lock:
             _ai_running = False
