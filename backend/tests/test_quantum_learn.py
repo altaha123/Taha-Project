@@ -91,10 +91,10 @@ def test_both_models_are_saved_and_the_saved_one_is_shown():
     ledger = paper.record(again, dates, history()[:1], session, NOW)
     learn.apply(again['rows'], ledger)
     row = again['rows'][0]
-    assert row['levels'] == want and row['original'] == {n: v['p'] for n, v in plain.items()} and 'learned' not in row
-    assert 'frozen' not in ledger
-    # The page names the model behind today's forecasts, not the newest one held.
     assert ledger['learning']['using'] == '2026-12-17' and ledger['learning']['through'] == '2026-12-18'
+    # Opt-in referee keeps the original model live until 60 mornings prove t > 2.
+    assert row['levels'] == plain and row['original'] == {n: v['p'] for n, v in plain.items()} and 'learned' not in row
+    assert 'frozen' not in ledger
 
 
 def test_a_first_model_shows_at_once_but_does_not_claim_saved_forecasts(monkeypatch):
@@ -119,17 +119,29 @@ def lesson(db, i, better, n=5):
     db.execute('INSERT INTO lessons VALUES(?,?,?,?)', (day, n, day, json.dumps(dict(original=side(.2), learned=side(.2-better*(1+i % 3))))))
 
 
-@pytest.mark.parametrize('better,count,active', [(-.01, 59, True), (-.01, 60, False), (.01, 60, True)])
-def test_the_original_returns_only_on_clear_live_evidence(better, count, active):
+@pytest.mark.parametrize('better,count,active', [(.01, 59, False), (-.01, 60, False), (.01, 60, True)])
+def test_the_learned_model_activates_only_on_clear_live_proof(better, count, active):
     learn.accept(pack(), NOW)
     with closing(paper.connect()) as db:
         for i in range(count):
             lesson(db, i, better)
         s = learn.state(db, paper.VERSION, '2026-12-18', dt.date(2026, 12, 21))
-    assert s['score']['5']['active'] is active and s['score']['2']['active'] is True
+    assert s['score']['5']['active'] is active and s['score']['2']['active'] is False
     rows = [dict(symbol='A', levels={n: dict(p=1) for n in s['score']}, learned={n: dict(p=2) for n in s['score']})]
     learn.apply(rows, dict(learning=s, frozen=None))
-    assert rows[0]['levels']['5']['p'] == (2 if active else 1) and rows[0]['levels']['2']['p'] == 2
+    assert rows[0]['levels']['5']['p'] == (2 if active else 1) and rows[0]['levels']['2']['p'] == 1
+
+
+def test_constant_degenerate_model_is_refused():
+    session = dt.date(2026, 12, 21)
+    paper.record(quantum.forecast(history()), [dt.date(2026, 12, 18)], history()[:1], session, NOW)
+    flat = pack()
+    for m in flat['models'].values():
+        m['trees'] = [[[0, 0.0, 0, 0]]] * 10
+        m['x'] = [0.0, 1.0]
+        m['p'] = [0.3, 0.3]
+    with pytest.raises(ValueError, match='Too far'):
+        learn.accept(flat, NOW)
 
 
 def test_outcomes_become_one_lesson_and_a_missed_morning_is_named():

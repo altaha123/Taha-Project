@@ -52,8 +52,46 @@ def _window(day, asof, n):
     return dates
 
 
+def _can_freeze(session, now):
+    """Freeze a morning snapshot only on the session morning before 09:15 IST,
+    never on the previous evening before nightly jobs complete."""
+    return now.date() == session and now < dt.datetime.combine(session, dt.time(9, 15), market.IST)
+
+
+def _live_mtm(db, plan, dates, n):
+    """Mark an open pending book against the latest completed close in bars."""
+    if not plan['picks'] or not dates:
+        return None
+    open_rec = db.execute('SELECT prices FROM bars WHERE day=?', (dates[0],)).fetchone()
+    last_rec = db.execute('SELECT prices FROM bars WHERE day=?', (dates[-1],)).fetchone()
+    if not open_rec or not last_rec:
+        return None
+    opens, lasts = unpack(open_rec[0]), unpack(last_rec[0])
+    items, total_pnl = [], 0.0
+    for item in plan['picks']:
+        b0, b1 = opens.get(item['symbol']), lasts.get(item['symbol'])
+        if not b0 or not b1 or b0[0] != item['isin'] or b1[0] != item['isin'] or b0[2] == b0[3]:
+            items.append(dict(symbol=item['symbol'], entry=None, current=None, net=None, pnl=None, status='Unverified'))
+            continue
+        entry, cur = float(b0[1]), float(b1[4])
+        limit = min(plan['cash'] * item['weight'] / 100, item['turnover_cr'] * 1e4)
+        qty = int(limit // entry)
+        net = round(100 * (cur / entry - 1) - COST / 2, 2)
+        pnl = round(qty * (cur - entry) - qty * entry * COST / 200, 2) if qty else 0.0
+        total_pnl += pnl
+        floor = entry * (1 - item['stop'] / 100)
+        goal = entry * (1.20 if n == 60 else 1.10)
+        status = 'Target zone' if cur >= goal else 'Stop zone' if cur <= floor else 'Open'
+        items.append(dict(symbol=item['symbol'], entry=round(entry, 2), current=round(cur, 2),
+                          net=net, pnl=pnl, status=status))
+    return dict(asof=dates[-1], equity=round(plan['cash'] + total_pnl, 2),
+                pnl=round(total_pnl, 2), items=items)
+
+
 def _finish_book(db, plan, dates, n):
     """Settle only from the exact future dates, even after a brief outage."""
+    if not plan['picks']:
+        return dict(cash=float(plan['cash']), end=dates[-1], trades=[], missing=0)
     paths = [[] for _ in plan['picks']]
     for day in dates:
         record = db.execute('SELECT prices FROM bars WHERE day=?', (day,)).fetchone()
@@ -90,13 +128,17 @@ def _books(db, data, session, asof, now):
                 'SELECT day,saved,plan,result FROM forward_books WHERE version=? AND n=? ORDER BY day',key):
             plan = unpack(blob)
             if label is None:
-                dates = _window(day, asof, n)
-                if len(dates) == n:
+                # Cash-only pauses settle after 1 session so a single red morning
+                # never locks out a 60-session book for three months.
+                need = n if plan['picks'] else 1
+                dates = _window(day, asof, need)
+                if len(dates) == need:
                     label = pack(_finish_book(db, plan, dates, n))
                     db.execute('UPDATE forward_books SET result=? WHERE version=? AND n=? AND day=? AND result IS NULL',
                                (label, *key, day))
                 else:
-                    pending = dict(day=day, saved=saved, elapsed=len(dates), **plan)
+                    mtm = _live_mtm(db, plan, dates, n)
+                    pending = dict(day=day, saved=saved, elapsed=len(dates), need=need, mtm=mtm, **plan)
                     break
             actual = unpack(label)
             cash = actual['cash']
@@ -104,7 +146,7 @@ def _books(db, data, session, asof, now):
             closed += 1
             total += len(actual['trades'])
             history.append(dict(day=day, **actual))
-        if pending is None and data['rows'] and now < dt.datetime.combine(session,dt.time(9,15),market.IST):
+        if pending is None and data['rows'] and _can_freeze(session, now):
             by_name = {r['symbol']:r for r in data['rows']}
             picks = []
             for item in daily['plans'][str(n)]['rows']:
@@ -114,9 +156,9 @@ def _books(db, data, session, asof, now):
                 picks.append(dict(item, isin=row['isin'], close=row['close']))
             plan = dict(cash=cash, picks=picks, market=daily['market'])
             saved = now.isoformat(timespec='seconds')
-            db.execute('INSERT INTO forward_books VALUES(?,?,?,?,?,NULL)',
+            db.execute('INSERT OR IGNORE INTO forward_books VALUES(?,?,?,?,?,NULL)',
                        (*key, str(session), saved, pack(plan)))
-            pending = dict(day=str(session), saved=saved, elapsed=0, **plan)
+            pending = dict(day=str(session), saved=saved, elapsed=0, need=(n if picks else 1), mtm=None, **plan)
         summaries[str(n)] = dict(cash=round(cash,2), total=total, missing=missing, closed=closed,
                                  history=history[-12:][::-1], pending=pending)
     return dict(version=strategy.VERSION, plans=summaries)
@@ -234,7 +276,7 @@ def record(data,dates,history,session,now):
         day=str(session)
         saved=db.execute('SELECT saved FROM runs WHERE day=? AND version=?',(day,VERSION)).fetchone()
         stats=_summary(db)
-        if not saved and data['rows'] and now<dt.datetime.combine(session,dt.time(9,15),market.IST):
+        if not saved and data['rows'] and _can_freeze(session, now):
             rows=[]
             for r in data['rows']:
                 levels={}

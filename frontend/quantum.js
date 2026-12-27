@@ -4,8 +4,8 @@
   const Q=window.AltahaQuantumMath, host=document.getElementById('view-quantum');
   const api=typeof API_BASE!=='undefined'?API_BASE:'https://taha-project.onrender.com';
   const s={page:'today',plan:5,n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
-    method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',basket:[],search:'',limit:10,
-    daily:null,desk:null,deskSearch:'',study:null,pending:false,on:false,entry:0,high:0,offset:0};
+    method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',catFilter:'all',basket:[],search:'',limit:10,
+    daily:null,desk:null,deskSearch:'',study:null,on:false,entry:0,high:0,offset:0};
   const target={2:3,5:5,10:10,20:15,60:25};
   // What the daily first three made on average, 2024 to 18 Dec 2026, after 0.49% costs.
   // From quantum-study.json; quantum-math.test.js fails if the two part.
@@ -47,7 +47,7 @@
   const empty=t=>'<div class="qr-empty">'+t+'</div>';
   const btn=(attr,txt,on=false)=>'<button type="button" '+attr+' class="qr-btn'+(on?' chosen':'')+'">'+txt+'</button>';
   const jump=(key,label)=>btn('data-page="'+key+'"',label||names[key]);
-  const legend=(a,b)=>'<div class="qr-legend"><span>'+a+'</span><span>'+b+'</span></div>';
+  const legend=(...items)=>'<div class="qr-legend">'+items.map(t=>'<span>'+t+'</span>').join('')+'</div>';
   const kpis=items=>'<div class="qr-kpis">'+items.map(([k,v])=>'<div><span>'+k+'</span><strong>'+v+'</strong></div>').join('')+'</div>';
   const card=(title,content,extra='')=>'<section class="qr-card '+extra+'">'+(title?'<h3>'+title+'</h3>':'')+content+'</section>';
   const table=(headers,rows)=>'<div class="qr-scroll" tabindex="0"><table><thead><tr>'+headers.map(t=>'<th scope="col">'+t+'</th>').join('')+
@@ -60,8 +60,10 @@
   const stock=r=>'<button type="button" class="qr-ticker" data-stock="'+esc(r.symbol)+'">'+esc(r.symbol)+'</button>';
   const returns=r=>r.trace.reduce((a,x)=>a.concat(a[a.length-1]*(1+x/100)),[100]);
   let graphId=0;
-  function graph(series,caption,small=false,compare=null,breadth=false){
-    const id='qrFill'+(++graphId),W=small?118:620,H=small?36:152,hi=breadth?100:Math.max(...series,...(compare||[])),lo=breadth?0:Math.min(...series,...(compare||[]));
+  function graph(series,caption,small=false,compare=null,breadth=false,third=null){
+    const validThird=third&&third.some(v=>v!=null)?third.map((v,i)=>v==null?series[i]:v):null;
+    const all=[...series,...(compare||[]),...(validThird||[])];
+    const id='qrFill'+(++graphId),W=small?118:620,H=small?36:152,hi=breadth?100:Math.max(...all),lo=breadth?0:Math.min(...all);
     const x=i=>5+(W-10)*i/Math.max(1,series.length-1),y=v=>H-7-(H-14)*(v-lo)/(hi-lo||1);
     const path=a=>a.map((v,i)=>(i?'L':'M')+x(i).toFixed(2)+' '+y(v).toFixed(2)).join('');
     const line=path(series);
@@ -70,11 +72,12 @@
       (breadth?'<path d="M0 '+y(45)+'H620" stroke="var(--flow-gold)" stroke-dasharray="7 6" stroke-width="1.6"/>':small?'':[.15,.4,.65,.9].map(t=>'<path d="M0 '+H*t+'H620" stroke="currentColor" opacity=".16" stroke-dasharray="3 5"/>').join(''))+
       '<path d="'+line+'L'+(W-5)+' '+H+'H5Z" fill="url(#'+id+')"/>'+
       (compare?'<path d="'+path(compare)+'" class="qr-alt" stroke-width="2" fill="none"/>':'')+
+      (validThird?'<path d="'+path(validThird)+'" class="qr-third" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>':'')+
       '<path pathLength="1" class="qr-draw" d="'+line+'" stroke-width="'+(small?1.6:2.5)+'" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" fill="none"/>'+
       '<circle cx="'+(W-5)+'" cy="'+y(series[series.length-1])+'" r="'+(small?2.6:4)+'" fill="currentColor"/></svg>';
   }
 
-  const pages={today:'Today',results:'Backtest',journal:'Paper trades',learned:'Learned',tools:'Tools'};
+  const pages={today:'Today',catalysts:'Catalysts',results:'Backtest',journal:'Paper trades',learned:'Learned',tools:'Tools'};
   const plans={5:'5 sessions · +10%',10:'10 sessions · +10%',60:'60 sessions · +20–50%'};
   const fold=(key,title,content)=>'<details data-fold="'+esc(key)+'" class="qr-fold"><summary>'+title+'</summary><div>'+content+'</div></details>';
   const captions={
@@ -93,7 +96,7 @@
       '<button type="button" data-page="'+k+'"'+(main===k?' aria-current="page"':'')+'>'+title+'</button>').join('')+'</nav>';
     const select=(key,items,label)=>'<select aria-label="'+label+'" data-opt="'+key+'">'+Object.entries(items).map(([n,t])=>
       '<option value="'+n+'"'+(+n===s[key]?' selected':'')+'>'+t+'</option>').join('')+'</select>';
-    const plan=main==='tools'||main==='learned'?'':select('plan',plans,'Strategy period');
+    const plan=['tools','learned','catalysts'].includes(main)?'':select('plan',plans,'Strategy period');
     let back='';
     if(!(s.page in pages)){
       const term=['rank','strategies','exit','weights','replay','validation','models','paper','quantum'].includes(s.page);
@@ -166,14 +169,101 @@
     const chart='<div class="qr-breadth"><div class="qr-flex"><span>Shares rising</span><b>'+pct(a.breadth)+'</b></div>'+
       graph(breadth,'Percentage of shares rising each session, with a 45% reference line',false,null,true)+
       '<div class="qr-axis"><span>20 sessions</span><span>45% minimum</span></div></div>';
+    const planWarn=s.plan===10?card('Test caution · 10-session plan',
+      '<p>In the 2024–2026 test, this 10-session path model returned <b>−2.49% a year</b> (worst drawdown −9.52%). Treat it as a live paper test, not a proven edge.</p>'+
+      note('Model: static path-2026-1 (separate from the nightly-retrained legacy touch models under Tools).'),'qr-warn'):
+      card('Static price-only model · paper test',
+        '<p>This screen uses only 21 sessions of NSE price and volume (static <b>path-2026-1</b>; median start-date CAGR in 2024–2026 was '+
+        (s.plan===5?'<b>−0.23%</b>':'<b>−0.43%</b> on 15 trades')+'). For corporate filings, order wins, results and policy circulars, open <b>Catalysts</b>.</p>','qr-warn');
+    const catCount=d.catalysts?.counts?.total||0;
+    const catStrip=catCount?card('Real-world catalysts today',
+      '<p><b>'+catCount+' shares</b> triggered corporate filings, order wins, quarterly results, concalls, policy circulars or smart-money footprints today ('+
+      (d.catalysts.counts.high||0)+' high-score · '+(d.catalysts.counts.caution||0)+' red flags caught).</p>'+
+      jump('catalysts','Open Catalyst Brain')):'' ;
     return '<section class="qr-today"><div><div class="qr-cap">Paper screen &nbsp; / &nbsp; '+day(d.session)+'</div><h2>'+text+'</h2>'+
-      '<p>'+why+'</p></div>'+chart+'</section>'+
+      '<p>'+why+'</p></div>'+chart+'</section>'+planWarn+catStrip+
       '<section class="qr-shortlist"><div class="qr-flex"><h2>'+(watch?'Watch only':'Paper shortlist')+'</h2><span>'+num(d.rows.length,0)+' NSE shares screened</span></div>'+
       '<p>'+(watch?'The screen assigned no new capital.':'Paper trades follow a separate schedule.')+
       ' Select a share for risks and exit levels.</p><div class="qr-candidates">'+items.map(item=>{
         const r=d.rows.find(r=>r.symbol===item.symbol);
         return r?preview(item,r):'';
       }).join('')+'</div></section>'+rules();
+  }
+
+  function catalystsPage(d){
+    const board=d.catalysts;
+    const top=head('Catalyst Intelligence','Real-world NSE/BSE filings, order wins, quarterly results, capex/PLI expansions, concalls, policy circulars and smart-money flows — scored 0–100 on CA audit checks.');
+    if(!board)return top+empty('Catalyst intelligence is unavailable for this build.');
+    const c=board.counts||{}, items=board.items||[];
+    const filters=[['all','All ('+items.length+')'],['high','High score ('+(c.high||0)+')'],['order','Orders ('+(c.orders||0)+')'],
+      ['results','Results ('+(c.results||0)+')'],['transformation','Expansion / PLI ('+(c.transformation||0)+')'],
+      ['concall','Concalls ('+(c.concalls||0)+')'],['policy','Policy ('+(c.policy||0)+')'],
+      ['deal','Smart money ('+(c.deals||0)+')'],['caution','Red flags ('+(c.caution||0)+')']];
+    const shown=items.filter(it=>{
+      const f=s.catFilter;
+      if(f==='all')return true;
+      if(f==='high')return it.tier==='high';
+      if(f==='caution')return it.tier==='caution'||(it.red_flags&&it.red_flags.length);
+      if(f==='deal')return it.families.includes('deal')||it.families.includes('delivery');
+      return it.families.includes(f)||it.primary_kind===f;
+    });
+    const tierBadge=t=>t==='high'?'<span class="qr-tag qr-tag-high">High · CA passed</span>':
+      t==='watch'?'<span class="qr-tag qr-tag-watch">Watch</span>':
+      t==='caution'?'<span class="qr-tag qr-tag-risk">Red flag</span>':'<span class="qr-tag">Context</span>';
+    const cardItem=it=>{
+      const f=it.facts||{}, p=it.pillars||{}, nm=esc(it.symbol);
+      const links=(it.triggers||[]).map(t=>'<li><b>'+esc(t.label)+'</b> ('+(t.points>0?'+':'')+num(t.points,0)+' pts): '+esc(t.text)+
+        (t.url&&String(t.url).startsWith('https://')?' · <a href="'+esc(t.url)+'" target="_blank" rel="noopener noreferrer">Source PDF</a>':'')+'</li>').join('');
+      const flags=(it.red_flags||[]).length?'<div class="qr-card qr-warn"><h3>CA red flags &amp; traps</h3><ul class="qr-facts">'+
+        it.red_flags.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>':'';
+      const ai=it.ai_note?'<div class="qr-card"><h3>AI CA analyst note</h3><p>'+esc(it.ai_note)+'</p>'+note('Read by: '+esc(it.read_by||'CA rules + AI brief'))+'</div>':'';
+      return '<details class="qr-candidate" data-fold="cat-'+nm+'"><summary>'+
+        '<span class="qr-identity"><b>'+nm+' '+tierBadge(it.tier)+'</b><small>'+esc(it.name)+' · '+esc(it.sector)+' · '+esc(it.primary_label)+'</small></span>'+
+        '<span><b>'+esc(it.horizon)+'</b><small>Research window</small></span>'+
+        '<span><b>'+money(it.close,2)+'</b><small class="'+tone(it.change_pct)+'">'+sign(it.change_pct)+'</small></span>'+
+        '<span><b>'+num(it.score,0)+' / 100</b><small>Catalyst score</small></span><i aria-hidden="true"></i></summary>'+
+        '<div class="qr-explain"><p><b>CA thesis:</b> '+esc(it.thesis)+'</p>'+ai+flags+
+        '<div class="qr-bars-grid">'+
+          '<div class="qr-bar"><span>Event materiality</span>'+meter(100*(p.materiality||0)/40)+'<b>'+num(p.materiality,0)+' / 40</b></div>'+
+          '<div class="qr-bar"><span>Smart money &amp; trend</span>'+meter(100*(p.smart_money||0)/25)+'<b>'+num(p.smart_money,0)+' / 25</b></div>'+
+          '<div class="qr-bar"><span>CA financial hygiene</span>'+meter(100*(p.hygiene||0)/20)+'<b>'+num(p.hygiene,0)+' / 20</b></div>'+
+          '<div class="qr-bar"><span>Anti-chase &amp; risk adj.</span>'+meter(Math.max(0,100+100*(p.risk||0)/35),true)+'<b>'+num(p.risk,0)+' pts</b></div>'+
+        '</div>'+
+        '<div class="qr-levels">'+
+          '<span>ROCE / CFO÷PAT<b>'+(f.roce_pct!=null?pct(f.roce_pct):'—')+' / '+(f.cfo_to_pat!=null?num(f.cfo_to_pat,2)+'×':'—')+'</b></span>'+
+          '<span>Debt÷Equity / Pledge<b>'+(f.debt_equity_x!=null?num(f.debt_equity_x,2)+'×':'—')+' / '+(f.pledge_pct!=null?pct(f.pledge_pct):'—')+'</b></span>'+
+          '<span>5d / 20d move &amp; Stop guide<b>'+sign(it.week_pct)+' / '+sign(it.month_pct)+' · −'+pct(it.stop_pct,1)+'</b></span>'+
+        '</div>'+
+        (links?'<div><h3>Verified filing &amp; flow evidence</h3><ul class="qr-facts">'+links+'</ul></div>':'')+
+        '<div class="qr-flex"><a class="qr-link" href="stock.html?ticker='+encodeURIComponent(it.symbol)+'">Stock analysis</a>'+
+        btn('data-pin="'+nm+'"',s.basket.includes(it.symbol)?'Remove from basket':'+ Basket')+
+        '<span class="qr-note">Liquidity ₹'+num(it.turnover_cr,1)+' Cr/day · '+esc(it.read_by||'CA rules')+'</span></div></div></details>';
+    };
+    const sc=board.scorecard, terms=sc?.terms||{};
+    const termRows=['5','20','60'].map(k=>{
+      const t=terms[k]||{};
+      return [k+' sessions',num(t.verified||0,0),t.win_pct!=null?pct(t.win_pct):'—',t.avg_net!=null?val(t.avg_net):'—'];
+    });
+    const kindRows=(terms['20']?.by_kind?.length?terms['20'].by_kind:terms['5']?.by_kind)||[];
+    return '<section class="qr-today"><div><div class="qr-cap">Catalyst Brain &nbsp; / &nbsp; '+day(d.session)+'</div>'+
+      '<h2>'+(c.high?c.high+' high-conviction catalysts':c.total?c.total+' active market events':'No major catalysts today')+'</h2>'+
+      '<p>Reads corporate orders, quarterly results, capex/PLI expansions, earnings concalls, regulatory circulars, bulk deals and delivery spikes — then applies CA cash-flow, debt, pledge and anti-chase checks. '+
+      (board.ai_enabled?'Claude CA briefs active in background.':'Running on deterministic CA audit rules (set ANTHROPIC_API_KEY for optional AI CA briefs).')+'</p></div>'+
+      '<div class="qr-breadth"><div class="qr-flex"><span>Red flags shielded</span><b>'+num(c.caution||0,0)+'</b></div>'+
+      '<p class="qr-note" style="color:var(--flow-secondary);margin-top:var(--sp-2)">Targets the 15–60 session catalyst window where post-earnings drift, order wins and capex breakouts actually play out. Research only — no orders sent.</p></div></section>'+
+      kpis([['High score (65+)',num(c.high||0,0)],['Orders & Capex',num((c.orders||0)+(c.transformation||0),0)],['Results & Concalls',num((c.results||0)+(c.concalls||0),0)],['Red flags caught',num(c.caution||0,0)]])+
+      '<div class="qr-sleeves">'+filters.map(([k,label])=>btn('data-cat="'+k+'"',label,s.catFilter===k)).join('')+'</div>'+
+      (shown.length?'<div class="qr-candidates">'+shown.map(cardItem).join('')+'</div>':empty('No shares match this catalyst filter on '+day(d.asof)+'.'))+
+      card('Catalyst learning scorecard (pre-open forward record)',
+        kpis([['Frozen mornings',num(sc?.frozen_days||0,0)],['20d verified',num(terms['20']?.verified||0,0)],['20d win rate',terms['20']?.win_pct!=null?pct(terms['20'].win_pct):'—'],['20d avg net',terms['20']?.avg_net!=null?val(terms['20'].avg_net):'—']])+
+        table(['Horizon','Verified picks','Win rate','Avg net (after 0.49%)'],termRows)+
+        (kindRows.length?table(['Catalyst type','Verified','Win rate','Avg net'],kindRows.map(k=>[esc(k.label),k.verified,pct(k.win_pct),val(k.avg_net)])):'')+
+        note('Every morning before 09:15 IST, top catalysts (score 50+, excluding red flags) are frozen permanently and graded at 5, 20 and 60 sessions so Quantum Research learns which real-world filings truly beat the market.'))+
+      fold('cat-rules','How the Catalyst Brain scores every filing (0–100)',
+        '<ol><li><b>Event materiality (0–40):</b> Measures order value vs trailing annual sales and market cap (penalizing non-binding MoUs), quarterly YoY growth &amp; EPS surprise, confirmed capex/PLI expansions, key concall briefs, and positive DGFT/RBI/SEBI/PIB policy circulars.</li>'+
+        '<li><b>Smart money &amp; confirmation (0–25):</b> Checks delivery percentage and delivered-value spikes, disclosed net institutional bulk/block inflows, and relative price strength.</li>'+
+        '<li><b>CA financial hygiene (0–20):</b> Rewards real operating cash flow backing profit (CFO/PAT ≥ 0.7×), healthy ROCE (≥ 18%), low debt (D/E ≤ 0.8×), and zero promoter pledge; penalizes negative cash flow, high leverage, and high pledging.</li>'+
+        '<li><b>Anti-chase &amp; red-flag shield (0 to −35):</b> Penalizes stocks that already jumped 20%+ before the news (insider front-running) and flags regulatory warnings, FDA Form 483s, raids, auditor exits, or bulk outflows as Red Flags.</li></ol>');
   }
 
   function results(){
@@ -205,11 +295,19 @@
     if(!book)return empty('Forward records unavailable for this strategy. No simulated history is substituted.');
     const current=book.pending;
     const status=!current?'Waiting for the next pre-open record':current.picks.length?'Tracking '+current.picks.length+' paper positions':'This period stays in cash';
-    const desc=!current?'The system records a forecast only before the entry session opens. It never backdates a trade.':
-      'Recorded '+day(current.saved)+' at '+esc(current.saved.slice(11,16))+' IST. Entry session '+day(current.day)+'. '+current.elapsed+' of '+s.plan+' sessions complete.';
+    const need=current?.need||(current?.picks?.length?s.plan:1);
+    const desc=!current?'The system records a forecast only on the session morning before 09:15 IST. It never backdates a trade.':
+      'Recorded '+day(current.saved)+' at '+esc(current.saved.slice(11,16))+' IST. Entry session '+day(current.day)+'. '+current.elapsed+' of '+need+' sessions complete.';
+    const mtm=current?.mtm;
+    const activeTable=current?.picks.length?(mtm?.items?.length?
+      table(['Share','Weight','Entry','Latest','Unrealised','Status'],mtm.items.map((m,idx)=>{
+        const pk=current.picks[idx]||{};
+        return [esc(m.symbol),pct(pk.weight,2),m.entry!=null?money(m.entry,2):'—',m.current!=null?money(m.current,2):'—',m.net!=null?val(m.net):'—',esc(m.status)];
+      }))+note('Mark-to-market as of '+day(mtm.asof)+' close · est. account value '+money(mtm.equity)+' ('+val(100*mtm.pnl/Math.max(1,current.cash))+').'):
+      table(['Share','Weight','Initial stop'],current.picks.map(r=>[esc(r.symbol),pct(r.weight,2),pct(r.stop,2)+' below entry']))):'';
     return head('Forward paper trades','Each strategy starts with ₹10 lakh of simulated capital. No orders are sent.')+
-      card(status,'<p>'+desc+'</p>'+(current?.picks.length?table(['Share','Weight','Initial stop'],current.picks.map(r=>[esc(r.symbol),pct(r.weight,2),pct(r.stop,2)+' below entry'])):'')+
-        note('The screen updates daily. This account starts a new group only after the previous period ends, even when it stayed in cash.'))+
+      card(status,'<p>'+desc+'</p>'+activeTable+
+        note('Active position periods run for all '+s.plan+' sessions without overlap. Cash-only market pauses settle after 1 session so a single red morning never locks out the account for months.'))+
       (book.closed?kpis([['Settled value',money(book.cash)],['Closed trades',book.total],['Completed periods',book.closed],['Unverified trades',book.missing]])+
       book.history.map(row=>fold(row.day,day(row.day)+' – '+day(row.end)+' · '+money(row.cash),
         (row.trades.length?table(['Share','Exit','Reason','Net'],row.trades.map(t=>[esc(t.symbol),day(t.finish),esc(t.reason),val(t.net)])):'<p>No verified trades.</p>')+note(row.missing+' unknown trades stayed in cash.'))).join(''):
@@ -352,7 +450,7 @@
       card('Allocation settings','<div class="qr-controls"><label>Method'+choose('method',{parity:'Risk parity',growth:'Expected log growth',kelly:'Quarter Kelly',range:'Range sizing'})+
       '</label>'+input('budget','Capital ₹',1000,100000000)+input('size','Stock cap %',1,30)+input('risk','Tail limit %',.1,10,.1)+input('cost','Costs %',0,5,.01)+'</div>'+basketControls(rows))+
       kpis([['Cash',money(p.cash)],['Invested',pct(100*(1-p.cash/s.budget))],['Daily tail loss',pct(p.tail,2)],['Annualised volatility',pct(p.volatility)]])+
-      card('Illustrative holdings',table(['Share','Weight','Units','Position'],rows.map((r,i)=>[stock(r),pct(p.weights[i],2),p.units[i],money(p.units[i]*r.close)]))+
+      card('Illustrative holdings',table(['Share','Weight','Units','Position'],rows.map((r,i)=>[stock(r),pct(p.weights[i]*100,2),p.units[i],money(p.units[i]*r.close)]))+
         note('Risk parity balances contributions before caps. Growth and Kelly lean on historical averages that proved too hopeful for the highest ranks, so treat their weights with care. Range sizing budgets 0.5% per stock at one average range. All methods limit each position to 0.1% of median turnover.')+
         note('Daily tail loss is the mean of the two worst days in 20 sessions. Covariance shrinks off-diagonal estimates by 30%. This sample cannot bound future losses.'))+jump('quantum','Compare basket searches');
   }
@@ -433,14 +531,14 @@
       note('Paper entries can overlap. They are independent measurements with 0.49% round-trip costs. No actual trades, brokerage connection or realised portfolio performance.');
   }
 
-  function deskRows(rows){
+  function deskRows(rows,markHeld=true){
     return table(['Rank','Share','Close','Touch +10%','Touch −10%','Momentum','Linear','Trees'],rows.map(r=>[r.rank,
-      '<a href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">'+esc(r.symbol)+'</a>'+(r.held&&rows.length!==s.desk.rule.size?' · held':''),
+      '<a href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">'+esc(r.symbol)+'</a>'+(markHeld&&r.held?' · held':''),
       money(r.close,2),pct(r.up,0)+meter(r.up),pct(r.down,0)+meter(r.down,true),r.momentum,r.linear,r.trees]));
   }
   function deskList(d){
     const q=s.deskSearch.toLowerCase(),found=d.rows.filter(r=>(r.symbol+' '+r.name).toLowerCase().includes(q));
-    return (found.length?deskRows(found.slice(0,s.limit)):empty('No eligible share matches your search.'))+
+    return (found.length?deskRows(found.slice(0,s.limit),true):empty('No eligible share matches your search.'))+
       (found.length>s.limit?btn('data-more','Show more · '+(found.length-s.limit)+' remaining'):'');
   }
   function deskPage(){
@@ -455,11 +553,13 @@
     const c=d.paper.curve,last=c[c.length-1],from=v=>v==null?'—':val(v-100),past=d.proof['2022-26'],risk=d.proof.risk,live=d.settled;
     const held=d.rows.filter(r=>r.held),review=d.paper.reviews[0];
     const away=review?review.held.filter(x=>!held.some(r=>r.symbol===x)):[];
+    const hasN500=c.some(x=>x[3]!=null);
     return head('Quant Desk','Ranks slowly, holds '+d.rule.size+' shares and shows both sides of the risk. A paper record, visible only to you.')+
       kpis([['Paper basket',last?from(last[1]):'Starts at the open'],['Nifty 500',last?from(last[3]):'—'],['Average share',last?from(last[2]):'—'],['Mornings saved',num(d.frozen,0)]])+
-      (c.length>1?card('Paper value since '+day(c[0][0]),legend('Basket','Average share')+graph([100,...c.map(x=>x[1])],'Paper basket and average share, starting at 100',false,[100,...c.map(x=>x[2])])):'')+
+      (c.length>1?card('Paper value since '+day(c[0][0]),(hasN500?legend('Basket','Average share','Nifty 500'):legend('Basket','Average share'))+
+        graph([100,...c.map(x=>x[1])],'Paper basket, average share and Nifty 500, starting at 100',false,[100,...c.map(x=>x[2])],false,hasN500?[100,...c.map(x=>x[3])]:null)):'')+
       card('The basket',(review?note('Chosen before the open on '+day(review.day)+', in equal parts. Reviewed every '+d.rule.review+' sessions. A share stays while it ranks in the first '+d.rule.keep+'. Its value is after '+d.rule.cost+'% costs. The other two lines pay none.')+
-        deskRows(held)+(away.length?note('Held, but not ranked today: '+away.map(esc).join(', ')+'.'):''):empty('The first basket is saved the next time the ranks are ready before 09:15 IST.')))+
+        deskRows(held,false)+(away.length?note('Held, but not ranked today: '+away.map(esc).join(', ')+'.'):''):empty('The first basket is saved the next time the ranks are ready before 09:15 IST.')))+
       card('Every ranked share','<div class="qr-controls"><label>Find a share<input type="search" id="qr-desk-search" value="'+esc(s.deskSearch)+'"></label></div><div id="qr-desk-rows">'+deskList(d)+'</div>'+
         note('The two chances cover the next 21 sessions from the next open and come from the share’s average daily range. Both can happen in one month. They say how far a share may move, not which way. The last three columns are each method’s opinion out of 100.')+
         (d.saved?'':note('Today’s ranks were not ready before 09:15 IST, so they are not in the record.')))+
@@ -480,12 +580,12 @@
     volume_pressure:'Buying pressure',relative_pct:'Strength against the market',close_volume:'Volume near the high',impulse:'Impulse',asymmetry:'Rises against falls'};
   function learned(d){
     const l=d.ledger?.learning;
-    const top=head('What I learned','Each evening the forecasts are marked against real prices and the model is trained again on every result so far. The original model stays beside it as a referee.');
+    const top=head('What I learned','Each evening the legacy touch-without-stop models (under Tools → All share forecasts) are marked against real prices and retrained. The Today path strategy is separate and static; the original model stays beside the learner as an opt-in referee.');
     if(!l)return top+empty('The lessons are unavailable right now. The saved forecasts are not affected.');
     const terms=Object.keys(target),night=l.students[0],news=night&&Math.max(...terms.map(n=>night.added[n]||0));
     const judged=Math.max(...terms.map(n=>l.score[n].mornings));
     const verdict=n=>{const r=l.score[n];
-      return !l.using?'Original in use':!r.active?'Original is back in use':r.mornings<l.proof?'Too early · '+r.mornings+' of '+l.proof:r.t>2?'Learning is ahead':'No clear difference';};
+      return !l.using?'Original in use':r.active&&r.t>2?'Learning is ahead':r.mornings>=l.proof&&!r.active?'Original is back in use':r.mornings<l.proof?'Shadow testing · '+r.mornings+' of '+l.proof:r.t>2?'Learning is ahead':'Original kept';};
     return top+
       kpis([['Trained on results to',l.through?day(l.through):'Not yet'],['Times retrained',num(l.nights,0)],['Mornings saved',num(l.saved,0)],['Mornings compared',num(judged,0)]])+
       card('Latest lesson',night?'<p>'+(news?'The model studied about '+num(news,0)+' new results':'The model studied every result')+' on '+day(night.trained)+'. It has now seen up to '+num(Math.max(...Object.values(night.rows)),0)+' past cases since '+day(night.first)+'.</p>'+
@@ -494,7 +594,7 @@
         empty('The first nightly training has not finished yet. Until then every forecast comes from the original model.'))+
       card('Is learning helping?',table(['Forecast','Accuracy gain','First three, learned','First three, original','Verdict'],terms.map(n=>{const r=l.score[n];
           return ['+'+target[n]+'% in '+n+' sessions',r.better==null?'—':val(r.better),r.learned?val(r.learned.top):'—',r.original?val(r.original.top):'—',verdict(n)];}))+
-        note('A plus in the second column means smaller mistakes than the original on the same shares. The next two columns are the average result per trade after costs. After '+l.proof+' mornings, if learning is clearly worse, the original takes over again by itself.'))+
+        note('Opt-in referee: the nightly model runs in shadow mode until it beats the original over '+l.proof+' mornings (t > 2). Until proven, Tools → All share forecasts keeps the original model live.'))+
       card('Marked homework',l.diary.length?l.diary.map((x,i)=>'<details data-fold="lesson-'+x.day+'" class="qr-fold"'+(i?'':' open')+'><summary>'+day(x.day)+'</summary><div>'+
           table(['Forecast','Made on','Said','Happened'],x.items.map(r=>['+'+target[r.n]+'% in '+r.n+' sessions',day(r.morning),pct(r.said),pct(r.was)]))+'</div></details>').join(''):
         empty('The first forecasts are marked when their time is up.'))+
@@ -522,6 +622,7 @@
     const r=focus();
     switch(s.page){
       case 'today':return today(d);
+      case 'catalysts':return catalystsPage(d);
       case 'journal':return journal(d);
       case 'learned':return learned(d);
       case 'rank':return ranks(r);
@@ -628,7 +729,8 @@
     const x=b.dataset;
     if(x.page)return show(x.page);
     if('refresh' in x){
-      if(needsStudy())loadStudy();
+      if(s.page==='results'){s.paths=null;paint();loadPaths();return;}
+      if(needsStudy()){s.study=null;paint();loadStudy();return;}
       if(s.page==='desk'){s.desk=null;paint();loadDesk();return;}
       s.daily=null;paint();refresh();return;
     }
@@ -652,6 +754,7 @@
     }else if('clear' in x)s.basket=[];
     else if('more' in x)s.limit+=20;
     else if(x.sleeve)s.section=x.sleeve;
+    else if(x.cat)s.catFilter=x.cat;
     else return;
     paint(!!x.stock);
   });
@@ -683,13 +786,14 @@
     else return;
     paint();
   });
-  document.addEventListener('visibilitychange',()=>{if(s.on&&!document.hidden)refresh();});
+  document.addEventListener('visibilitychange',()=>{if(s.on&&!document.hidden){if(s.page==='desk')loadDesk();else refresh();}});
   window.AltahaQuantum={open(){
     if(s.on)return;
     s.on=true;paint();refresh();
     if(needsStudy()&&s.study==null)loadStudy();
     if(s.page==='results'&&s.paths==null)loadPaths();
-  },close(){s.on=false;++epoch;clearTimeout(timer);}};
+    if(s.page==='desk')loadDesk();
+  },close(){s.on=false;++epoch;clearTimeout(timer);clearTimeout(deskTimer);}};
   // A direct link can select this view before the deferred module arrives.
   if(host.style.display==="block")window.AltahaQuantum.open();
 })();

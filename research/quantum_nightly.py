@@ -64,7 +64,7 @@ def fetch():
         elif r.status_code == 404:
             known.add(str(day))
         elif (today-day).days <= 14:
-            break                    # not archived yet: learn up to the day before
+            continue                 # not archived yet or recent holiday: keep fetching newer sessions
         else:
             waiting += 1
     absent.write_text(json.dumps(sorted(known)))

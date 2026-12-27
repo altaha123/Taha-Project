@@ -105,7 +105,8 @@ def accept(pack, now=None):
             ours, new = model.score(f), model.score(f, pack)
             for n in model.HORIZONS:
                 a, b = ours[n]['odds'], new[n]['odds']
-                if np.corrcoef(a, b)[0, 1] < .7 or abs(a.mean()-b.mean()) > .15:
+                corr = float(np.corrcoef(a, b)[0, 1]) if len(a) > 1 else float('nan')
+                if not np.isfinite(corr) or corr < .7 or abs(a.mean()-b.mean()) > .15:
                     raise ValueError(f'Too far from the original at {n} sessions')
         before = current['through'] if current else ''
         news = {k: sum(c for d, c in v if d > before) if before else None for k, v in pack['report'].pop('finished').items()}
@@ -188,7 +189,9 @@ def state(db, version, asof, session):
         both = [b for b in graded if b['learned']]
         mean = lambda rows, who, k: round(float(np.mean([b[who][k] for b in rows if b[who][k] is not None])), 4) \
             if any(b[who][k] is not None for b in rows) else None
-        row = dict(graded=len(graded), mornings=len(both), t=None, better=None, active=bool(pack))
+        # Opt-in referee: a learned model runs in shadow mode until it beats the
+        # original over PROOF (60) mornings with Newey-West t > 2.
+        row = dict(graded=len(graded), mornings=len(both), t=None, better=None, active=False)
         recent = graded[-20:]
         if recent:
             who = lambda b: b['learned'] or b['original']
@@ -201,7 +204,7 @@ def state(db, version, asof, session):
                        learned={k: mean(both, 'learned', k) for k in ('order', 'top')})
             if len(both) >= PROOF:
                 row['t'] = round(_t(gain, n), 2)
-                row['active'] = bool(pack) and row['t'] > -2
+                row['active'] = bool(pack) and row['t'] > 2
         score[str(n)] = row
     diary = {}
     for day, n, finished, b in lessons:

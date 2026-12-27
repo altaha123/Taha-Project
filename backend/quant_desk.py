@@ -17,13 +17,18 @@ MOVE = 10
 MODEL = Path(__file__).with_name('quant_desk_model.json')
 LEADER = ('mom_12_1', 'mom_6_1', 'near_high', 'trend_q')
 MARKET = ('mkt_21', 'mkt_vol', 'breadth')
-FRACS = np.array(sorted({a/b for b in range(1, 21) for a in range(1, b+1)}
-                        | {1/25, 1/50, 1/100, 1.5, 2., 2.5, 3., 4., 5., 10., 20.}))
+# Standard NSE split, bonus and consolidation ratios only — avoids erasing genuine
+# >21% overnight F&O crashes that fall outside standard corporate-action ratios.
+FRACS = np.array(sorted({
+    1/100, 1/50, 1/25, 1/20, 1/10, 1/8, 1/6, 1/5, 1/4, 1/3, 2/5, 1/2,
+    3/5, 2/3, 3/4, 4/5, 5/6, 1.5, 2., 2.5, 3., 4., 5., 10., 20.
+}))
 
 
 def adjust(o, h, low, c):
-    """Remove splits and bonuses: an open over 21% from the last close, which price bands
-    rule out otherwise. The rule and the ratios of research/ideas_study.py. In place."""
+    """Remove splits and bonuses only when an overnight gap (>21% down or >27% up)
+    matches a standard NSE split/bonus ratio within 3%. Genuine F&O overnight crashes
+    that do not match a split ratio are preserved."""
     last = _fill(c)
     with np.errstate(invalid='ignore', divide='ignore'):
         gap = o[1:]/last[:-1]
@@ -31,9 +36,10 @@ def adjust(o, h, low, c):
     for t, j in events:
         g = gap[t, j]
         near = FRACS[np.argmin(abs(np.log(FRACS/g)))]
-        f = near if abs(near/g-1) <= .05 else g
+        if abs(near/g - 1) > .03:
+            continue
         for a in (o, h, low, c):
-            a[:t+1, j] *= f
+            a[:t+1, j] *= near
     return o, h, low, c
 
 

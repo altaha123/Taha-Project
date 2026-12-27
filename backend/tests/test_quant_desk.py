@@ -38,6 +38,31 @@ def test_scores_use_today_and_the_past_only_and_split_changes_nothing():
     np.testing.assert_allclose(again['blend'], s['blend'], atol=.05)
 
 
+def test_fo_overnight_crash_is_not_erased_as_split():
+    o, h, low, c, _ = prices(n=10, k=2, seed=2)
+    # Column 0 suffers a real -28% overnight F&O crash (gap = 0.72, not within 3% of standard split ratio)
+    for a in (o, h, low, c):
+        a[5:, 0] = a[4, 0] * 0.72
+    before = c[4, 0]
+    desk.adjust(o, h, low, c)
+    assert c[4, 0] == pytest.approx(before)
+    assert c[5, 0] == pytest.approx(before * 0.72)
+
+
+def test_single_missing_nifty500_day_does_not_blank_future_curve(store):
+    days = [dt.date(2026, 12, d) for d in (14, 15, 16)]
+    early = lambda d: dt.datetime.combine(d, dt.time(8), market.IST)
+    feed._freeze(store, ranks('ABC'), days[0], early(days[0]))
+    put(store, days[0], {'A': ['1', 100, 105, 99, 102], 'B': ['2', 50, 52, 49, 51], 'C': ['3', 10, 11, 9, 10]}, (200., 202.))
+    # Day 1 missing Nifty 500 CSV (None, None)
+    put(store, days[1], {'A': ['1', 102, 106, 100, 104], 'B': ['2', 51, 53, 50, 52], 'C': ['3', 10, 11, 9, 10]}, (None, None))
+    put(store, days[2], {'A': ['1', 104, 108, 102, 106], 'B': ['2', 52, 54, 51, 53], 'C': ['3', 10, 11, 9, 10]}, (204., 210.))
+    got = feed.basket(store, days[2])['curve']
+    assert got[0][3] == pytest.approx(101.0)
+    assert got[1][3] == pytest.approx(101.0)
+    assert got[2][3] == pytest.approx(105.0)
+
+
 def test_thin_new_and_untraded_shares_are_left_out():
     o, h, low, c, v = prices()
     v[:, 0] = 5e7

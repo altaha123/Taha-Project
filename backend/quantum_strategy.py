@@ -43,7 +43,7 @@ def evaluate(paths, stops, n, *, capped=False):
             goal = entry * (1.20 if n == 60 else 1.10)
             hit = active & (op >= goal - 1e-8)
             hit |= active & (low > floor + 1e-8) & (high >= goal - 1e-8)
-            price[hit], reason[hit], when[hit], milestones[hit] = goal[hit], 'Target', i, 10
+            price[hit], reason[hit], when[hit], milestones[hit] = goal[hit], 'Target', i, (20 if n == 60 else 10)
             active[hit] = False
         sell = active & (low <= floor + 1e-8)
         price[sell] = np.minimum(op[sell], floor[sell])
@@ -105,8 +105,10 @@ def predict(x, atr, turnover, model, n):
 
 
 def order(scores):
-    return np.lexsort((-scores['signal'], -scores['p'][scores['primary']],
-                       -scores['growth'], ~scores['allowed']))
+    """Rank qualifying shares by calibrated upside probability, then expected return score,
+    then risk-adjusted growth — avoiding lowest-ATR inversion when calibration deciles tie."""
+    return np.lexsort((-scores['growth'], -scores['signal'],
+                       -scores['p'][scores['primary']], ~scores['allowed']))
 
 
 def daily(symbols, features):
@@ -140,7 +142,9 @@ def cohort(picks, paths, n, cash, *, extra=0., stress=False, fixed=False, capped
     trades = []
     missing = 0
     valid = []
-    for item, path in zip(picks, paths, strict=True):
+    if len(picks) != len(paths):
+        raise ValueError('Mismatched picks and paths')
+    for item, path in zip(picks, paths):
         if path is None:
             missing += 1
             if stress:

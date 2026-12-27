@@ -267,16 +267,22 @@ def basket(db, last):
                 line[-1] = np.mean(np.where(ok, now/a[0, 0, at], 1))
         mine *= 1-moved*desk.COST/100
         start = index.get(day, (None, None))[0]
+        last_idx_val = start
+        period_ok = bool(start)
         for i, d in enumerate(days):
             end = nxt and d == nxt
             o, c = index.get(d, (None, None))
             value = (o if end else c)
-            whole = whole and bool(start and value)
+            if value:
+                last_idx_val = value
             if not end:
-                curve.append([d, round(mine*g[i], 3), round(avg*m[i], 3), round(idx*c/start, 3) if whole else None])
+                idx_val = round(idx * last_idx_val / start, 3) if (whole and period_ok and last_idx_val) else None
+                curve.append([d, round(mine*g[i], 3), round(avg*m[i], 3), idx_val])
         mine, avg = mine*g[-1], avg*m[-1]
-        if whole:
-            idx *= index[days[-1]][0 if nxt else 1]/start
+        if whole and period_ok and last_idx_val:
+            idx *= last_idx_val / start
+        elif not period_ok:
+            whole = False
     return dict(curve=curve, reviews=log_rows[::-1])
 
 

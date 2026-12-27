@@ -24,6 +24,25 @@ const data=process.env.QR_SAMPLE?JSON.parse(fs.readFileSync(process.env.QR_SAMPL
 if(!process.env.QR_SAMPLE){
   const rows=data.rows.slice(0,3).map(r=>({symbol:r.symbol,stop:6.2,weight:8,mean:.8,p:{10:35,20:20,35:8,50:2}}));
   data.strategy={market:true,week:1.2,breadth:56,plans:Object.fromEntries([5,10,60].map(n=>[n,{rows,count:3}]))};
+  data.catalysts={version:'cat-2026-1',asof:'2026-12-18',ai_enabled:false,
+    counts:{total:2,high:1,watch:0,caution:1,orders:1,results:0,transformation:0,concalls:0,policy:0,deals:1},
+    items:[
+      {symbol:'A&B',name:'India <Test>',sector:'Software',close:120,change_pct:2.5,week_pct:4.2,month_pct:9.1,
+       turnover_cr:50,atr_pct:3,stop_pct:6,score:82,tier:'high',horizon:'15–30 sessions',
+       primary_kind:'order',primary_label:'Order win',families:['order','delivery'],
+       pillars:{materiality:32,smart_money:20,hygiene:20,risk:0},
+       triggers:[{kind:'order',label:'Order win',points:32,text:'Order ₹300 Cr · 26% of trailing sales',url:'https://nsearchives.nseindia.com/o.pdf'}],
+       red_flags:[],facts:{roce_pct:22,cfo_to_pat:0.95,debt_equity_x:0.2,pledge_pct:0},
+       thesis:'Order win backed by strong cash conversion.',ai_note:null,read_by:'CA rules'},
+      {symbol:'SHARE1',name:'India <Test>',sector:'Software',close:121,change_pct:-1,week_pct:22,month_pct:38,
+       turnover_cr:15,atr_pct:4,stop_pct:8,score:18,tier:'caution',horizon:'15–30 sessions',
+       primary_kind:'caution',primary_label:'Red flag',families:[],
+       pillars:{materiality:0,smart_money:0,hygiene:0,risk:-30},
+       triggers:[{kind:'caution',label:'Red flag',points:-24,text:'Regulatory caution <script>',url:'javascript:alert(1)'}],
+       red_flags:['Regulatory caution','Already ran up before news'],facts:{},
+       thesis:'Watch out: Regulatory caution.',ai_note:null,read_by:'CA rules'}
+    ],
+    scorecard:{version:'cat-2026-1',frozen_days:2,terms:{5:{count:2,verified:2,win_pct:50,avg_net:1.4,by_kind:[{kind:'order',label:'Order win',verified:2,win_pct:50,avg_net:1.4}]},20:{count:0,verified:0,win_pct:null,avg_net:null,by_kind:[]},60:{count:0,verified:0,win_pct:null,avg_net:null,by_kind:[]}}}};
   data.ledger={learning,days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
 }
 (async()=>{
@@ -65,10 +84,19 @@ if(!process.env.QR_SAMPLE){
      assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in '+k);
    };
-   assert.equal(await q.locator('.qr-tabs button').count(),5);
+   assert.equal(await q.locator('.qr-tabs button').count(),6);
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
-   if(!process.env.QR_SAMPLE)await q.getByText('3 shares passed').waitFor();
+   if(!process.env.QR_SAMPLE){
+     await q.getByText('3 shares passed').waitFor();
+     await tab('catalysts');
+     await q.getByText('1 high-conviction catalysts').waitFor();
+     await q.locator('.qr-candidate summary').first().click();
+     await q.getByText('Order win backed by strong cash conversion.').waitFor();
+     assert.equal(await q.locator('a[href^="javascript"]').count(),0);
+     await capture('catalysts');
+     await tab('today');
+   }
    await q.locator('.qr-candidate summary').first().click();
    await q.locator('.qr-explain [data-pin]').first().click();
    await q.locator('.qr-explain').first().getByText('Remove from basket').waitFor();
@@ -124,7 +152,12 @@ if(!process.env.QR_SAMPLE){
     }
     if(k==='news')assert.equal(await q.locator('a[href^="javascript"]').count(),0);
     if(k==='quantum')await q.getByText('QAOA simulation',{exact:true}).waitFor();
-    if(k==='weights')await q.locator('[data-opt="method"]').selectOption('growth');
+    if(k==='weights'){
+      await q.locator('[data-opt="method"]').selectOption('parity');
+      const firstWeight=await q.locator('table tbody tr').first().locator('td').nth(1).innerText();
+      assert.ok(parseFloat(firstWeight)>=1,'Portfolio Lab weight must display in % not 100x too small: '+firstWeight);
+      await q.locator('[data-opt="method"]').selectOption('growth');
+    }
     if(k==='rank'||k==='quantum'||k==='replay'||k==='models'){
      await page.evaluate(()=>window.scrollTo(0,0));
      await page.waitForTimeout(550);

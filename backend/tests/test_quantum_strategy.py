@@ -42,6 +42,18 @@ def test_trend_uses_consecutive_closes_and_previous_floor():
     assert res['when'].tolist() == [1,4]
     capped = strategy.evaluate(bars,np.array([10.,10.]),60,capped=True)
     assert capped['net'] == pytest.approx([19.51,19.51])
+    assert list(capped['held']) == [20,20]
+
+
+def test_order_prefers_higher_probability_over_lower_atr():
+    scores = dict(
+        allowed=np.array([True, True]),
+        p={'10': np.array([0.20, 0.42])},
+        primary='10',
+        signal=np.array([0.5, 0.9]),
+        growth=np.array([0.12, 0.08]),  # lower ATR gave larger weight/growth to index 0
+    )
+    assert strategy.order(scores).tolist() == [1, 0]
 
 
 def test_risk_and_market_gates():
@@ -99,8 +111,29 @@ def test_frozen_book_does_not_overlap_or_rewrite(tmp_path,monkeypatch):
     assert next_book['5']['cash'] == pytest.approx(1009510)
     assert next_book['5']['closed'] == 1
     assert next_book['5']['pending']['picks'] == []
+    assert next_book['5']['pending']['need'] == 1
     assert next_book['10']['closed'] == 0
     assert record([first+4*morning.DAY],end) == next_book
+    # Cash-only pause settles after 1 trading session instead of locking out for 5/60 sessions
+    day_after = end + morning.DAY
+    item['weight'] = 10
+    reopened = record([end.date()], day_after)
+    assert reopened['5']['closed'] == 2
+    assert len(reopened['5']['pending']['picks']) == 1
+
+
+def test_evening_visit_does_not_prematurely_freeze_next_morning(tmp_path,monkeypatch):
+    monkeypatch.setattr(morning,'ROOT',tmp_path)
+    monkeypatch.setattr(market,'trading_day',lambda day:day.weekday()<5)
+    session = dt.date(2026,12,15)
+    prev_evening = dt.datetime(2026,12,14,19,30,tzinfo=market.IST)
+    bar = morning.Bar('INEA','Alpha',100,112,99,105,2e6,2e8)
+    row = dict(symbol='A',isin='INEA',close=100,levels={str(n):dict(p=22,rank=1) for n in (2,5,10,20,60)})
+    item = dict(symbol='A',weight=10,stop=5,turnover_cr=20)
+    signal = dict(version=strategy.VERSION,market=True,plans={str(n):dict(rows=[item]) for n in strategy.TERMS})
+    out = paper.record(dict(rows=[row],strategy=signal),[dt.date(2026,12,14)],[{'A':bar}],session,prev_evening)
+    assert out['days'] == 0
+    assert out['books']['plans']['5']['pending'] is None
 
 
 def test_published_results_reconcile():

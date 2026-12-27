@@ -13,6 +13,7 @@ import beta_feed
 import early_sources
 import market_calendar as market
 import morning
+import quantum_catalysts as catalysts
 import quantum_learn as learn
 import quantum_model as model
 import quantum_paper as paper
@@ -218,7 +219,7 @@ def signals(r):
     return scores
 
 
-def enrich(base,payload,day,now):
+def enrich(base,payload,day,now,session=None,record_catalysts=False):
     data,health=early_sources.read(now)
     try:
         events=early_sources.events(data,now)
@@ -247,8 +248,13 @@ def enrich(base,payload,day,now):
     sectors.sort(key=lambda v:-v['week'])
     lists={k:[s['symbol'] for s in sorted((r for r in rows if k in r['signals']),
              key=lambda s:-s['signals'][k])[:3]] for k in STRATEGIES}
-    return dict(rows=rows,regime=base['regime'],strategy=base.get('strategy'),student=base.get('student'),sectors=sectors,lists=lists,
-                sources={k:v['status'] for k,v in health.items()})
+    try:
+        cat_board=catalysts.build(rows,day,session or now.date(),now,record=record_catalysts,allow_ai=True)
+    except Exception:
+        log.exception('Catalyst board unavailable')
+        cat_board=None
+    return dict(rows=rows,regime=base['regime'],strategy=base.get('strategy'),student=base.get('student'),
+                catalysts=cat_board,sectors=sectors,lists=lists,sources={k:v['status'] for k,v in health.items()})
 
 
 def _worker(dates,session,payload):
@@ -258,12 +264,18 @@ def _worker(dates,session,payload):
         base=forecast(history)
         base['reference']=reference(base['rows'],dates[-1])
         now=market.now()
-        ready=enrich(base,payload,str(dates[-1]),now)
+        ready=enrich(base,payload,str(dates[-1]),now,session=session,record_catalysts=False)
         try:
             ledger=paper.record(ready,dates,history,session,now)
         except Exception:
             log.exception('Could not update the forward research ledger')
             ledger=None
+        if ready.get('catalysts'):
+            try:
+                ready['catalysts']['scorecard']=catalysts.record_catalysts(
+                    ready['catalysts']['items'],str(dates[-1]),session,now)
+            except Exception:
+                log.exception('Could not freeze catalyst scorecard')
         learn.apply(base['rows'],ledger,base.get('student'))
         with _lock:
             _snapshot=(tuple(dates),base,ledger)
@@ -280,9 +292,15 @@ def _worker(dates,session,payload):
 def relearn():
     """Show a new model's arrival at once. The day's saved forecasts stay as they are."""
     with _lock:
-        ledger=_snapshot[2] if _snapshot else None
-    if ledger and ledger.get('learning'):
-        ledger['learning']=paper.lessons(*_snapshot[0][-1:],ledger['learning'].get('using'))
+        snap=_snapshot
+        if not snap or not snap[2] or not snap[2].get('learning'):
+            return
+        asof=snap[0][-1]
+        using=snap[2]['learning'].get('using')
+    updated=paper.lessons(asof,using)
+    with _lock:
+        if _snapshot and _snapshot[2] and _snapshot[2].get('learning'):
+            _snapshot[2]['learning']=updated
 
 
 def feed(payload=None,warm=False):
@@ -307,4 +325,4 @@ def feed(payload=None,warm=False):
     if warm or not cached:
         return dict(info,status='ready' if cached else 'building')
     _,base,ledger=cached
-    return dict(info,status='ready',ledger=ledger,**enrich(base,payload,info['asof'],now))
+    return dict(info,status='ready',ledger=ledger,**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
