@@ -3,7 +3,7 @@
    Builds the application chrome and owns the motion vocabulary.
 
    THREE LAYERS, IN THE ORDER A TRADER READS THEM
-     1  Headline ribbon   what just happened          /social/news/feed
+     1  News strip        what just happened          /social/news/feed
      2  Live ticker       what things are doing now   /market + /sector/overview
      3  Menu              where you can go            proxied to AltahaNav
 
@@ -21,7 +21,7 @@
    address.
 
    EVERY NETWORK CALL FAILS SOFT
-   The ribbon, the ticker and the typeahead each hide themselves if their
+   The news strip, the ticker and the typeahead each hide themselves if their
    endpoint is unreachable. On a free instance that is asleep this is the
    normal case for the first thirty seconds, and chrome that renders an error
    is worse than chrome that renders nothing.
@@ -403,13 +403,14 @@
   window.AltahaOpenStock = openStock;
 
   /* ── Build the chrome ──────────────────────────────────────────────────────
-     Three rows, top to bottom:
-       1  the live tape    prices moving now (startTicker)
-       2  the bar          brand · three doors, each with its menu · search · Me
-       3  the door bar     where you are (index only; the tools themselves on a phone)
-     The headline ribbon that used to sit above the tape now lives on the
-     Market page as its Headlines card, and the row of Watchlist, Advisors,
-     Pro, Sign in and theme buttons is the Me menu. */
+     Four rows, top to bottom:
+       1  the news strip   the day's most important headlines (startNews)
+       2  the live tape    prices moving now (startTicker)
+       3  the bar          brand · three doors, each with its menu · search · Me
+       4  the door bar     where you are (index only; the tools themselves on a phone)
+     The Market page's Headlines card is the latest stories; the strip is the
+     biggest. The row of Watchlist, Advisors, Pro, Sign in and theme buttons
+     is the Me menu. */
 
   var CHROME = null;
   var PIN_KEY = 'altaha-pins-v1';
@@ -499,6 +500,15 @@
     var chrome = el('div', 'sh-chrome');
     // The menus are on every page: not for a search engine to quote (see the footer).
     chrome.setAttribute('data-nosnippet', '');
+
+    var news = el('div', 'sh-news');
+    news.id = 'sh-news';
+    news.setAttribute('role', 'region');
+    news.setAttribute('aria-label', 'Important market news');
+    news.innerHTML =
+      '<span class="sh-newstag">News</span>' +
+      '<div class="sh-railbox"><div class="sh-rail" id="sh-newsrail">' +
+      '<span class="sh-newswait">Loading headlines…</span></div></div>';
 
     var ticker = el('div', 'sh-ticker');
     ticker.id = 'sh-ticker';
@@ -640,6 +650,7 @@
     bar.appendChild(themeBtn);       // sun or moon, always in the header
     bar.appendChild(meWrap);
 
+    chrome.appendChild(news);
     chrome.appendChild(ticker);
     chrome.appendChild(bar);
 
@@ -1921,8 +1932,8 @@
   }
 
   /* ── The IST clock at the end of the tape ─────────────────────────────────
-     The headline ribbon that used to own this clock is the Headlines card on
-     the Market page now. */
+     It sits here rather than on the news strip because it is the prices that
+     are read against the time. */
 
   function startClock() {
     var clock = document.getElementById('sh-clock');
@@ -2093,6 +2104,105 @@
     });
   }
 
+  /* ── The news strip ───────────────────────────────────────────────────────
+     The same moving rail as the stocks, carrying headlines. sort=coverage is
+     the feed's own ranking: what the story is about, plus how many outlets
+     carry it. The strip takes the top of that and leaves out share tips and
+     listicles, which rank well by naming companies and are not news.
+
+     Headlines are printed as published, with the outlet named and linked.
+
+     The row's height is held from the first paint, so the page does not drop
+     when the headlines arrive. If there are none to show the row goes away
+     (html.sh-has-news), and it returns when a later read succeeds. */
+
+  var NEWS_KEY = 'altaha-news-strip-v1';
+  var NEWS_MAX = 12;
+  var NEWS_KEEP_MS = 6 * 3600000;       // how long a saved copy may stand in
+  var NEWS_SPEED = 60;                  // pixels a second: slow enough to read
+  var NOT_NEWS = /\b(stocks?|shares?) to (buy|watch|sell)\b|\bstop-?\s?loss\b|\bcheck returns\b|\bfull list\b|\|\s*list\b|\bdividend yield\b|\bways investors\b/i;
+
+  function pickNews(d) {
+    return ((d && d.clusters) || []).map(function (c) {
+      var l = (c && c.lead) || {};
+      return { title: String(l.title || '').trim(), href: String(l.link || '').trim(),
+               src: l.publication || '', at: Date.parse(c.newest_iso || l.when_iso || '') || 0,
+               outlets: Number(c.corroboration) || 1 };
+    }).filter(function (n) {
+      // Other people's RSS: only a web address becomes a link.
+      return n.title && /^https?:\/\//i.test(n.href) && !NOT_NEWS.test(n.title);
+    }).slice(0, NEWS_MAX);
+  }
+
+  function newsAge(at) {
+    var m = Math.floor((Date.now() - at) / 60000);
+    if (!at || m < 0) return '';
+    return m < 1 ? 'just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago';
+  }
+
+  function newsHTML(n, copy) {
+    var meta = [n.src, newsAge(n.at), n.outlets > 1 ? n.outlets + ' outlets' : ''].filter(Boolean).join(' · ');
+    return '<a class="sh-story' + (copy ? ' is-copy" aria-hidden="true" tabindex="-1' : '') + '" href="' + esc(n.href) +
+      '" target="_blank" rel="noopener noreferrer"><span class="hl">' + esc(n.title) + '</span>' +
+      (meta ? '<span class="by">' + esc(meta) + '</span>' : '') + '</a>';
+  }
+
+  function startNews() {
+    var strip = document.getElementById('sh-news');
+    var rail = document.getElementById('sh-newsrail');
+    if (!strip || !rail) return;
+    var shown = null, shownAt = 0;
+
+    function show(on) { document.documentElement.classList.toggle('sh-has-news', on); }
+
+    function render(items, at) {
+      shown = items; shownAt = at;
+      show(true);
+      // Never swap a headline out from under a pointer or the keyboard.
+      if (rail.querySelector('.sh-story') && (strip.matches(':hover') || strip.contains(document.activeElement))) return;
+      function run(copy) { return items.map(function (n) { return newsHTML(n, copy); }).join(''); }
+      rail.innerHTML = run(false);
+      // Two identical halves, each at least as wide as the strip, so the -50%
+      // slide lands on the same frame even on a day with two headlines.
+      var one = rail.scrollWidth && Array.prototype.reduce.call(rail.children, function (w, a) { return w + a.offsetWidth; }, 0);
+      var times = one ? Math.min(12, Math.max(1, Math.ceil(rail.parentNode.offsetWidth / one))) : 1;
+      var copies = '';
+      for (var i = 1; i < times * 2; i++) copies += run(true);
+      rail.insertAdjacentHTML('beforeend', copies);
+      rail.style.setProperty('--sh-dur', Math.max(30, Math.round((one || 4000) * times / NEWS_SPEED)) + 's');
+    }
+
+    function load() {
+      get('/social/news/feed?limit=30&sort=coverage', 12000).then(pickNews).catch(function () { return []; })
+        .then(function (items) {
+          if (items.length) {
+            render(items, Date.now());
+            try { localStorage.setItem(NEWS_KEY, JSON.stringify({ at: shownAt, items: items })); } catch (e) {}
+          } else if (!shown || Date.now() - shownAt > NEWS_KEEP_MS) {
+            shown = null;
+            show(false);
+          }
+        });
+    }
+
+    show(true);
+    try {
+      var saved = JSON.parse(localStorage.getItem(NEWS_KEY) || 'null');
+      if (saved && saved.items && saved.items.length && Date.now() - saved.at < NEWS_KEEP_MS) render(saved.items, saved.at);
+    } catch (e) {}
+    load();
+    // Every five minutes once there is news; every minute while there is none,
+    // because a server that was asleep is usually up by then.
+    var asked = Date.now();
+    function due() {
+      if (document.hidden || Date.now() - asked < (shown ? 300000 : 60000)) return;
+      asked = Date.now();
+      load();
+    }
+    setInterval(due, 30000);
+    document.addEventListener('visibilitychange', due);
+  }
+
   /* ── 3D primitives ────────────────────────────────────────────────────────
      Applied by class so any page can opt in without importing anything.     */
 
@@ -2160,6 +2270,7 @@
   function start() {
     build();
     startClock();
+    startNews();
     startTicker();
     startTilt();
     startReveal();

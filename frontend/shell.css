@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    Altaha Screener — shell.css
-   The application chrome: headline ribbon, live ticker, and the menu.
+   The application chrome: news strip, live ticker, and the menu.
 
    WHY THIS FILE EXISTS
    The homepage put everything on one plate. Three navigation systems ran at
@@ -12,7 +12,7 @@
    This replaces the chrome with three fixed layers, in the order a trader
    reads them:
 
-       1  Headline ribbon   what just happened
+       1  News strip        what just happened
        2  Live ticker       what things are doing right now
        3  Menu              where you can go
 
@@ -35,10 +35,10 @@
 
 :root{
   --sh-bar-h: 58px;
-  --sh-ribbon-h: 0px;            /* the headline ribbon is the Market page's Headlines card now */
+  --sh-news-h: 0px;              /* only while there are headlines to show (html.sh-has-news) */
   --sh-ticker-h: 38px;
   --sh-doorbar-h: 0px;           /* only pages with doors (index) get the door bar */
-  --sh-chrome-h: calc(var(--sh-ticker-h) + var(--sh-bar-h) + var(--sh-doorbar-h));
+  --sh-chrome-h: calc(var(--sh-news-h) + var(--sh-ticker-h) + var(--sh-bar-h) + var(--sh-doorbar-h));
 
   /* Three elevations. A fourth would stop meaning anything. */
   --e1: 0 1px 2px var(--text-muted);
@@ -84,22 +84,30 @@ body.sh-on{ padding-top: var(--sh-chrome-h); }
   will-change:transform;
 }
 
-/* ── 3a · Headline ribbon ────────────────────────────────────────────────── */
+/* ── 3a · The news strip ─────────────────────────────────────────────────── */
 
-.sh-ribbon{
-  height:var(--sh-ribbon-h);
-  background:var(--surface-raised); color:var(--text-secondary);
-  display:flex; align-items:center; gap:16px;
-  padding:0 20px; overflow:hidden;
-  font-size:var(--fs-small); letter-spacing:normal;
-  perspective:600px;
+html.sh-has-news{ --sh-news-h:34px }
+.sh-news{
+  display:none; height:var(--sh-news-h); box-sizing:border-box; overflow:hidden;
+  background:var(--surface); border-bottom:1px solid var(--border);
 }
-.sh-ribbon-tag{
-  flex:0 0 auto; display:inline-flex; align-items:center; gap:8px;
-  font:600 var(--fs-label)/var(--lh-none) var(--font-sans);
-  letter-spacing:var(--ls-label); text-transform:uppercase;
-  color:var(--text-muted); white-space:nowrap;
+html.sh-has-news .sh-news{ display:flex; align-items:center }
+.sh-newstag{
+  flex:none; align-self:stretch; display:flex; align-items:center; padding:0 16px;
+  background:var(--highlight-subtle); color:var(--highlight-text);
+  font:600 var(--fs-label)/var(--lh-none) var(--font-sans); letter-spacing:var(--ls-label); text-transform:uppercase;
 }
+.sh-newswait{ padding:0 20px; font:400 var(--fs-small)/var(--lh-none) var(--font-sans); color:var(--text-muted) }
+.sh-news .sh-rail:has(.sh-newswait){ animation:none }
+.sh-news:hover .sh-rail, .sh-news:focus-within .sh-rail{ animation-play-state:paused }
+.sh-story{
+  flex:none; display:inline-flex; align-items:center; gap:10px; height:var(--sh-news-h); padding:0 20px;
+  border-right:1px solid var(--border); color:var(--text-primary); text-decoration:none;
+}
+.sh-story .hl{ font:500 var(--fs-small)/var(--lh-small) var(--font-sans) }
+.sh-story .by{ font:400 var(--fs-label)/var(--lh-none) var(--font-sans); color:var(--text-muted) }
+.sh-story:hover .hl{ text-decoration:underline; text-underline-offset:3px }
+.sh-story:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:-2px }
 .sh-dot{
   width:6px; height:6px; border-radius:50%;
   background:var(--gain); box-shadow:none;
@@ -111,35 +119,6 @@ body.sh-on{ padding-top: var(--sh-chrome-h); }
   100%{ box-shadow:none }
 }
 
-/* One headline at a time, rotated on a 3D hinge — the ribbon is thin, so a
-   scroll would be unreadable and a fade would not signal that it changed. */
-.sh-ribbon-slot{
-  position:relative; flex:1 1 auto; height:var(--sh-ribbon-h);
-  transform-style:preserve-3d; min-width:0;
-}
-.sh-head{
-  position:absolute; inset:0; display:flex; align-items:center; gap:12px;
-  transform-origin:50% 100%; backface-visibility:hidden;
-  opacity:0; transform:rotateX(-88deg) translateZ(1px);
-  transition:opacity var(--t-mid) var(--ease-out), transform var(--t-mid) var(--ease-out);
-  min-width:0;
-}
-.sh-head.on{ opacity:1; transform:rotateX(0deg); }
-.sh-head.out{ opacity:0; transform:rotateX(88deg); }
-.sh-head a{
-  color:inherit; text-decoration:none; overflow:hidden;
-  text-overflow:ellipsis; white-space:nowrap; min-width:0;
-}
-.sh-head a:hover{ text-decoration:underline; text-underline-offset:3px; }
-.sh-head .src{
-  flex:0 0 auto; font:500 var(--fs-label)/var(--lh-none) var(--font-sans);
-  letter-spacing:var(--ls-label); text-transform:uppercase; opacity:.62;
-}
-.sh-head .corr{
-  flex:0 0 auto; font:600 var(--fs-label)/var(--lh-none) var(--font-sans);
-  padding:3px 8px; border-radius:var(--r-pill);
-  border:1px solid var(--border-strong); color:var(--text-muted);
-}
 .sh-ribbon-clock{
   flex:0 0 auto; font:500 var(--fs-label)/var(--lh-none) var(--font-sans);
   white-space:nowrap;
@@ -472,7 +451,8 @@ a.sh-item{ text-decoration:none; color:inherit }
 @media (prefers-reduced-motion: reduce){
   .sh-rail{ animation:none !important; transform:none !important }
   .sh-ticker{ overflow-x:auto }
-  .sh-head{ transition:none; transform:none !important }
+  .sh-news .sh-railbox{ overflow-x:auto; scrollbar-width:none }
+  .sh-story.is-copy{ display:none }
   .sh-item:hover .sh-ico{ transform:none }
   .d3-card.tilt{ transform:none !important }
   .d3-card.tilt::after{ display:none }
@@ -946,7 +926,13 @@ html[data-motion="off"] .sh-sheet[open] .sh-sheet-pane:not([hidden]) .sh-sheet-g
   .sh-rail .sh-chip{ flex:0 0 100%; box-sizing:border-box; scroll-snap-align:start;
     justify-content:center; gap:var(--sp-2); padding-inline:var(--sp-1); border:0; transform:none }
   .sh-chip .sym{ white-space:normal; text-align:center }
-  .sh-ac{ position:fixed; left:var(--gutter); right:var(--gutter); top:calc(var(--sh-ticker-h) + var(--sh-bar-h) + 4px); width:auto }
+  /* Headlines are swiped too, each at its own length so none is cut off. */
+  .sh-newstag{ padding-inline:var(--sp-2) }
+  .sh-news .sh-railbox{ overflow-x:auto; scrollbar-width:none; mask-image:none; -webkit-mask-image:none; scroll-snap-type:x proximity }
+  .sh-news .sh-rail{ flex:none; min-width:max-content }
+  .sh-story{ scroll-snap-align:start; padding-inline:var(--sp-3) }
+  .sh-story.is-copy{ display:none }
+  .sh-ac{ position:fixed; left:var(--gutter); right:var(--gutter); top:calc(var(--sh-news-h) + var(--sh-ticker-h) + var(--sh-bar-h) + 4px); width:auto }
 }
 @media (max-width:360px){
   .sh-rail .sh-chip{ display:grid; grid-template-columns:1fr auto; gap:0 var(--sp-1); text-align:right }
