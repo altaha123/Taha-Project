@@ -23,6 +23,9 @@ def tick(payload=None, now=None):
     if not (FROM <= now.time() < UNTIL and market.trading_day(now.date())):
         return None
     import quantum
+    import early_sources
+    if now.time() >= dt.time(8, 40):
+        early_sources.warm()
     import quant_desk_feed
     # In turn, not together: the instance is small and both read price history.
     for name, start in (('quantum', lambda: quantum.feed(payload, warm=True)), ('desk', lambda: quant_desk_feed.feed(warm=True))):

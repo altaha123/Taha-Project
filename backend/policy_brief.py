@@ -24,7 +24,7 @@ and maps them to sectors. That reading is cruder and is labelled as such.
 
 WHAT IT IS NOT. A circular's effect on a share price is a judgement, not a
 measurement: none of this has a tested record, and the page says so. It
-changes no rank on any Ideas list; it sits beside them.
+can affect the separate Quantum Research experiment.
 """
 
 import base64
@@ -70,6 +70,7 @@ RSS_FEEDS = (
 # (words in the title) -> NSE industries it touches. Direction is read
 # separately from the policy words below.
 TOPICS = (
+    (("shanti act", "shanti bill", "nuclear", "atomic energy", "small modular reactor"), ["Power", "Capital Goods"]),
     (("steel", "iron ore", "ferro", "coking coal", "pig iron"), ["Metals & Mining"]),
     (("aluminium", "copper", "zinc", "nickel", "scrap", "rare earth", "critical mineral"), ["Metals & Mining"]),
     (("rice", "wheat", "sugar", "onion", "pulses", "edible oil", "palm oil", "maize", "tur", "urad", "molasses"),
@@ -128,7 +129,7 @@ ECONOMY = re.compile(
     r"price|production|output|iip|inflation|cpi|wpi|fdi|invest|mineral|mining|coal|steel|power|energy|"
     r"oil|gas|petroleum|fertili[sz]er|pharma|textile|electronics|semiconductor|defence|railway|highway|"
     r"port|shipping|aviation|telecom|bank|credit|agreement|fta|procurement|auction|tender|policy|"
-    r"manufactur|capacity|bids?)\b", re.I)
+    r"shanti|nuclear|atomic|reactors?|manufactur|capacity|bids?)\b", re.I)
 
 
 def _has(text, word):
@@ -521,7 +522,7 @@ def brief(days=1, today=None):
         "last_run": last, "reader": (last or {}).get("reader"),
         "claude": configured(),
         "note": ("How a circular moves a share price is a judgement, not a measurement. Nothing here has a "
-                 "tested record and none of it changes a rank on the Ideas lists. Read the circular itself "
+                 "tested record and only the experimental Quantum Research screen uses policy in its rankings. Read the circular itself "
                  "before acting on it."),
     }
 

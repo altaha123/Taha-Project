@@ -270,7 +270,7 @@
         /* One entry. "Call log" and "Track record" sat here as two, and were
            one thing: every idea, dated, and what it has returned since. */
         { tab: 'calls', g: 'proof', label: 'Track record', icon: 'target', hint: 'Every idea, the day it was made, and its return since', kw: 'track record tracker performance returns calls call log history dated when called buy zone stop target' },
-        { tab: 'quantum', g: 'find', label: 'Quantum Research', icon: 'atom', hint: 'Model forecasts, portfolio tests and paper trades', kw: 'quant quantitative machine learning beta backtest long-only simulation CAGR' },
+        { tab: 'quantum', g: 'find', label: 'Quantum Research', icon: 'atom', hint: '20-session shortlist, disclosed buyers and daily learning', kw: 'quant quantitative machine learning beta backtest long-only simulation CAGR delivery bulk policy shortlist' },
         { tab: 'query', g: 'find', label: 'Screener', icon: 'funnel', hint: 'Pick what you want in a company, or write your own query', kw: 'query filter screen screener finder roe roce pe debt pledge promoter dividend growth cheap' },
         /* One entry for the styles and for the stocks several of them agree
            on: "Convergence" was a second door into the same idea, and is a

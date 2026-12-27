@@ -19,6 +19,7 @@ import quantum_model as model
 import quantum_news as news
 import quantum_paper as paper
 import quantum_strategy as strategy
+import quantum_twenty as twenty
 from setup_signals import number
 
 log = logging.getLogger(__name__)
@@ -261,6 +262,7 @@ def enrich(base,payload,day,now,session=None,record_catalysts=False):
 def _worker(dates,session,payload):
     global _snapshot,_running,_retry
     try:
+        early_sources.warm()
         history=morning.load_history(dates)
         base=forecast(history)
         base['reference']=reference(base['rows'],dates[-1])
@@ -278,16 +280,32 @@ def _worker(dates,session,payload):
             except Exception:
                 log.exception('Could not freeze catalyst scorecard')
         learn.apply(base['rows'],ledger,base.get('student'))
+        research={}
         try:
-            base['news']=news.daily(history,dates,session,market.now())
+            base['news']=news.daily(history,dates,session,market.now(),research=research)
         except Exception:
             log.exception('Filing events unavailable')
             base['news']=None
+        try:
+            # Use the active price model and a single dated read of the event feeds.
+            observed=market.now()
+            data,health=early_sources.read(observed)
+            events=early_sources.events(data,observed)
+            rows=[]
+            for r, context_row in zip(base['rows'],ready['rows']):
+                symbol=r['symbol']
+                rows.append(dict(context_row,levels=r['levels'],events=events.get(symbol,[])))
+            research['status']=(base['news'] or {}).get('status','unavailable')
+            base['twenty']=twenty.daily(rows,dates,session,observed,data,
+                {k:v['status'] for k,v in health.items()},research,market.now)
+        except Exception:
+            log.exception('20-session research unavailable')
+            base['twenty']=None
         with _lock:
-            # Without the day's filings the morning is not done: leave it due, and ask again in ten minutes.
+            # Without the day's filings the morning is not done: leave it due, and ask again in two minutes.
             whole=bool(base['news'] and base['news']['status']=='ready')
-            _snapshot=(tuple(dates),base,ledger,now if whole else None)
-            _retry=0 if whole else time.monotonic()+600
+            _snapshot=(tuple(dates),base,ledger,now if whole and base['twenty'] else None)
+            _retry=0 if whole and base['twenty'] else time.monotonic()+120
     except Exception:
         log.exception('Quantum research unavailable')
         with _lock:
@@ -324,6 +342,9 @@ def feed(payload=None,warm=False):
         # An evening build has the same dates as the next morning's but may not record a forecast.
         # Build once more on the session's own morning, or nothing is ever saved to learn from.
         due=not cached or (paper._can_freeze(session,now) and not (cached[3] and paper._can_freeze(session,cached[3])))
+        # The early build grades yesterday. Revisit after the policy and deal feeds warm up.
+        if cached and paper._can_freeze(session,now) and now.time() >= twenty.FREEZE:
+            due = due or not (cached[1].get('twenty') or {}).get('saved')
         if due and time.monotonic()<_retry:
             if not cached:
                 return dict(info,status='unavailable')
@@ -337,4 +358,4 @@ def feed(payload=None,warm=False):
     if warm or not cached:
         return dict(info,status='building' if due else 'ready')
     _,base,ledger,_=cached
-    return dict(info,status='ready',ledger=ledger,news=base.get('news'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
+    return dict(info,status='ready',ledger=ledger,news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
