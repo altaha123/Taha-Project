@@ -45,6 +45,16 @@ if(!process.env.QR_SAMPLE){
     scorecard:{version:'cat-2026-1',frozen_days:2,terms:{5:{count:2,verified:2,win_pct:50,avg_net:1.4,by_kind:[{kind:'order',label:'Order win',verified:2,win_pct:50,avg_net:1.4}]},20:{count:0,verified:0,win_pct:null,avg_net:null,by_kind:[]},60:{count:0,verified:0,win_pct:null,avg_net:null,by_kind:[]}}}};
   data.ledger={learning,days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
 }
+if(!process.env.QR_SAMPLE){
+  const record=JSON.parse(fs.readFileSync('backend/quantum_events.json')).record;
+  const share=(symbol,extra)=>({symbol,name:'India <Test>',close:120,move:4.2,react:1.3,lead:1.6,cost:.49,labels:['Order win'],
+    filings:[{at:'2026-12-18T11:20:00',text:'Order <script>',url:'javascript:alert(1)'}],...extra});
+  data.news={status:'ready',asof:'2026-12-18',session:'2026-12-21',term:60,events:86,days:9,learned:{5:310,20:0,60:0},record,through:'2026-12-24',
+    five:[share('A&B'),share('SHARE1')],warned_count:1,warned:[share('SHARE2',{move:-7.1,react:-2,labels:['Quarterly results'],fell:'2026-12-17'})],
+    lessons:[{kind:'order',label:'Order win',seen:4000,good:.33,bad:.56,change:.02}],
+    live:{mornings:9,picks:40,finished:0,up:0,graded:0,proof:240,t:null,proven:false,net:null,ahead:null,rows:[],
+      warned:{5:{count:22,lead:-.9,behind:61},20:{count:0,lead:null,behind:null},60:{count:0,lead:null,behind:null}}}};
+}
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
@@ -74,7 +84,7 @@ if(!process.env.QR_SAMPLE){
    const tab=async k=>q.locator('.qr-tabs [data-page="'+k+'"]').click();
    const move=async k=>{
      await tab('tools');
-     assert.equal(await q.locator('.qr-directory button').count(),14);
+     assert.equal(await q.locator('.qr-directory button').count(),19);
      await q.locator('.qr-directory [data-page="'+k+'"]').click();
    };
    const capture=async k=>{
@@ -84,19 +94,39 @@ if(!process.env.QR_SAMPLE){
      assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in '+k);
    };
-   assert.equal(await q.locator('.qr-tabs button').count(),6);
+   assert.equal(await q.locator('.qr-tabs button').count(),3);
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
    if(!process.env.QR_SAMPLE){
-     await q.getByText('3 shares passed').waitFor();
-     await tab('catalysts');
-     await q.getByText('1 high-conviction catalysts').waitFor();
+     await q.getByText('Nothing proven to buy today').waitFor();
+     await q.locator('.qr-candidate summary').first().click();
+     await q.getByText(/Shares that did this on their results trailed/).waitFor();
+     await q.locator('[data-fold="five-A&B"] summary').click();
+     await q.getByText(/one in twenty of these lost/).first().waitFor();
+     assert.equal(await q.locator('a[href^="javascript"]').count(),0);
+     await page.screenshot({path:path.join(out,'today-full-'+width+'.png'),fullPage:true});
+     await tab('learned');
+     await q.getByText('What did hold up',{exact:true}).waitFor();
+     await q.locator('[data-fold="kinds"] summary').click();
+     await capture('learned');
+     await page.screenshot({path:path.join(out,'learned-full-'+width+'.png'),fullPage:true});
+     // A failed read says so, and never looks like a quiet day.
+     const kept=data.news;data.news={...kept,status:'unavailable'};
+     await q.getByLabel('Refresh research').click();
+     await tab('today');
+     await q.getByText(/could not be read/).waitFor();
+     data.news=kept;
+     await q.getByLabel('Refresh research').click();
+     await q.getByText('Nothing proven to buy today').waitFor();
+     await move('catalysts');
+     await q.getByText('Read this first',{exact:true}).waitFor();
      await q.locator('.qr-candidate summary').first().click();
      await q.getByText('Order win backed by strong cash conversion.').waitFor();
      assert.equal(await q.locator('a[href^="javascript"]').count(),0);
      await capture('catalysts');
-     await tab('today');
    }
+   await move('screen');
+   await q.getByText('3 shares passed').waitFor();
    await q.locator('.qr-candidate summary').first().click();
    await q.locator('.qr-explain [data-pin]').first().click();
    await q.locator('.qr-explain').first().getByText('Remove from basket').waitFor();
@@ -106,7 +136,7 @@ if(!process.env.QR_SAMPLE){
    await q.locator('.qr-candidate').first().locator('[data-example="entry"]').fill('100');
    await q.locator('.qr-candidate').first().locator('[data-example="peak"]').fill('150');
    assert.match(await q.locator('output').first().innerText(),/Trailing stop .*120.00/);
-   await tab('results');
+   await move('results');
    await q.locator('.qr-performance').waitFor();
    await q.locator('[data-opt="plan"]').selectOption('10');
    await q.getByText('-2.49%',{exact:true}).first().waitFor();
@@ -116,16 +146,15 @@ if(!process.env.QR_SAMPLE){
    await q.locator('[data-path-csv]').click();
    assert.match((await pathDownload).suggestedFilename(),/paper-study-10/);
    await q.locator('[data-opt="plan"]').selectOption('60');
-   await tab('journal');
+   await move('journal');
    await q.getByText('Forward paper trades',{exact:true}).waitFor();
    await capture('journal');
-   await tab('learned');
-   await q.getByText('What I learned',{exact:true}).waitFor();
+   await move('lessons');
+   await q.getByText('Price model lessons',{exact:true}).waitFor();
    await q.getByText('Original is back in use').waitFor();
    await q.getByText('Learning is ahead').waitFor();
    await q.getByText(/No forecast was saved before 09:15/).waitFor();
-   await capture('learned');
-   await page.screenshot({path:path.join(out,'learned-full-'+width+'.png'),fullPage:true});
+   await capture('lessons');
    await tab('tools');
    await capture('tools');
    await move('rank');
@@ -174,12 +203,12 @@ if(!process.env.QR_SAMPLE){
    down=false;
    await q.getByText('Check again').click();
    await q.locator('.qr-today').waitFor();
-   // The Quant Desk: hidden without the owner's key (14 tools above), working with it, gone when refused.
+   // The Quant Desk: hidden without the owner's key (19 tools above), working with it, gone when refused.
    await page.evaluate(()=>localStorage.setItem('altaha-admin-key','good'));
    await page.goto(url);
    await q.locator('.qr-today').waitFor();
    await tab('tools');
-   assert.equal(await q.locator('.qr-directory button').count(),15);
+   assert.equal(await q.locator('.qr-directory button').count(),20);
    await q.locator('.qr-directory [data-page="desk"]').click();
    await q.getByText('Scorecard',{exact:true}).waitFor();
    await q.getByText('Held, but not ranked today: GONE.').waitFor();

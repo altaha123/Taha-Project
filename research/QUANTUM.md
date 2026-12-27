@@ -140,3 +140,62 @@ original by itself. The Learned tab shows all of it, including missed mornings.
 
 **Missed mornings.** 24 December was not saved: GitHub starts the 08:00 IST job about six hours
 late. `backend/research_clock.py` now starts both forward records from the server at 06:30.
+
+## Reading the news, 27 December 2026
+
+`research/quantum_events_lab.py` read every NSE filing since January 2017: 1.3 million, which made
+180,496 events in shares that could be traded. The rules were written before the first result. Five
+methods at three holding periods competed on 2019-22. The winner was read once on 2023-26.
+
+| Method, five a day, after costs | 2019-22 lead (t) | 2023-26 lead (t) |
+|---|---:|---:|
+| **Learned daily from kind and reaction, 60 sessions (chosen)** | +1.30% (2.8) | **−0.04% (−0.1)** |
+| The same without reading the news, 60 | +0.61% (0.8) | +0.39% (0.5) |
+| Fixed points like the old Catalysts tab, 5 | −0.77% (−5.4) | −0.84% (−7.7) |
+| Fixed points, 20 | −0.82% (−3.2) | −0.62% (−2.4) |
+| Biggest first-day move, 5 | −0.84% (−5.5) | −0.75% (−6.9) |
+
+Lead is over the average share bought at the same open. **No way of buying on news passed.** Reading
+the news did not beat the same method without it (−0.43%, t −0.8).
+
+**What held up.** Shares that lagged the market by 0.75 of their usual daily range on their results or
+board news went on trailing the average share, before costs:
+
+| Next | 2019-22 (t) | 2023-26 (t) | Same fall, nothing filed, 2023-26 |
+|---|---:|---:|---:|
+| 5 sessions | −1.06% (−5.7) | −0.87% (−5.1) | +0.01% |
+| 20 sessions | −0.92% (−2.2) | −1.05% (−3.8) | 0.00% |
+| 60 sessions | −1.99% (−2.9) | −1.07% (−2.8) | −0.29% |
+
+This was found by looking at the averages after the main test failed, so its live record is the real
+test. It is a reason to wait. It cannot be bought.
+
+**How it runs.** `backend/quantum_news.py` works inside the daily build. It fetches the session's
+filings, saves *every* event, and when 5, 20 or 60 sessions are up adds the results to the sums the
+ranking is solved from. That is one small matrix, so the server learns each day without a training
+job. `backend/quantum_events.py` is shared by the study and the site, so both see the same inputs.
+`backend/quantum_events.json` holds the starting sums. Before 09:15 it freezes up to five shares and
+the warnings. A failed read is never saved as a quiet day.
+
+**The gate.** The five are shown as "on trial". The page calls them proven only after 240 graded
+mornings with t > 2 against the average share after costs, about 15 months. The site also leaves
+warned shares out of the five, which the study did not do.
+
+**The page.** Today, What it learned and Tools. The price screen, its backtest and paper trades, the
+price model lessons and the old Catalysts tab are all under Tools.
+
+**Fixed.**
+- An evening build was reused the next morning, so on those days no forecast was frozen: the evening
+  may not record one, and the morning saw the same dates and did nothing. It now builds again.
+- A sector-wide circular no longer scores a company. One about two railway lines in Odisha had lifted
+  23 of the 40 shares shown. Two filings about one project count once.
+- AI notes counted their daily limit against the wrong date, and failed without a word in the log.
+
+**Known limits.** NSE only. It reads the subject and first lines of a filing, not the figures inside.
+An overnight fall of more than 21% is treated as a split or demerger. Social posts are not read.
+
+```sh
+export IDEAS_DATA=research/.ideas-data
+python research/quantum_events_lab.py fetch       # about an hour
+python research/quantum_events_lab.py build test publish
+```

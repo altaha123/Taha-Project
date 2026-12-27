@@ -16,6 +16,7 @@ import morning
 import quantum_catalysts as catalysts
 import quantum_learn as learn
 import quantum_model as model
+import quantum_news as news
 import quantum_paper as paper
 import quantum_strategy as strategy
 from setup_signals import number
@@ -277,9 +278,16 @@ def _worker(dates,session,payload):
             except Exception:
                 log.exception('Could not freeze catalyst scorecard')
         learn.apply(base['rows'],ledger,base.get('student'))
+        try:
+            base['news']=news.daily(history,dates,session,market.now())
+        except Exception:
+            log.exception('Filing events unavailable')
+            base['news']=None
         with _lock:
-            _snapshot=(tuple(dates),base,ledger)
-            _retry=0
+            # Without the day's filings the morning is not done: leave it due, and ask again in ten minutes.
+            whole=bool(base['news'] and base['news']['status']=='ready')
+            _snapshot=(tuple(dates),base,ledger,now if whole else None)
+            _retry=0 if whole else time.monotonic()+600
     except Exception:
         log.exception('Quantum research unavailable')
         with _lock:
@@ -313,9 +321,13 @@ def feed(payload=None,warm=False):
               targets=model.HORIZONS,year=model.load()['year'])
     with _lock:
         cached=_snapshot if _snapshot and _snapshot[0]==tuple(dates) else None
-        if not cached and time.monotonic()<_retry:
-            return dict(info,status='unavailable')
-        if not cached and not _running:
+        # An evening build has the same dates as the next morning's but may not record a forecast.
+        # Build once more on the session's own morning, or nothing is ever saved to learn from.
+        due=not cached or (paper._can_freeze(session,now) and not (cached[3] and paper._can_freeze(session,cached[3])))
+        if due and time.monotonic()<_retry:
+            if not cached:
+                return dict(info,status='unavailable')
+        elif due and not _running:
             _running=True
             try:
                 threading.Thread(target=_worker,args=(dates,session,payload),daemon=True,name='quantum-daily').start()
@@ -323,6 +335,6 @@ def feed(payload=None,warm=False):
                 _running=False
                 raise
     if warm or not cached:
-        return dict(info,status='ready' if cached else 'building')
-    _,base,ledger=cached
-    return dict(info,status='ready',ledger=ledger,**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
+        return dict(info,status='building' if due else 'ready')
+    _,base,ledger,_=cached
+    return dict(info,status='ready',ledger=ledger,news=base.get('news'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
