@@ -176,9 +176,13 @@ def search(D, lib, rng=None):
     if rng is not None:
         ga, gb = np.roll(ga, rng.integers(20, len(a) - 20), 1), np.roll(gb, rng.integers(20, len(b) - 20), 1)
     t0, first = time.time(), climb(A, ga)
-    floor = np.sort(first)[-KEEP]
-    # Strictly above a hair under the mark, so that a rule equal to it is still found.
-    best, pick, nodes = run(lib, A, ga, np.maximum(first, floor) - 1e-9)
+    # Best prospects first: their exact answers lift the mark that the rest must beat. The 1,000 best are unchanged.
+    best, pick, nodes = np.full(len(A), -9.), np.full((len(A), len(ga)), -2, "int32"), np.zeros(len(A), "int64")
+    turn, floor = np.argsort(-first, kind="stable"), float(np.sort(first)[-KEEP])
+    for s in range(0, len(turn), 1000):
+        k = turn[s:s + 1000]
+        best[k], pick[k], nodes[k] = run(lib, A[k], ga, np.maximum(first[k], floor) - 1e-9)
+        floor = max(floor, float(np.sort(np.where(pick[:, 0] != -2, best, first))[-KEEP]))
     found = np.flatnonzero(pick[:, 0] != -2)
     order = found[np.argsort(-best[found], kind="stable")][:KEEP]
     later = [Z[r][inside(pick[r], gb) & np.isfinite(Z[r])] for r in order]
