@@ -35,6 +35,9 @@ THE PROTOCOL, WRITTEN BEFORE ANY RESULT WAS SEEN
    EDGE     it beats baskets picked the same way on random dates, p < 0.05.
 2022-2026 has been read by earlier studies here, one of which suggested this idea, so it is a
 check and not untouched evidence.
+
+Changed before any result was seen: NSE's archive now refuses files before 2016, so choosing
+uses signals from 2017 to November 2021, and the forecast family starts in 2018.
 """
 import argparse
 import json
@@ -135,7 +138,7 @@ def forecast(D):
         return pd.DataFrame(t).astype("float32")
     X, y, dates = table(ii, jj), D["fwd"].values[ii, jj], D["U"].index
     pred = np.full(u.shape, np.nan, "float32")
-    for yr in range(2015, 2027):
+    for yr in range(2018, 2027):
         cut = int(dates.searchsorted(pd.Timestamp(yr, 1, 1)))
         tr = (ii < cut - HOLD - 1) & np.isfinite(y)
         g = lgb.LGBMRegressor(n_estimators=200, learning_rate=.03, num_leaves=15, min_child_samples=1000, subsample=.7,
