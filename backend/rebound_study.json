@@ -1,0 +1,2926 @@
+{
+  "version": "rebound-1",
+  "history": {
+    "start": "2016-10-03",
+    "through": "2026-12-18",
+    "sessions": 2521,
+    "variants": 2097152,
+    "stock_paths": 2605232
+  },
+  "plans": {
+    "10": {
+      "rule": {
+        "gate": [
+          30,
+          -3,
+          65,
+          0
+        ],
+        "stop": 4,
+        "recipe": [
+          0,
+          3,
+          0,
+          3,
+          2
+        ],
+        "factors": [
+          "range near 3%",
+          "intraday strength",
+          "five-day dip",
+          "contracting range",
+          "strongest up day"
+        ],
+        "variants": 1048576,
+        "eligible": 589824,
+        "stock_paths": 1310064,
+        "distinct_calendars": 79,
+        "trained_batches": 41
+      },
+      "design": {
+        "trades": 205,
+        "unknown": 0,
+        "hits": 41,
+        "target": 20.0,
+        "stopped": 45.85,
+        "loss": 55.61,
+        "net": 0.667,
+        "median": -1.487,
+        "worst": -7.012,
+        "batches": 41,
+        "first": "2017-01-03",
+        "last": "2021-12-21",
+        "net_interval": [
+          -0.359,
+          1.722
+        ],
+        "hit_interval": [
+          13.659,
+          26.829
+        ],
+        "edge_interval": [
+          -0.623,
+          0.972
+        ],
+        "account": {
+          "gain": 6.89,
+          "drawdown": -3.45
+        },
+        "stress_net": 0.167,
+        "missing_stress": 0.667,
+        "dates": 1226,
+        "matched_stocks": 11192,
+        "matched_net": 0.484,
+        "matched_hit": 20.0,
+        "daily_net": -0.337,
+        "daily_hit": 14.87,
+        "volatility": {
+          "trades": 204,
+          "unknown": 1,
+          "hits": 62,
+          "target": 30.39,
+          "stopped": 65.69,
+          "loss": 67.65,
+          "net": 0.077,
+          "median": -4.49,
+          "worst": -7.864
+        },
+        "years": {
+          "2017": {
+            "trades": 30,
+            "unknown": 0,
+            "hits": 7,
+            "target": 23.33,
+            "stopped": 30.0,
+            "loss": 40.0,
+            "net": 2.398,
+            "median": 2.038,
+            "worst": -4.49
+          },
+          "2018": {
+            "trades": 60,
+            "unknown": 0,
+            "hits": 10,
+            "target": 16.67,
+            "stopped": 53.33,
+            "loss": 61.67,
+            "net": -0.544,
+            "median": -4.49,
+            "worst": -7.012
+          },
+          "2019": {
+            "trades": 30,
+            "unknown": 0,
+            "hits": 3,
+            "target": 10.0,
+            "stopped": 50.0,
+            "loss": 56.67,
+            "net": 0.313,
+            "median": -3.631,
+            "worst": -4.49
+          },
+          "2020": {
+            "trades": 40,
+            "unknown": 0,
+            "hits": 14,
+            "target": 35.0,
+            "stopped": 45.0,
+            "loss": 52.5,
+            "net": 1.867,
+            "median": -0.067,
+            "worst": -4.49
+          },
+          "2021": {
+            "trades": 45,
+            "unknown": 0,
+            "hits": 7,
+            "target": 15.56,
+            "stopped": 44.44,
+            "loss": 60.0,
+            "net": 0.296,
+            "median": -1.888,
+            "worst": -5.946
+          }
+        },
+        "model": {
+          "paths": 9765625,
+          "sample": 203,
+          "target": 14.45,
+          "stop": 43.99,
+          "net": 0.323
+        },
+        "shock": {
+          "paths": 9765625,
+          "sample": 203,
+          "target": 12.06,
+          "stop": 53.0,
+          "net": -0.51
+        }
+      },
+      "check": {
+        "trades": 55,
+        "unknown": 0,
+        "hits": 13,
+        "target": 23.64,
+        "stopped": 38.18,
+        "loss": 52.73,
+        "net": 1.196,
+        "median": -1.892,
+        "worst": -4.49,
+        "batches": 11,
+        "first": "2022-01-27",
+        "last": "2023-11-10",
+        "net_interval": [
+          -0.753,
+          3.392
+        ],
+        "hit_interval": [
+          10.909,
+          40.0
+        ],
+        "edge_interval": [
+          -0.465,
+          2.435
+        ],
+        "account": {
+          "gain": 3.28,
+          "drawdown": -2.26
+        },
+        "stress_net": 0.696,
+        "missing_stress": 1.196,
+        "dates": 484,
+        "matched_stocks": 4380,
+        "matched_net": 0.206,
+        "matched_hit": 17.43,
+        "daily_net": -0.17,
+        "daily_hit": 14.08,
+        "volatility": {
+          "trades": 55,
+          "unknown": 0,
+          "hits": 23,
+          "target": 41.82,
+          "stopped": 47.27,
+          "loss": 50.91,
+          "net": 2.146,
+          "median": -0.444,
+          "worst": -4.49
+        },
+        "years": {
+          "2022": {
+            "trades": 40,
+            "unknown": 0,
+            "hits": 11,
+            "target": 27.5,
+            "stopped": 30.0,
+            "loss": 50.0,
+            "net": 1.803,
+            "median": -0.181,
+            "worst": -4.49
+          },
+          "2023": {
+            "trades": 15,
+            "unknown": 0,
+            "hits": 2,
+            "target": 13.33,
+            "stopped": 60.0,
+            "loss": 60.0,
+            "net": -0.421,
+            "median": -4.49,
+            "worst": -4.49
+          }
+        }
+      },
+      "method": "grid",
+      "alternative": {
+        "rule": {
+          "gate": [
+            15,
+            -3,
+            60,
+            0
+          ],
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "stop": 8,
+          "factors": [
+            "range near 4.5%",
+            "early momentum",
+            "five-day dip",
+            "contracting range",
+            "strongest up day"
+          ]
+        },
+        "design": {
+          "trades": 129,
+          "unknown": 1,
+          "hits": 41,
+          "target": 31.78,
+          "stopped": 29.46,
+          "loss": 48.84,
+          "net": 0.501,
+          "median": 0.199,
+          "worst": -9.605,
+          "batches": 26,
+          "first": "2017-01-03",
+          "last": "2021-12-21",
+          "net_interval": [
+            -1.204,
+            2.18
+          ],
+          "hit_interval": [
+            21.875,
+            41.86
+          ],
+          "edge_interval": [
+            -0.631,
+            1.299
+          ],
+          "account": {
+            "gain": 3.09,
+            "drawdown": -4.95
+          },
+          "stress_net": 0.001,
+          "missing_stress": 0.343,
+          "dates": 1226,
+          "matched_stocks": 7041,
+          "matched_net": 0.144,
+          "matched_hit": 21.46,
+          "daily_net": -0.25,
+          "daily_hit": 17.66,
+          "volatility": {
+            "trades": 128,
+            "unknown": 2,
+            "hits": 44,
+            "target": 34.38,
+            "stopped": 50.0,
+            "loss": 59.38,
+            "net": -0.908,
+            "median": -6.839,
+            "worst": -14.865
+          },
+          "years": {
+            "2017": {
+              "trades": 20,
+              "unknown": 0,
+              "hits": 7,
+              "target": 35.0,
+              "stopped": 10.0,
+              "loss": 35.0,
+              "net": 2.374,
+              "median": 1.234,
+              "worst": -9.213
+            },
+            "2018": {
+              "trades": 35,
+              "unknown": 0,
+              "hits": 12,
+              "target": 34.29,
+              "stopped": 40.0,
+              "loss": 54.29,
+              "net": -0.37,
+              "median": -4.226,
+              "worst": -8.49
+            },
+            "2019": {
+              "trades": 20,
+              "unknown": 0,
+              "hits": 2,
+              "target": 10.0,
+              "stopped": 25.0,
+              "loss": 55.0,
+              "net": -1.136,
+              "median": -1.653,
+              "worst": -8.49
+            },
+            "2020": {
+              "trades": 29,
+              "unknown": 1,
+              "hits": 12,
+              "target": 41.38,
+              "stopped": 34.48,
+              "loss": 51.72,
+              "net": 1.098,
+              "median": -0.095,
+              "worst": -8.822
+            },
+            "2021": {
+              "trades": 25,
+              "unknown": 0,
+              "hits": 8,
+              "target": 32.0,
+              "stopped": 28.0,
+              "loss": 44.0,
+              "net": 0.839,
+              "median": 0.88,
+              "worst": -9.605
+            }
+          },
+          "model": {
+            "paths": 9765625,
+            "sample": 129,
+            "target": 25.09,
+            "stop": 24.18,
+            "net": 0.684
+          },
+          "shock": {
+            "paths": 9765625,
+            "sample": 129,
+            "target": 20.0,
+            "stop": 36.17,
+            "net": -1.032
+          }
+        },
+        "check": {
+          "trades": 45,
+          "unknown": 0,
+          "hits": 13,
+          "target": 28.89,
+          "stopped": 26.67,
+          "loss": 42.22,
+          "net": 0.601,
+          "median": 0.926,
+          "worst": -10.676,
+          "batches": 9,
+          "first": "2022-01-27",
+          "last": "2023-11-10",
+          "net_interval": [
+            -1.82,
+            2.972
+          ],
+          "hit_interval": [
+            15.556,
+            42.222
+          ],
+          "edge_interval": [
+            0.041,
+            2.163
+          ],
+          "account": {
+            "gain": 1.3,
+            "drawdown": -3.79
+          },
+          "stress_net": 0.101,
+          "missing_stress": 0.601,
+          "dates": 484,
+          "matched_stocks": 3645,
+          "matched_net": -0.543,
+          "matched_hit": 17.56,
+          "daily_net": -0.103,
+          "daily_hit": 16.25,
+          "volatility": {
+            "trades": 45,
+            "unknown": 0,
+            "hits": 16,
+            "target": 35.56,
+            "stopped": 44.44,
+            "loss": 53.33,
+            "net": -0.557,
+            "median": -4.427,
+            "worst": -11.125
+          },
+          "years": {
+            "2022": {
+              "trades": 35,
+              "unknown": 0,
+              "hits": 8,
+              "target": 22.86,
+              "stopped": 28.57,
+              "loss": 48.57,
+              "net": -0.284,
+              "median": 0.369,
+              "worst": -10.676
+            },
+            "2023": {
+              "trades": 10,
+              "unknown": 0,
+              "hits": 5,
+              "target": 50.0,
+              "stopped": 20.0,
+              "loss": 20.0,
+              "net": 3.701,
+              "median": 6.02,
+              "worst": -8.49
+            }
+          }
+        }
+      },
+      "test": {
+        "trades": 135,
+        "unknown": 0,
+        "hits": 23,
+        "target": 17.04,
+        "stopped": 52.59,
+        "loss": 60.74,
+        "net": -0.181,
+        "median": -4.49,
+        "worst": -5.35,
+        "batches": 27,
+        "first": "2024-01-25",
+        "last": "2026-11-11",
+        "net_interval": [
+          -1.369,
+          1.246
+        ],
+        "hit_interval": [
+          8.148,
+          28.148
+        ],
+        "edge_interval": [
+          -1.061,
+          0.446
+        ],
+        "account": {
+          "gain": -1.32,
+          "drawdown": -6.55
+        },
+        "stress_net": -0.681,
+        "missing_stress": -0.181,
+        "dates": 722,
+        "matched_stocks": 17551,
+        "matched_net": 0.108,
+        "matched_hit": 20.16,
+        "daily_net": -0.685,
+        "daily_hit": 14.97,
+        "volatility": {
+          "trades": 135,
+          "unknown": 0,
+          "hits": 42,
+          "target": 31.11,
+          "stopped": 68.15,
+          "loss": 68.15,
+          "net": 0.019,
+          "median": -4.49,
+          "worst": -6.971
+        },
+        "years": {
+          "2024": {
+            "trades": 45,
+            "unknown": 0,
+            "hits": 15,
+            "target": 33.33,
+            "stopped": 37.78,
+            "loss": 48.89,
+            "net": 2.129,
+            "median": 1.233,
+            "worst": -4.49
+          },
+          "2025": {
+            "trades": 55,
+            "unknown": 0,
+            "hits": 4,
+            "target": 7.27,
+            "stopped": 54.55,
+            "loss": 60.0,
+            "net": -1.039,
+            "median": -4.49,
+            "worst": -5.35
+          },
+          "2026": {
+            "trades": 35,
+            "unknown": 0,
+            "hits": 4,
+            "target": 11.43,
+            "stopped": 68.57,
+            "loss": 77.14,
+            "net": -1.803,
+            "median": -4.49,
+            "worst": -5.336
+          }
+        }
+      }
+    },
+    "20": {
+      "rule": {
+        "gate": [
+          100,
+          -1,
+          65,
+          0
+        ],
+        "stop": 10,
+        "recipe": [
+          0,
+          1,
+          0,
+          3,
+          1
+        ],
+        "factors": [
+          "range near 3%",
+          "relative strength on weak days",
+          "five-day dip",
+          "contracting range",
+          "small downside vs range"
+        ],
+        "variants": 1048576,
+        "eligible": 589824,
+        "stock_paths": 1295168,
+        "distinct_calendars": 66,
+        "trained_batches": 46
+      },
+      "design": {
+        "trades": 228,
+        "unknown": 2,
+        "hits": 63,
+        "target": 27.63,
+        "stopped": 17.54,
+        "loss": 46.93,
+        "net": 0.732,
+        "median": 0.805,
+        "worst": -13.458,
+        "batches": 46,
+        "first": "2017-01-03",
+        "last": "2021-12-30",
+        "net_interval": [
+          -0.459,
+          1.822
+        ],
+        "hit_interval": [
+          21.491,
+          33.478
+        ],
+        "edge_interval": [
+          -0.739,
+          0.542
+        ],
+        "account": {
+          "gain": 8.38,
+          "drawdown": -5.18
+        },
+        "stress_net": 0.232,
+        "missing_stress": 0.552,
+        "dates": 1216,
+        "matched_stocks": 12199,
+        "matched_net": 0.82,
+        "matched_hit": 34.93,
+        "daily_net": 0.142,
+        "daily_hit": 31.8,
+        "volatility": {
+          "trades": 224,
+          "unknown": 6,
+          "hits": 104,
+          "target": 46.43,
+          "stopped": 43.75,
+          "loss": 50.45,
+          "net": -0.252,
+          "median": -0.111,
+          "worst": -15.865
+        },
+        "years": {
+          "2017": {
+            "trades": 45,
+            "unknown": 0,
+            "hits": 13,
+            "target": 28.89,
+            "stopped": 13.33,
+            "loss": 35.56,
+            "net": 2.037,
+            "median": 2.577,
+            "worst": -10.49
+          },
+          "2018": {
+            "trades": 49,
+            "unknown": 1,
+            "hits": 8,
+            "target": 16.33,
+            "stopped": 26.53,
+            "loss": 61.22,
+            "net": -1.506,
+            "median": -2.123,
+            "worst": -10.851
+          },
+          "2019": {
+            "trades": 39,
+            "unknown": 1,
+            "hits": 11,
+            "target": 28.21,
+            "stopped": 15.38,
+            "loss": 51.28,
+            "net": 0.737,
+            "median": -0.135,
+            "worst": -13.458
+          },
+          "2020": {
+            "trades": 55,
+            "unknown": 0,
+            "hits": 20,
+            "target": 36.36,
+            "stopped": 16.36,
+            "loss": 40.0,
+            "net": 1.644,
+            "median": 2.933,
+            "worst": -10.49
+          },
+          "2021": {
+            "trades": 40,
+            "unknown": 0,
+            "hits": 11,
+            "target": 27.5,
+            "stopped": 15.0,
+            "loss": 47.5,
+            "net": 0.748,
+            "median": 1.17,
+            "worst": -10.49
+          }
+        },
+        "model": {
+          "paths": 95367431640625,
+          "sample": 228,
+          "target": 22.63,
+          "stop": 14.86,
+          "net": 0.425
+        },
+        "shock": {
+          "paths": 95367431640625,
+          "sample": 228,
+          "target": 18.6,
+          "stop": 24.29,
+          "net": -1.235
+        }
+      },
+      "check": {
+        "trades": 69,
+        "unknown": 1,
+        "hits": 21,
+        "target": 30.43,
+        "stopped": 18.84,
+        "loss": 44.93,
+        "net": 1.028,
+        "median": 1.21,
+        "worst": -11.363,
+        "batches": 14,
+        "first": "2022-01-27",
+        "last": "2023-11-28",
+        "net_interval": [
+          -0.923,
+          3.01
+        ],
+        "hit_interval": [
+          18.571,
+          42.029
+        ],
+        "edge_interval": [
+          -1.792,
+          2.776
+        ],
+        "account": {
+          "gain": 3.52,
+          "drawdown": -3.09
+        },
+        "stress_net": 0.528,
+        "missing_stress": 0.728,
+        "dates": 474,
+        "matched_stocks": 5799,
+        "matched_net": 0.682,
+        "matched_hit": 32.38,
+        "daily_net": 0.309,
+        "daily_hit": 30.95,
+        "volatility": {
+          "trades": 70,
+          "unknown": 0,
+          "hits": 35,
+          "target": 50.0,
+          "stopped": 37.14,
+          "loss": 42.86,
+          "net": 1.285,
+          "median": 8.267,
+          "worst": -11.016
+        },
+        "years": {
+          "2022": {
+            "trades": 39,
+            "unknown": 1,
+            "hits": 12,
+            "target": 30.77,
+            "stopped": 20.51,
+            "loss": 53.85,
+            "net": 0.176,
+            "median": -1.565,
+            "worst": -11.363
+          },
+          "2023": {
+            "trades": 30,
+            "unknown": 0,
+            "hits": 9,
+            "target": 30.0,
+            "stopped": 16.67,
+            "loss": 33.33,
+            "net": 2.135,
+            "median": 3.434,
+            "worst": -10.49
+          }
+        }
+      },
+      "method": "grid",
+      "alternative": {
+        "rule": {
+          "gate": [
+            15,
+            -3,
+            60,
+            0
+          ],
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "stop": 8,
+          "factors": [
+            "range near 4.5%",
+            "early momentum",
+            "five-day dip",
+            "contracting range",
+            "strongest up day"
+          ]
+        },
+        "design": {
+          "trades": 109,
+          "unknown": 1,
+          "hits": 43,
+          "target": 39.45,
+          "stopped": 40.37,
+          "loss": 52.29,
+          "net": 0.255,
+          "median": -2.427,
+          "worst": -9.605,
+          "batches": 22,
+          "first": "2017-01-03",
+          "last": "2021-12-21",
+          "net_interval": [
+            -1.814,
+            2.22
+          ],
+          "hit_interval": [
+            27.778,
+            50.0
+          ],
+          "edge_interval": [
+            -1.494,
+            0.787
+          ],
+          "account": {
+            "gain": 1.16,
+            "drawdown": -5.45
+          },
+          "stress_net": -0.245,
+          "missing_stress": 0.071,
+          "dates": 1216,
+          "matched_stocks": 5915,
+          "matched_net": 0.501,
+          "matched_hit": 34.47,
+          "daily_net": 0.059,
+          "daily_hit": 30.4,
+          "volatility": {
+            "trades": 108,
+            "unknown": 2,
+            "hits": 47,
+            "target": 43.52,
+            "stopped": 51.85,
+            "loss": 53.7,
+            "net": -0.103,
+            "median": -8.49,
+            "worst": -14.719
+          },
+          "years": {
+            "2017": {
+              "trades": 20,
+              "unknown": 0,
+              "hits": 10,
+              "target": 50.0,
+              "stopped": 20.0,
+              "loss": 40.0,
+              "net": 2.914,
+              "median": 6.965,
+              "worst": -9.213
+            },
+            "2018": {
+              "trades": 30,
+              "unknown": 0,
+              "hits": 14,
+              "target": 46.67,
+              "stopped": 43.33,
+              "loss": 46.67,
+              "net": 0.844,
+              "median": 0.854,
+              "worst": -8.49
+            },
+            "2019": {
+              "trades": 15,
+              "unknown": 0,
+              "hits": 2,
+              "target": 13.33,
+              "stopped": 66.67,
+              "loss": 73.33,
+              "net": -3.863,
+              "median": -8.49,
+              "worst": -8.59
+            },
+            "2020": {
+              "trades": 24,
+              "unknown": 1,
+              "hits": 9,
+              "target": 37.5,
+              "stopped": 37.5,
+              "loss": 54.17,
+              "net": 0.061,
+              "median": -2.536,
+              "worst": -8.822
+            },
+            "2021": {
+              "trades": 20,
+              "unknown": 0,
+              "hits": 8,
+              "target": 40.0,
+              "stopped": 40.0,
+              "loss": 55.0,
+              "net": 0.035,
+              "median": -3.006,
+              "worst": -9.605
+            }
+          },
+          "model": {
+            "paths": 95367431640625,
+            "sample": 105,
+            "target": 33.58,
+            "stop": 39.56,
+            "net": 0.033
+          },
+          "shock": {
+            "paths": 95367431640625,
+            "sample": 105,
+            "target": 24.91,
+            "stop": 54.89,
+            "net": -2.228
+          }
+        },
+        "check": {
+          "trades": 40,
+          "unknown": 0,
+          "hits": 19,
+          "target": 47.5,
+          "stopped": 35.0,
+          "loss": 45.0,
+          "net": 1.471,
+          "median": 2.482,
+          "worst": -13.536,
+          "batches": 8,
+          "first": "2022-01-27",
+          "last": "2023-11-28",
+          "net_interval": [
+            -0.247,
+            3.345
+          ],
+          "hit_interval": [
+            37.5,
+            57.5
+          ],
+          "edge_interval": [
+            -1.254,
+            1.573
+          ],
+          "account": {
+            "gain": 2.94,
+            "drawdown": -2.65
+          },
+          "stress_net": 0.971,
+          "missing_stress": 1.471,
+          "dates": 474,
+          "matched_stocks": 3256,
+          "matched_net": 1.269,
+          "matched_hit": 34.95,
+          "daily_net": 0.262,
+          "daily_hit": 29.86,
+          "volatility": {
+            "trades": 40,
+            "unknown": 0,
+            "hits": 20,
+            "target": 50.0,
+            "stopped": 40.0,
+            "loss": 45.0,
+            "net": 1.696,
+            "median": 7.695,
+            "worst": -9.097
+          },
+          "years": {
+            "2022": {
+              "trades": 30,
+              "unknown": 0,
+              "hits": 13,
+              "target": 43.33,
+              "stopped": 40.0,
+              "loss": 53.33,
+              "net": 0.38,
+              "median": -0.65,
+              "worst": -13.536
+            },
+            "2023": {
+              "trades": 10,
+              "unknown": 0,
+              "hits": 6,
+              "target": 60.0,
+              "stopped": 20.0,
+              "loss": 20.0,
+              "net": 4.744,
+              "median": 10.0,
+              "worst": -8.49
+            }
+          }
+        }
+      },
+      "test": {
+        "trades": 140,
+        "unknown": 0,
+        "hits": 35,
+        "target": 25.0,
+        "stopped": 27.86,
+        "loss": 52.86,
+        "net": -0.763,
+        "median": -0.783,
+        "worst": -17.249,
+        "batches": 28,
+        "first": "2024-01-23",
+        "last": "2026-11-26",
+        "net_interval": [
+          -2.398,
+          0.817
+        ],
+        "hit_interval": [
+          15.714,
+          34.286
+        ],
+        "edge_interval": [
+          -1.45,
+          1.315
+        ],
+        "account": {
+          "gain": -5.43,
+          "drawdown": -11.06
+        },
+        "stress_net": -1.263,
+        "missing_stress": -0.763,
+        "dates": 712,
+        "matched_stocks": 18455,
+        "matched_net": -0.694,
+        "matched_hit": 31.39,
+        "daily_net": -0.694,
+        "daily_hit": 30.47,
+        "volatility": {
+          "trades": 138,
+          "unknown": 2,
+          "hits": 68,
+          "target": 49.28,
+          "stopped": 42.75,
+          "loss": 47.1,
+          "net": 0.148,
+          "median": 3.364,
+          "worst": -18.305
+        },
+        "years": {
+          "2024": {
+            "trades": 45,
+            "unknown": 0,
+            "hits": 15,
+            "target": 33.33,
+            "stopped": 26.67,
+            "loss": 46.67,
+            "net": -0.065,
+            "median": 0.967,
+            "worst": -10.49
+          },
+          "2025": {
+            "trades": 50,
+            "unknown": 0,
+            "hits": 9,
+            "target": 18.0,
+            "stopped": 34.0,
+            "loss": 58.0,
+            "net": -1.932,
+            "median": -1.522,
+            "worst": -17.249
+          },
+          "2026": {
+            "trades": 45,
+            "unknown": 0,
+            "hits": 11,
+            "target": 24.44,
+            "stopped": 22.22,
+            "loss": 53.33,
+            "net": -0.161,
+            "median": -0.981,
+            "worst": -10.49
+          }
+        }
+      }
+    }
+  },
+  "limit": {
+    "10": {
+      "design": {
+        "trades": 45,
+        "unknown": 0,
+        "hits": 20,
+        "target": 44.44,
+        "stopped": 31.11,
+        "loss": 40.0,
+        "net": 2.303,
+        "median": 5.155,
+        "worst": -8.921,
+        "orders": 70,
+        "unfilled": 25,
+        "batches": 14,
+        "filled_batches": 14,
+        "first": "2017-05-19",
+        "last": "2021-04-28",
+        "net_interval": [
+          -1.912,
+          5.629
+        ],
+        "hit_interval": [
+          24.39,
+          63.831
+        ],
+        "edge_interval": [
+          -0.909,
+          1.597
+        ],
+        "account": {
+          "gain": 5.21,
+          "drawdown": -3.54
+        },
+        "stress_net": 1.803,
+        "missing_stress": 2.303,
+        "matched_net": 1.785,
+        "matched_hit": 32.1,
+        "years": {
+          "2017": {
+            "trades": 13,
+            "unknown": 0,
+            "hits": 5,
+            "target": 38.46,
+            "stopped": 30.77,
+            "loss": 38.46,
+            "net": 2.3,
+            "median": 5.054,
+            "worst": -8.49
+          },
+          "2018": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 7,
+            "target": 63.64,
+            "stopped": 18.18,
+            "loss": 27.27,
+            "net": 4.739,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2020": {
+            "trades": 20,
+            "unknown": 0,
+            "hits": 8,
+            "target": 40.0,
+            "stopped": 40.0,
+            "loss": 45.0,
+            "net": 1.247,
+            "median": 3.055,
+            "worst": -8.921
+          },
+          "2021": {
+            "trades": 1,
+            "unknown": 0,
+            "hits": 0,
+            "target": 0.0,
+            "stopped": 0.0,
+            "loss": 100.0,
+            "net": -3.352,
+            "median": -3.352,
+            "worst": -3.352
+          }
+        }
+      },
+      "check": {
+        "trades": 23,
+        "unknown": 0,
+        "hits": 8,
+        "target": 34.78,
+        "stopped": 21.74,
+        "loss": 43.48,
+        "net": 2.147,
+        "median": 4.007,
+        "worst": -8.49,
+        "orders": 40,
+        "unfilled": 17,
+        "batches": 8,
+        "filled_batches": 7,
+        "first": "2022-01-25",
+        "last": "2023-11-07",
+        "net_interval": [
+          0.444,
+          3.69
+        ],
+        "hit_interval": [
+          22.222,
+          46.154
+        ],
+        "edge_interval": [
+          -0.303,
+          1.07
+        ],
+        "account": {
+          "gain": 2.49,
+          "drawdown": -1.75
+        },
+        "stress_net": 1.647,
+        "missing_stress": 2.147,
+        "matched_net": 1.868,
+        "matched_hit": 28.66,
+        "years": {
+          "2022": {
+            "trades": 14,
+            "unknown": 0,
+            "hits": 6,
+            "target": 42.86,
+            "stopped": 21.43,
+            "loss": 50.0,
+            "net": 2.432,
+            "median": 3.343,
+            "worst": -8.49
+          },
+          "2023": {
+            "trades": 9,
+            "unknown": 0,
+            "hits": 2,
+            "target": 22.22,
+            "stopped": 22.22,
+            "loss": 33.33,
+            "net": 1.704,
+            "median": 4.007,
+            "worst": -8.49
+          }
+        }
+      },
+      "test": {
+        "trades": 50,
+        "unknown": 0,
+        "hits": 25,
+        "target": 50.0,
+        "stopped": 8.0,
+        "loss": 22.0,
+        "net": 4.555,
+        "median": 7.817,
+        "worst": -8.49,
+        "orders": 100,
+        "unfilled": 50,
+        "batches": 20,
+        "filled_batches": 16,
+        "first": "2024-03-14",
+        "last": "2026-10-23",
+        "net_interval": [
+          2.035,
+          7.008
+        ],
+        "hit_interval": [
+          30.769,
+          68.75
+        ],
+        "edge_interval": [
+          0.896,
+          3.132
+        ],
+        "account": {
+          "gain": 11.96,
+          "drawdown": -1.82
+        },
+        "stress_net": 4.055,
+        "missing_stress": 4.555,
+        "matched_net": 2.441,
+        "matched_hit": 39.99,
+        "years": {
+          "2024": {
+            "trades": 17,
+            "unknown": 0,
+            "hits": 12,
+            "target": 70.59,
+            "stopped": 0.0,
+            "loss": 5.88,
+            "net": 7.701,
+            "median": 10.0,
+            "worst": -0.155
+          },
+          "2025": {
+            "trades": 21,
+            "unknown": 0,
+            "hits": 10,
+            "target": 47.62,
+            "stopped": 4.76,
+            "loss": 14.29,
+            "net": 5.066,
+            "median": 4.913,
+            "worst": -8.49
+          },
+          "2026": {
+            "trades": 12,
+            "unknown": 0,
+            "hits": 3,
+            "target": 25.0,
+            "stopped": 25.0,
+            "loss": 58.33,
+            "net": -0.795,
+            "median": -3.172,
+            "worst": -8.49
+          }
+        }
+      },
+      "continuous": {
+        "trades": 122,
+        "unknown": 0,
+        "hits": 56,
+        "target": 45.9,
+        "stopped": 18.85,
+        "loss": 31.97,
+        "net": 3.38,
+        "median": 5.264,
+        "worst": -8.921,
+        "orders": 220,
+        "unfilled": 98,
+        "batches": 44,
+        "filled_batches": 38,
+        "first": "2017-05-19",
+        "last": "2026-10-23",
+        "net_interval": [
+          1.488,
+          5.133
+        ],
+        "hit_interval": [
+          34.482,
+          56.911
+        ],
+        "edge_interval": [
+          0.4,
+          1.907
+        ],
+        "account": {
+          "gain": 22.62,
+          "drawdown": -3.54
+        },
+        "stress_net": 2.88,
+        "missing_stress": 3.38,
+        "matched_net": 2.251,
+        "matched_hit": 35.56,
+        "years": {
+          "2017": {
+            "trades": 13,
+            "unknown": 0,
+            "hits": 5,
+            "target": 38.46,
+            "stopped": 30.77,
+            "loss": 38.46,
+            "net": 2.3,
+            "median": 5.054,
+            "worst": -8.49
+          },
+          "2018": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 7,
+            "target": 63.64,
+            "stopped": 18.18,
+            "loss": 27.27,
+            "net": 4.739,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2020": {
+            "trades": 20,
+            "unknown": 0,
+            "hits": 8,
+            "target": 40.0,
+            "stopped": 40.0,
+            "loss": 45.0,
+            "net": 1.247,
+            "median": 3.055,
+            "worst": -8.921
+          },
+          "2021": {
+            "trades": 1,
+            "unknown": 0,
+            "hits": 0,
+            "target": 0.0,
+            "stopped": 0.0,
+            "loss": 100.0,
+            "net": -3.352,
+            "median": -3.352,
+            "worst": -3.352
+          },
+          "2022": {
+            "trades": 14,
+            "unknown": 0,
+            "hits": 6,
+            "target": 42.86,
+            "stopped": 21.43,
+            "loss": 50.0,
+            "net": 2.432,
+            "median": 3.343,
+            "worst": -8.49
+          },
+          "2023": {
+            "trades": 13,
+            "unknown": 0,
+            "hits": 5,
+            "target": 38.46,
+            "stopped": 15.38,
+            "loss": 23.08,
+            "net": 3.606,
+            "median": 4.099,
+            "worst": -8.49
+          },
+          "2024": {
+            "trades": 17,
+            "unknown": 0,
+            "hits": 12,
+            "target": 70.59,
+            "stopped": 0.0,
+            "loss": 5.88,
+            "net": 7.701,
+            "median": 10.0,
+            "worst": -0.155
+          },
+          "2025": {
+            "trades": 21,
+            "unknown": 0,
+            "hits": 10,
+            "target": 47.62,
+            "stopped": 4.76,
+            "loss": 14.29,
+            "net": 5.066,
+            "median": 4.913,
+            "worst": -8.49
+          },
+          "2026": {
+            "trades": 12,
+            "unknown": 0,
+            "hits": 3,
+            "target": 25.0,
+            "stopped": 25.0,
+            "loss": 58.33,
+            "net": -0.795,
+            "median": -3.172,
+            "worst": -8.49
+          }
+        },
+        "model": {
+          "paths": 9765625,
+          "sample": 122,
+          "target": 39.31,
+          "stop": 15.12,
+          "net": 3.072
+        },
+        "shock": {
+          "paths": 9765625,
+          "sample": 122,
+          "target": 33.06,
+          "stop": 23.23,
+          "net": 1.539
+        }
+      },
+      "sensitivity": [
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            1.429,
+            0.793,
+            3.353
+          ],
+          "target": [
+            38.57,
+            25.0,
+            42.0
+          ],
+          "loss": [
+            42.86,
+            45.0,
+            30.0
+          ],
+          "verified": [
+            70,
+            40,
+            100
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.544,
+            0.728,
+            4.191
+          ],
+          "target": [
+            41.51,
+            22.58,
+            47.06
+          ],
+          "loss": [
+            43.4,
+            48.39,
+            25.0
+          ],
+          "verified": [
+            53,
+            31,
+            68
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            2.303,
+            2.147,
+            4.555
+          ],
+          "target": [
+            44.44,
+            34.78,
+            50.0
+          ],
+          "loss": [
+            40.0,
+            43.48,
+            22.0
+          ],
+          "verified": [
+            45,
+            23,
+            50
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 0,
+          "net": [
+            0.614,
+            2.72,
+            2.012
+          ],
+          "target": [
+            28.57,
+            40.0,
+            36.0
+          ],
+          "loss": [
+            42.86,
+            37.5,
+            39.0
+          ],
+          "verified": [
+            70,
+            40,
+            100
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 1,
+          "net": [
+            1.204,
+            3.205,
+            2.7
+          ],
+          "target": [
+            35.59,
+            40.62,
+            40.0
+          ],
+          "loss": [
+            44.07,
+            37.5,
+            37.14
+          ],
+          "verified": [
+            59,
+            32,
+            70
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 2,
+          "net": [
+            2.601,
+            5.257,
+            3.208
+          ],
+          "target": [
+            45.83,
+            50.0,
+            44.68
+          ],
+          "loss": [
+            37.5,
+            20.83,
+            31.91
+          ],
+          "verified": [
+            48,
+            24,
+            47
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            1.526,
+            2.83,
+            1.886
+          ],
+          "target": [
+            47.83,
+            47.5,
+            47.47
+          ],
+          "loss": [
+            44.93,
+            32.5,
+            44.44
+          ],
+          "verified": [
+            69,
+            40,
+            99
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.978,
+            3.651,
+            2.494
+          ],
+          "target": [
+            50.0,
+            53.33,
+            50.0
+          ],
+          "loss": [
+            41.67,
+            30.0,
+            40.79
+          ],
+          "verified": [
+            60,
+            30,
+            76
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            3.783,
+            3.305,
+            3.106
+          ],
+          "target": [
+            57.69,
+            50.0,
+            50.79
+          ],
+          "loss": [
+            34.62,
+            33.33,
+            36.51
+          ],
+          "verified": [
+            52,
+            24,
+            63
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            0.336,
+            -2.425,
+            1.444
+          ],
+          "target": [
+            27.5,
+            10.91,
+            32.41
+          ],
+          "loss": [
+            48.75,
+            60.0,
+            42.07
+          ],
+          "verified": [
+            160,
+            55,
+            145
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.269,
+            -1.9,
+            2.451
+          ],
+          "target": [
+            32.76,
+            15.38,
+            39.25
+          ],
+          "loss": [
+            40.52,
+            61.54,
+            38.32
+          ],
+          "verified": [
+            116,
+            39,
+            107
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            1.334,
+            -1.781,
+            2.594
+          ],
+          "target": [
+            33.77,
+            19.23,
+            42.67
+          ],
+          "loss": [
+            42.86,
+            57.69,
+            38.67
+          ],
+          "verified": [
+            77,
+            26,
+            75
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 0,
+          "net": [
+            0.015,
+            -0.584,
+            0.593
+          ],
+          "target": [
+            22.5,
+            21.82,
+            33.1
+          ],
+          "loss": [
+            49.38,
+            54.55,
+            48.97
+          ],
+          "verified": [
+            160,
+            55,
+            145
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 1,
+          "net": [
+            0.715,
+            1.503,
+            0.75
+          ],
+          "target": [
+            28.69,
+            29.73,
+            32.69
+          ],
+          "loss": [
+            44.26,
+            48.65,
+            50.96
+          ],
+          "verified": [
+            122,
+            37,
+            104
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 2,
+          "net": [
+            2.484,
+            2.738,
+            0.718
+          ],
+          "target": [
+            38.1,
+            32.14,
+            31.94
+          ],
+          "loss": [
+            40.48,
+            35.71,
+            50.0
+          ],
+          "verified": [
+            84,
+            28,
+            72
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            0.211,
+            -0.979,
+            0.495
+          ],
+          "target": [
+            35.22,
+            29.63,
+            40.0
+          ],
+          "loss": [
+            51.57,
+            55.56,
+            50.34
+          ],
+          "verified": [
+            159,
+            54,
+            145
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.232,
+            0.491,
+            1.275
+          ],
+          "target": [
+            39.1,
+            41.18,
+            44.17
+          ],
+          "loss": [
+            43.61,
+            50.0,
+            45.0
+          ],
+          "verified": [
+            133,
+            34,
+            120
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            1.827,
+            0.91,
+            1.471
+          ],
+          "target": [
+            41.58,
+            44.0,
+            43.16
+          ],
+          "loss": [
+            42.57,
+            48.0,
+            45.26
+          ],
+          "verified": [
+            101,
+            25,
+            95
+          ]
+        }
+      ]
+    },
+    "20": {
+      "design": {
+        "trades": 36,
+        "unknown": 0,
+        "hits": 21,
+        "target": 58.33,
+        "stopped": 27.78,
+        "loss": 33.33,
+        "net": 3.595,
+        "median": 10.0,
+        "worst": -8.921,
+        "orders": 60,
+        "unfilled": 24,
+        "batches": 12,
+        "filled_batches": 12,
+        "first": "2017-05-19",
+        "last": "2021-05-12",
+        "net_interval": [
+          -0.3,
+          7.268
+        ],
+        "hit_interval": [
+          38.091,
+          82.353
+        ],
+        "edge_interval": [
+          -1.73,
+          3.538
+        ],
+        "account": {
+          "gain": 6.6,
+          "drawdown": -1.83
+        },
+        "stress_net": 3.095,
+        "missing_stress": 3.595,
+        "matched_net": 2.67,
+        "matched_hit": 48.54,
+        "years": {
+          "2017": {
+            "trades": 13,
+            "unknown": 0,
+            "hits": 5,
+            "target": 38.46,
+            "stopped": 38.46,
+            "loss": 38.46,
+            "net": 1.335,
+            "median": 3.292,
+            "worst": -8.49
+          },
+          "2018": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 8,
+            "target": 72.73,
+            "stopped": 18.18,
+            "loss": 27.27,
+            "net": 5.472,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2020": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 8,
+            "target": 72.73,
+            "stopped": 27.27,
+            "loss": 27.27,
+            "net": 4.918,
+            "median": 10.0,
+            "worst": -8.921
+          },
+          "2021": {
+            "trades": 1,
+            "unknown": 0,
+            "hits": 0,
+            "target": 0.0,
+            "stopped": 0.0,
+            "loss": 100.0,
+            "net": -2.214,
+            "median": -2.214,
+            "worst": -2.214
+          }
+        }
+      },
+      "check": {
+        "trades": 20,
+        "unknown": 0,
+        "hits": 8,
+        "target": 40.0,
+        "stopped": 35.0,
+        "loss": 40.0,
+        "net": 1.641,
+        "median": 2.607,
+        "worst": -9.7,
+        "orders": 40,
+        "unfilled": 20,
+        "batches": 8,
+        "filled_batches": 6,
+        "first": "2022-01-25",
+        "last": "2023-11-22",
+        "net_interval": [
+          0.714,
+          3.972
+        ],
+        "hit_interval": [
+          33.333,
+          46.154
+        ],
+        "edge_interval": [
+          -3.452,
+          2.009
+        ],
+        "account": {
+          "gain": 1.65,
+          "drawdown": -1.68
+        },
+        "stress_net": 1.141,
+        "missing_stress": 1.641,
+        "matched_net": 2.667,
+        "matched_hit": 43.37,
+        "years": {
+          "2022": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 5,
+            "target": 45.45,
+            "stopped": 36.36,
+            "loss": 36.36,
+            "net": 1.798,
+            "median": 3.051,
+            "worst": -9.7
+          },
+          "2023": {
+            "trades": 9,
+            "unknown": 0,
+            "hits": 3,
+            "target": 33.33,
+            "stopped": 33.33,
+            "loss": 44.44,
+            "net": 1.448,
+            "median": 2.162,
+            "worst": -8.49
+          }
+        }
+      },
+      "test": {
+        "trades": 36,
+        "unknown": 0,
+        "hits": 22,
+        "target": 61.11,
+        "stopped": 25.0,
+        "loss": 33.33,
+        "net": 3.975,
+        "median": 10.0,
+        "worst": -8.49,
+        "orders": 70,
+        "unfilled": 34,
+        "batches": 14,
+        "filled_batches": 12,
+        "first": "2024-03-14",
+        "last": "2026-11-06",
+        "net_interval": [
+          0.701,
+          7.479
+        ],
+        "hit_interval": [
+          39.474,
+          83.333
+        ],
+        "edge_interval": [
+          0.152,
+          3.453
+        ],
+        "account": {
+          "gain": 7.33,
+          "drawdown": -2.4
+        },
+        "stress_net": 3.475,
+        "missing_stress": 3.975,
+        "matched_net": 2.194,
+        "matched_hit": 48.08,
+        "years": {
+          "2024": {
+            "trades": 8,
+            "unknown": 0,
+            "hits": 7,
+            "target": 87.5,
+            "stopped": 12.5,
+            "loss": 12.5,
+            "net": 7.689,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2025": {
+            "trades": 16,
+            "unknown": 0,
+            "hits": 8,
+            "target": 50.0,
+            "stopped": 18.75,
+            "loss": 37.5,
+            "net": 3.377,
+            "median": 6.575,
+            "worst": -8.49
+          },
+          "2026": {
+            "trades": 12,
+            "unknown": 0,
+            "hits": 7,
+            "target": 58.33,
+            "stopped": 41.67,
+            "loss": 41.67,
+            "net": 2.296,
+            "median": 10.0,
+            "worst": -8.49
+          }
+        }
+      },
+      "continuous": {
+        "trades": 96,
+        "unknown": 0,
+        "hits": 55,
+        "target": 57.29,
+        "stopped": 27.08,
+        "loss": 33.33,
+        "net": 3.597,
+        "median": 10.0,
+        "worst": -9.7,
+        "orders": 180,
+        "unfilled": 84,
+        "batches": 36,
+        "filled_batches": 31,
+        "first": "2017-05-19",
+        "last": "2026-11-06",
+        "net_interval": [
+          1.68,
+          5.641
+        ],
+        "hit_interval": [
+          45.555,
+          70.297
+        ],
+        "edge_interval": [
+          -0.368,
+          2.197
+        ],
+        "account": {
+          "gain": 18.63,
+          "drawdown": -2.4
+        },
+        "stress_net": 3.097,
+        "missing_stress": 3.597,
+        "matched_net": 2.695,
+        "matched_hit": 48.44,
+        "years": {
+          "2017": {
+            "trades": 13,
+            "unknown": 0,
+            "hits": 5,
+            "target": 38.46,
+            "stopped": 38.46,
+            "loss": 38.46,
+            "net": 1.335,
+            "median": 3.292,
+            "worst": -8.49
+          },
+          "2018": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 8,
+            "target": 72.73,
+            "stopped": 18.18,
+            "loss": 27.27,
+            "net": 5.472,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2020": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 8,
+            "target": 72.73,
+            "stopped": 27.27,
+            "loss": 27.27,
+            "net": 4.918,
+            "median": 10.0,
+            "worst": -8.921
+          },
+          "2021": {
+            "trades": 1,
+            "unknown": 0,
+            "hits": 0,
+            "target": 0.0,
+            "stopped": 0.0,
+            "loss": 100.0,
+            "net": -2.214,
+            "median": -2.214,
+            "worst": -2.214
+          },
+          "2022": {
+            "trades": 11,
+            "unknown": 0,
+            "hits": 5,
+            "target": 45.45,
+            "stopped": 36.36,
+            "loss": 36.36,
+            "net": 1.798,
+            "median": 3.051,
+            "worst": -9.7
+          },
+          "2023": {
+            "trades": 13,
+            "unknown": 0,
+            "hits": 7,
+            "target": 53.85,
+            "stopped": 23.08,
+            "loss": 30.77,
+            "net": 4.08,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2024": {
+            "trades": 8,
+            "unknown": 0,
+            "hits": 7,
+            "target": 87.5,
+            "stopped": 12.5,
+            "loss": 12.5,
+            "net": 7.689,
+            "median": 10.0,
+            "worst": -8.49
+          },
+          "2025": {
+            "trades": 16,
+            "unknown": 0,
+            "hits": 8,
+            "target": 50.0,
+            "stopped": 18.75,
+            "loss": 37.5,
+            "net": 3.377,
+            "median": 6.575,
+            "worst": -8.49
+          },
+          "2026": {
+            "trades": 12,
+            "unknown": 0,
+            "hits": 7,
+            "target": 58.33,
+            "stopped": 41.67,
+            "loss": 41.67,
+            "net": 2.296,
+            "median": 10.0,
+            "worst": -8.49
+          }
+        },
+        "model": {
+          "paths": 95367431640625,
+          "sample": 96,
+          "target": 49.1,
+          "stop": 29.22,
+          "net": 2.521
+        },
+        "shock": {
+          "paths": 95367431640625,
+          "sample": 96,
+          "target": 39.64,
+          "stop": 42.44,
+          "net": 0.36
+        }
+      },
+      "sensitivity": [
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            1.933,
+            3.258,
+            2.814
+          ],
+          "target": [
+            50.85,
+            51.28,
+            51.43
+          ],
+          "loss": [
+            42.37,
+            33.33,
+            37.14
+          ],
+          "verified": [
+            59,
+            39,
+            70
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            2.032,
+            1.63,
+            3.82
+          ],
+          "target": [
+            52.27,
+            40.74,
+            58.33
+          ],
+          "loss": [
+            40.91,
+            40.74,
+            33.33
+          ],
+          "verified": [
+            44,
+            27,
+            48
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            3.595,
+            1.641,
+            3.975
+          ],
+          "target": [
+            58.33,
+            40.0,
+            61.11
+          ],
+          "loss": [
+            33.33,
+            40.0,
+            33.33
+          ],
+          "verified": [
+            36,
+            20,
+            36
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 0,
+          "net": [
+            1.075,
+            3.796,
+            0.533
+          ],
+          "target": [
+            41.67,
+            60.0,
+            42.86
+          ],
+          "loss": [
+            46.67,
+            35.0,
+            51.43
+          ],
+          "verified": [
+            60,
+            40,
+            70
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 1,
+          "net": [
+            2.016,
+            4.033,
+            1.815
+          ],
+          "target": [
+            48.98,
+            57.14,
+            45.28
+          ],
+          "loss": [
+            40.82,
+            32.14,
+            43.4
+          ],
+          "verified": [
+            49,
+            28,
+            53
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 2,
+          "net": [
+            3.365,
+            5.185,
+            2.625
+          ],
+          "target": [
+            57.89,
+            61.9,
+            52.78
+          ],
+          "loss": [
+            31.58,
+            23.81,
+            38.89
+          ],
+          "verified": [
+            38,
+            21,
+            36
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            2.56,
+            4.457,
+            1.057
+          ],
+          "target": [
+            59.32,
+            69.23,
+            47.83
+          ],
+          "loss": [
+            40.68,
+            28.21,
+            47.83
+          ],
+          "verified": [
+            59,
+            39,
+            69
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.888,
+            4.623,
+            1.638
+          ],
+          "target": [
+            56.6,
+            69.23,
+            50.0
+          ],
+          "loss": [
+            41.51,
+            26.92,
+            44.44
+          ],
+          "verified": [
+            53,
+            26,
+            54
+          ]
+        },
+        {
+          "breadth": 10,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            4.205,
+            4.032,
+            2.098
+          ],
+          "target": [
+            68.89,
+            65.0,
+            53.49
+          ],
+          "loss": [
+            31.11,
+            30.0,
+            44.19
+          ],
+          "verified": [
+            45,
+            20,
+            43
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            0.778,
+            -0.354,
+            1.487
+          ],
+          "target": [
+            41.23,
+            34.09,
+            45.26
+          ],
+          "loss": [
+            45.61,
+            56.82,
+            46.32
+          ],
+          "verified": [
+            114,
+            44,
+            95
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.198,
+            -0.926,
+            1.893
+          ],
+          "target": [
+            45.16,
+            29.03,
+            47.3
+          ],
+          "loss": [
+            45.16,
+            61.29,
+            47.3
+          ],
+          "verified": [
+            93,
+            31,
+            74
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            0,
+            0,
+            3,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            2.195,
+            -1.396,
+            1.533
+          ],
+          "target": [
+            51.56,
+            26.32,
+            47.37
+          ],
+          "loss": [
+            39.06,
+            63.16,
+            40.35
+          ],
+          "verified": [
+            64,
+            19,
+            57
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 0,
+          "net": [
+            0.576,
+            1.913,
+            0.685
+          ],
+          "target": [
+            38.26,
+            51.11,
+            40.0
+          ],
+          "loss": [
+            45.22,
+            44.44,
+            48.42
+          ],
+          "verified": [
+            115,
+            45,
+            95
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 1,
+          "net": [
+            0.602,
+            2.815,
+            0.65
+          ],
+          "target": [
+            38.71,
+            53.57,
+            37.84
+          ],
+          "loss": [
+            46.24,
+            39.29,
+            50.0
+          ],
+          "verified": [
+            93,
+            28,
+            74
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            1,
+            1,
+            0,
+            3,
+            1
+          ],
+          "discount": 2,
+          "net": [
+            2.695,
+            4.081,
+            0.114
+          ],
+          "target": [
+            50.0,
+            60.0,
+            34.0
+          ],
+          "loss": [
+            35.94,
+            30.0,
+            46.0
+          ],
+          "verified": [
+            64,
+            20,
+            50
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 0,
+          "net": [
+            0.845,
+            0.385,
+            1.524
+          ],
+          "target": [
+            46.49,
+            45.45,
+            50.53
+          ],
+          "loss": [
+            47.37,
+            52.27,
+            45.26
+          ],
+          "verified": [
+            114,
+            44,
+            95
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 1,
+          "net": [
+            1.608,
+            1.398,
+            1.102
+          ],
+          "target": [
+            49.02,
+            50.0,
+            48.05
+          ],
+          "loss": [
+            43.14,
+            46.43,
+            48.05
+          ],
+          "verified": [
+            102,
+            28,
+            77
+          ]
+        },
+        {
+          "breadth": 15,
+          "recipe": [
+            3,
+            0,
+            0,
+            0,
+            2
+          ],
+          "discount": 2,
+          "net": [
+            2.922,
+            1.896,
+            1.958
+          ],
+          "target": [
+            58.02,
+            52.63,
+            51.61
+          ],
+          "loss": [
+            37.04,
+            42.11,
+            43.55
+          ],
+          "verified": [
+            81,
+            19,
+            62
+          ]
+        }
+      ]
+    }
+  }
+}

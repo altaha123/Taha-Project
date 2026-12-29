@@ -20,6 +20,8 @@ import quantum_news as news
 import quantum_paper as paper
 import quantum_strategy as strategy
 import quantum_twenty as twenty
+import rebound
+import rebound_paper
 from setup_signals import number
 
 log = logging.getLogger(__name__)
@@ -120,7 +122,12 @@ def forecast(history):
     except Exception:
         log.exception('Strategy forecasts unavailable')
         plans=None
-    return dict(rows=rows,regime=regime(traces),strategy=plans,student=student['through'] if student else None)
+    try:
+        recovery = rebound.scan(symbols, f, history[-1])
+    except Exception:
+        log.exception('Rebound screen unavailable')
+        recovery = None
+    return dict(rows=rows,regime=regime(traces),strategy=plans,rebound=recovery,student=student['through'] if student else None)
 
 
 FACTS = ('revenue_yoy_pct','pat_yoy_pct','prev_pat_yoy_pct','roce_pct',
@@ -273,6 +280,11 @@ def _worker(dates,session,payload):
         except Exception:
             log.exception('Could not update the forward research ledger')
             ledger=None
+        try:
+            base['rebound'] = rebound_paper.record(base.get('rebound'), dates[-1], session) if ledger else None
+        except Exception:
+            log.exception('Rebound paper record unavailable')
+            base['rebound'] = None
         if ready.get('catalysts'):
             try:
                 ready['catalysts']['scorecard']=catalysts.record_catalysts(
@@ -358,4 +370,4 @@ def feed(payload=None,warm=False):
     if warm or not cached:
         return dict(info,status='building' if due else 'ready')
     _,base,ledger,_=cached
-    return dict(info,status='ready',ledger=ledger,news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
+    return dict(info,status='ready',ledger=ledger,rebound=base.get('rebound'),news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
