@@ -1460,15 +1460,16 @@ def transformation_ideas():
 def ideas(horizon: str = "short", limit: int = 5,
           min_tier: str = "moderate", include_thin: bool = False,
           min_conviction: Optional[float] = None,
-          mode: str = "tested"):
+          mode: str = "tested",
+          max_mcap_cr: Optional[float] = None):
     """
     Ideas — 10-year NSE-tested selection (leaders.py):
       · Fundamentals (month, results, long): liquid quality & earnings leaders
       · Technicals & Charts (breakout, technical, quick, flow, emerging):
         proven multi-week / 3-month positional setups with ₹2 Cr+ liquidity,
         wide end-of-day exit lines (10%–15%), and no fixed profit caps so
-        winners can run. Pass mode=tape only to inspect the experimental
-        short-term tape feed.
+        winners can run. Pass mode=tape for the pure-tape coil/flag engine,
+        and max_mcap_cr (e.g. 35000) to focus on small & mid-caps.
     """
     p = _state["payload"]
     if not p:
@@ -1477,6 +1478,7 @@ def ideas(horizon: str = "short", limit: int = 5,
                            "market_context": _safe_context(horizon)})
     try:
         use_tape = str(mode or "").strip().lower() == "tape"
+        cap_cr = float(max_mcap_cr) if (max_mcap_cr is not None and float(max_mcap_cr) > 0) else None
         live = []
         if use_tape:
             try:
@@ -1491,7 +1493,8 @@ def ideas(horizon: str = "short", limit: int = 5,
                                      include_thin=bool(include_thin),
                                      min_conviction=min_conviction,
                                      tape=use_tape,
-                                     live_alerts=live)
+                                     live_alerts=live,
+                                     max_mcap_cr=cap_cr)
         result = _idea_names(result, "rows", "watch")
         log_as = result.get("list") or horizon
         if p.get("scanned_at_ist") and log_as in getattr(call_log, "PICK_HORIZONS", ()):
@@ -1513,7 +1516,7 @@ def ideas(horizon: str = "short", limit: int = 5,
                     traceback.print_exc()
         else:
             if (limit in (5, 15) and min_tier == "moderate" and not include_thin
-                    and min_conviction is None):
+                    and min_conviction is None and cap_cr is None):
                 _log_calls(log_as, result.get("rows") or [], p, result.get("recipe"))
             _attach_calls(log_as, result.get("rows") or [], p)
             result["live"] = _live_record(log_as)
@@ -1895,7 +1898,7 @@ def early_opportunities(shown: bool = False, compact: bool = False, key: str = "
 
 
 @app.get("/ideas/confluence")
-def ideas_confluence(limit: int = 8):
+def ideas_confluence(limit: int = 8, max_mcap_cr: Optional[float] = None):
     """
     Stocks where two or more Ideas desks agree today (e.g., Long Term + Money
     Flow, or a pick list confirmed by a live Select / Swing alert), plus a
@@ -1905,6 +1908,7 @@ def ideas_confluence(limit: int = 8):
     if not p:
         return to_native({"available": False, "rows": [], "pulse": None})
     try:
+        cap_cr = float(max_mcap_cr) if (max_mcap_cr is not None and float(max_mcap_cr) > 0) else None
         live = []
         try:
             st = intraday.status() if intraday is not None else None
@@ -1912,7 +1916,7 @@ def ideas_confluence(limit: int = 8):
                 live = list(st.get("alerts_today") or []) + list(st.get("open_swing") or [])
         except Exception:
             live = []
-        out = ideas_engine.confluence(p, live_alerts=live, limit=max(1, min(int(limit), 20)))
+        out = ideas_engine.confluence(p, live_alerts=live, limit=max(1, min(int(limit), 20)), max_mcap_cr=cap_cr)
         out = _idea_names(out, "rows")
         return to_native({**out, "disclaimer": DISCLAIMER})
     except Exception as e:

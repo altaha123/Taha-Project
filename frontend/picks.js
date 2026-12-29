@@ -84,19 +84,28 @@
   var API = (typeof API_BASE !== 'undefined' && API_BASE) ? API_BASE
     : ((typeof window !== 'undefined' && window.API_BASE) || 'https://taha-project.onrender.com');
 
+  var TAPE_KEYS = { breakout: 1, technical: 1, quick: 1, flow: 1, emerging: 1 };
+  var SMID_CAP_CR = 35000;
+
   /* One list. Kept for two minutes; `fresh` asks again inside them, as after
      a new scan. Null when the server could not be reached. */
-  function load(key, fresh) {
-    var hit = cache[key];
+  function load(key, fresh, opts) {
+    var incLarge = !!(opts && opts.includeLarge);
+    var ckey = key + (incLarge ? ':all' : ':smid');
+    var hit = cache[ckey];
     if (!fresh && hit && Date.now() - hit.at < FRESH_MS) return Promise.resolve(hit.data);
     var ctl = null, timer = null;
     try { ctl = new AbortController(); } catch (e) {}
     if (ctl) timer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000);
-    var path = '/ideas?horizon=' + key + '&limit=5';
+    var isTape = !!TAPE_KEYS[key];
+    var lim = isTape ? 10 : 15;
+    var path = '/ideas?horizon=' + key + '&limit=' + lim +
+      (isTape ? '&mode=tape' : '') +
+      (incLarge ? '' : '&max_mcap_cr=' + SMID_CAP_CR);
     return fetch(API + path, ctl ? { signal: ctl.signal } : {})
       .then(function (r) { if (timer) clearTimeout(timer); return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (d) cache[key] = { at: Date.now(), data: d };
+        if (d) cache[ckey] = { at: Date.now(), data: d };
         return d;
       })
       .catch(function () { if (timer) clearTimeout(timer); return null; });

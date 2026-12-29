@@ -974,6 +974,9 @@ _CRASH_NEWS_RE = re.compile(
 _LISTICLE_NEWS_RE = re.compile(
     r"(?i)\b(top\s+\d+\s+stocks?\s+to\s+buy|stocks?\s+to\s+(?:buy|watch)\s+(?:today|in\s+202\d))\b"
 )
+_TRANSCRIPT_BOILERPLATE_RE = re.compile(
+    r"(?i)\b(informed\s+the\s+exchange\s+about\s+transcript|transcript\s+of\s+(?:the\s+)?(?:analyst|investor|earnings|conference)|audio[/\s]+video\s+recording)\b"
+)
 
 
 def _story_blob(st) -> str:
@@ -1357,7 +1360,105 @@ def _deals_index():
     return _deals_cache["by_symbol"]
 
 
-def _row_story(order=None, policy=None, deal=None, cat_bundle=None, results=None):
+_mcap_cache = {"at": 0.0, "by_symbol": {}}
+_trans_cache = {"at": 0.0, "by_symbol": {}}
+
+
+def _mcap_profiles():
+    """Cached {SYMBOL: issued_shares} from local merged profiles (0 network calls)."""
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return _mcap_cache["by_symbol"]
+    now = time.time()
+    if now - _mcap_cache["at"] < 1800 and _mcap_cache["at"] > 0:
+        return _mcap_cache["by_symbol"]
+    by = {}
+    try:
+        import industry
+        for sym, prof in (industry.lens_profiles() or {}).items():
+            sh = (prof or {}).get("issued_shares")
+            if _finite_num(sh) and float(sh) > 0:
+                by[str(sym).strip().upper()] = float(sh)
+    except Exception:
+        by = _mcap_cache["by_symbol"]
+    _mcap_cache.update(at=now, by_symbol=by)
+    return by
+
+
+def _mcap_cr_of(sym, row=None, fund_row=None):
+    """Best-known market cap in ₹ crore for `sym`, or None."""
+    for src in (row or {}, ((row or {}).get("leader") or {}).get("fundamentals") or {},
+                fund_row or {}, ((fund_row or {}).get("leader") or {}).get("fundamentals") or {}):
+        if not isinstance(src, dict):
+            continue
+        mc = src.get("market_cap_cr")
+        if _finite_num(mc) and float(mc) > 0:
+            return round(float(mc), 1)
+        raw_mc = src.get("market_cap")
+        if _finite_num(raw_mc) and float(raw_mc) > 1e7:
+            return round(float(raw_mc) / 1e7, 1)
+    px = (row or {}).get("price") or (fund_row or {}).get("price")
+    sh = _mcap_profiles().get(str(sym or "").strip().upper())
+    if _finite_num(px) and float(px) > 0 and _finite_num(sh) and float(sh) > 0:
+        return round(float(px) * float(sh) / 1e7, 1)
+    return None
+
+
+def _is_oversized_cap(sym, row, max_mcap_cr, fund_row=None):
+    """True when `max_mcap_cr` is active and `sym` exceeds the small/mid-cap
+    ceiling (or is a high-turnover mega-cap with missing share-count metadata,
+    or a bare numeric scrip code)."""
+    if max_mcap_cr is None or not _finite_num(max_mcap_cr) or float(max_mcap_cr) <= 0:
+        return False
+    s = str(sym or "").strip().upper()
+    if s.isdigit():
+        return True
+    cap_limit = float(max_mcap_cr)
+    mc = _mcap_cr_of(s, row=row, fund_row=fund_row)
+    if mc is not None:
+        return mc > cap_limit
+    # Fallback when share count is absent (e.g. MCX, POLICYBZR): >= ₹225 Cr/day
+    # sustained 20-60d average turnover only occurs in large/mega-caps.
+    turn = (row or {}).get("avg_turnover_cr")
+    if turn is None:
+        turn = (row or {}).get("turnover_20d_cr")
+    if turn is None and isinstance(fund_row, dict):
+        turn = fund_row.get("avg_turnover_cr")
+    turn_ceiling = max(225.0, cap_limit * 0.0065)
+    if _finite_num(turn) and float(turn) >= turn_ceiling:
+        return True
+    return False
+
+
+def _transformation_for(symbol):
+    """Recent capacity expansion / commercial production filing from transformation.py."""
+    sym = str(symbol or "").strip().upper()
+    if not sym or os.environ.get("PYTEST_CURRENT_TEST"):
+        return _trans_cache["by_symbol"].get(sym)
+    now = time.time()
+    if now - _trans_cache["at"] > 600:
+        by = {}
+        try:
+            import transformation
+            feed = transformation.feed() or {}
+            for r in (feed.get("rows") or ()):
+                s = str(r.get("symbol") or "").strip().upper()
+                if s:
+                    by[s] = {"reason": r.get("reason") or "Expansion",
+                             "detail": r.get("detail") or r.get("reason") or "",
+                             "filed": r.get("filed"), "confirmed": True}
+            for w in (feed.get("watch") or ()):
+                s = str(w.get("symbol") or "").strip().upper()
+                if s and s not in by:
+                    by[s] = {"reason": w.get("reason") or "Expansion",
+                             "detail": w.get("detail") or w.get("reason") or "",
+                             "filed": w.get("filed"), "confirmed": False}
+        except Exception:
+            by = _trans_cache["by_symbol"]
+        _trans_cache.update(at=now, by_symbol=by)
+    return _trans_cache["by_symbol"].get(sym)
+
+
+def _row_story(order=None, policy=None, deal=None, cat_bundle=None, results=None, transformation=None):
     """Single sharpest factual story hook for an Ideas Desk card, or None.
     Picks the highest-signal live catalyst so each row tells a real story."""
     if order and _finite_num(order.get("value_cr")):
@@ -1366,6 +1467,10 @@ def _row_story(order=None, policy=None, deal=None, cat_bundle=None, results=None
         if (_finite_num(pct) and float(pct) >= CATALYST_ORDER_PCT) or val >= 25.0:
             pct_txt = f" ({float(pct):.1f}% of MCap)" if _finite_num(pct) else ""
             return {"tag": "Order win", "text": f"₹{val:,.0f} Cr order{pct_txt}", "tone": "gain"}
+    if transformation and transformation.get("confirmed"):
+        return {"tag": str(transformation.get("reason") or "Expansion"),
+                "text": str(transformation.get("detail") or "Volume-confirmed capacity milestone")[:110],
+                "tone": "gain"}
     if policy and policy.get("direction") == "helped":
         why = policy.get("reason") or policy.get("title") or ""
         src = policy.get("source") or "Policy"
@@ -1374,18 +1479,25 @@ def _row_story(order=None, policy=None, deal=None, cat_bundle=None, results=None
         kind = "Block inflow" if deal.get("block") else "Bulk inflow"
         who = f" · {deal['client']}" if deal.get("client") else ""
         return {"tag": kind, "text": f"₹{float(deal['net_cr']):,.1f} Cr net bought{who}"[:110], "tone": "gain"}
+    if transformation and not transformation.get("confirmed"):
+        return {"tag": str(transformation.get("reason") or "Expansion"),
+                "text": str(transformation.get("detail") or "Recent expansion filing")[:110],
+                "tone": "info"}
     call = (cat_bundle or {}).get("concall")
-    if call and (call.get("headline") or call.get("said")):
-        q = f" ({call['quarter']})" if call.get("quarter") else ""
-        body = call.get("headline") or call.get("said") or ""
-        return {"tag": f"Concall{q}", "text": str(body)[:110], "tone": "info"}
+    if call and (call.get("said") or call.get("headline")):
+        body = str(call.get("said") or call.get("headline") or "").strip()
+        if body and (call.get("said") or call.get("weight") in ("high", "medium")) and not _TRANSCRIPT_BOILERPLATE_RE.search(body):
+            q = f" ({call['quarter']})" if call.get("quarter") else ""
+            return {"tag": f"Concall{q}", "text": body[:110], "tone": "info"}
     if results and _finite_num(results.get("move_pct")) and float(results["move_pct"]) >= 3.0:
         day = leaders._short_day(results.get("session")) if leaders else str(results.get("session") or "")
         mv = float(results["move_pct"])
         return {"tag": "Results pop", "text": f"{mv:+.1f}% on results" + (f" ({day})" if day else ""), "tone": "gain"}
     news_list = (cat_bundle or {}).get("news") or []
-    if news_list and news_list[0].get("title"):
-        return {"tag": "In the news", "text": str(news_list[0]["title"])[:110], "tone": "info"}
+    for st in news_list:
+        t_str = str(st.get("title") or "").strip()
+        if t_str and not _LISTICLE_NEWS_RE.search(t_str) and not _TRANSCRIPT_BOILERPLATE_RE.search(t_str):
+            return {"tag": "In the news", "text": t_str[:110], "tone": "info"}
     return None
 
 
@@ -1453,7 +1565,7 @@ _DESK_SHORT = {
 }
 
 
-def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
+def confluence(payload: dict, live_alerts=None, limit: int = 8, max_mcap_cr: float = None) -> dict:
     """
     Stocks where multiple Ideas desks agree today (2+ lists, or an Ideas list
     confirmed by a live ★ Select / 📈 Swing alert). Purely factual overlap
@@ -1465,16 +1577,22 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
     day = _price_day(payload)
     if day and isinstance(payload.get("idea_dates"), dict):
         rows_all = [r for r in rows_all if payload["idea_dates"].get(str(r.get("symbol")).upper()) == day]
+    if max_mcap_cr is not None:
+        rows_all = [r for r in rows_all if not _is_oversized_cap(r.get("symbol"), r, max_mcap_cr)]
     scanned_at = payload.get("scanned_at")
     called_on = _scan_date(scanned_at)
 
     # Collect live BUY alerts from Select & Swing lanes (Select only fires if
     # explicitly enabled via BO_LANES; Swing is the default positional lane).
+    fund_idx = _fundamental_index(payload)
     live_by_sym = {}
     for a in live_alerts or ():
         if not isinstance(a, dict) or not a.get("symbol"):
             continue
         if str(a.get("direction") or "UP").upper() == "DOWN":
+            continue
+        sym = str(a["symbol"]).strip().upper()
+        if _is_oversized_cap(sym, a, max_mcap_cr, fund_idx.get(sym)):
             continue
         lane = str(a.get("engine") or a.get("lane") or "").lower()
         if not lane:
@@ -1486,7 +1604,6 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
                 lane = "classic"
         if lane not in ("select", "swing"):
             continue
-        sym = str(a["symbol"]).strip().upper()
         cur = live_by_sym.get(sym)
         if cur is None or (lane == "swing" and cur["lane"] != "swing"):
             live_by_sym[sym] = {
@@ -1498,7 +1615,8 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
                 "pnl_pct": a.get("live_pnl_pct"),
             }
 
-    cache_key = (scanned_at, tuple(sorted((k, v["lane"]) for k, v in live_by_sym.items())), int(limit))
+    cap_tag = round(float(max_mcap_cr), 0) if _finite_num(max_mcap_cr) else None
+    cache_key = (scanned_at, tuple(sorted((k, v["lane"]) for k, v in live_by_sym.items())), int(limit), cap_tag)
     now = time.time()
     if _confluence_cache["key"] == cache_key and now - _confluence_cache["at"] < 60:
         return _confluence_cache["value"]
@@ -1520,7 +1638,35 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
 
     by_sym = {}
     lists_populated = 0
+    use_tape_overlap = bool(max_mcap_cr is not None and tape_ideas is not None and tape_ideas.available_snaps(payload))
     for pid, keys in _DESK_PILLARS:
+        if pid == "technicals" and use_tape_overlap:
+            for key in keys:
+                if key not in tape_ideas.TAPE_SPECS:
+                    continue
+                t_out = select_tape_picks(payload, key, limit=6, live_alerts=live_alerts, max_mcap_cr=max_mcap_cr)
+                t_rows = t_out.get("rows") or []
+                if t_rows:
+                    lists_populated += 1
+                for tr in t_rows:
+                    sym = str(tr.get("symbol") or "").strip().upper()
+                    if not sym:
+                        continue
+                    base_r = fund_idx.get(sym) or tr
+                    rec = by_sym.setdefault(sym, {
+                        "symbol": sym, "name": tr.get("name") or base_r.get("name") or sym,
+                        "sector": tr.get("sector") or base_r.get("sector"),
+                        "price": tr.get("price") or base_r.get("price"),
+                        "row": base_r, "filing": tr.get("filing"),
+                        "lists": [], "pillars": set(),
+                    })
+                    rec["lists"].append({
+                        "key": key, "label": _DESK_SHORT.get(key, tape_ideas.TAPE_SPECS[key]["label"]),
+                        "pillar": pid, "rank": int(tr.get("pick_rank") or 1),
+                        "score": round(float(tr.get("conviction") or 0), 1),
+                    })
+                    rec["pillars"].add(pid)
+            continue
         for key in keys:
             if key not in leaders.LISTS:
                 continue
@@ -1534,12 +1680,14 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
                     rows_all, other, 5, o_hours,
                     called_on=called_on, outlook=outlook, news_idx=news_idx,
                     live_quotes=live_quotes, forensic_map=forensic_map,
+                    max_mcap_cr=max_mcap_cr,
                 )[0]
                 exclude = {(t[0].get("symbol") or "").upper() for t in shown}
             picked = _choose_picks(
                 rows_all, key, 5, hours, exclude,
                 called_on=called_on, outlook=outlook, news_idx=news_idx,
                 live_quotes=live_quotes, forensic_map=forensic_map,
+                max_mcap_cr=max_mcap_cr,
             )[0]
             if picked:
                 lists_populated += 1
@@ -1581,9 +1729,11 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
         order = _order_for(sym)
         policy = _policy_for(sym)
         deal = deals_idx.get(sym)
+        trans = _transformation_for(sym)
         upcoming = _upcoming_results_for(sym, upcoming_idx, rec["filing"])
         cat = catalysts(sym, (news_idx.get(sym) or [])[:3], order)
-        story = _row_story(order=order, policy=policy, deal=deal, cat_bundle=cat, results=block.get("results"))
+        story = _row_story(order=order, policy=policy, deal=deal, cat_bundle=cat,
+                           results=block.get("results"), transformation=trans)
         row_ctx = dict(r, filing=rec["filing"], sector_tailwind=sector_tailwind(sym), sector_outlook=so)
         cautions = _row_cautions(rec["lists"][0]["key"], row_ctx, block, upcoming=upcoming, policy=policy, deal=deal)
         matches.append({
@@ -2031,7 +2181,8 @@ def _bar_staleness(stale, day, payload):
 
 
 def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
-                           stories=None, live_ltp=None, forensic=None):
+                           stories=None, live_ltp=None, forensic=None,
+                           max_mcap_cr=None):
     """
     Live anti-downtrend, anti-climax & crash-protection screen applied over a
     scan's candidates. Returns a short plain-English exclusion reason, or None.
@@ -2042,7 +2193,10 @@ def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
       2. Severe adverse news (crash, lower circuit, fraud, default, SEBI ban)
          or a statutory forensic accounting TRAP verdict.
       3. Lagging sector index (fighting an industry in an active downtrend),
-         or stretched stocks inside a weakening sector.
+         or stretched stocks inside a weakening sector — without penalising
+         unrelated industries mapped through a broad GICS proxy (e.g. Chemicals
+         under Nifty Metal or Textiles/Packaging under Nifty Auto) when their
+         own NSE industry money flow is healthy.
       4. Climax blow-off volume spikes (>=12x, or >=8x after a +10% 5-day jump)
          and prior distribution volume (down-day volume > up-day volume).
       5. Stage-3 breakdowns / unconfirmed falling knives on pullback & dip
@@ -2092,19 +2246,44 @@ def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
     ret12m = leaders._finite(facts.get("return_12m_pct"))
     below52 = leaders._finite(facts.get("below_high_pct"))
 
-    # 3. Sector index downtrend guard (when live NSE sector indices are mapped)
+    # 3. Sector index downtrend guard (when live NSE sector indices are mapped).
+    # Broad GICS proxies (srow["proxy_note"], e.g. Basic Materials -> Nifty Metal
+    # or Consumer Cyclical -> Nifty Auto) must not veto Chemicals, Fertilizers,
+    # Packaging or Textiles whose own NSE industry money flow is in the top 60%.
     srow = _sector_row(outlook, r.get("sector")) if outlook else None
     s_state = (srow or {}).get("state")
-    if s_state == "Lagging":
+    sf = (block or {}).get("sector_flow") or {}
+    sf_rank = leaders._finite(sf.get("rank"))
+    sf_of = leaders._finite(sf.get("of"))
+    sf_breadth = leaders._finite(sf.get("breadth_pct"))
+    own_industry_healthy = bool(
+        (sf_rank is not None and sf_of and sf_of > 0 and sf_rank <= sf_of * 0.60)
+        or (sf_breadth is not None and sf_breadth >= 48.0)
+    )
+    proxy_exempt = bool((srow or {}).get("proxy_note") and (own_industry_healthy or not sf))
+    if s_state == "Lagging" and not proxy_exempt:
         if key in ("breakout", "short", "flow", "technical", "quick", "month", "emerging"):
             return f"sector lagging ({srow.get('index_name') or r.get('sector')})"
         if key == "long":
             pe_val = leaders._finite((f or {}).get("pe")) if isinstance(f, dict) else None
             if (pe_val is not None and pe_val > 60.0) or (ext50 is not None and ext50 > 14.0) or (rsi is not None and rsi >= 68.0):
                 return f"extended / rich valuation in lagging sector ({srow.get('index_name') or r.get('sector')})"
-    if s_state == "Weakening" and key in ("breakout", "flow"):
+    if s_state == "Weakening" and not proxy_exempt and key in ("breakout", "flow"):
         if (ext50 is not None and ext50 > 15.0) or (rsi is not None and rsi >= 70.0):
             return f"extended move (+{ext50:.0f}% vs 50-DMA) in weakening sector"
+
+    # Small & mid-cap high-upside mode: drop shrinking / low-return businesses
+    # on fundamental lists so high-growth compounders lead.
+    if max_mcap_cr is not None and key in ("month", "long") and isinstance(f, dict) and f:
+        rev_yoy = leaders._finite(f.get("revenue_yoy_pct"))
+        pat_yoy = leaders._finite(f.get("pat_yoy_pct"))
+        roce_v = leaders._finite(f.get("roce_pct"))
+        if rev_yoy is not None and rev_yoy < 0.0:
+            return f"revenue contracting ({rev_yoy:+.1f}% YoY)"
+        if pat_yoy is not None and pat_yoy < -5.0:
+            return f"profit contracting ({pat_yoy:+.1f}% YoY)"
+        if not f.get("is_financial") and roce_v is not None and roce_v < 8.5:
+            return f"weak return on capital (ROCE {roce_v:.1f}%)"
 
     # 4. Breakout climax blow-off & distribution guards
     if key in ("breakout", "short"):
@@ -2179,7 +2358,8 @@ def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
 
 def _choose_picks(rows_all, key, limit, hours, exclude=(), *,
                   called_on=None, outlook=None, news_idx=None,
-                  live_quotes=None, forensic_map=None, removed_risk=None):
+                  live_quotes=None, forensic_map=None, removed_risk=None,
+                  max_mcap_cr=None, apply_sector_cap=True):
     """
     Which rows one list shows, in order, before anything is decorated.
 
@@ -2197,6 +2377,8 @@ def _choose_picks(rows_all, key, limit, hours, exclude=(), *,
             continue
         universe = universe or block.get("universe")
         sym = (r.get("symbol") or "").upper()
+        if _is_oversized_cap(sym, r, max_mcap_cr):
+            continue
         if sym in exclude:
             # Shown on the list this one gives way to. The engine already left
             # out that list's top 15; this catches the names its sector cap or
@@ -2217,6 +2399,7 @@ def _choose_picks(rows_all, key, limit, hours, exclude=(), *,
             stories=(news_idx or {}).get(sym),
             live_ltp=(live_quotes or {}).get(sym),
             forensic=(forensic_map or {}).get(sym),
+            max_mcap_cr=max_mcap_cr,
         )
         if veto:
             if isinstance(removed_risk, list):
@@ -2225,6 +2408,8 @@ def _choose_picks(rows_all, key, limit, hours, exclude=(), *,
         pool.append((r, entry, filing, adverse))
 
     pool.sort(key=lambda t: t[1]["rank"])
+    if not apply_sector_cap:
+        return pool[:limit], excluded_adverse, 0, gave_way, {}, universe, len(pool)
     chosen, per_sector, capped = [], {}, 0
     for item in pool:
         if len(chosen) >= limit:
@@ -2430,14 +2615,19 @@ def _results_empty_text(reported, qualified, day):
             f"passed every test; the list needs {need}. {season}")
 
 
-def _watch_with_catalysts(rows, news_idx):
+def _watch_with_catalysts(rows, news_idx, max_mcap_cr=None, fund_idx=None):
     """The breakout watch list with each base's live catalyst, if any: a
     base with a fresh order or earnings call behind it is the one to watch."""
     out = []
     for r in rows:
+        sym = str(r.get("symbol") or "").upper()
+        if _is_oversized_cap(sym, r, max_mcap_cr, (fund_idx or {}).get(sym)):
+            continue
         r = dict(r)
-        c = catalysts(r.get("symbol"), (news_idx or {}).get(str(r.get("symbol") or "").upper()))
-        r["catalyst"] = c["lines"][0] if c else None
+        c = catalysts(sym, (news_idx or {}).get(sym))
+        tr = _transformation_for(sym)
+        r["catalyst"] = (c["lines"][0] if c else
+                         (f"{tr['reason']}: {tr['detail'][:70]}" if tr else None))
         out.append(r)
     return out
 
@@ -2470,7 +2660,7 @@ def _price_day(payload):
     return max(set(seen), key=lambda d: (seen.count(d), d))
 
 
-def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
+def select_picks(payload: dict, key: str, limit: int = 15, max_mcap_cr: float = None) -> dict:
     """One of the tested lists, from a scan that carries leader ranks."""
     spec = leaders.LISTS[key]
     rows_all = payload.get("factor_universe") or payload.get("rankings") or []
@@ -2501,9 +2691,10 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         str(r.get("symbol") or "").upper()
         for r in rows_all
         if (((r.get("leader") or {}).get("lists") or {}).get(key) or {}).get("rank")
+        and not _is_oversized_cap(r.get("symbol"), r, max_mcap_cr)
     ]
-    live_quotes = _live_prices_for(cand_syms[:40])
-    forensic_map = _forensic_traps_for(cand_syms[:40])
+    live_quotes = _live_prices_for(cand_syms[:50])
+    forensic_map = _forensic_traps_for(cand_syms[:50])
 
     exclude = set()
     other = spec.get("gives_way_to")
@@ -2511,16 +2702,23 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         o_hours = max(72, leaders.LISTS[other]["hold_days"] * 24)
         shown = _choose_picks(rows_all, other, limit, o_hours,
                               called_on=called_on, outlook=outlook, news_idx=news_idx,
-                              live_quotes=live_quotes, forensic_map=forensic_map)[0]
+                              live_quotes=live_quotes, forensic_map=forensic_map,
+                              max_mcap_cr=max_mcap_cr)[0]
         exclude = {(t[0].get("symbol") or "").upper() for t in shown}
 
+    # Evaluate catalysts & small/mid-cap growth upside across the wider qualified
+    # pool BEFORE slicing to `limit` so an order-backed small/mid-cap (#6..#25)
+    # is never dropped when the home page requests `limit=5`.
+    wide_pool = bool(key in CATALYST_LISTS or max_mcap_cr is not None)
+    pool_limit = max(int(limit), 25) if wide_pool else int(limit)
     removed_risk = []
     (picked, excluded_adverse, capped, gave_way, per_sector,
      universe, considered) = _choose_picks(
-         rows_all, key, limit, hours, exclude,
+         rows_all, key, pool_limit, hours, exclude,
          called_on=called_on, outlook=outlook, news_idx=news_idx,
          live_quotes=live_quotes, forensic_map=forensic_map,
-         removed_risk=removed_risk,
+         removed_risk=removed_risk, max_mcap_cr=max_mcap_cr,
+         apply_sector_cap=not wide_pool,
     )
     # A scan ranked under an earlier recipe (made before the last deploy) still
     # answers, but the tested record printed beside it would be another list's.
@@ -2536,9 +2734,13 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         sym = (r.get("symbol") or "").upper()
         block = r.get("leader") or {}
         row = dict(r)
+        mcap_cr = _mcap_cr_of(sym, row=row)
+        if mcap_cr is not None:
+            row["market_cap_cr"] = mcap_cr
         tier, warn = liquidity_tier(row.get("avg_turnover_cr"))
         srow = _sector_row(outlook, row.get("sector"))
         order = _order_for(sym)
+        trans = _transformation_for(sym)
         news_rows = (news_idx.get(sym) or [])[:3]
         cat_bundle = catalysts(sym, news_rows, order)
         policy = _policy_for(sym)
@@ -2573,6 +2775,7 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
             # An order it disclosed lately, with its size against the
             # company's market value. A fact beside the pick; not ranked.
             "order": order,
+            "transformation": trans,
             # The chart and the tape, as facts (see CHART_NOTE).
             "technicals": block.get("technicals"),
             "chart": chart_facts(block.get("technicals"), block.get("facts"),
@@ -2588,7 +2791,8 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
             "deal": deal,
             "upcoming_results": upcoming,
             "story": _row_story(order=order, policy=policy, deal=deal,
-                                cat_bundle=cat_bundle, results=block.get("results")),
+                                cat_bundle=cat_bundle, results=block.get("results"),
+                                transformation=trans),
         })
         row["cautions"] = _row_cautions(key, row, block, upcoming=upcoming, policy=policy, deal=deal)
         if sym in live_quotes and _finite_num(row.get("price")) and float(row["price"]) > 0:
@@ -2605,6 +2809,61 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         row["thesis"] = spec["idea"]
         chosen.append(row)
 
+    def _cat_boost(r):
+        sc = float(((r.get("catalysts") or {}).get("score")) or 0.0)
+        base = sc if sc >= CATALYST_REORDER_MIN else 0.0
+        tr = r.get("transformation") or {}
+        if tr.get("confirmed"):
+            base += 1.2
+        elif tr:
+            base += 0.5
+        return round(base, 2)
+
+    def _smid_upside_boost(r):
+        if max_mcap_cr is None:
+            return 0.0
+        boost = _cat_boost(r)
+        f = ((r.get("leader") or {}).get("fundamentals")) or {}
+        rev = leaders._finite(f.get("revenue_yoy_pct"))
+        pat = leaders._finite(f.get("pat_yoy_pct"))
+        roce = leaders._finite(f.get("roce_pct"))
+        mc = r.get("market_cap_cr")
+        if rev is not None and rev >= 25.0:
+            boost += 0.6 if rev < 50.0 else 1.0
+        if pat is not None and pat >= 30.0:
+            boost += 0.6 if pat < 70.0 else 1.0
+        if roce is not None and roce >= 20.0:
+            boost += 0.4
+        if _finite_num(mc) and float(mc) <= 15000.0 and ((rev or 0) >= 20.0 or (pat or 0) >= 25.0):
+            boost += 0.5
+        return round(boost, 2)
+
+    cat_reordered = False
+    if max_mcap_cr is not None and chosen:
+        if any(_smid_upside_boost(r) > 0 for r in chosen):
+            chosen.sort(key=lambda r: (-_smid_upside_boost(r), r["pick_rank"]))
+            cat_reordered = any(_cat_boost(r) > 0 for r in chosen[:int(limit)])
+    elif key in CATALYST_LISTS and any(_cat_boost(r) > 0 for r in chosen):
+        # Picks with a verified material catalyst (order >=1% MCap, confirmed
+        # expansion, or positive rated concall brief) come first; lone press
+        # mentions never jump rank.
+        chosen.sort(key=lambda r: (-_cat_boost(r), r["pick_rank"]))
+        cat_reordered = True
+
+    if wide_pool:
+        trimmed, per_sector, capped = [], {}, 0
+        for r in chosen:
+            if len(trimmed) >= int(limit):
+                break
+            sec = r.get("sector") or "Unknown"
+            if (key != "flow" and sec != "Unknown"
+                    and per_sector.get(sec, 0) >= sector_cap_for(r.get("symbol"), PICK_SECTOR_CAP)):
+                capped += 1
+                continue
+            per_sector[sec] = per_sector.get(sec, 0) + 1
+            trimmed.append(r)
+        chosen = trimmed
+
     # Attach live Price Action Entry / Stop / Target timing + 18-bar mini-chart
     # directly onto each Ideas pick (zero network calls — reads in-memory feed).
     try:
@@ -2617,19 +2876,14 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
     except Exception:
         pass
 
-    def _cat_boost(r):
-        sc = float(((r.get("catalysts") or {}).get("score")) or 0.0)
-        return sc if sc >= CATALYST_REORDER_MIN else 0.0
-
-    if key in CATALYST_LISTS and any(_cat_boost(r) > 0 for r in chosen):
-        # Picks with a verified material catalyst (order >=1% MCap or positive
-        # rated concall brief) come first; lone press mentions never jump rank.
-        chosen.sort(key=lambda r: (-_cat_boost(r), r["pick_rank"]))
     notes = []
-    if key in CATALYST_LISTS and any(_cat_boost(r) > 0 for r in chosen):
-        notes.append("Picks with a fresh catalyst (an order worth 1% or more of the company or a high-conviction "
-                     "earnings call) are shown first. Catalysts were not part of the test: there is "
-                     "no history of them to test on, so they reorder the list and never choose it.")
+    if max_mcap_cr is not None:
+        notes.append(f"Small & mid-cap focus active (≤ ₹{int(max_mcap_cr):,} Cr market cap), "
+                     "prioritising agile high-growth & catalyst-backed businesses with room to run.")
+    if cat_reordered:
+        notes.append("Picks with a fresh catalyst (an order worth 1% or more of the company, a capacity milestone "
+                     "or a high-conviction earnings call) are shown first. Catalysts were not part of the test: "
+                     "there is no history of them to test on, so they reorder the list and never choose it.")
     if excluded_adverse:
         notes.append("Removed for a serious adverse filing: "
                      + ", ".join(f"{e['symbol']} ({e['category']})" for e in excluded_adverse[:4]) + ".")
@@ -2729,7 +2983,9 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         "flow_sectors": leaders.FLOW_SECTORS if key == "flow" else None,
         # Tight bases not yet broken, nearest their top first: the breakout
         # list's waiting room. Watched, not picked.
-        "watch": (_watch_with_catalysts(payload.get("breakout_watch") or [], news_idx) if key == "breakout" else
+        "watch": (_watch_with_catalysts(payload.get("breakout_watch") or [], news_idx,
+                                        max_mcap_cr=max_mcap_cr, fund_idx=_fundamental_index(payload))
+                  if key == "breakout" else
                   # A scan from before December 2026 has no short_watch; its
                   # breakout_watch was the short list's own.
                   (payload.get("short_watch") if "short_watch" in payload else payload.get("breakout_watch") or [])
@@ -2845,20 +3101,37 @@ def _tape_context(snaps, day, regime, news_idx, upcoming_idx, live_alerts):
                 "line": "Statutory filing forensic TRAP",
             })
             continue
-        snap_px = (snaps.get(sym) or {}).get("price")
+        snap = snaps.get(sym) or {}
+        snap_px = snap.get("price")
         ltp = live_quotes.get(sym)
         if _finite_num(snap_px) and float(snap_px) > 0 and _finite_num(ltp) and float(ltp) > 0:
             move_live = (float(ltp) / float(snap_px) - 1.0) * 100.0
-            if move_live <= LIVE_DRAWDOWN_VETO_PCT:
+            low5 = snap.get("low5")
+            if move_live <= LIVE_DRAWDOWN_VETO_PCT or (_finite_num(low5) and float(ltp) <= float(low5) * 0.99):
                 adverse_syms.add(sym)
                 excluded_adverse.append({
-                    "symbol": sym, "name": (snaps.get(sym) or {}).get("name") or sym,
+                    "symbol": sym, "name": snap.get("name") or sym,
                     "category": "Live breakdown",
                     "headline": f"Down {abs(move_live):.1f}% live since scan",
                     "line": f"Live ₹{float(ltp):,.2f} vs scan ₹{float(snap_px):,.2f}",
                 })
+                continue
+        # Reject failed shooting-star / distribution climax blow-off candles on tape lists
+        # (using 20D rvol so dormant small-caps waking up with high rvol_quiet and strong
+        # high-of-day closes like IVALUE Flag Break are preserved).
+        rvol_20d = float(snap.get("rvol") or 0.0) if snap else 0.0
+        chg1d = float(snap.get("chg1d_pct") or 0.0) if snap else 0.0
+        wick = float(((snap.get("signals") or {}).get("wick")) or 0.0) if snap else 0.0
+        if rvol_20d >= 15.0 and (wick >= 0.48 or chg1d <= -1.0):
+            adverse_syms.add(sym)
+            excluded_adverse.append({
+                "symbol": sym, "name": snap.get("name") or sym,
+                "category": "Climax rejection",
+                "headline": f"{rvol_20d:.1f}× volume rejection candle ({chg1d:+.1f}%)",
+                "line": "Heavy-volume upper-wick / red rejection — skipped",
+            })
 
-    return snaps, delivery_idx, adverse_syms, excluded_adverse
+    return snaps, delivery_idx, adverse_syms, excluded_adverse, live_quotes
 
 
 def _dated_deals(deals_by_name, snaps):
@@ -2876,7 +3149,8 @@ def _dated_deals(deals_by_name, snaps):
     return out
 
 
-def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None) -> dict:
+def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None,
+                      max_mcap_cr: float = None) -> dict:
     """
     Daily technical momentum and swing picks for the five Technicals
     & Charts lists (breakout, technical, quick, flow, emerging).
@@ -2890,6 +3164,14 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
     day = _price_day(payload)
     if day:
         snaps = {s: r for s, r in snaps.items() if r.get("asof") == day}
+    fund_idx = _fundamental_index(payload)
+    if max_mcap_cr is not None:
+        snaps = {s: r for s, r in snaps.items()
+                 if not _is_oversized_cap(s, r, max_mcap_cr, fund_idx.get(s))}
+        if live_alerts:
+            live_alerts = [a for a in live_alerts if not (
+                isinstance(a, dict) and _is_oversized_cap(a.get("symbol"), a, max_mcap_cr, fund_idx.get(str(a.get("symbol") or "").upper()))
+            )]
     # A persisted pre-upgrade feed lacks the new confirmation rules. Do not
     # put those observations in the new paper record during rollout.
     previous_feed = any(not r.get("signals") for r in snaps.values())
@@ -2926,11 +3208,11 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
 
     deals_idx = _dated_deals(_deals_index(), snaps)
     upcoming_idx = _upcoming_results_index()
-    fund_idx = _fundamental_index(payload)
-    snaps, delivery_idx, adverse_syms, excluded_adverse = _tape_context(
+    snaps, delivery_idx, adverse_syms, excluded_adverse, live_quotes = _tape_context(
         snaps, day, regime, news_idx, upcoming_idx, live_alerts)
 
-    lim = max(1, min(int(limit or tape_ideas.DEFAULT_LIMIT), 5))
+    lim = max(1, min(int(limit or tape_ideas.DEFAULT_LIMIT), 10))
+    pool_lim = max(lim, 12) if max_mcap_cr is not None else lim
     regime_weak = bool(
         regime and (
             regime.get("traffic_light") == "red"
@@ -2938,7 +3220,7 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
         )
     )
     chosen = tape_ideas.rank_list(
-        key, snaps, limit=lim, sector_cap=tape_ideas.DEFAULT_SECTOR_CAP,
+        key, snaps, limit=pool_lim, sector_cap=tape_ideas.DEFAULT_SECTOR_CAP,
         deals_idx=deals_idx, delivery_idx=delivery_idx, live_alerts=live_alerts,
         fundamental_idx=fund_idx, exclude_adverse=adverse_syms,
         called_on=called_on, regime_weak=regime_weak,
@@ -2947,15 +3229,26 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
     if previous_feed:
         stale = {"warn": True, "text": "Previous scan preview. Updated rules apply after the next full scan."}
 
-    per_sector = {}
+    filtered_chosen = []
     for row in chosen:
         sym = row["symbol"]
-        sec = row.get("sector") or "Unknown"
-        if sec != "Unknown":
-            per_sector[sec] = per_sector.get(sec, 0) + 1
+        ltp = live_quotes.get(sym)
+        stop_lvl = ((row.get("plan") or {}).get("stop")) or ((row.get("timing") or {}).get("invalidation"))
+        if _finite_num(ltp) and float(ltp) > 0 and _finite_num(stop_lvl) and float(ltp) <= float(stop_lvl):
+            excluded_adverse.append({
+                "symbol": sym, "name": row.get("name") or sym,
+                "category": "Live stop breach",
+                "headline": f"Live ₹{float(ltp):,.2f} breached stop ₹{float(stop_lvl):,.2f}",
+                "line": "Invalidated live",
+            })
+            continue
+        mcap_cr = _mcap_cr_of(sym, row=row, fund_row=fund_idx.get(sym))
+        if mcap_cr is not None:
+            row["market_cap_cr"] = mcap_cr
         tier, warn = liquidity_tier(row.get("avg_turnover_cr"))
         srow = _sector_row(outlook, row.get("sector"))
         order = _order_for(sym)
+        trans = _transformation_for(sym)
         news_rows = (news_idx.get(sym) or [])[:3]
         cat_bundle = catalysts(sym, news_rows, order)
         policy = _policy_for(sym)
@@ -2973,12 +3266,16 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
             "tracked": sym in tracked,
             "catalyst": filing, "filing": filing,
             "adverse_filing": bool(filing and filing.get("direction") == "adverse"),
-            "order": order, "news": news_rows,
+            "order": order, "transformation": trans, "news": news_rows,
             "sector_outlook": so, "sector_tailwind": tw,
             "catalysts": cat_bundle, "policy": policy,
             "deal": deal, "upcoming_results": upcoming,
-            "story": _row_story(order=order, policy=policy, deal=deal, cat_bundle=cat_bundle),
+            "story": _row_story(order=order, policy=policy, deal=deal,
+                                cat_bundle=cat_bundle, transformation=trans),
         })
+        if _finite_num(ltp) and _finite_num(row.get("price")) and float(row["price"]) > 0:
+            row["live_price"] = round(float(ltp), 2)
+            row["live_move_from_scan_pct"] = round((float(ltp) / float(row["price"]) - 1.0) * 100.0, 2)
         cautions = list(row.get("cautions") or [])
         if upcoming and upcoming.get("days_away") is not None and upcoming["days_away"] <= 5:
             cautions.append({
@@ -2987,6 +3284,34 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
                 "detail": f"Results scheduled {upcoming.get('date')}: event gap risk.",
             })
         row["cautions"] = cautions[:2]
+        filtered_chosen.append(row)
+
+    def _tape_cat_prio(r):
+        sc = float(((r.get("catalysts") or {}).get("score")) or 0.0)
+        boost = sc if sc >= CATALYST_REORDER_MIN else 0.0
+        tr = r.get("transformation") or {}
+        if tr.get("confirmed"):
+            boost += 1.5
+        elif tr:
+            boost += 0.6
+        return boost
+
+    if any(_tape_cat_prio(r) > 0 for r in filtered_chosen):
+        def _t_key(r):
+            if r.get("live_now"):
+                return (0, 0.0, r.get("pick_rank") or 1)
+            st = (r.get("timing") or {}).get("state")
+            grp = 1 if st in ("confirmed", "near_trigger") else (2 if st == "developing" else 3)
+            return (grp, -_tape_cat_prio(r), r.get("pick_rank") or 1)
+        filtered_chosen.sort(key=_t_key)
+
+    chosen = filtered_chosen[:lim]
+    per_sector = {}
+    for idx, row in enumerate(chosen, 1):
+        row["pick_rank"] = idx
+        sec = row.get("sector") or "Unknown"
+        if sec != "Unknown":
+            per_sector[sec] = per_sector.get(sec, 0) + 1
 
     try:
         import price_action as _pa
@@ -2999,9 +3324,12 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
         pass
 
     notes = [
-        "Up to five matches per setup, at most two per known sector. "
+        f"Up to {lim} matches per setup, at most two per known sector. "
         "Confirmed signals, developing patterns and extended moves are labelled separately."
     ]
+    if max_mcap_cr is not None:
+        notes.insert(0, f"Small & mid-cap focus active (≤ ₹{int(max_mcap_cr):,} Cr market cap), "
+                        "highlighting agile coils, flags and catalyst-backed breakouts.")
     if regime_weak:
         notes.append("Weak market throttle active: capped at up to 2 relative-strength leaders while Nifty sits below its 50-day average.")
     if any(r.get("live_now") for r in chosen):
@@ -3036,7 +3364,8 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
                    "group": "setup" if k in leaders.SETUPS else "horizon"} for k in leaders.ALL],
         "kind": "setup",
         "sector_flow": ((payload or {}).get("sector_flow") or []) if key == "flow" else None,
-        "watch": (_watch_with_catalysts((payload or {}).get("breakout_watch") or [], news_idx)
+        "watch": (_watch_with_catalysts((payload or {}).get("breakout_watch") or [], news_idx,
+                                        max_mcap_cr=max_mcap_cr, fund_idx=fund_idx)
                   if key == "breakout" else None),
         "scanned_at": (payload or {}).get("scanned_at"),
         "staleness": stale,
@@ -3065,7 +3394,7 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
 def select(payload: dict, horizon: str = "short", limit: int = 15,
            min_tier: str = "moderate", include_thin: bool = False,
            min_conviction: float = None, tape: bool = None,
-           live_alerts=None) -> dict:
+           live_alerts=None, max_mcap_cr: float = None) -> dict:
     """
     Build the Ideas list from an existing scan payload.
 
@@ -3078,9 +3407,10 @@ def select(payload: dict, horizon: str = "short", limit: int = 15,
     key = leaders.resolve(horizon) if leaders is not None else None
     if (key and tape_ideas is not None and key in tape_ideas.TAPE_LISTS
             and tape is True):
-        return select_tape_picks(payload, key, limit=min(int(limit or 5), 5), live_alerts=live_alerts)
+        return select_tape_picks(payload, key, limit=min(int(limit or 5), 10),
+                                 live_alerts=live_alerts, max_mcap_cr=max_mcap_cr)
     if key and has_picks(payload):
-        return select_picks(payload, key, limit=limit)
+        return select_picks(payload, key, limit=limit, max_mcap_cr=max_mcap_cr)
     if key and horizon not in HORIZONS:
         # The old short list held what the weeks-to-months names meant when
         # that scan was made; week and momentum now resolve to month and

@@ -85,14 +85,14 @@
   var STRATS = {
     beta: { label: 'Beta proprietary technique', hold: '5 sessions', line: 'Long only. Over five sessions, which NSE shares could rise 10% before falling 5% from the next open?' },
     transformation: { label: 'Business Transformation', hold: 'Volume breakout', line: 'A company reports expansion, production or an incentive approval, then breaks out on high volume within 20 sessions.' },
-    month:     { label: 'Swing / This Month', hold: '~ 1 month', line: 'Market leaders in sectors attracting money, ranked higher after a pullback.' },
+    month:     { label: 'Swing / This Month', hold: '~ 1 month', line: 'Growing small & mid-cap leaders in sectors attracting money, ranked higher after a pullback.' },
     results:   { label: 'After Results', hold: '~ 1 month', line: 'Companies whose results showed real growth, ranked on how the market took them.' },
-    long:      { label: 'Long Term', hold: '~ 1 year', line: 'High returns on capital, backed by cash and modest debt, in a rising trend.' },
-    breakout:  { label: 'Breakouts', hold: '~ 3 months', line: 'Liquid stocks breaking out of a tight base on volume in strong sectors, before they are stretched.' },
-    technical: { label: 'Trend Pullbacks', hold: '~ 3 months', line: 'Rising-trend leaders that pulled back to their 20-day average and turned back up.' },
-    quick:     { label: 'Swing Dips', hold: '~ 1 month', line: 'Strong market leaders that dipped sharply for a few days while holding their 50-day average.' },
-    flow:      { label: 'Money Flow', hold: '~ 3 months', line: 'Strongest liquid stocks in the top three sectors attracting steady money flow.' },
-    emerging:  { label: 'Emerging', hold: '~ 4 months', line: 'Companies listed 6–18 months in a rising trend, near highs and ahead of the market.' }
+    long:      { label: 'Long Term', hold: '~ 1 year', line: 'High-return compounders backed by cash, growth and modest debt, in a rising trend.' },
+    breakout:  { label: 'Breakouts', hold: '1–2 weeks', line: '5–15 session tight coils, high-tight flags and breakout retests igniting on volume shock.' },
+    technical: { label: 'Trend Pullbacks', hold: '1–2 weeks', line: 'Power surges pausing in low-volume dry-up flags or bouncing green off rising EMAs.' },
+    quick:     { label: 'Swing Dips', hold: '2–5 days', line: 'Uptrend stocks printing an early green reversal candle off support after a short flush.' },
+    flow:      { label: 'Money Flow', hold: '1–2 weeks', line: 'Silent range accumulation, high-delivery surges and multi-day institutional participation.' },
+    emerging:  { label: 'Emerging', hold: '1–2 weeks', line: 'Recent listings, IPO/long bases, awakening mid/small-caps and first post-breakout pullbacks.' }
   };
 
   /* A small sketch of each chart setup (Technicals & Charts — 6 setups). Drawn
@@ -468,6 +468,7 @@
     confluenceAsked: false,
     peek: null,         // symbol currently expanded in-place on the chosen list
     timingOnly: false,  // filter active list to picks with actionable entry timing right now
+    includeLarge: false,// default off: focus on high-upside small & mid-caps (< ₹35,000 Cr)
     alerts: null,       // { d, b, at } from the last good read
     alertsTried: false, // a read has finished, good or not
     alertsBusy: false,
@@ -1445,9 +1446,14 @@
       readyBtn += '<button type="button" class="idk-peek-btn'+(S.primaryOnly?' on':'')+
         '" data-primary-only aria-pressed="'+!!S.primaryOnly+'">Primary only ('+primaryRows.length+')</button>';
     }
+    var capBtn = '<button type="button" class="idk-peek-btn' + (S.includeLarge ? ' on' : '') +
+      '" data-include-large="1" aria-pressed="' + (!!S.includeLarge) +
+      '" title="Default hides heavyweights above ₹35,000 Cr so agile small &amp; mid-caps with room to run lead">' +
+      (S.includeLarge ? 'Large caps included' : 'Small &amp; mid-caps (&lt; ₹35k Cr)') + '</button>';
+    var filterBtns = capBtn + readyBtn;
     var head = '<header class="idk-picks-h"><div><h3>' + (isTape ? 'Chart signals' : 'Ranked picks') + '</h3>' +
       (d && P && P.updatedText ? '<span class="idk-picks-meta">' + esc(P.updatedText(d)) + '</span>' : '') +
-      '</div>' + (readyBtn ? '<div class="idk-filters">' + readyBtn + '</div>' : '') + '</header>';
+      '</div><div class="idk-filters">' + filterBtns + '</div></header>';
     var body, shownRows = [];
     if (d === undefined || d === null) {
       body = '<ol class="idk-rows is-skel" aria-hidden="true">' + [0, 1, 2, 3, 4].map(function () { return '<li><span class="idk-skel"></span></li>'; }).join('') + '</ol>';
@@ -1817,7 +1823,7 @@
     var host = $('idk-picks');
     if (!host || S.pillar === 'intraday') return;
     var active = document.activeElement;
-    var focus = host.contains(active) && active.closest('[data-timing-only], [data-primary-only], [data-peek]');
+    var focus = host.contains(active) && active.closest('[data-timing-only], [data-primary-only], [data-include-large], [data-peek]');
     var budgetOpen = host.querySelector('.idk-budget-toggle[open]');
     var watchOpen = host.querySelector('.idk-change-watch[open]');
     var studyOpen = host.querySelector('.idk-beta-study[open]');
@@ -1829,7 +1835,7 @@
     if (focus) {
       var button = focus.hasAttribute('data-peek')
         ? Array.from(host.querySelectorAll('[data-peek]')).find(function (b) { return b.dataset.peek === focus.dataset.peek; })
-        : host.querySelector(focus.hasAttribute('data-primary-only') ? '[data-primary-only]' : '[data-timing-only]');
+        : host.querySelector(focus.hasAttribute('data-include-large') ? '[data-include-large]' : (focus.hasAttribute('data-primary-only') ? '[data-primary-only]' : '[data-timing-only]'));
       if (button) button.focus({ preventScroll: true });
     }
     if (budgetOpen && host.querySelector('.idk-budget-toggle')) host.querySelector('.idk-budget-toggle').open = true;
@@ -1861,7 +1867,8 @@
   function loadConfluence(force) {
     if (S.confluenceAsked && !force) return;
     S.confluenceAsked = true;
-    getJSON('/ideas/confluence?limit=6', 25000).then(function (d) {
+    var qs = '/ideas/confluence?limit=6' + (S.includeLarge ? '' : '&max_mcap_cr=35000');
+    getJSON(qs, 25000).then(function (d) {
       if (!d) { S.confluenceAsked = false; return; }
       S.confluence = d;
       paintSpot();
@@ -1911,7 +1918,7 @@
       ? getJSON('/ideas/transformation').then(function (d) {
           return d && d.asof && Array.isArray(d.rows) && Array.isArray(d.watch) ? d : null;
         })
-      : P.load(key, !!fresh);
+      : P.load(key, !!fresh, { includeLarge: S.includeLarge });
     request.then(function (d) {
       S.lists[key] = d || false;
       if (!d) S.asked[key] = false;
@@ -2081,6 +2088,19 @@
         paintPicks();
         return;
       }
+      if (t.closest('[data-include-large]')) {
+        S.includeLarge = !S.includeLarge;
+        try { localStorage.setItem('altaha_include_large', S.includeLarge ? '1' : '0'); } catch (err) {}
+        S.peek = null;
+        Object.keys(S.lists).forEach(function (k) {
+          if (k !== 'beta' && k !== 'transformation') { delete S.lists[k]; delete S.asked[k]; }
+        });
+        S.confluenceAsked = false;
+        paintAll(false);
+        loadConfluence(true);
+        PILLARS.forEach(function (p) { if (p.lists.length) loadPillar(p.id); });
+        return;
+      }
       if (t.closest('[data-primary-only]')) {
         S.primaryOnly = !S.primaryOnly;
         S.peek = null;
@@ -2238,6 +2258,7 @@
     if (S.host === host && host.querySelector('.idk')) return;
     S.host = host;
     S.budget = readBudget();
+    try { S.includeLarge = localStorage.getItem('altaha_include_large') === '1'; } catch (err) {}
     var asked = parse(location.hash, location.search);
     apply(asked);
     S.on = host.style.display !== 'none';
