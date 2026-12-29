@@ -1757,7 +1757,7 @@ FACTOR_LABELS = {
     "trendq": "The year-long trend",
 }
 # The figures each block carries from the filings for the page.
-FUNDAMENTALS_SHOWN = ("market_cap_cr", "capital_growth_pct", "prev_pat_yoy_pct",
+FUNDAMENTALS_SHOWN = ("pat_cr", "pat_ttm_cr", "market_cap_cr", "capital_growth_pct", "prev_pat_yoy_pct",
                       "quarter", "revenue_yoy_pct", "opm_yoy_chg", "pat_yoy_pct", "earnings_quality_ok",
                       "roce_pct", "roe_pct", "cfo_to_pat", "fcf_pos_years_3y", "debt_equity_x", "pe", "peg",
                       "pledge_pct", "f_score", "is_financial", "sector_mf_quadrant")
@@ -1769,6 +1769,18 @@ PROFIT_TEXT_MAX = 1000.0           # a growth figure past this is a near-zero ba
 UPTREND_TEXT = "Not in an uptrend: price or its 50-day average is under the 200-day average."
 VOLATILE_TEXT = "Among the most volatile fifth of liquid stocks."
 BELOW_FLOOR_TEXT = "Ranks below the list's conviction floor."
+
+
+def loss_text(fund):
+    """Why a company counts as loss-making, or None: a loss over its last four
+    quarters, or in the last one. Growth cannot say it: a growth rate is only
+    worked out between two profits, so a loss has none and reads as unknown."""
+    ttm, quarter = _fig(fund, "pat_ttm_cr"), _fig(fund, "pat_cr")
+    if ttm is not None and ttm < 0:
+        return f"loss-making (₹{abs(ttm):,.0f} Cr lost over four quarters)"
+    if quarter is not None and quarter < 0:
+        return f"loss-making (₹{abs(quarter):,.0f} Cr lost last quarter)"
+    return None
 
 
 def _num(x, dp=1):

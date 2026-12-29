@@ -909,14 +909,18 @@ def ingest(reads, meta=None, now=None, send=True, force=False):
     # give, and without it every sector rule would quietly switch itself off.
     # NSE's own industry list ships with the code, so it fills the gap.
     sectors = _csv_sectors()
+    # A morning rebuild has no leader ranks or filings either. Yesterday's are
+    # carried over: without them the Swing lane's leader floor was skipped on
+    # every morning the after-close scan had run late.
+    held = {} if meta else (_feed().get("levels") or {})
     for sym, r in pool:
         b = r.get("base")
-        m = meta.get(sym) or {}
+        m = meta.get(sym) or held.get(sym) or {}
         levels[sym] = {"c": r["close"], "atr": r["atr_pct"], "v": r["vol_med50"],
                        "up": _ladder(r, True), "dn": _ladder(r, False),
                        "base": ({"n": b["sessions"], "w": b["width_pct"], "lo": b.get("low")} if b else None),
                        "sector": m.get("sector") or sectors.get(sym),
-                       "leader": m.get("leader"),
+                       "leader": m.get("leader"), "loss": m.get("loss"),
                        "ema20": r.get("ema20"), "sma50": r.get("sma50"), "sma200": r.get("sma200"),
                        "trend": r.get("trend"), "rsi14": r.get("rsi14"),
                        "coil": r.get("coil"), "ret20": r.get("ret20")}
@@ -2123,7 +2127,11 @@ def _side(c, L, d, lv, f, sign, mso, i, t, t_now, index_pct, fm, win, sel, W, no
         r_hi = c["RSI_MAX"] if sign > 0 else (100.0 - c["RSI_MIN"])
         if rsi14 < r_lo or rsi14 > r_hi:
             return wait("rsi", f"daily RSI {rsi14:.0f} outside {int(r_lo)}-{int(r_hi)}")
+    if is_swing and sign > 0 and lv.get("loss"):
+        return wait("loss", lv["loss"])
     leader = lv.get("leader")
+    if is_swing and sign > 0 and c.get("MIN_LEADER", 0.0) > 0 and leader is None:
+        return wait("leader", "market leader rank not known")
     if c.get("MIN_LEADER", 0.0) > 0 and leader is not None and sign > 0 and float(leader) < c["MIN_LEADER"]:
         return wait("leader", f"market leader rank {int(round(float(leader)))}, needs {int(c['MIN_LEADER'])}+")
     coil_val = lv.get("coil")

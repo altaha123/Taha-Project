@@ -2072,14 +2072,16 @@ def _r_multiple(a, last=None):
     """The trade's result in risks: +rr at the target, -1 at the stop, and
     for one still open at the square-off, wherever it stood. Counting only
     targets and stops would leave out every trade that drifted — which is
-    most of the losing days of a breakout system."""
+    most of the losing days of a breakout system. A Swing stop is a daily
+    close under the line, so it is out at that close and loses more than one
+    risk."""
     try:
         risk = abs(float(a["entry"]) - float(a["stop"]))
         if risk <= 0:
             return None
         if a["outcome"] == "TARGET":
             return round(abs(float(a["target"]) - float(a["entry"])) / risk, 2)
-        if a["outcome"] == "STOP":
+        if a["outcome"] == "STOP" and not _is_swing(a):
             return -1.0
         last = a.get("closed_at") if last is None else last
         sign = 1 if a.get("direction", "UP") == "UP" else -1
@@ -2090,12 +2092,13 @@ def _r_multiple(a, last=None):
 
 def _pnl_pct(a, last=None):
     """The call's profit or loss as a percent of the entry price: out at the
-    target, out at the stop loss, or out at the 3:15 pm price."""
+    target, out at the stop loss (a Swing call: at the close that broke it),
+    or out at the 3:15 pm price."""
     try:
         entry = float(a["entry"])
         if a["outcome"] == "TARGET":
             out = float(a["target"])
-        elif a["outcome"] == "STOP":
+        elif a["outcome"] == "STOP" and not _is_swing(a):
             out = float(a["stop"])
         else:
             out = float(a.get("closed_at") if last is None else last)

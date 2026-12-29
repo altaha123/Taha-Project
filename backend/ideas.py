@@ -1430,10 +1430,16 @@ def _row_cautions(key, row, block, upcoming=None, policy=None, deal=None):
                     "tone": "info"})
     tw = row.get("sector_tailwind") or {}
     so = row.get("sector_outlook") or {}
-    if tw.get("tier") == "bottom" or so.get("state") in ("Lagging", "Weakening"):
-        st = so.get("state") or "lagging"
-        out.append({"code": "weak_sector", "label": f"Sector {str(st).lower()}",
-                    "detail": str(tw.get("line") or so.get("why") or "Industry money flow is weak.")[:160],
+    # Two measures of a sector, which can disagree: the detail comes from the
+    # one that raised the warning. Quoting the other printed "Sector weakening:
+    # ranks 2 of 19 on money flow (a tailwind)".
+    if so.get("state") in ("Lagging", "Weakening"):
+        out.append({"code": "weak_sector", "label": f"Sector {so['state'].lower()}",
+                    "detail": str(so.get("why") or "Its sector index is losing ground to the Nifty.")[:160],
+                    "tone": "warn"})
+    elif tw.get("tier") == "bottom":
+        out.append({"code": "weak_sector", "label": "Weak money flow",
+                    "detail": str(tw.get("line") or "Industry money flow is weak.")[:160],
                     "tone": "warn"})
     vol = ((block or {}).get("facts") or {}).get("volatility_pct")
     if _finite_num(vol) and float(vol) >= 48.0:
@@ -2030,6 +2036,35 @@ def _bar_staleness(stale, day, payload):
     return base
 
 
+# The feed's market value over the one worked out from the filings' share
+# count. In step the two agree within a fifth or so; past this, shares were
+# split or a bonus issued since the filing.
+SPLIT_RATIO = 1.8
+
+
+def _loss_making(key, r, fund):
+    """Why a row is loss-making, or None. The filings decide. The chart lists
+    have no filings screen of their own, so there the feed's trailing EPS
+    stands in where no year of filings is on record."""
+    why = leaders.loss_text(fund)
+    if why:
+        return why
+    if key in ("month", "results", "long"):
+        return None
+    eps = leaders._finite(r.get("trailing_eps"))
+    if leaders._finite((fund or {}).get("pat_ttm_cr")) is None and eps is not None and eps < 0:
+        return f"loss-making (EPS ₹{eps:,.1f} over the last year)"
+    return None
+
+
+def _split_since_filing(r, fund):
+    """True when the filings' share count is out of date, so an EPS from
+    before a split is being set against a price from after it: Bosch read a
+    P/E of 3 and ranked as the cheapest stock on the long-term list."""
+    feed, filed = leaders._finite(r.get("market_cap")), leaders._finite((fund or {}).get("market_cap_cr"))
+    return bool(feed and filed and filed > 0 and feed / 1e7 / filed >= SPLIT_RATIO)
+
+
 def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
                            stories=None, live_ltp=None, forensic=None):
     """
@@ -2052,6 +2087,14 @@ def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
     t = (block or {}).get("technicals") or {}
     facts = (block or {}).get("facts") or {}
     f = (block or {}).get("fundamentals")
+
+    # 0. A loss-making company is on no list. The long-term list also ranks on
+    # valuation, so a P/E read across a split cannot be allowed to choose.
+    loss = _loss_making(key, r, f)
+    if loss:
+        return loss
+    if key == "long" and _split_since_filing(r, f):
+        return "P/E unreliable: shares split or bonus issued since its last results"
 
     # 1. Live price breakdown since scan close
     if _finite_num(live_ltp) and price and price > 0 and float(live_ltp) > 0:
@@ -2536,6 +2579,9 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         sym = (r.get("symbol") or "").upper()
         block = r.get("leader") or {}
         row = dict(r)
+        if _split_since_filing(r, block.get("fundamentals")):
+            block = dict(block, fundamentals=dict(block["fundamentals"], pe=None, peg=None, market_cap_cr=None))
+            row["leader"] = block
         tier, warn = liquidity_tier(row.get("avg_turnover_cr"))
         srow = _sector_row(outlook, row.get("sector"))
         order = _order_for(sym)
@@ -2634,7 +2680,7 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         notes.append("Removed for a serious adverse filing: "
                      + ", ".join(f"{e['symbol']} ({e['category']})" for e in excluded_adverse[:4]) + ".")
     if removed_risk:
-        notes.append("Filtered out by live downtrend / exhaustion guards: "
+        notes.append("Filtered out by the risk checks: "
                      + ", ".join(f"{e['symbol']} ({e['reason']})" for e in removed_risk[:4]) + ".")
     caps = money_flow_caps()
     if capped:

@@ -1336,7 +1336,22 @@ def scan_start(force: bool = False, key: str = "",
     # The header as well as ?key=, so the scheduled scan (ideas.yml) does not
     # have to put the key in a URL.
     _require_admin(x_admin_key or key)
-    ignore_memory = bool(ignore_memory or force_memory)
+    return _start_scan(force=force, ignore_memory=bool(ignore_memory or force_memory))
+
+
+def _scan_current():
+    """Whether the lists carry the latest completed session, from a whole scan.
+    The clock time of a scan does not say: one run at 3 am on 29 December 2026
+    was priced on the 24th, and every later request was told it was fresh."""
+    if idea_outcomes is None:
+        return True
+    p = _state["payload"] or {}
+    return (bool(idea_outcomes.eligible(p)) and bool(p.get("idea_dates"))
+            and ideas_engine._price_day(p) == idea_outcomes.latest(market_calendar.now()).isoformat())
+
+
+def _start_scan(force=False, ignore_memory=False):
+    """/scan/start past its key, for the server's own clock (scan_clock.py)."""
     # Reclaim first, always. This runs before the heaviest job in the process,
     # and the caches it drops are rebuilt on demand — measuring headroom
     # without doing it first refuses scans over memory nobody still needs.
@@ -1362,7 +1377,8 @@ def scan_start(force: bool = False, key: str = "",
         fresh = (_state["payload"] is not None
                  and _state["payload"].get("early_version") == scanner.EARLY_VERSION
                  and _state["finished_at"]
-                 and (time.time() - _state["finished_at"]) < RESULT_TTL)
+                 and (time.time() - _state["finished_at"]) < RESULT_TTL
+                 and _scan_current())
         if fresh and not force:
             return {"started": False, "reason": "cached", **scan_status()}
 
@@ -6731,6 +6747,16 @@ def _start_research_clock():
     return True
 
 
+def _start_scan_clock():
+    """The clock that scans the market after each close (scan_clock.py). Only
+    on the deployed server, for the same reason as the research clock."""
+    if not os.environ.get("RENDER"):
+        return False
+    import scan_clock
+    scan_clock.start(_scan_current, lambda: _start_scan(force=True))
+    return True
+
+
 def _digest_clock_status():
     t = _digest_clock["thread"]
     at = _digest_at_min()
@@ -8215,6 +8241,7 @@ def cron_tick():
             print(f"[early] pre-market refresh failed ({type(exc).__name__})", flush=True)
     # The two forward records keep their own pre-open time (research_clock.py).
     _start_research_clock()
+    _start_scan_clock()
     if idea_outcomes is not None:
         idea_outcomes.schedule()
         if (_state.get("payload") or {}).get("idea_dates"):
@@ -8309,6 +8336,10 @@ try:
     _start_research_clock()
 except Exception as _e:                                      # pragma: no cover
     print(f"[research-clock] not started: {type(_e).__name__}: {_e}", flush=True)
+try:
+    _start_scan_clock()
+except Exception as _e:                                      # pragma: no cover
+    print(f"[scan-clock] not started: {type(_e).__name__}: {_e}", flush=True)
 
 
 # ---------------------------------------------------------------------------
