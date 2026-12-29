@@ -805,6 +805,7 @@
     var pills = [];
     if (p50 !== null) pills.push('Nifty ' + signed(p50, 1) + ' vs 50-DMA');
     if (p200 !== null) pills.push(signed(p200, 1) + ' vs 200-DMA');
+    if (finite(r.breadth_50d_pct)) pills.push('Breadth ' + Math.round(Number(r.breadth_50d_pct)) + '% > 50-DMA');
     if (finite(r.change_5d_pct)) pills.push('5d ' + signed(Number(r.change_5d_pct), 1));
     return '<details class="idk-regime is-' + esc(light) + '">' +
       '<summary><span class="idk-reg-k">Market</span><b>' + esc(brief) +

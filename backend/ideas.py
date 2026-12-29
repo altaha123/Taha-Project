@@ -144,6 +144,16 @@ try:
 except Exception:
     tape_ideas = None
 
+try:
+    import forensic_trap
+except Exception:
+    forensic_trap = None
+
+try:
+    import watchlist_quotes
+except Exception:
+    watchlist_quotes = None
+
 BENCHMARK = os.environ.get("INDEX_PROXY", "NIFTYBEES").strip().upper()
 
 SECTOR_CAP = int(os.environ.get("IDEAS_SECTOR_CAP", "3") or 3)
@@ -317,15 +327,13 @@ TIER_QUALITY = {"liquid": 1.0, "moderate": 0.72, "thin": 0.3,
 # Market regime
 # ---------------------------------------------------------------------------
 
-def _index_frame(days=260):
+def _index_frame(days=420):
     """
     Daily bars for the index proxy, from whichever feed answers.
 
-    BUGFIX: this used to require Dhan. Anyone running without a Dhan token —
-    which is the default, and the state a token spends every night in — got
-    regime=None for ever, so no idea was ever regime-checked and the warning
-    the tab promised never appeared once. The daily feed answers the same
-    question perfectly well for a 50-day average.
+    420 calendar days (~285 NSE trading sessions) ensures the 200-day moving
+    average is always computable when Dhan serves the bars (260 calendar days
+    was only ~175 sessions, leaving `ma200` permanently None).
     """
     try:
         if dhan is not None and dhan.configured():
@@ -390,7 +398,9 @@ def market_regime():
                 if pct >= 0 and (ma200 is None or ma200 >= 0):
                     t_light = "green"
                     t_label = "Risk-On · Full Conviction"
-                    t_note = "Nifty is above its 50- and 200-day averages — normal position sizing."
+                    t_note = ("Nifty is above its 50- and 200-day averages — normal position sizing."
+                              if ma200 is not None else
+                              "Nifty is above its 50-day average — normal position sizing.")
                 elif (ma200 is not None and ma200 < 0) or pct < -3:
                     t_light = "red"
                     t_label = "Defensive · Capital Preservation"
@@ -580,8 +590,9 @@ def _news_index(hours):
     if news_feed is not None:
         try:
             for r in news_feed.feed(limit=200, max_age_hours=max(24, hours)) or []:
+                title = (r.get("title") or r.get("headline") or "").strip() or None
                 story = {
-                    "title": r.get("title"), "source": r.get("source"),
+                    "title": title, "source": r.get("source"),
                     "url": r.get("url"),
                     "when": r.get("published") or r.get("when_iso"),
                     "age_minutes": r.get("age_minutes"),
@@ -930,9 +941,74 @@ def chart_facts(tech, facts=None, pattern=None, price=None):
 # cannot be tested. They are shown beside a setup pick, and they move a pick
 # up its own list; they never put a stock on a list or take one off.
 CATALYST_LISTS = ("breakout", "technical", "quick", "flow", "emerging")
-CONCALL_DAYS = 100        # an earnings call older than this is last quarter's news
+CONCALL_DAYS = 45         # only the current quarter's fresh earnings call is a live catalyst
 CATALYST_NEWS_HOURS = 168 # a story older than a week is not a catalyst
 CATALYST_ORDER_PCT = 1.0  # an order worth this share of the company's value or more
+CATALYST_REORDER_MIN = 0.5  # press mentions alone (0.3) never jump a pick ahead of stronger charts
+
+# Negative / crash / governance headlines must NEVER be scored as positive
+# catalysts (checked on both headline text and URL slug so missing/truncated
+# RSS titles like Mint crash URLs are caught reliably).
+_ADVERSE_NEWS_RE = re.compile(
+    r"(?i)\b("
+    r"crash(?:ed|es|ing)?|plunge[ds]?|plunging|slump[ds]?|slumping|tumble[ds]?|tank[ds]?|"
+    r"free[\s-]*fall|lower[\s-]*circuit|sell[\s-]*off|rout|"
+    r"fraud|scam|default(?:s|ed)?|downgrade[ds]?|ban(?:ned)?|probe[ds]?|raid(?:s|ed)?|"
+    r"penalty|penali[sz]ed|show[\s-]*cause|sebi[\s-]+(?:order|notice|ban|probe)|"
+    r"insolvency|nclt|cirp|wilful[\s-]*defaulter|forensic[\s-]*audit|"
+    r"resign(?:s|ed|ation)?|steps?[\s-]*down|"
+    r"loss[\s-]+widens|profit[\s-]+(?:falls|drops|slumps|plunges|declines)|"
+    r"misses[\s-]+estimates|weak[\s-]+results|disappoint(?:s|ing)|"
+    r"import[\s-]*alert|warning[\s-]*letter|recall(?:s|ed)?|pledge[\s-]*invoked"
+    r")\b"
+)
+_CRASH_NEWS_RE = re.compile(
+    r"(?i)\b("
+    r"crash(?:ed|es|ing)?|lower[\s-]*circuit|free[\s-]*fall|"
+    r"fraud|scam|default(?:s|ed)?|wilful[\s-]*defaulter|forensic[\s-]*audit|"
+    r"sebi[\s-]+(?:order|ban|debar)|insolvency|nclt|cirp|"
+    r"auditor[\s-]+resign|resignation[\s-]+of[\s-]+(?:statutory[\s-]+)?auditor|"
+    r"ed[\s-]+raid|import[\s-]*alert"
+    r")\b"
+)
+_LISTICLE_NEWS_RE = re.compile(
+    r"(?i)\b(top\s+\d+\s+stocks?\s+to\s+buy|stocks?\s+to\s+(?:buy|watch)\s+(?:today|in\s+202\d))\b"
+)
+
+
+def _story_blob(st) -> str:
+    """Combined title and URL slug words for reliable sentiment checking."""
+    title = str((st or {}).get("title") or "").strip()
+    url = str((st or {}).get("url") or "").replace("-", " ").replace("_", " ").replace("/", " ")
+    return f"{title} {url}".strip()
+
+
+def _is_adverse_story(st) -> bool:
+    blob = _story_blob(st)
+    return bool(blob and _ADVERSE_NEWS_RE.search(blob))
+
+
+def _crash_news_reason(stories, hours=72):
+    """Return a short veto reason if fresh press reports a crash, lower circuit,
+    fraud, default, insolvency, auditor resignation or regulatory ban."""
+    cut = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
+    for st in stories or ():
+        when = str((st or {}).get("when") or "")
+        if when:
+            try:
+                t = dt.datetime.fromisoformat(when.replace("Z", "+00:00"))
+                if t.tzinfo is None:
+                    t = t.replace(tzinfo=dt.timezone.utc)
+                if t < cut:
+                    continue
+            except ValueError:
+                pass
+        blob = _story_blob(st)
+        m = _CRASH_NEWS_RE.search(blob)
+        if m:
+            title = (st.get("title") or "").strip()
+            return f"Adverse news ({title[:80]})" if title else f"Adverse news ({m.group(0).lower()})"
+    return None
 
 
 def _concall_for(symbol):
@@ -966,11 +1042,15 @@ def _concall_for(symbol):
 
 
 def _recent_news(stories, hours=CATALYST_NEWS_HOURS):
-    """Stories from the last `hours`, rumours left out."""
+    """Positive/neutral titled stories from the last `hours`; rumours, blank
+    titles and negative/crash headlines are excluded from positive catalysts."""
     cut = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=hours)
     out = []
     for st in stories or []:
         if st.get("speculative"):
+            continue
+        title = (st.get("title") or "").strip()
+        if not title or _is_adverse_story(st):
             continue
         when = str(st.get("when") or "")
         try:
@@ -998,7 +1078,9 @@ def catalysts(symbol, stories=None, order=None):
     {"order", "concall", "news", "lines", "score"}, or None when there is
     nothing. `lines` are the facts in words; `score` only orders a list's
     picks among themselves (an order worth 1% or more of the company 1 to 3,
-    a call the brief rated high or medium 1 or 0.5, a week's news 0.3).
+    a call the brief rated high or medium 1 or 0.5, a week's non-adverse
+    company news 0.3). Routine un-summarized transcript notices and generic
+    brokerage listicles carry 0 reordering weight.
     """
     order = order if order is not None else _order_for(symbol)
     call = _concall_for(symbol)
@@ -1012,14 +1094,19 @@ def catalysts(symbol, stories=None, order=None):
         if _finite_num(pct) and float(pct) >= CATALYST_ORDER_PCT:
             score += min(3.0, 1.0 + float(pct) / 5.0)
     if call:
+        c_head = str(call.get("headline") or "")
         lines.append("Earnings call" + (f" ({call['quarter']})" if call.get("quarter") else "")
                      + (f" on {call['date']}" if call.get("date") else "")
-                     + (f": {call['headline']}" if call.get("headline") else ""))
-        score += {"high": 1.0, "medium": 0.5}.get(call.get("weight"), 0.25)
+                     + (f": {c_head}" if c_head else ""))
+        if not _ADVERSE_NEWS_RE.search(c_head) and not re.search(r"(?i)\bdown\s+\d+(?:\.\d+)?%", c_head):
+            score += {"high": 1.0, "medium": 0.5}.get(call.get("weight"), 0.0)
     if news:
-        lines.append(f"In the news: {news[0].get('title')}"
-                     + (f" ({len(news)} stories this week)" if len(news) > 1 else ""))
-        score += 0.3
+        lead_title = str(news[0].get("title") or "").strip()
+        if lead_title:
+            lines.append(f"In the news: {lead_title}"
+                         + (f" ({len(news)} stories this week)" if len(news) > 1 else ""))
+            if not _LISTICLE_NEWS_RE.search(lead_title):
+                score += 0.3
     if not lines:
         return None
     return {"order": order, "concall": call, "news": news[:3], "lines": lines[:3], "score": round(score, 2)}
@@ -1375,7 +1462,11 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
     if not payload or not has_picks(payload) or leaders is None:
         return {"available": False, "rows": [], "pulse": None}
     rows_all = payload.get("factor_universe") or payload.get("rankings") or []
+    day = _price_day(payload)
+    if day and isinstance(payload.get("idea_dates"), dict):
+        rows_all = [r for r in rows_all if payload["idea_dates"].get(str(r.get("symbol")).upper()) == day]
     scanned_at = payload.get("scanned_at")
+    called_on = _scan_date(scanned_at)
 
     # Collect live BUY alerts from Select & Swing lanes (Select only fires if
     # explicitly enabled via BO_LANES; Swing is the default positional lane).
@@ -1412,6 +1503,21 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
     if _confluence_cache["key"] == cache_key and now - _confluence_cache["at"] < 60:
         return _confluence_cache["value"]
 
+    outlook, _ok = _soft("sector_outlook", sector_outlook, {})
+    (news_idx, _headlines), _ok = _soft("news", lambda: _news_index(168), ({}, []))
+    cand_syms = []
+    seen_cands = set()
+    for r in rows_all:
+        sym = str(r.get("symbol") or "").strip().upper()
+        if not sym or sym in seen_cands:
+            continue
+        lists_map = ((r.get("leader") or {}).get("lists")) or {}
+        if any((lists_map.get(k) or {}).get("rank") for _pid, ks in _DESK_PILLARS for k in ks):
+            seen_cands.add(sym)
+            cand_syms.append(sym)
+    live_quotes = _live_prices_for(cand_syms[:80])
+    forensic_map = _forensic_traps_for(cand_syms[:80])
+
     by_sym = {}
     lists_populated = 0
     for pid, keys in _DESK_PILLARS:
@@ -1420,7 +1526,21 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
                 continue
             spec = leaders.LISTS[key]
             hours = max(72, spec["hold_days"] * 24)
-            picked = _choose_picks(rows_all, key, 5, hours)[0]
+            exclude = set()
+            other = spec.get("gives_way_to")
+            if other in leaders.LISTS:
+                o_hours = max(72, leaders.LISTS[other]["hold_days"] * 24)
+                shown = _choose_picks(
+                    rows_all, other, 5, o_hours,
+                    called_on=called_on, outlook=outlook, news_idx=news_idx,
+                    live_quotes=live_quotes, forensic_map=forensic_map,
+                )[0]
+                exclude = {(t[0].get("symbol") or "").upper() for t in shown}
+            picked = _choose_picks(
+                rows_all, key, 5, hours, exclude,
+                called_on=called_on, outlook=outlook, news_idx=news_idx,
+                live_quotes=live_quotes, forensic_map=forensic_map,
+            )[0]
             if picked:
                 lists_populated += 1
             for r, entry, filing, _adverse in picked:
@@ -1452,13 +1572,19 @@ def confluence(payload: dict, live_alerts=None, limit: int = 8) -> dict:
         avg_rank = sum(x["rank"] for x in rec["lists"]) / len(rec["lists"])
         r = rec["row"]
         block = r.get("leader") or {}
+        srow = _sector_row(outlook, r.get("sector"))
+        so = ({"state": srow.get("state"), "index_name": srow.get("index_name"),
+               "rel_3m": (srow.get("relative") or {}).get("3M"),
+               "rel_1m": (srow.get("relative") or {}).get("1M"),
+               "above_200dma_pct": srow.get("above_200dma_pct"),
+               "why": srow.get("state_why")} if srow else None)
         order = _order_for(sym)
         policy = _policy_for(sym)
         deal = deals_idx.get(sym)
         upcoming = _upcoming_results_for(sym, upcoming_idx, rec["filing"])
-        cat = catalysts(sym, [], order)
+        cat = catalysts(sym, (news_idx.get(sym) or [])[:3], order)
         story = _row_story(order=order, policy=policy, deal=deal, cat_bundle=cat, results=block.get("results"))
-        row_ctx = dict(r, filing=rec["filing"], sector_tailwind=sector_tailwind(sym))
+        row_ctx = dict(r, filing=rec["filing"], sector_tailwind=sector_tailwind(sym), sector_outlook=so)
         cautions = _row_cautions(rec["lists"][0]["key"], row_ctx, block, upcoming=upcoming, policy=policy, deal=deal)
         matches.append({
             "symbol": sym,
@@ -1754,14 +1880,313 @@ def tested_record(key):
     return (leaders.TESTED.get("lists") or {}).get(key)
 
 
-def _choose_picks(rows_all, key, limit, hours, exclude=()):
+_live_ltp_cache = {"at": 0.0, "prices": {}}
+_forensic_cache = {"at": 0.0, "by_symbol": {}}
+
+# Maximum live drawdown from scan close before an un-refreshed pick is dropped.
+LIVE_DRAWDOWN_VETO_PCT = -4.5
+
+
+def _live_prices_for(symbols):
+    """Best-known live LTP for `symbols`: reads in-memory watchlist / intraday
+    quotes first (0ms), and when Dhan is live outside pytest, refreshes up to
+    40 candidate symbols once per minute in one bulk LTP call."""
+    syms = [str(s or "").strip().upper() for s in (symbols or ()) if s]
+    if not syms:
+        return {}
+    out = {}
+    now = time.time()
+    if watchlist_quotes is not None:
+        try:
+            for s in syms:
+                hit = (getattr(watchlist_quotes, "_live", {}) or {}).get(s)
+                if hit and now - hit[0] < 900 and _finite_num((hit[1] or {}).get("ltp")):
+                    out[s] = float(hit[1]["ltp"])
+                    continue
+                chit = (getattr(watchlist_quotes, "_cache", {}) or {}).get(s)
+                if chit and now - chit[0] < 900 and _finite_num((chit[1] or {}).get("ltp")):
+                    out[s] = float(chit[1]["ltp"])
+        except Exception:
+            pass
+    try:
+        import price_action as _pa
+        snap = ((getattr(_pa, "_live", {}) or {}).get("snap")) or {}
+        if isinstance(snap, dict):
+            for s in syms:
+                if s not in out and _finite_num((snap.get(s) or {}).get("ltp")):
+                    out[s] = float(snap[s]["ltp"])
+    except Exception:
+        pass
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return out
+    missing = [s for s in syms if s not in out]
+    if missing and dhan is not None and dhan.configured():
+        if now - _live_ltp_cache["at"] < 60:
+            for s in missing:
+                if s in _live_ltp_cache["prices"]:
+                    out[s] = _live_ltp_cache["prices"][s]
+        else:
+            try:
+                got = dhan.bulk_quotes(syms[:40], mode="ltp") or {}
+                fresh = {k.upper(): float(v["ltp"]) for k, v in got.items()
+                         if isinstance(v, dict) and _finite_num(v.get("ltp")) and float(v["ltp"]) > 0}
+                if fresh:
+                    _live_ltp_cache.update(at=now, prices={**_live_ltp_cache["prices"], **fresh})
+                    out.update({s: fresh[s] for s in missing if s in fresh})
+            except Exception:
+                pass
+    return out
+
+
+def _forensic_traps_for(symbols):
+    """Local-SQLite 10-point forensic trap check (zero network cost). Cached
+    10 minutes; skipped during unit tests unless monkeypatched."""
+    if forensic_trap is None or os.environ.get("PYTEST_CURRENT_TEST"):
+        return {}
+    syms = [str(s or "").strip().upper() for s in (symbols or ()) if s]
+    if not syms:
+        return {}
+    now = time.time()
+    if now - _forensic_cache["at"] > 600:
+        _forensic_cache.update(at=now, by_symbol={})
+    need = [s for s in syms if s not in _forensic_cache["by_symbol"]]
+    if need:
+        try:
+            got = forensic_trap.analyze_batch(need[:40]) or {}
+            _forensic_cache["by_symbol"].update(got)
+        except Exception:
+            pass
+    return {s: _forensic_cache["by_symbol"][s] for s in syms if s in _forensic_cache["by_symbol"]}
+
+
+def _attach_breadth_regime(regime, rows_all):
+    """Overlay broad-market 50-DMA breadth from the scan cohort onto the Nifty
+    regime banner so a narrow large-cap index never masks broad mid/small-cap
+    distribution."""
+    if not isinstance(regime, dict):
+        return regime
+    flags = []
+    for r in rows_all or ():
+        t = ((r.get("leader") or {}).get("technicals")) or {}
+        if isinstance(t.get("above_50d"), bool):
+            flags.append(t["above_50d"])
+    if len(flags) < 40:
+        return regime
+    breadth = round(100.0 * sum(1 for ok in flags if ok) / len(flags), 1)
+    out = dict(regime, breadth_50d_pct=breadth)
+    if out.get("traffic_light") == "green":
+        if breadth < 25.0:
+            out.update(
+                ok=False,
+                traffic_light="red",
+                traffic_label="Defensive · Broad Breakdown",
+                sizing_note=(f"Nifty holds up, but only {breadth:.0f}% of liquid stocks are above their "
+                             "50-day average — broad market distribution; preserve capital."),
+            )
+        elif breadth < 42.0:
+            out.update(
+                traffic_light="amber",
+                traffic_label="Selective · Weak Breadth",
+                sizing_note=(f"Nifty is above its 50-day average, but only {breadth:.0f}% of liquid stocks "
+                             "hold theirs — avoid chasing extended moves and size smaller."),
+            )
+    return out
+
+
+def _bar_staleness(stale, day, payload):
+    """Flag staleness whenever the scan's actual bar date (`day`) lags the
+    latest completed NSE session — even if the scan process itself finished a
+    few hours ago (e.g. a post-midnight run whose feed had not settled)."""
+    if not day or not (payload or {}).get("scanned_at_ist"):
+        return stale
+    try:
+        import idea_outcomes
+        latest = idea_outcomes.latest(idea_outcomes.market.now())
+        bar_day = dt.date.fromisoformat(str(day)[:10])
+    except Exception:
+        return stale
+    if bar_day >= latest:
+        return stale
+    missed = 0
+    cur = bar_day
+    while cur < latest and missed < 30:
+        cur += dt.timedelta(days=1)
+        try:
+            if idea_outcomes.market.trading_day(cur):
+                missed += 1
+        except Exception:
+            if cur.weekday() < 5:
+                missed += 1
+    if missed <= 0:
+        return stale
+    base = dict(stale or {"days": missed, "hours": missed * 24.0})
+    base["price_asof"] = str(bar_day)
+    base["sessions_behind"] = missed
+    if missed >= 1:
+        base["warn"] = True
+        base["text"] = (f"Priced on {bar_day.strftime('%d %b %Y')} "
+                        f"({missed} completed session{'s' if missed != 1 else ''} behind). "
+                        "Run a fresh scan before acting on these.")
+    return base
+
+
+def _downtrend_or_top_veto(key, r, block, called_on=None, outlook=None,
+                           stories=None, live_ltp=None, forensic=None):
+    """
+    Live anti-downtrend, anti-climax & crash-protection screen applied over a
+    scan's candidates. Returns a short plain-English exclusion reason, or None.
+
+    Catches five failure modes that historical close-only rankings miss live:
+      1. Intraday / post-scan crash: live LTP breached the stop, fell >=4.5%
+         below scan close, or fell back inside a breakout base.
+      2. Severe adverse news (crash, lower circuit, fraud, default, SEBI ban)
+         or a statutory forensic accounting TRAP verdict.
+      3. Lagging sector index (fighting an industry in an active downtrend),
+         or stretched stocks inside a weakening sector.
+      4. Climax blow-off volume spikes (>=12x, or >=8x after a +10% 5-day jump)
+         and prior distribution volume (down-day volume > up-day volume).
+      5. Stage-3 breakdowns / unconfirmed falling knives on pullback & dip
+         lists, and parabolic / incomplete-filing rows on Long Term & Money Flow.
+    """
+    price = leaders._finite(r.get("price"))
+    t = (block or {}).get("technicals") or {}
+    facts = (block or {}).get("facts") or {}
+    f = (block or {}).get("fundamentals")
+
+    # 1. Live price breakdown since scan close
+    if _finite_num(live_ltp) and price and price > 0 and float(live_ltp) > 0:
+        ltp = float(live_ltp)
+        move_live = (ltp / price - 1.0) * 100.0
+        pl = leaders.plan(key, price, called_on)
+        stop = leaders._finite((pl or {}).get("stop"))
+        if stop is not None and ltp <= stop:
+            return f"live price ₹{ltp:,.2f} breached exit line ₹{stop:,.2f}"
+        if move_live <= LIVE_DRAWDOWN_VETO_PCT:
+            return f"down {abs(move_live):.1f}% live since scan"
+        if key in ("breakout", "short"):
+            base_top = None
+            if key == "short":
+                base_top = leaders._finite((t.get("box") or {}).get("top"))
+            else:
+                for L in (t.get("launch") or ()):
+                    b_box = L.get("a") or L.get("b") or {}
+                    if b_box.get("top"):
+                        base_top = leaders._finite(b_box.get("top"))
+                        break
+            if base_top and ltp < base_top * 0.99:
+                return f"failed breakout live (₹{ltp:,.2f} back below ₹{base_top:,.2f} pivot)"
+
+    # 2. Crash / fraud / lower-circuit news or forensic accounting TRAP
+    crash_why = _crash_news_reason(stories)
+    if crash_why:
+        return crash_why
+    if isinstance(forensic, dict) and forensic.get("available") and forensic.get("verdict") == "TRAP":
+        return f"forensic red-flag trap (integrity {forensic.get('score')}/100)"
+
+    ext50 = leaders._finite(t.get("ext_50d_pct"))
+    rsi = leaders._finite(t.get("rsi"))
+    up_dn = leaders._finite(t.get("up_down_volume"))
+    ret5d = leaders._finite(facts.get("return_5d_pct"))
+    ret1m = leaders._finite(facts.get("return_1m_pct"))
+    ret3m = leaders._finite(facts.get("return_3m_pct"))
+    ret12m = leaders._finite(facts.get("return_12m_pct"))
+    below52 = leaders._finite(facts.get("below_high_pct"))
+
+    # 3. Sector index downtrend guard (when live NSE sector indices are mapped)
+    srow = _sector_row(outlook, r.get("sector")) if outlook else None
+    s_state = (srow or {}).get("state")
+    if s_state == "Lagging":
+        if key in ("breakout", "short", "flow", "technical", "quick", "month", "emerging"):
+            return f"sector lagging ({srow.get('index_name') or r.get('sector')})"
+        if key == "long":
+            pe_val = leaders._finite((f or {}).get("pe")) if isinstance(f, dict) else None
+            if (pe_val is not None and pe_val > 60.0) or (ext50 is not None and ext50 > 14.0) or (rsi is not None and rsi >= 68.0):
+                return f"extended / rich valuation in lagging sector ({srow.get('index_name') or r.get('sector')})"
+    if s_state == "Weakening" and key in ("breakout", "flow"):
+        if (ext50 is not None and ext50 > 15.0) or (rsi is not None and rsi >= 70.0):
+            return f"extended move (+{ext50:.0f}% vs 50-DMA) in weakening sector"
+
+    # 4. Breakout climax blow-off & distribution guards
+    if key in ("breakout", "short"):
+        if up_dn is not None and up_dn < 0.90:
+            return f"distribution volume ({up_dn:.2f}× up/down volume)"
+        b_vol = None
+        if key == "short":
+            b_vol = leaders._finite((t.get("box") or {}).get("rel_volume"))
+        else:
+            for L in (t.get("launch") or ()):
+                if L.get("a") or L.get("b"):
+                    b_vol = leaders._finite(L.get("rel_volume"))
+                    break
+        if b_vol is not None and (
+            b_vol >= 12.0
+            or (b_vol >= 8.0 and ((ret5d is not None and ret5d >= 10.0) or (rsi is not None and rsi >= 70.0)))
+        ):
+            return f"climax volume spike ({b_vol:.1f}× usual — blow-off risk)"
+        if (rsi is not None and rsi > 74.0) or (ret5d is not None and ret5d > 14.0):
+            return "overbought vertical surge before entry"
+
+    # 5. Strategy-specific anti-exhaustion & anti-falling-knife guards
+    if key == "month":
+        if ext50 is not None and ext50 < -3.0:
+            return f"broke {abs(ext50):.1f}% below 50-day support"
+        if rsi is not None and rsi < 40.0:
+            return f"momentum breakdown (RSI {rsi:.0f})"
+        if ext50 is not None and ext50 < -1.5 and rsi is not None and rsi < 43.0:
+            return f"below 50-day average with weak RSI ({rsi:.0f})"
+        if ret3m is not None and ret3m < -4.0 and (ret1m is None or ret1m < 0):
+            return "rolling over across 1M and 3M"
+
+    elif key == "quick":
+        if ret12m is not None and ret12m <= 0.0:
+            return f"negative 12-month return ({ret12m:+.1f}%)"
+        if ret1m is not None and ret1m < -12.0:
+            return f"steep 1-month breakdown ({ret1m:+.1f}%)"
+        if below52 is not None and below52 > 20.0:
+            return f"{below52:.0f}% below 52-week high (deep drawdown)"
+        if up_dn is not None and up_dn < 0.85:
+            return f"heavy distribution volume ({up_dn:.2f}×)"
+
+    elif key == "flow":
+        if (ext50 is not None and ext50 > 18.0) or (rsi is not None and rsi > 74.0):
+            return f"already stretched (+{ext50 or 0:.0f}% vs 50-DMA, RSI {rsi or 0:.0f})"
+        if up_dn is not None and up_dn < 0.90:
+            return f"distribution volume ({up_dn:.2f}×)"
+
+    elif key in ("technical", "emerging"):
+        if up_dn is not None and up_dn < 0.88:
+            return f"distribution volume ({up_dn:.2f}×)"
+        if ext50 is not None and ext50 > 22.0:
+            return f"already stretched (+{ext50:.0f}% vs 50-DMA)"
+
+    elif key == "long":
+        if isinstance(f, dict) and f:
+            if f.get("is_financial"):
+                if f.get("roe_pct") is None:
+                    return "incomplete filings (missing ROE)"
+            else:
+                missing = [k for k in ("roce_pct", "cfo_to_pat", "debt_equity_x", "f_score") if f.get(k) is None]
+                if len(missing) >= 2:
+                    return "incomplete filings (unverified quality gates)"
+            pe_val = leaders._finite(f.get("pe"))
+            if pe_val is not None and pe_val > 75.0 and rsi is not None and rsi > 70.0:
+                return f"overheated valuation & momentum (P/E {pe_val:.0f}×, RSI {rsi:.0f})"
+        if outlook and ext50 is not None and ext50 > 20.0 and rsi is not None and rsi >= 70.0:
+            return f"parabolic extension (+{ext50:.0f}% vs 50-DMA, RSI {rsi:.0f})"
+
+    return None
+
+
+def _choose_picks(rows_all, key, limit, hours, exclude=(), *,
+                  called_on=None, outlook=None, news_idx=None,
+                  live_quotes=None, forensic_map=None, removed_risk=None):
     """
     Which rows one list shows, in order, before anything is decorated.
 
-    Cheap on purpose (no news, no regime, no sector feed), so a list that
-    gives way to another can work out what that list shows. Returns
-    (chosen, excluded_adverse, capped, gave_way, per_sector, universe,
-    considered), where each chosen item is (row, entry, filing, adverse).
+    Applies adverse-filing, live-breakdown, forensic-trap, sector-lagging,
+    climax-volume and Stage-3 rollover guards before `limit`, so disqualified
+    names are cleanly replaced by the next valid candidate rather than leaving
+    broken stocks in the top slots.
     """
     pool, excluded_adverse, gave_way = [], [], []
     universe = None
@@ -1786,6 +2211,16 @@ def _choose_picks(rows_all, key, limit, hours, exclude=()):
                                      "headline": filing.get("headline"),
                                      "line": filing.get("line"),
                                      "setup_fit": r.get("setup_fit")})
+            continue
+        veto = _downtrend_or_top_veto(
+            key, r, block, called_on=called_on, outlook=outlook,
+            stories=(news_idx or {}).get(sym),
+            live_ltp=(live_quotes or {}).get(sym),
+            forensic=(forensic_map or {}).get(sym),
+        )
+        if veto:
+            if isinstance(removed_risk, list):
+                removed_risk.append({"symbol": sym, "name": r.get("name"), "reason": veto})
             continue
         pool.append((r, entry, filing, adverse))
 
@@ -2043,6 +2478,7 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
     if day:
         rows_all = [r for r in rows_all if payload["idea_dates"].get(str(r.get("symbol")).upper()) == day]
     regime, _ok = _soft("regime", market_regime, None)
+    regime = _attach_breadth_regime(regime, rows_all)
     outlook, _ok = _soft("sector_outlook", sector_outlook, {})
     hours = max(72, spec["hold_days"] * 24)
     (news_idx, headlines), _ok = _soft("news", lambda: _news_index(hours), ({}, []))
@@ -2058,17 +2494,34 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
         if stale["warn"]:
             stale["text"] = (f"This list is {stale['days']} days old. "
                              "Run a new scan before using it.")
+    stale = _bar_staleness(stale, day, payload)
     called_on = _scan_date(payload.get("scanned_at"))
+
+    cand_syms = [
+        str(r.get("symbol") or "").upper()
+        for r in rows_all
+        if (((r.get("leader") or {}).get("lists") or {}).get(key) or {}).get("rank")
+    ]
+    live_quotes = _live_prices_for(cand_syms[:40])
+    forensic_map = _forensic_traps_for(cand_syms[:40])
 
     exclude = set()
     other = spec.get("gives_way_to")
     if other in leaders.LISTS:
         o_hours = max(72, leaders.LISTS[other]["hold_days"] * 24)
-        shown = _choose_picks(rows_all, other, limit, o_hours)[0]
+        shown = _choose_picks(rows_all, other, limit, o_hours,
+                              called_on=called_on, outlook=outlook, news_idx=news_idx,
+                              live_quotes=live_quotes, forensic_map=forensic_map)[0]
         exclude = {(t[0].get("symbol") or "").upper() for t in shown}
 
+    removed_risk = []
     (picked, excluded_adverse, capped, gave_way, per_sector,
-     universe, considered) = _choose_picks(rows_all, key, limit, hours, exclude)
+     universe, considered) = _choose_picks(
+         rows_all, key, limit, hours, exclude,
+         called_on=called_on, outlook=outlook, news_idx=news_idx,
+         live_quotes=live_quotes, forensic_map=forensic_map,
+         removed_risk=removed_risk,
+    )
     # A scan ranked under an earlier recipe (made before the last deploy) still
     # answers, but the tested record printed beside it would be another list's.
     stamps = _stamps(rows_all)
@@ -2138,6 +2591,14 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
                                 cat_bundle=cat_bundle, results=block.get("results")),
         })
         row["cautions"] = _row_cautions(key, row, block, upcoming=upcoming, policy=policy, deal=deal)
+        if sym in live_quotes and _finite_num(row.get("price")) and float(row["price"]) > 0:
+            row["live_price"] = round(float(live_quotes[sym]), 2)
+            row["live_move_from_scan_pct"] = round((float(live_quotes[sym]) / float(row["price"]) - 1.0) * 100.0, 2)
+        if any(_is_adverse_story(st) for st in (news_idx.get(sym) or ())[:3]):
+            if len(row["cautions"]) < 2 and not any(c.get("code") == "adverse_press" for c in row["cautions"]):
+                row["cautions"] = [{"code": "adverse_press", "label": "Negative press",
+                                    "detail": "Recent press headline carries negative or cautionary wording.",
+                                    "tone": "warn"}] + list(row["cautions"])[:1]
         band = "High" if entry["score"] >= 85 else ("Moderate" if entry["score"] >= 70 else "Speculative")
         row["conviction_band"] = band
         row["conviction_why"] = f"Ranked {entry['rank']} of the stocks that passed every gate."
@@ -2156,18 +2617,25 @@ def select_picks(payload: dict, key: str, limit: int = 15) -> dict:
     except Exception:
         pass
 
-    if key in CATALYST_LISTS and any(r.get("catalysts") for r in chosen):
-        # Picks with a fresh catalyst first, the strongest first; the rest keep
-        # the list's own order. Which stocks are on the list does not change.
-        chosen.sort(key=lambda r: (-((r.get("catalysts") or {}).get("score") or 0.0), r["pick_rank"]))
+    def _cat_boost(r):
+        sc = float(((r.get("catalysts") or {}).get("score")) or 0.0)
+        return sc if sc >= CATALYST_REORDER_MIN else 0.0
+
+    if key in CATALYST_LISTS and any(_cat_boost(r) > 0 for r in chosen):
+        # Picks with a verified material catalyst (order >=1% MCap or positive
+        # rated concall brief) come first; lone press mentions never jump rank.
+        chosen.sort(key=lambda r: (-_cat_boost(r), r["pick_rank"]))
     notes = []
-    if key in CATALYST_LISTS and any(r.get("catalysts") for r in chosen):
-        notes.append("Picks with a fresh catalyst (an order worth 1% or more of the company, an earnings "
-                     "call, a week's news) are shown first. Catalysts were not part of the test: there is "
+    if key in CATALYST_LISTS and any(_cat_boost(r) > 0 for r in chosen):
+        notes.append("Picks with a fresh catalyst (an order worth 1% or more of the company or a high-conviction "
+                     "earnings call) are shown first. Catalysts were not part of the test: there is "
                      "no history of them to test on, so they reorder the list and never choose it.")
     if excluded_adverse:
         notes.append("Removed for a serious adverse filing: "
                      + ", ".join(f"{e['symbol']} ({e['category']})" for e in excluded_adverse[:4]) + ".")
+    if removed_risk:
+        notes.append("Filtered out by live downtrend / exhaustion guards: "
+                     + ", ".join(f"{e['symbol']} ({e['reason']})" for e in removed_risk[:4]) + ".")
     caps = money_flow_caps()
     if capped:
         notes.append(f"{capped} more qualified but would have put more than "
@@ -2341,10 +2809,16 @@ def _tape_context(snaps, day, regime, news_idx, upcoming_idx, live_alerts):
         import scan
         delivery_idx = scan.tape_delivery(snaps, day)
 
-    # Serious adverse regulatory filings (e.g. USFDA alert / SEBI ban) still exclude.
+    # Serious adverse regulatory filings, crash/fraud headlines, forensic TRAPs
+    # and live post-scan price breakdowns still exclude.
     excluded_adverse = []
     adverse_syms = set()
-    for sym in set(snaps) | {a.get("symbol") for a in (live_alerts or []) if isinstance(a, dict) and a.get("symbol")}:
+    all_syms = sorted(
+        set(snaps) | {str(a.get("symbol")).upper() for a in (live_alerts or []) if isinstance(a, dict) and a.get("symbol")}
+    )
+    live_quotes = _live_prices_for(all_syms[:80])
+    forensic_map = _forensic_traps_for(all_syms[:80])
+    for sym in all_syms:
         filing = _filing_for(sym, hours, None)
         if filing and filing.get("direction") == "adverse" and filing.get("importance") in HARD_EXCLUDE_ADVERSE:
             adverse_syms.add(sym)
@@ -2353,6 +2827,36 @@ def _tape_context(snaps, day, regime, news_idx, upcoming_idx, live_alerts):
                 "category": filing.get("category"), "headline": filing.get("headline"),
                 "line": filing.get("line"),
             })
+            continue
+        crash_why = _crash_news_reason((news_idx or {}).get(sym), hours=hours)
+        if crash_why:
+            adverse_syms.add(sym)
+            excluded_adverse.append({
+                "symbol": sym, "name": (snaps.get(sym) or {}).get("name") or sym,
+                "category": "Adverse news", "headline": crash_why, "line": crash_why,
+            })
+            continue
+        ft = forensic_map.get(sym)
+        if isinstance(ft, dict) and ft.get("available") and ft.get("verdict") == "TRAP":
+            adverse_syms.add(sym)
+            excluded_adverse.append({
+                "symbol": sym, "name": (snaps.get(sym) or {}).get("name") or sym,
+                "category": "Forensic trap", "headline": f"Forensic score {ft.get('score')}/100",
+                "line": "Statutory filing forensic TRAP",
+            })
+            continue
+        snap_px = (snaps.get(sym) or {}).get("price")
+        ltp = live_quotes.get(sym)
+        if _finite_num(snap_px) and float(snap_px) > 0 and _finite_num(ltp) and float(ltp) > 0:
+            move_live = (float(ltp) / float(snap_px) - 1.0) * 100.0
+            if move_live <= LIVE_DRAWDOWN_VETO_PCT:
+                adverse_syms.add(sym)
+                excluded_adverse.append({
+                    "symbol": sym, "name": (snaps.get(sym) or {}).get("name") or sym,
+                    "category": "Live breakdown",
+                    "headline": f"Down {abs(move_live):.1f}% live since scan",
+                    "line": f"Live ₹{float(ltp):,.2f} vs scan ₹{float(snap_px):,.2f}",
+                })
 
     return snaps, delivery_idx, adverse_syms, excluded_adverse
 
@@ -2400,6 +2904,9 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
         }
 
     regime, _ok = _soft("regime", market_regime, None)
+    regime = _attach_breadth_regime(
+        regime, (payload or {}).get("factor_universe") or (payload or {}).get("rankings") or []
+    )
     outlook, _ok = _soft("sector_outlook", sector_outlook, {})
     hours = 72
     (news_idx, headlines), _ok = _soft("news", lambda: _news_index(hours), ({}, []))
@@ -2414,6 +2921,7 @@ def select_tape_picks(payload: dict, key: str, limit: int = 5, live_alerts=None)
         stale = dict(stale, warn=stale["days"] > limit_days)
         if stale["warn"]:
             stale["text"] = f"This list is {stale['days']} days old. Run a new scan before using it."
+    stale = _bar_staleness(stale, day, payload)
     called_on = _scan_date((payload or {}).get("scanned_at"))
 
     deals_idx = _dated_deals(_deals_index(), snaps)

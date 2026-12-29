@@ -477,16 +477,31 @@ def company_row(c, ctx, today=None):
     row["fy"] = LM.fy_label(y0["period_end"]) if y0 else None
 
     # --- Returns ---
-    row["roe"] = _r(c.roe(y0))
+    bs_y0 = b0 or b or {}
+    eq_y0 = _f(bs_y0.get("equity_to_owners_cr"))
+    if eq_y0 is None:
+        eq_y0 = _f(bs_y0.get("total_equity_cr"))
+    ta_y0 = _f(bs_y0.get("total_assets_cr"))
+    pbt_ex = _f(y0.get("pbt_before_exceptional_cr")) if y0 else None
+    # Eroded insolvency-sliver equity (<2% of assets) or a pre-exceptional loss
+    # flipped positive solely by a one-off debt writeback produces a misleading
+    # 300%–2,500% ROE mirage; mark ROE unknown rather than ranking it #1.
+    sliver_equity = (eq_y0 is not None and ta_y0 is not None and ta_y0 > 0 and eq_y0 < 0.02 * ta_y0)
+    exceptional_flip = (pat is not None and pat > 0 and pbt_ex is not None and pbt_ex < 0)
+    raw_roe = None if (sliver_equity or exceptional_flip) else c.roe(y0)
+    row["roe"] = _r(raw_roe)
     row["roce"] = _r(c.roce(y0))
     three = c.span(2)
-    if three:
+    if three and not sliver_equity:
         roes = [c.roe(y) for y in three]
         roces = [c.roce(y) for y in three]
         row["roe_3y"] = _r(sum(roes) / 3) if None not in roes else None
         row["roce_3y"] = _r(sum(roces) / 3) if None not in roces else None
     else:
-        row["roe_3y"] = row["roce_3y"] = None
+        row["roe_3y"] = None
+        row["roce_3y"] = (_r(sum(roces) / 3)
+                          if (three and None not in (roces := [c.roce(y) for y in three]))
+                          else None)
     row["roa"] = _r(_div(pat, _f((b0 or {}).get("total_assets_cr")), 100.0))
 
     # --- Growth ---
@@ -504,9 +519,12 @@ def company_row(c, ctx, today=None):
     row["sales_ttm"] = _r(_ttm(c, "revenue_cr"))
     row["net_profit_ttm"] = _r(_ttm(c, "pat_cr"))
     row["eps_ttm"] = _r(eps_ttm)
-    eps_for_pe = eps_ttm if eps_ttm is not None else row["eps"]
-    row["pe"] = _r(_div(price, eps_for_pe))
-    row["earnings_yield"] = _r(_div(eps_for_pe, price, 100.0)) if eps_for_pe is not None else None
+    eps_for_pe = eps_ttm if eps_ttm is not None else (None if exceptional_flip else row["eps"])
+    raw_pe = _div(price, eps_for_pe)
+    if raw_pe is not None and raw_pe < 1.5 and (exceptional_flip or (row["roce"] is not None and row["roce"] <= 0)):
+        raw_pe = None
+    row["pe"] = _r(raw_pe)
+    row["earnings_yield"] = _r(_div(eps_for_pe, price, 100.0)) if (eps_for_pe is not None and raw_pe is not None) else None
 
     # --- Latest quarter ---
     top = c.quarters[0] if c.quarters else None
@@ -1257,6 +1275,11 @@ def run_rows(rows, q, sort=None, order="desc", limit=50, offset=0, columns=None,
     have = [r for r in matched if r.get(sort_id) is not None]
     have.sort(key=lambda r: (str(r[sort_id]).lower() if is_text else r[sort_id], r["symbol"]),
               reverse=desc)
+    # When live/settled share prices exist on the snapshot, keep actively traded
+    # companies ahead of delisted/suspended rows that carry no current price.
+    if sort_id != "price" and any(r.get("price") is not None for r in have):
+        have = ([r for r in have if r.get("price") is not None]
+                + [r for r in have if r.get("price") is None])
     matched = have + [r for r in matched if r.get(sort_id) is None]
 
     cols = []
@@ -1348,17 +1371,17 @@ EXAMPLES = [
     {"name": "Profitable and lightly borrowed",
      "query": "ROCE > 20\nDebt to equity < 0.5\nMarket cap > 1000"},
     {"name": "Growing sales and profits",
-     "query": "Sales growth 3Y > 15\nProfit growth 3Y > 15\nROE > 15"},
+     "query": "Sales growth 3Y > 15\nProfit growth 3Y > 15\nROE > 15\nMarket cap > 500"},
     {"name": "Low PE with a return on capital",
-     "query": "PE < 15\nPE > 0\nROCE > 15\nMarket cap > 500"},
+     "query": "PE < 15\nPE >= 4\nROCE > 15\nDebt to equity < 1\nMarket cap > 500"},
     {"name": "Latest quarter: sales and profit up 25%",
-     "query": "Sales growth YoY quarter > 25\nProfit growth YoY quarter > 25"},
+     "query": "Sales growth YoY quarter > 25\nProfit growth YoY quarter > 25\nMarket cap > 500\nPrice vs DMA 50 > 0"},
     {"name": "Cash generative",
-     "query": "Free cash flow 3Y > 0\nCash conversion > 1\nNet debt < 0"},
+     "query": "Free cash flow 3Y > 0\nCash conversion > 1\nNet debt < 0\nMarket cap > 500"},
     {"name": "High promoter stake, nothing pledged",
-     "query": "Promoter holding > 60\nPledged percentage = 0\nROE > 12"},
+     "query": "Promoter holding > 60\nPledged percentage = 0\nROE > 12\nROE < 125\nMarket cap > 500"},
     {"name": "Paying dividends out of earnings",
-     "query": "Dividend yield > 2\nDividend payout < 70\nProfit growth 3Y > 5"},
+     "query": "Dividend yield > 2\nDividend payout < 70\nProfit growth 3Y > 5\nPE >= 4"},
     {"name": "Small-cap rocket launchpad",
      "query": "Market cap < 15000\nUp down volume > 1.8\nCoil range 10D < 10\nReturn 1M > 5"},
     {"name": "Fresh IPO leaders",

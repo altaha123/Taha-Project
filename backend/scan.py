@@ -51,6 +51,16 @@ import multifactor
 import xbrl
 import leaders
 
+try:
+    import settled_bars
+except Exception:
+    settled_bars = None
+
+# Bulk quote snapshot captured once in prefilter_by_quote so Phase 1 and
+# Phase 2 reuse it instead of making 2,000+ sequential 1.15s quote calls.
+_SCAN_QUOTES = {}
+
+
 # Breakout alerts read each stock's daily bars while phase 1 holds them.
 # Optional, like the ledger below: without it the scan runs as before.
 try:
@@ -581,6 +591,7 @@ def prefilter_by_quote(symbols, state, progress):
     Returns (survivors, dropped_count). Falls back to passing everything
     through when Dhan isn't available.
     """
+    _SCAN_QUOTES.clear()
     if dhan is None or not dhan.configured():
         return symbols, 0
     try:
@@ -592,6 +603,7 @@ def prefilter_by_quote(symbols, state, progress):
         return symbols, 0
     if not snap:
         return symbols, 0
+    _SCAN_QUOTES.update(snap)
 
     keep, dropped = [], 0
     for s in symbols:
@@ -624,20 +636,33 @@ DHAN_SCAN_DAYS = 400
 _long_history = {"refused": 0}
 
 
-def _dhan_bars(symbol):
+def _keep_settled(symbol, frame):
+    """Remember and restore settled sessions across midnight feed gaps."""
+    if frame is None or settled_bars is None or os.environ.get("PYTEST_CURRENT_TEST"):
+        return frame
+    try:
+        return settled_bars.keep(listings.ticker_key(symbol), frame)
+    except Exception:
+        return frame
+
+
+def _dhan_bars(symbol, quotes=None):
     """(the scan's 400-day frame, the longer one for technicals or None)."""
     want_long = (technicals is not None and TECH_HISTORY_DAYS > DHAN_SCAN_DAYS
                  and _long_history["refused"] < 5)
+    kw = {"quotes": quotes} if quotes is not None else {}
     if want_long:
-        long_df = dhan.daily_ohlcv(symbol, days=TECH_HISTORY_DAYS)
+        long_df = dhan.daily_ohlcv(symbol, days=TECH_HISTORY_DAYS, **kw)
         if long_df is not None:
             _long_history["refused"] = 0
+            long_df = _keep_settled(symbol, long_df)
             return _recent(long_df, DHAN_SCAN_DAYS), long_df
-    df = dhan.daily_ohlcv(symbol)
+    df = dhan.daily_ohlcv(symbol, **kw)
     # Five stocks in a row that Dhan serves 400 days for and not 760 is Dhan
     # refusing the range, not five young listings: stop asking twice.
     if want_long and df is not None:
         _long_history["refused"] += 1
+    df = _keep_settled(symbol, df)
     return df, None
 
 
@@ -754,7 +779,7 @@ def phase1(symbols, progress, state, chunk_size=None):
             try:
                 long_df = None
                 if use_dhan:
-                    df, long_df = _dhan_bars(s)
+                    df, long_df = _dhan_bars(s, quotes=_SCAN_QUOTES or None)
                     if df is not None:
                         df = df.dropna(subset=["Close"])
                 else:
@@ -887,7 +912,14 @@ def deep_score(cand, selection="ranked"):
     df = None
     if dhan is not None and dhan.configured():
         try:
-            df = dhan.daily_ohlcv(s)
+            df = (dhan.daily_ohlcv(s, quotes=_SCAN_QUOTES)
+                  if _SCAN_QUOTES else dhan.daily_ohlcv(s))
+            df = _keep_settled(s, df)
+        except TypeError:
+            try:
+                df = _keep_settled(s, dhan.daily_ohlcv(s))
+            except Exception:
+                df = None
         except Exception:
             df = None
     if df is None:
@@ -2112,6 +2144,7 @@ def run_scan(progress=None, names=None, checkpoint=None):
             "The scan ran out of memory part-way through; what had been scored "
             "was kept.")
 
+    _SCAN_QUOTES.clear()
     result = _checkpoint(final=True)
     if chart_count and not stopped and names is None:
         # technicals.bank can also merge a partial pass. Only advance the

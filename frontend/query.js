@@ -496,9 +496,9 @@
   var WISHES = [
     { id: 'profit', tint: 'var(--chart-1)', title: 'Makes good money', say: 'Earns well on what its owners put in', def: 0,
       levels: [
-        { tag: 'Good',  q: ['ROE > 12'], num: 'ROE above 12%', note: 'Earns more than ₹12 a year on every ₹100 of its owners’ money.' },
-        { tag: 'Great', q: ['ROE > 18'], num: 'ROE above 18%', note: 'Earns more than ₹18 a year on every ₹100 of its owners’ money.' },
-        { tag: 'Top',   q: ['ROE > 25'], num: 'ROE above 25%', note: 'Earns more than ₹25 a year on every ₹100 of its owners’ money.' }] },
+        { tag: 'Good',  q: ['ROE > 12', 'ROE < 125', 'Net profit TTM > 0'], num: 'ROE 12%–125%, profitable TTM', note: 'Earns more than ₹12 a year on every ₹100 of its owners’ money, with positive trailing profit and distorted thin-equity outliers excluded.' },
+        { tag: 'Great', q: ['ROE > 18', 'ROE < 125', 'Net profit TTM > 0'], num: 'ROE 18%–125%, profitable TTM', note: 'Earns more than ₹18 a year on every ₹100 of its owners’ money, with positive trailing profit and distorted thin-equity outliers excluded.' },
+        { tag: 'Top',   q: ['ROE > 25', 'ROE < 125', 'Net profit TTM > 0'], num: 'ROE 25%–125%, profitable TTM', note: 'Earns more than ₹25 a year on every ₹100 of its owners’ money, with positive trailing profit and distorted thin-equity outliers excluded.' }] },
     { id: 'growth', tint: 'var(--chart-3)', title: 'Growing fast', say: 'Sells more and earns more every year', def: 0,
       levels: [
         { tag: 'Steady', q: ['Sales growth 3Y > 10', 'Profit growth 3Y > 10'], num: 'Sales and profit up 10% a year, 3 years', note: 'Sales and profit both grew more than 10% a year over three years.' },
@@ -511,14 +511,14 @@
         { tag: 'Almost none', q: ['Debt to equity < 0.1'], num: 'Debt to equity under 0.1', note: 'Has borrowed less than ₹10 for every ₹100 of its own money.' }] },
     { id: 'cheap', tint: 'var(--chart-6)', title: 'Not too pricey', say: 'The share price is low for what it earns', def: 1,
       levels: [
-        { tag: 'Fair',       q: ['PE > 0', 'PE < 30'], num: 'PE under 30', note: 'You pay less than ₹30 for every ₹1 it earns in a year. Loss-makers are left out.' },
-        { tag: 'Cheap',      q: ['PE > 0', 'PE < 20'], num: 'PE under 20', note: 'You pay less than ₹20 for every ₹1 it earns in a year. Loss-makers are left out.' },
-        { tag: 'Very cheap', q: ['PE > 0', 'PE < 12'], num: 'PE under 12', note: 'You pay less than ₹12 for every ₹1 it earns in a year. Loss-makers are left out.' }] },
+        { tag: 'Fair',       q: ['PE >= 4', 'PE < 30'], num: 'PE 4 to 30', note: 'You pay ₹4 to ₹30 for every ₹1 it earns in a year. Loss-makers and one-off writeback distortions are left out.' },
+        { tag: 'Cheap',      q: ['PE >= 4', 'PE < 20'], num: 'PE 4 to 20', note: 'You pay ₹4 to ₹20 for every ₹1 it earns in a year. Loss-makers and one-off writeback distortions are left out.' },
+        { tag: 'Very cheap', q: ['PE >= 4', 'PE < 12'], num: 'PE 4 to 12', note: 'You pay ₹4 to ₹12 for every ₹1 it earns in a year. Loss-makers and one-off writeback distortions are left out.' }] },
     { id: 'dividend', tint: 'var(--chart-4)', title: 'Pays you every year', say: 'Shares its profit as dividends', def: 0,
       levels: [
-        { tag: 'A little', q: ['Dividend yield > 1'], num: 'Dividend yield above 1%', note: 'Pays more than ₹1 a year on every ₹100 of its shares.' },
-        { tag: 'Good',     q: ['Dividend yield > 2'], num: 'Dividend yield above 2%', note: 'Pays more than ₹2 a year on every ₹100 of its shares.' },
-        { tag: 'A lot',    q: ['Dividend yield > 4'], num: 'Dividend yield above 4%', note: 'Pays more than ₹4 a year on every ₹100 of its shares.' }] },
+        { tag: 'A little', q: ['Dividend yield > 1', 'Dividend payout < 90'], num: 'Dividend yield above 1%, covered by profit', note: 'Pays more than ₹1 a year on every ₹100 of its shares, out of actual earnings.' },
+        { tag: 'Good',     q: ['Dividend yield > 2', 'Dividend payout < 90'], num: 'Dividend yield above 2%, covered by profit', note: 'Pays more than ₹2 a year on every ₹100 of its shares, out of actual earnings.' },
+        { tag: 'A lot',    q: ['Dividend yield > 4', 'Dividend payout < 90'], num: 'Dividend yield above 4%, covered by profit', note: 'Pays more than ₹4 a year on every ₹100 of its shares, out of actual earnings.' }] },
     { id: 'size', tint: 'var(--chart-2)', title: 'How big?', say: 'Choose the size of company', def: 2, kind: 'choice',
       levels: [
         { tag: 'Small',  q: ['Market cap < 5000'], num: 'Market cap under ₹5,000 cr', note: 'All its shares together are worth less than ₹5,000 crore.' },

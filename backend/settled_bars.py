@@ -57,7 +57,7 @@ KEEP = 3                   # settled sessions remembered per symbol
 # the Monday morning after a Friday holiday. Past that the gap is not the
 # feed running late.
 TRUST_DAYS = 4
-MAX_SYMBOLS = 800          # bounded for a 512 MB instance; about 200 KB on disk
+MAX_SYMBOLS = 3000         # full NSE universe (~650 KB on disk) so midnight gaps drop nothing
 COLS = ("Open", "High", "Low", "Close", "Volume")
 
 _PATH = os.path.join(os.environ.get("DATA_DIR", "").strip()

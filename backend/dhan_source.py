@@ -351,10 +351,12 @@ def _session_dates(ts):
     return a
 
 
-def daily_ohlcv(symbol: str, days: int = 400, with_today: bool = True):
+def daily_ohlcv(symbol: str, days: int = 400, with_today: bool = True, quotes: dict = None):
     """Return a DataFrame of daily OHLCV, or None if Dhan can't serve it.
     with_today=False skips building today's bar from a live quote — one quote call
-    saved per symbol, for callers that only want completed sessions."""
+    saved per symbol, for callers that only want completed sessions.
+    `quotes` lets a bulk caller (such as universe scan phase 1) supply a
+    pre-fetched quote snapshot so 2,000 symbols do not make 2,000 quote calls."""
     if not configured():
         return None
     sid = security_id(symbol)
@@ -409,62 +411,102 @@ def daily_ohlcv(symbol: str, days: int = 400, with_today: bool = True):
         if len(df) < 60:
             return None
         if with_today:
-            df = _append_today(symbol, df)
+            df = _append_today(symbol, df) if quotes is None else _append_today(symbol, df, quotes=quotes)
         return df
     except Exception:
         return None
 
 
-def _append_today(symbol, df):
+def _quote_trade_date(raw):
+    """Parse Dhan's last_trade_time ('DD/MM/YYYY HH:MM:SS' or ISO) into a date, or None."""
+    if not raw:
+        return None
+    s = str(raw).strip()
+    for fmt, n in (("%d/%m/%Y %H:%M:%S", 19), ("%d/%m/%Y", 10), ("%Y-%m-%d %H:%M:%S", 19), ("%Y-%m-%d", 10)):
+        try:
+            return dt.datetime.strptime(s[:n], fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def _latest_completed_trading_day(before_date):
+    d = before_date - dt.timedelta(days=1)
+    for _ in range(15):
+        if market_calendar.trading_day(d):
+            return d
+        d -= dt.timedelta(days=1)
+    return None
+
+
+def _append_today(symbol, df, quotes=None):
     """
     Dhan's /charts/historical is asked for every session before today (its
     `toDate` is not inclusive), so on a trading day the last bar it returns
-    is yesterday's, at 8 PM as much as at noon. That makes the screener look
-    a day stale.
+    is yesterday's, at 8 PM as much as at noon. And for several hours after
+    midnight IST, Dhan's historical endpoint can still lack the session that
+    closed the previous afternoon — which made late-night universe scans fall
+    back to two-session-old bars.
 
-    When the last bar predates today AND today is a trading day on which the
-    session has already opened, we build today's bar from the live quote
-    (open/high/low/LTP/volume) and append it. During market hours this bar
-    is the forming candle; after 15:30 it is effectively the close.
+    1. On a trading day from 09:15 IST onward, `owed` is today's date.
+    2. Before 09:15 IST (e.g. 00:00–09:14 IST) or on a non-trading day, no new
+       session has opened yet: Dhan's quote feed still holds the last completed
+       session (`prev_td`). If `df` already reaches `prev_td`, nothing is owed
+       and no quote call is made. If `df` stops short of `prev_td`, we recover
+       `prev_td`'s settled bar from the quote snapshot (verifying positive
+       volume and trade date when present) under `prev_td`'s own date.
 
-    A trading holiday owes no bar. The quote on one is the last session's,
-    and a bar built from it would be that session again under today's date.
-
-    When today's bar is owed and the quote does not arrive, the frame is
-    returned without it and marked `today_missing`, so the caller can keep it
-    for a minute rather than serve the last session as today's for half an
-    hour.
+    When an owed bar cannot be built, the frame is returned marked
+    `today_missing`, so callers cache it briefly rather than serving a stale
+    close as current.
     """
     try:
         now = dt.datetime.now(IST_TZ)
-        if not market_calendar.trading_day(now.date()):
-            return df
-        mins = now.hour * 60 + now.minute
-        if mins < 555:                       # before 09:15 — nothing to add
-            return df
         last = df.index[-1]
         try:
             last_date = last.date()
         except AttributeError:
             return df
-        if last_date >= now.date():
+
+        mins = now.hour * 60 + now.minute
+        today_active = market_calendar.trading_day(now.date()) and mins >= 555
+        if today_active:
+            owed = now.date()
+        else:
+            owed = _latest_completed_trading_day(now.date())
+            if owed is None or last_date >= owed:
+                return df
+
+        if last_date >= owed:
             return df
 
         # mode="quote", not "ohlc": the ohlc feed carries no volume, so the
         # bar built here had a volume of 0 and every after-close measure of
         # the day's volume — a breakout's above all — read as nothing traded.
         df.attrs["today_missing"] = True
-        q = bulk_quotes([symbol], mode="quote").get(symbol.upper())
+        key = _bare(symbol)
+        if isinstance(quotes, dict):
+            q = quotes.get(key) or quotes.get(symbol.upper())
+        else:
+            q = bulk_quotes([symbol], mode="quote").get(key)
         if not q:
             return df
         close = q.get("ltp") or q.get("close")
         if not close:
             return df
+        v = q.get("volume") or 0
+        if not today_active:
+            # Recovering yesterday's unsettled EOD bar after midnight: never
+            # fabricate a bar if the stock didn't trade on `owed`.
+            if float(v or 0) <= 0:
+                return df
+            t_day = _quote_trade_date(q.get("last_trade_time"))
+            if t_day is not None and t_day != owed:
+                return df
         o = q.get("open") or close
         h = q.get("high") or close
         l = q.get("low") or close
-        v = q.get("volume") or 0
-        stamp = pd.Timestamp(now.date())
+        stamp = pd.Timestamp(owed)
         df.loc[stamp] = {"Open": float(o), "High": float(h), "Low": float(l),
                          "Close": float(close), "Volume": float(v)}
         df.attrs.pop("today_missing", None)
