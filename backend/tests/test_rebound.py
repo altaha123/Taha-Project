@@ -77,8 +77,9 @@ def test_forecasts_freeze_and_mature(tmp_path, monkeypatch):
     monkeypatch.setattr(market, "now", lambda: now)
 
     def record(symbol):
-        plan = dict(rule=dict(stop=6), rows=[dict(symbol=symbol, isin="A", close=100)])
-        return forward.record(dict(plans={"10": plan}), now.date()-morning.DAY, now.date())["plans"]["10"]
+        plan = dict(rows=[dict(symbol=symbol, isin="A", close=100)])
+        return forward.record(dict(plans={"20": plan}, breadth=5, count=500),
+                              now.date()-morning.DAY, now.date())["plans"]["20"]
 
     saved = record("FIRST")
     assert saved["paper"]["saved"]
@@ -91,7 +92,7 @@ def test_forecasts_freeze_and_mature(tmp_path, monkeypatch):
         db.execute("INSERT INTO bars VALUES (?,?)", (str(session), paper.pack(
             {"FIRST": ["A", 97, 111, 96, 108]})))
     db.close()
-    now += 9*morning.DAY
+    now += 19*morning.DAY
     now = now.replace(hour=10)
     report = record("NEXT")["paper"]
     assert report["hits"] == report["trades"] == 1
@@ -128,3 +129,26 @@ def test_published_counts_and_screen():
         screen = r.scan(symbols, f, bars[-1])
         assert len(screen["plans"]["20"]["rows"]) == expect
         json.dumps(screen, allow_nan=False)
+
+
+def test_no_entry_is_saved_once_and_ten_remains_historical(tmp_path, monkeypatch):
+    monkeypatch.setattr(morning, "ROOT", tmp_path)
+    session = dt.date(2026, 12, 30)
+    now = dt.datetime.combine(session, dt.time(8, 30), market.IST)
+    monkeypatch.setattr(market, "now", lambda: now)
+
+    def scan(breadth, rows):
+        data = dict(plans={"10": {}, "20": dict(rows=rows)}, count=668, breadth=breadth)
+        return forward.record(data, session-morning.DAY, session)
+
+    frozen = scan(38.5, [])
+    assert scan(7, [{"symbol": "CHANGED"}]) == frozen
+    result = frozen["plans"]["20"]["paper"]
+    assert result["started"] == str(session) and result["decisions"] == 1
+    assert result["batches"] == result["trades"] == 0
+    assert "paper" not in frozen["plans"]["10"]
+    db = paper.connect()
+    try:
+        assert db.execute("SELECT term,active FROM rebound_runs").fetchall() == [(20, 0)]
+    finally:
+        db.close()

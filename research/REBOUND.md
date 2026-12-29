@@ -1,6 +1,7 @@
 # Rebound · Altaha 10% test
 
 Open **Ideas → Quantum Research → 10% test**. This is a separate paper experiment.
+Only the 20-session rule records new observations. The 10-session view is historical.
 It leaves the existing shortlists unchanged and has no broker connection.
 
 The hypothesis is that a market-wide sell-off can briefly push previously strong
@@ -139,7 +140,7 @@ The study writes `backend/rebound_study.json`. In the limits CSV, filter
 `period` to `continuous` for the table above. The other rows belong to
 separate calendar splits. The API returns the experiment through
 `/ideas/quantum`. The existing worker records each paper decision before
-09:15 IST, with independent reservations per horizon. Persist
+09:15 IST, including a decision to stay in cash. Only the 20-session rule is active. Persist
 `morning_cache/research.sqlite` for the forward observations. Missed
 mornings are never reconstructed. Change `rebound.VERSION` and regenerate
 the study before changing a live rule. Only new, pre-recorded sessions can

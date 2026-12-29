@@ -315,7 +315,7 @@ def _worker(dates,session,payload):
             base['twenty']=None
         with _lock:
             # Without the day's filings the morning is not done: leave it due, and ask again in two minutes.
-            whole=bool(base['news'] and base['news']['status']=='ready')
+            whole=bool(base['news'] and base['news']['status']=='ready' and base.get('rebound'))
             _snapshot=(tuple(dates),base,ledger,now if whole and base['twenty'] else None)
             _retry=0 if whole and base['twenty'] else time.monotonic()+120
     except Exception:

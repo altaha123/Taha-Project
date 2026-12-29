@@ -50,7 +50,7 @@ if(!process.env.QR_SAMPLE){
   data.rebound={threshold:10,breadth:9.1,count:100,discount:2,target:10.49,cost:.49,stop:8,history:report.history,
     plans:Object.fromEntries([10,20].map(n=>[n,{...report.limit[n],recovery:report.plans[n].test,
       rows:n===10?[]:[{symbol:'A&B',close:100,limit:98,week:-4,atr:4.6}],
-      paper:{recent:[],saved:null,pending:null,trades:0,unknown:0,unfilled:0}}]))};
+      paper:n===10?null:{recent:[],saved:null,pending:null,trades:0,unknown:0,unfilled:0}}]))};
   data.twenty={session:data.session,asof:data.asof,observed:'2026-12-21T08:55:00+05:30',saved:'2026-12-21T08:55:01+05:30',
     coverage:{delivery:'15 of 15 shares',news:'ready',policy:'2 recent items'},screened:153,eligible:31,
     rows:Array.from({length:15},(_,i)=>({symbol:i?'SHARE'+i:'A&B',name:'India <Test>',sector:'Capital Goods',
@@ -117,7 +117,8 @@ if(!process.env.QR_SAMPLE){
      await q.locator('[data-fold="rebound-evidence"] summary').click();
      await capture('rebound');
      await q.locator('[data-opt="rebound"]').selectOption('10');
-     await q.getByText('No new entries',{exact:true}).waitFor();
+     await q.getByText('Historical replay',{exact:true}).waitFor();
+     assert.equal(await q.locator('[data-fold="rebound-paper"]').count(),0);
      await capture('rebound10');
      await tab('today');
      assert.equal(await q.locator('.qr-twenty').count(),5);

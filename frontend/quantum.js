@@ -3,7 +3,7 @@
   'use strict';
   const Q=window.AltahaQuantumMath, host=document.getElementById('view-quantum');
   const api=typeof API_BASE!=='undefined'?API_BASE:'https://taha-project.onrender.com';
-  const s={page:'today',rebound:20,count:5,plan:5,n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
+  const s={page:new URLSearchParams(location.search).get('rebound')==='20'?'rebound':'today',rebound:20,count:5,plan:5,n:10,selected:'',budget:1000000,size:10,cost:.49,stop:5,mode:'fixed',stress:false,
     method:'parity',risk:2,penalty:.5,depth:2,section:'Momentum',catFilter:'all',basket:[],search:'',limit:10,
     daily:null,desk:null,deskSearch:'',study:null,on:false,entry:0,high:0,offset:0};
   const target={2:3,5:5,10:10,20:15,60:25};
@@ -266,20 +266,24 @@
     const b=d.rebound;
     if(!b)return empty('Rebound research is unavailable. The screen needs verified NSE prices and a working paper record.');
     const n=s.rebound, a=b.plans[n], t=a.test, p=a.paper, r=a.recovery;
-    const examples=p.pending?.rows||a.rows;
-    const stage=p.pending?'Batch in progress':!examples.length?'No new entries':p.saved?'Paper batch saved':d.opened?'Missed the open':'Paper preview';
-    const context=p.pending?'The batch from '+day(p.pending.day)+' has used '+p.pending.elapsed+' of '+n+' sessions. Its slots stay reserved until the deadline.':
+    const examples=p?.pending?.rows||a.rows;
+    const record=p?.started?'Tracking since '+day(p.started)+' · '+p.decisions+' decisions · '+p.batches+' batches':'Waiting for the first pre-open decision';
+    const saved=p?.saved?'Decision saved at '+esc(p.saved.slice(11,16))+' IST · ':'';
+
+    const stage=!p?'Historical replay':p.pending?'Batch in progress':!examples.length?'No new entries':p.saved?'Paper batch saved':d.opened?'Missed the open':'Paper preview';
+    const context=!p?'The forward test runs for 20 sessions. This view shows the 10-session replay.':p.pending?'The batch from '+day(p.pending.day)+' has used '+p.pending.elapsed+' of '+n+' sessions. Its slots stay reserved until the deadline.':
       !examples.length?'Wait for a broad sell-off. At most '+pct(b.threshold,0)+' of eligible stocks can finish higher.':
       p.saved?'Saved before the open. Each paper limit expires at the end of the first session.':
       d.opened?'This list missed the recording window. It will be excluded from the paper record.':'The list locks before the open on '+day(d.session)+'.';
     const interval=ns=>sign(ns[0])+' to '+sign(ns[1]);
     const periods=[['2017–21',a.design],['2022–23',a.check],['2024–26',t],['2017–26 continuous',a.continuous]];
     return '<div class="qr-flex"><h2>Rebound · 10% net target</h2>'+
-      choose('rebound',{10:'10 sessions',20:'20 sessions'})+'</div>'+
-      '<section class="qr-today"><div><div class="qr-cap">NSE · '+day(d.session)+' · Paper only</div><h2>'+stage+'</h2><p>'+context+'</p></div>'+
+      choose('rebound',{10:'10 sessions · history',20:'20 sessions · forward test'})+'</div>'+
+      '<section class="qr-today"><div><div class="qr-cap">NSE · '+day(d.session)+' · Paper only</div><h2>'+stage+'</h2><p>'+saved+context+'</p></div>'+
       '<dl class="qr-tally"><div><dt>Liquid shares screened</dt><dd>'+num(b.count,0)+'</dd></div>'+
       '<div><dt>Shares that rose</dt><dd>'+pct(b.breadth)+'</dd></div>'+
       '<div><dt>Sell-off threshold</dt><dd>≤ '+pct(b.threshold,0)+'</dd></div></dl></section>'+
+      (p?note(record):'')+
       (examples.length?card(p.pending?'Reserved batch · signal prices':'One-day paper limits',
         table(['Symbol','Close','Limit','5 sessions','Typical range'],examples.map(r=>[
           '<a href="stock.html?ticker='+encodeURIComponent(r.symbol)+'">'+esc(r.symbol)+'</a>',money(r.close,2),money(r.limit,2),val(r.week),pct(r.atr,2)]))+
@@ -296,7 +300,7 @@
         '<p>Start with liquid NSE equities after 21 complete sessions. Require a close of ₹50 or more and typical turnover of at least ₹10 crore. Exclude one-price sessions, large gaps and suspected price limits.</p>'+
         '<p>Sum five equally weighted ranks. Favour a daily range near 4.5%, a strong first 15 sessions, a five-session dip, shrinking ranges and a strong best day. Select the first five only when no more than 10% of eligible stocks rose.</p>'+
         '<p>A paper fill requires trading below the limit. A lower open improves the fill. For an intraday fill only a closing price above the target confirms a first-day win. Otherwise the open takes priority, then the stop if both levels trade. Exit any remainder at the deadline close.</p>'+
-        '<p>Reserve each slot until the deadline, even without a fill. The two horizons run separately. A single account should not count a stock twice.</p>')+
+        '<p>Reserve each slot until the deadline, even without a fill. Only the 20-session strategy records new paper trades.</p>')+
       fold('rebound-evidence','Historical results and uncertainty',
         table(['Period','Orders','Fills','Hit 10%','Loss rate','Mean net'],periods.map(([label,o])=>
           [label,o.orders,o.trades,pct(o.target),pct(o.loss),val(o.net)]))+
@@ -306,10 +310,10 @@
         '<p>For 2024–26, the estimated 95% range for the mean is '+interval(t.net_interval)+'. With costs of 0.99%, the mean was '+sign(t.stress_net)+'.</p>'+
         '<p>The illustrative account returned '+sign(t.account.gain)+' in total with a maximum drawdown of '+pct(t.account.drawdown,2)+'. Unverified and unfilled positions stayed in cash.</p>'+
         note('The initial search compared '+num(b.history.variants,0)+' combinations across both horizons. Its recovery strategy lost money in the final period, averaging '+sign(r.net)+' per '+n+'-session trade. This follow-up tried 36 variations on previously seen data.'))+
-      fold('rebound-paper','Forward paper record · '+p.trades+' verified fills',
+      (p?fold('rebound-paper','Forward paper record · '+p.trades+' verified fills',
         (p.trades?kpis([['Reached 10% net',p.hits+' / '+p.trades],['Mean per fill',val(p.net)]]):note('No verified fills have finished yet.'))+
         (p.recent.length?table(['Symbol','End','Outcome','Net'],p.recent.map(r=>[esc(r.symbol),day(r.end),esc(r.reason),val(r.net)])):'')+
-        note('Only lists saved before the open count. '+p.unfilled+' unfilled and '+p.unknown+' unverified. The latest ten outcomes appear here.'));
+        note('Only lists saved before the open count. '+p.unfilled+' unfilled and '+p.unknown+' unverified. The latest ten outcomes appear here.')):'');
   }
   function report20(d){
     const t=d.twenty,l=t?.learning;

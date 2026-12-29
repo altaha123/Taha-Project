@@ -128,7 +128,7 @@ def scan(symbols, f, last):
     report = study()
     for term, result in report["limit"].items():
         # Keep the full parameter sweep in the offline study, out of the daily API.
-        plans[term] = dict(rows=rows, recovery=report["plans"][term]["test"],
+        plans[term] = dict(rows=rows if term == "20" else [], recovery=report["plans"][term]["test"],
                            **{k: result[k] for k in ("design", "check", "test", "continuous")})
     return dict(breadth=state[2], threshold=DECLINE_BREADTH, discount=DISCOUNT,
                 stop=LIMIT_STOP, plans=plans, count=len(symbols), version=VERSION,

@@ -7,6 +7,8 @@ import market_calendar as market
 import quantum_paper as paper
 import rebound
 
+FORWARD_TERM = 20
+
 
 def _grade(db, rows, dates):
     bars = np.full((len(rows), len(dates), 4), np.nan)
@@ -25,7 +27,9 @@ def _grade(db, rows, dates):
             for i, row in enumerate(rows)]
 
 
-def _plan(db, plan, term, asof, session, now):
+def _plan(db, scan, asof, session, now):
+    term = FORWARD_TERM
+    plan = scan["plans"][str(term)]
     key = (rebound.VERSION, term)
     closed = []
     pending = None
@@ -46,7 +50,7 @@ def _plan(db, plan, term, asof, session, now):
     saved = None
     if pending is None:
         if paper._can_freeze(session, now):
-            snapshot = dict(rows=plan["rows"])
+            snapshot = dict(rows=plan["rows"], asof=asof, breadth=scan["breadth"], count=scan["count"])
             db.execute("INSERT OR IGNORE INTO rebound_runs VALUES(?,?,?,?,?,?,NULL)",
                        (*key, str(session), now.isoformat(timespec="seconds"),
                         int(bool(plan["rows"])), paper.pack(snapshot)))
@@ -54,11 +58,18 @@ def _plan(db, plan, term, asof, session, now):
                            (*key, str(session))).fetchone()
         if found:
             saved, blob = found
-            plan["rows"] = paper.unpack(blob)["rows"]
+            frozen = paper.unpack(blob)
+            plan["rows"] = frozen["rows"]
+            scan["breadth"] = frozen["breadth"]
+            scan["count"] = frozen["count"]
     else:
         plan["rows"] = []
     verified = [t for t in closed if t["net"] is not None]
-    plan["paper"] = dict(saved=saved, pending=pending, trades=len(verified),
+    started, decisions, batches = db.execute(
+        "SELECT MIN(day), COUNT(*), COALESCE(SUM(active),0) FROM rebound_runs WHERE version=? AND term=?",
+        key).fetchone()
+    plan["paper"] = dict(saved=saved, started=started, decisions=decisions, batches=batches,
+                         pending=pending, trades=len(verified),
                          unknown=sum(t["reason"] == "unknown" for t in closed),
                          unfilled=sum(t["reason"] == "unfilled" for t in closed),
                          hits=sum(t["reason"] == "target" for t in verified),
@@ -73,6 +84,5 @@ def record(scan, asof, session):
         db.execute("""CREATE TABLE IF NOT EXISTS rebound_runs(
             version TEXT, term INTEGER, day TEXT, saved TEXT, active INTEGER,
             picks BLOB NOT NULL, result BLOB, PRIMARY KEY(version,term,day))""")
-        for term, plan in scan["plans"].items():
-            _plan(db, plan, int(term), str(asof), session, market.now())
+        _plan(db, scan, str(asof), session, market.now())
     return scan
