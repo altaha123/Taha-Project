@@ -358,4 +358,10 @@ def feed(payload=None,warm=False):
     if warm or not cached:
         return dict(info,status='building' if due else 'ready')
     _,base,ledger,_=cached
-    return dict(info,status='ready',ledger=ledger,news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
+    try:
+        import spring
+        washout=spring.feed()
+    except Exception:
+        log.exception('Spring record unavailable')
+        washout=None
+    return dict(info,spring=washout,status='ready',ledger=ledger,news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
