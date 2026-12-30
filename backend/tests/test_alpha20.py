@@ -103,6 +103,8 @@ def test_model_and_study_report_contract():
     ranked = alpha20.rank(h, names={"STOCKA": "Stock A Ltd"})
     assert ranked["eligible"] == 4
     assert ranked["phase"] in ("recoil", "dead_zone", "thrust", "euphoric")
+    # Ensure every value is pure native JSON-serializable without numpy scalars or NaNs
+    assert json.loads(json.dumps(ranked, allow_nan=False))["eligible"] == 4
 
 
 def test_parse_full_body_verifies_date_and_strips_etfs():
