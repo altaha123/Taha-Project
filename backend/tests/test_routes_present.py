@@ -161,6 +161,7 @@ GET     /health
 GET     /health/memory
 GET     /holders
 GET     /ideas
+GET     /ideas/alpha20
 GET     /ideas/beta
 GET     /ideas/confluence
 GET     /ideas/context

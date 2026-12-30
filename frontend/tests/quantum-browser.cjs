@@ -53,6 +53,11 @@ if(!process.env.QR_SAMPLE){
     latest:{asof:'2026-12-18',breadth:27.3,week:45.4,signal:false,rows:['A&B','SHARE1','OTHER'].map((symbol,i)=>({symbol,name:'India <Test>',close:120+i,range:6.1,year:80.5,high:-4.2}))},
     baskets:[{day:'2026-11-18',saved:'2026-11-18T06:31:00+05:30',breadth:17.5,picks:['A&B','LOCKED'],
       result:{sessions:20,done:true,void:false,end:'2026-12-16',net:1.2,index:.4,rows:[{symbol:'A&B',entry:120,net:2.4,peak:12.5},{symbol:'LOCKED',entry:null,net:null,peak:null}]}}]};
+  const report=JSON.parse(fs.readFileSync('backend/rebound_study.json'));
+  data.rebound={threshold:10,breadth:9.1,count:100,discount:2,target:10.49,cost:.49,stop:8,history:report.history,
+    plans:Object.fromEntries([10,20].map(n=>[n,{...report.limit[n],recovery:report.plans[n].test,
+      rows:n===10?[]:[{symbol:'A&B',close:100,limit:98,week:-4,atr:4.6}],
+      paper:n===10?null:{recent:[],saved:null,pending:null,trades:0,unknown:0,unfilled:0}}]))};
   data.twenty={session:data.session,asof:data.asof,observed:'2026-12-21T08:55:00+05:30',saved:'2026-12-21T08:55:01+05:30',
     coverage:{delivery:'15 of 15 shares',news:'ready',policy:'2 recent items'},screened:153,eligible:31,
     rows:Array.from({length:15},(_,i)=>({symbol:i?'SHARE'+i:'A&B',name:'India <Test>',sector:'Capital Goods',
@@ -109,7 +114,7 @@ if(!process.env.QR_SAMPLE){
      assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in '+k);
    };
-   assert.equal(await q.locator('.qr-tabs button').count(),4);
+   assert.equal(await q.locator('.qr-tabs button').count(),5);
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
    if(!process.env.QR_SAMPLE){
@@ -121,6 +126,16 @@ if(!process.env.QR_SAMPLE){
      await tab('today');
    }
    if(!process.env.QR_SAMPLE){
+     await tab('rebound');
+     await q.getByText('Paper preview',{exact:true}).waitFor();
+     await q.getByText('A&B',{exact:true}).waitFor();
+     await q.locator('[data-fold="rebound-evidence"] summary').click();
+     await capture('rebound');
+     await q.locator('[data-opt="rebound"]').selectOption('10');
+     await q.getByText('Historical replay',{exact:true}).waitFor();
+     assert.equal(await q.locator('[data-fold="rebound-paper"]').count(),0);
+     await capture('rebound10');
+     await tab('today');
      assert.equal(await q.locator('.qr-twenty').count(),5);
      for(const k of [10,15,5]){
        await q.locator('[data-count="'+k+'"]').click();

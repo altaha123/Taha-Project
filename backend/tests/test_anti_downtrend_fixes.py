@@ -378,3 +378,72 @@ def test_screener_suppresses_sliver_equity_roe_mirage_and_sorts_priced_shares_fi
     ]
     res = Q.run_rows(sample, "ROE > 12")
     assert [r["symbol"] for r in res["results"]] == ["PGHH", "COLPAL", "DELIST"]
+
+
+# ── 6. Small & Mid-Cap focus, pre-cutoff catalyst boost & GICS proxy exempt ─
+
+def test_smid_cap_filter_gics_proxy_exempt_and_pre_cutoff_catalyst_boost(monkeypatch):
+    outlook = {
+        # Broad GICS proxy (proxy_note set) must NOT falsely veto a Chemicals /
+        # Packaging small-cap whose own NSE industry money flow is healthy!
+        "Basic Materials": {
+            "sector": "Basic Materials", "index_name": "Nifty Metal", "state": "Lagging",
+            "proxy_note": "Metal index used for materials; chemicals and cement are not in it.",
+            "relative": {"3M": -6.0, "1M": -2.5}, "above_200dma_pct": 30,
+        },
+    }
+    _stub_feeds(monkeypatch, outlook=outlook)
+    orders_map = {
+        "KSHLIKE": {"date": "2026-12-26", "value_cr": 1850.0, "pct_of_market_cap": 27.2,
+                    "headline": "₹1,850 Cr order", "confident": True},
+    }
+    monkeypatch.setattr(ideas, "_order_for", lambda sym: orders_map.get(sym))
+
+    # Ranks 1..5 are > ₹35,000 Cr mega-caps (or > ₹225 Cr/day unfiled-mcap heavyweights like MCX);
+    # Rank 6 is a ₹4,500 Cr specialty chemical company in Basic Materials (with healthy NSE industry rank 3/12);
+    # Rank 8 is KSHLIKE (₹7,900 Cr, +85% sales, +62% PAT, 27.2% MCap order win) — must jump to #1 even at limit=5!
+    megacaps = [
+        _ranked_row(f"MEGA{i}", "emerging", i, sector="Healthcare", fundamentals={
+            "is_financial": False, "market_cap_cr": 60000.0 + i * 5000,
+            "revenue_yoy_pct": 10.0, "pat_yoy_pct": 12.0, "roce_pct": 16.0,
+            "cfo_to_pat": 1.0, "debt_equity_x": 0.1, "f_score": 6, "pe": 35.0,
+        })
+        for i in range(1, 5)
+    ]
+    unfiled_heavy = _ranked_row("MCXLIKE", "emerging", 5, sector="Financial Services", fundamentals={
+        "is_financial": True, "market_cap_cr": None, "roe_pct": 18.0,
+    })
+    unfiled_heavy["avg_turnover_cr"] = 780.0
+
+    chem_smid = _ranked_row("CHEMSMID", "emerging", 6, sector="Basic Materials", fundamentals={
+        "is_financial": False, "market_cap_cr": 4500.0,
+        "revenue_yoy_pct": 32.0, "pat_yoy_pct": 48.0, "roce_pct": 22.0,
+        "cfo_to_pat": 1.1, "debt_equity_x": 0.2, "f_score": 7, "pe": 21.0,
+    })
+    ksh_smid = _ranked_row("KSHLIKE", "emerging", 8, sector="Industrials", fundamentals={
+        "is_financial": False, "market_cap_cr": 7900.0,
+        "revenue_yoy_pct": 85.0, "pat_yoy_pct": 62.0, "roce_pct": 19.0,
+        "cfo_to_pat": 1.05, "debt_equity_x": 0.25, "f_score": 7, "pe": 24.0,
+    })
+
+    payload = {"scanned_at": "29 Dec 2026, 16:10", "factor_universe": megacaps + [unfiled_heavy, chem_smid, ksh_smid]}
+
+    # 1. With max_mcap_cr=35000 (default home-page Small & Mid-Cap mode) and limit=5:
+    # all mega-caps and MCXLIKE are excluded, CHEMSMID survives the GICS proxy, and KSHLIKE jumps to #1!
+    smid_out = ideas.select(payload, horizon="emerging", limit=5, max_mcap_cr=35000)
+    assert [r["symbol"] for r in smid_out["rows"]] == ["KSHLIKE", "CHEMSMID"]
+    assert smid_out["rows"][0]["story"]["tag"] == "Order win"
+
+    # 2. Even with max_mcap_cr=None (Large Caps included) and limit=5, pre-cutoff catalyst evaluation
+    # lifts KSHLIKE (rank 8, 27.2% MCap order) into #1 instead of chopping at rank 5 before checking orders!
+    all_out = ideas.select(payload, horizon="emerging", limit=5)
+    assert all_out["rows"][0]["symbol"] == "KSHLIKE"
+    assert len(all_out["rows"]) == 5
+
+    # 3. Raw transcript notices and generic listicles never become card story badges.
+    boilerplate_cat = {"concall": {"quarter": "Q2", "headline": "Transcript of the Analyst and Investor Call", "weight": None},
+                       "news": [{"title": "Top 10 stocks to buy in 2027: brokerage target prices"}]}
+    assert ideas._row_story(cat_bundle=boilerplate_cat) is None
+    exp_story = ideas._row_story(transformation={"reason": "Commercial production", "detail": "Busbar plant commissioned", "confirmed": True})
+    assert exp_story["tag"] == "Commercial production" and exp_story["tone"] == "gain"
+

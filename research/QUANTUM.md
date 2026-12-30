@@ -2,6 +2,10 @@
 
 Open **Ideas → Quantum Research** at `#ideas/quantum`. This research view never sends orders. It measures a long-only hypothesis and keeps the existing Beta strategy separate.
 
+## Rebound · 10% test
+
+The **10% test** tab compares two paper accounts that wait for broad selling and a discounted entry. See [Rebound](REBOUND.md) for the exact rules, continuous order counts, the unsuccessful first search and the limits of the replay.
+
 ## Daily 20-session shortlist
 
 **Today** shows the first 5, 10 or 15 shares from one ranked list. There may be fewer. Expand a share for the evidence available at ranking time. **What it learned** tracks the new experiment. **Tools** keeps the older screens. The separate news trial is available from Today. Its 60-session results and the older price backtests do not measure this ranking.
