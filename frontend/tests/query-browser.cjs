@@ -38,6 +38,8 @@ const root = path.resolve('frontend'), output = path.resolve('test-results/query
 fs.mkdirSync(output, { recursive: true });
 const fx = JSON.parse(fs.readFileSync(path.join(root, 'tests/fixtures/query.json'), 'utf8'));
 const asked = [];
+// "Makes good money", as its card writes it.
+const GOOD = 'ROE > 12\nROE < 125\nNet profit TTM > 0', GREAT = GOOD.replace('12\n', '18\n');
 const aiSeen = [];
 
 const server = http.createServer((req, res) => {
@@ -164,22 +166,22 @@ async function wire(context) {
       assert.match(await page.locator('.qz-count').innerText(), /2\s*companies fit\s*out of 4/);
       assert.deepEqual(await bars(), ['Every company we have figures for 4', 'Makes good money 2']);
       assert.deepEqual(await syms0(), ['ACME', 'BETA']);
-      assert.equal(await hash(), '#research/query/ROE > 12');
-      assert.equal(await page.inputValue('#qs-q'), 'ROE > 12', 'the choice was not written into the editor');
+      assert.equal(await hash(), '#research/query/' + GOOD);
+      assert.equal(await page.inputValue('#qs-q'), GOOD, 'the choice was not written into the editor');
       assert.deepEqual(await lit(), ['profit:Good']);
       assert.equal(await page.locator('.qz-wish-main[data-wish="profit"]').getAttribute('aria-pressed'), 'true');
-      assert.match(await page.locator('.qz-wish.on .qz-note').innerText(), /₹12 a year on every ₹100[\s\S]*ROE above 12%/);
+      assert.match(await page.locator('.qz-wish.on .qz-note').innerText(), /₹12 a year on every ₹100[\s\S]*ROE 12%–125%, profitable TTM/);
       assert.match(await page.locator('#qz-board .qz-unk').innerText(), /1 company is left out/);
 
       // C · a setting tightens it, a second card narrows it, and each has its bar
       await page.locator('.qz-level[data-wish="profit"][data-level="1"]').click();
       await count(1);
-      assert.equal(await hash(), '#research/query/ROE > 18');
+      assert.equal(await hash(), '#research/query/' + GREAT);
       assert.deepEqual(await syms0(), ['ACME']);
       assert.match(await page.locator('.qz-count').innerText(), /1\s*company fits/);
       await page.locator('.qz-wish-main[data-wish="debt"]').click();
       await page.waitForFunction(() => document.querySelectorAll('.qz-bar').length === 3);
-      assert.equal(await hash(), '#research/query/ROE > 18\nDebt to equity < 0.5');
+      assert.equal(await hash(), '#research/query/' + GREAT + '\nDebt to equity < 0.5');
       assert.deepEqual(await bars(), ['Every company we have figures for 4', 'Makes good money 1', 'Owes little 1']);
       assert.deepEqual(await lit(), ['profit:Great', 'debt:Little']);
 
@@ -233,7 +235,7 @@ async function wire(context) {
       // F · a ready-made idea is cards switched on together; nobody fitting is said in words
       await page.locator('.qz-recipe[data-recipe="nodebt"]').click();
       await count(0);
-      assert.equal(await hash(), '#research/query/Debt to equity < 0.1\nROE > 18');
+      assert.equal(await hash(), '#research/query/Debt to equity < 0.1\n' + GREAT);
       assert.deepEqual(await lit(), ['profit:Great', 'debt:Almost none']);
       assert.equal(await page.locator('.qz-recipe[data-recipe="nodebt"]').getAttribute('aria-pressed'), 'true');
       assert.match(await page.locator('#qz-board').innerText(), /No company fits all of that/);
@@ -299,7 +301,8 @@ async function wire(context) {
       await page.locator('#qs-run').click();
       await page.waitForFunction(() => document.querySelectorAll('.qs-table tbody tr').length === 3);
       const syms = () => page.locator('.qs-table tbody th[scope=row] b').allInnerTexts();
-      assert.deepEqual(await syms(), ['ACME', 'DELTA', 'BETA']);
+      // DELTA has no price, so it comes after the companies that trade.
+      assert.deepEqual(await syms(), ['ACME', 'BETA', 'DELTA']);
       // DELTA has no ROE: a dash, never a zero.
       const deltaRow = page.locator('.qs-table tbody tr', { hasText: 'DELTA' });
       assert.match(await deltaRow.innerText(), /—/);
