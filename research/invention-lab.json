@@ -1,0 +1,201 @@
+{
+ "chosen": "tension + leader",
+ "sign": {
+  "debt": 1,
+  "loop": -1,
+  "flip": 1,
+  "road": 1
+ },
+ "dev": {
+  "debt": {
+   "lists": 238,
+   "average": 0.03,
+   "any_share": 0.35,
+   "lead_t": -1.21,
+   "up": 49.58,
+   "at_10": 7.56,
+   "worst": -33.11,
+   "ic": 0.0044,
+   "ic_t": 0.54,
+   "new_ic": -0.0006,
+   "new_t": -0.11
+  },
+  "loop": {
+   "lists": 238,
+   "average": -0.18,
+   "any_share": 0.35,
+   "lead_t": -1.72,
+   "up": 52.94,
+   "at_10": 6.3,
+   "worst": -33.32,
+   "ic": 0.0254,
+   "ic_t": 2.26,
+   "new_ic": 0.0169,
+   "new_t": 2.03
+  },
+  "flip": {
+   "lists": 238,
+   "average": 0.07,
+   "any_share": 0.35,
+   "lead_t": -1.03,
+   "up": 53.36,
+   "at_10": 5.46,
+   "worst": -43.28,
+   "ic": 0.0053,
+   "ic_t": 0.6,
+   "new_ic": 0.012,
+   "new_t": 2.23
+  },
+  "road": {
+   "lists": 238,
+   "average": 0.6,
+   "any_share": 0.35,
+   "lead_t": 1.13,
+   "up": 55.46,
+   "at_10": 6.3,
+   "worst": -29.8,
+   "ic": 0.0056,
+   "ic_t": 1.05,
+   "new_ic": -0.0037,
+   "new_t": -0.87
+  },
+  "tension": {
+   "lists": 238,
+   "average": 0.55,
+   "any_share": 0.35,
+   "lead_t": 0.76,
+   "up": 55.04,
+   "at_10": 6.3,
+   "worst": -36.63,
+   "ic": 0.0216,
+   "ic_t": 2.53,
+   "new_ic": 0.0126,
+   "new_t": 2.24
+  },
+  "tension + leader": {
+   "lists": 238,
+   "average": 1.28,
+   "any_share": 0.35,
+   "lead_t": 2.48,
+   "up": 58.82,
+   "at_10": 6.3,
+   "worst": -35.03,
+   "ic": 0.0595,
+   "ic_t": 3.5,
+   "new_ic": 0.0122,
+   "new_t": 2.31
+  },
+  "(leader alone, known)": {
+   "lists": 238,
+   "average": 2.03,
+   "any_share": 0.35,
+   "lead_t": 2.93,
+   "up": 62.18,
+   "at_10": 13.03,
+   "worst": -30.12,
+   "ic": 0.0635,
+   "ic_t": 2.96,
+   "new_ic": 0.0035,
+   "new_t": 0.29
+  }
+ },
+ "holdout": {
+  "lists": 242,
+  "average": 0.97,
+  "any_share": 0.59,
+  "lead_t": 1.27,
+  "up": 60.33,
+  "at_10": 8.26,
+  "worst": -17.74,
+  "ic": 0.0342,
+  "ic_t": 3.59,
+  "new_ic": 0.0089,
+  "new_t": 2.32
+ },
+ "verdict": {
+  "minimum": false,
+  "average": false,
+  "edge": false,
+  "new": true
+ },
+ "after_the_fact": {
+  "debt": {
+   "lists": 242,
+   "average": 0.1,
+   "any_share": 0.59,
+   "lead_t": -2.16,
+   "up": 49.59,
+   "at_10": 3.72,
+   "worst": -16.79,
+   "ic": -0.0019,
+   "ic_t": -0.37,
+   "new_ic": 0.0031,
+   "new_t": 1.03
+  },
+  "loop": {
+   "lists": 242,
+   "average": 0.87,
+   "any_share": 0.59,
+   "lead_t": 0.75,
+   "up": 53.72,
+   "at_10": 5.37,
+   "worst": -14.32,
+   "ic": 0.016,
+   "ic_t": 1.5,
+   "new_ic": 0.0109,
+   "new_t": 2.05
+  },
+  "flip": {
+   "lists": 242,
+   "average": 0.89,
+   "any_share": 0.59,
+   "lead_t": 1.04,
+   "up": 53.31,
+   "at_10": 6.61,
+   "worst": -14.55,
+   "ic": 0.0029,
+   "ic_t": 0.44,
+   "new_ic": 0.0077,
+   "new_t": 2.6
+  },
+  "road": {
+   "lists": 242,
+   "average": 0.57,
+   "any_share": 0.59,
+   "lead_t": -0.13,
+   "up": 57.02,
+   "at_10": 6.2,
+   "worst": -15.27,
+   "ic": 0.0017,
+   "ic_t": 0.52,
+   "new_ic": 0.0011,
+   "new_t": 0.38
+  },
+  "tension": {
+   "lists": 242,
+   "average": 0.65,
+   "any_share": 0.59,
+   "lead_t": 0.23,
+   "up": 54.13,
+   "at_10": 4.96,
+   "worst": -14.09,
+   "ic": 0.0087,
+   "ic_t": 1.23,
+   "new_ic": 0.0097,
+   "new_t": 2.52
+  },
+  "(leader alone, known)": {
+   "lists": 242,
+   "average": 1.22,
+   "any_share": 0.59,
+   "lead_t": 1.16,
+   "up": 59.92,
+   "at_10": 12.4,
+   "worst": -27.14,
+   "ic": 0.038,
+   "ic_t": 2.83,
+   "new_ic": 0.006,
+   "new_t": 0.89
+  }
+ }
+}
