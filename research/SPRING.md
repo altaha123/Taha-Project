@@ -48,7 +48,7 @@ new evidence. On 29 December 2026 breadth was 27%; the signal is 20%.
 
 ## Live, on paper
 
-`backend/spring.py` records it from the Quant Desk's price store: Quantum Research → Tools → Spring
-paper test. Breadth is saved each trading morning before 09:15 IST, and ten shares when a signal comes and no
+`backend/spring.py` records it from the Quant Desk's price store: Quantum Research → the 10% Upmove
+tab. Breadth is saved each trading morning before 09:15 IST, and ten shares when a signal comes and no
 basket is open. It never sends an order or an alert. A late morning leaves a gap and is never backdated.
 Bump `VERSION` if the rule changes. A search of 3.9 billion other rules found nothing better: `BILLION.md`.
