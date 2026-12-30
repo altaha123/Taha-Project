@@ -1,0 +1,157 @@
+{
+ "real": {
+  "tried": 3863823750,
+  "measurable": 436953698,
+  "best_found": 15.31,
+  "best_found_rule": {
+   "share": [
+    "leader top 10%",
+    "vol top 10%",
+    "amp top 40%"
+   ],
+   "market": [
+    "b200 above 0.593",
+    "m1 above -0.010",
+    "m63 below 0.102"
+   ]
+  },
+  "top_1000": {
+   "found": 12.93,
+   "later": 2.88
+  },
+  "top_100000": {
+   "found": 10.0,
+   "later": 2.59
+  },
+  "any_share": {
+   "search": -0.06,
+   "confirm": 1.33
+  },
+  "by_size": [
+   {
+    "rules": 1000,
+    "found": 6.17,
+    "later": 1.68,
+    "later_lists": 2
+   },
+   {
+    "rules": 100000,
+    "found": 11.87,
+    "later": 1.05,
+    "later_lists": 9
+   },
+   {
+    "rules": 10000000,
+    "found": 13.73,
+    "later": 3.8,
+    "later_lists": 5
+   },
+   {
+    "rules": 3863823750,
+    "found": 15.31,
+    "later": 1.16,
+    "later_lists": 41
+   }
+  ],
+  "winner": {
+   "share": [
+    "ret5 bottom 20%",
+    "over200 bottom 10%",
+    "squeeze top 40%"
+   ],
+   "market": [
+    "m63 below -0.087"
+   ],
+   "search": 10.95,
+   "confirm": 11.71,
+   "confirm_lists": 10
+  }
+ },
+ "scrambled": [
+  {
+   "best_found": 11.25,
+   "top_1000": {
+    "found": 9.32,
+    "later": 4.16
+   },
+   "winner_search": 7.73,
+   "winner_confirm": 7.71
+  },
+  {
+   "best_found": 10.42,
+   "top_1000": {
+    "found": 8.99,
+    "later": 1.66
+   },
+   "winner_search": 7.22,
+   "winner_confirm": 8.03
+  },
+  {
+   "best_found": 9.95,
+   "top_1000": {
+    "found": 7.78,
+    "later": 1.52
+   },
+   "winner_search": 6.91,
+   "winner_confirm": 7.32
+  },
+  {
+   "best_found": 10.18,
+   "top_1000": {
+    "found": 8.27,
+    "later": 3.37
+   },
+   "winner_search": 7.24,
+   "winner_confirm": 7.34
+  },
+  {
+   "best_found": 9.97,
+   "top_1000": {
+    "found": 8.09,
+    "later": 1.9
+   },
+   "winner_search": 7.36,
+   "winner_confirm": 7.57
+  }
+ ],
+ "final": {
+  "baskets": 6,
+  "average": 2.0,
+  "up": 50.0,
+  "at_10": 33.3,
+  "worst": -11.8,
+  "best": 19.3,
+  "p_against_random_dates": 0.1844,
+  "list": [
+   {
+    "signal": "2025-01-13",
+    "net": -4.3
+   },
+   {
+    "signal": "2025-02-10",
+    "net": -11.8
+   },
+   {
+    "signal": "2025-03-11",
+    "net": -4.0
+   },
+   {
+    "signal": "2025-04-15",
+    "net": 12.4
+   },
+   {
+    "signal": "2026-01-21",
+    "net": 0.3
+   },
+   {
+    "signal": "2026-03-19",
+    "net": 19.3
+   }
+  ]
+ },
+ "verdict": {
+  "minimum": false,
+  "average": false,
+  "edge": false
+ }
+}

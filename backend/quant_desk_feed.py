@@ -24,6 +24,7 @@ import bhav_archive
 import market_calendar as market
 import morning
 import quant_desk as desk
+import spring
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -321,6 +322,11 @@ def build(last, session, now):
         fill(db, last)
         rows = rank(db, last)
         _freeze(db, rows, session, now)
+        try:
+            days, symbols, names, a, raw = matrix(db, last, desk.WINDOW)
+            spring.record(db, days, symbols, names, a, raw, session, now)
+        except Exception:
+            log.exception('Spring could not be recorded for %s', session)
         version = desk.model()['version']
         saved = db.execute('SELECT saved FROM runs WHERE version=? AND day=?', (version, str(session))).fetchone()
         frozen = db.execute('SELECT COUNT(*) FROM runs WHERE version=?', (version,)).fetchone()[0]

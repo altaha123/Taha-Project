@@ -57,7 +57,7 @@ const SETUP_LABELS = ['Breakouts', 'Trend pullbacks', 'Swing dips', 'Money flow'
 const SETUPS = ['breakout', 'technical', 'quick', 'flow', 'emerging'];
 /* The same lists as the desk's cards name them. */
 const DESK_HOLD = ['Swing / This Month', 'After Results', 'Long Term', 'Business Transformation'];
-const DESK_SETUPS = ['Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging', 'Beta proprietary technique'];
+const DESK_SETUPS = ['Alpha 20 · Demat Recoil', 'Breakouts', 'Trend Pullbacks', 'Swing Dips', 'Money Flow', 'Emerging', 'Beta proprietary technique'];
 const CHIPS = ['~ 1 month', '~ 1 month', '~ 1 year', 'Volume breakout'];
 /* Advice words the new copy never uses. */
 const ADVICE = /\b(buy|sell|should|recommend)/i;
@@ -104,6 +104,7 @@ async function open(browser, size, mode) {
       json: { ticker: u.searchParams.get('ticker'), expiries: ['2026-12-29'] } });
     if (u.pathname === '/options/chain') return route.fulfill({ headers: cors,
       json: { ticker: u.searchParams.get('ticker'), expiry: u.searchParams.get('expiry'), pcr_oi: 1.12 } });
+    if (u.pathname === '/ideas/alpha20') return route.fulfill({ json: { status: 'unavailable' } });
     if (u.pathname === '/ideas/beta') {
       if (state.mode === 'down') return route.abort();
       if (u.searchParams.has('confirm')) return route.fulfill({ headers: cors, json: {
@@ -314,13 +315,17 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   // called "Technicals" inside a door called Technicals & Charts.
   await panel.locator('#idk-tab-technicals').click();
   await panel.locator('.idk-strat[data-list="breakout"]').waitFor();
-  // Exactly the six setups: the Morning Watchlist is gone from the desk,
+  // Exactly these seven, Alpha 20 first and open: the Morning Watchlist is gone from the desk,
   // its tile, its button in the header and its link under Breakouts alike.
-  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), [...SETUPS, 'beta']);
+  assert.deepEqual(await panel.locator('.idk-strat').evaluateAll(ns => ns.map(n => n.dataset.list)), ['alpha20', ...SETUPS, 'beta']);
   assert.deepEqual((await panel.locator('.idk-strat-name').allInnerTexts()).map(t => t.trim()), DESK_SETUPS);
-  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 6, 'a setup lost its sketch');
+  assert.equal(await panel.locator('.idk-strat svg.idk-sketch').count(), 7, 'a setup lost its sketch');
   assert.match(page.url(), /#ideas\/technicals$/);
-  assert.equal(await pressed(panel), 'breakout');
+  assert.equal(await pressed(panel), 'alpha20');
+  // With no NSE history to read, it says so and names no share.
+  await panel.getByText(/full-delivery history is unavailable/).waitFor();
+  assert.equal(await panel.locator('.idk-row').count(), 0);
+  await panel.locator('.idk-strat[data-list="breakout"]').click();
   await checkExample(page, 'Resistance');
   assert.equal(await page.locator('[data-mw-orb], [data-jump-mw]').count(), 0, 'a Morning Watchlist control is left');
   assert.doesNotMatch(await panel.innerText(), /Morning Watchlist/);
@@ -568,7 +573,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       await page.screenshot({ path: path.join(output, 'transformation-phone.png'), fullPage: true });
       await toggle.click();
       await page.locator('#view-ideahub [data-list="month"]').click();
-      // The whole list, and the six setups, fit a phone too.
+      // The whole list, and the seven setups, fit a phone too.
       await page.locator('#view-ideahub .idk-seeall[data-see="month"]').click();
       await page.waitForFunction(n => document.querySelectorAll('#view-ideahub .idk-row').length === n, FIX.month.rows.length);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the whole list scrolls sideways on a phone');
@@ -579,13 +584,15 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
       const nav = await page.locator('#idk-doors').boundingBox();
       assert.ok((await page.locator('.idk-feature').boundingBox()).y >= nav.y + nav.height,
         'the new strategy is hidden behind the sticky navigation');
+      await toggle.click();
+      await page.locator('#view-ideahub .idk-strat[data-list="breakout"]').click();
       await checkExample(page, 'Resistance');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390);
       await page.screenshot({ path: path.join(output, 'charts-phone.png') });
       await toggle.click();
       await page.locator('#view-ideahub .idk-strat[data-list="emerging"]').waitFor();
       const tiles = await boxes(page.locator('#view-ideahub .idk-strat'));
-      assert.equal(tiles.length, 6);
+      assert.equal(tiles.length, 7);
       tiles.forEach((t, i) => assert.ok(t.left >= 0 && t.right <= 390, `setup ${i + 1} runs off a phone screen`));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'the setups scroll sideways on a phone');
       await page.screenshot({ path: path.join(output, 'setups-phone.png') });
@@ -650,7 +657,7 @@ const pressed = desk => desk.locator('.idk-strat[aria-pressed="true"]').getAttri
   }
   await browser.close();
   server.close();
-  console.log('picks: the Ideas home page, four lists and six setups (no Morning Watchlist), See all in place, the removed page’s addresses, ' +
+  console.log('picks: the Ideas home page, four lists and seven setups (no Morning Watchlist), See all in place, the removed page’s addresses, ' +
               'measuring and measured records, old scan, older recipe, results between seasons, unreachable API and phone all hold');
 })().catch(err => {
   console.error(err && err.stack || err);

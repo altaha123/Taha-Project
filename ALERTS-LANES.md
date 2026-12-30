@@ -140,6 +140,21 @@ for the alert universe are saved every evening (`backend/bar_archive.py`,
 README: "each day's 1-minute bars"), about 2 MB a session. In six months that
 is 120 sessions to test a rule on instead of 17.
 
+## Swing: what the record missed (29 December 2026)
+
+- **No Swing stop was ever recorded.** The daily bars the 4 pm check asked for
+  were refused as too few, so only targets, which the live quotes catch, were
+  marked. The page read "1 closed, 100% won" while two calls sat 10% and 14%
+  under, past their stops. The check reads its bars now, and calls up to 40
+  days old are marked on its next run.
+- **A Swing stop is out at the close that broke it**, not at the stop price, so
+  it can lose more than one risk.
+- **The leader floor was skipped after a morning rebuild**, which has no ranks
+  of its own. Yesterday's ranks are carried over, and a stock with no rank is
+  not called.
+- **A loss-making company is not called**: a loss over its last four quarters
+  or in the last one. None of these filters has been replayed on past days.
+
 ## Judging the two lanes
 
 `/intraday/stats` now has:

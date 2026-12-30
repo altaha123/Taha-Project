@@ -298,8 +298,11 @@ def _connect():
 
 
 def reset_for_tests(path: str):                               # pragma: no cover
+    # A new local, not only this thread's connection: request worker threads
+    # can outlive a test (anyio 4.17 keeps them), each still on the old file.
+    global _local
     _state["path"] = path
-    _local.conn = None
+    _local = threading.local()
 
 
 # ---------------------------------------------------------------------------

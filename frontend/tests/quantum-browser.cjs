@@ -46,6 +46,13 @@ if(!process.env.QR_SAMPLE){
   data.ledger={learning,days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
 }
 if(!process.env.QR_SAMPLE){
+  data.rows[0].loss='loss-making'; data.rows[1].loss=false;
+  data.spring={version:'spring-1',level:20,hold:20,by_range:[[2.2,20.1,15],[5.3,48.1,44.1]],mornings:9,open:false,
+    study:{baskets:20,average:4.2,up:65,at_10:30,worst:-11.2,nifty500:1.6,crash:-40.2,touched:60.3,any_touched:35,any_day:.29},
+    live:{baskets:1,average:1.2,up:100,at_10:0,touched:50},
+    latest:{asof:'2026-12-18',breadth:27.3,week:45.4,signal:false,rows:['A&B','SHARE1','OTHER'].map((symbol,i)=>({symbol,name:'India <Test>',close:120+i,range:6.1,year:80.5,high:-4.2}))},
+    baskets:[{day:'2026-11-18',saved:'2026-11-18T06:31:00+05:30',breadth:17.5,picks:['A&B','LOCKED'],
+      result:{sessions:20,done:true,void:false,end:'2026-12-16',net:1.2,index:.4,rows:[{symbol:'A&B',entry:120,net:2.4,peak:12.5},{symbol:'LOCKED',entry:null,net:null,peak:null}]}}]};
   const report=JSON.parse(fs.readFileSync('backend/rebound_study.json'));
   data.rebound={threshold:10,breadth:9.1,count:100,discount:2,target:10.49,cost:.49,stop:8,history:report.history,
     plans:Object.fromEntries([10,20].map(n=>[n,{...report.limit[n],recovery:report.plans[n].test,
@@ -107,9 +114,17 @@ if(!process.env.QR_SAMPLE){
      assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in '+k);
    };
-   assert.equal(await q.locator('.qr-tabs button').count(),4);
+   assert.equal(await q.locator('.qr-tabs button').count(),5);
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
+   if(!process.env.QR_SAMPLE){
+     await tab('upmove');
+     const text=await q.innerText();
+     for(const t of ['No signal yet.','It needs 20% or lower.','Loss-making','Profitable','Not checked','Could not be bought','+12.50%'])assert.ok(text.includes(t),t);
+     await capture('upmove');
+     await q.screenshot({path:path.join(out,'upmove-full-'+width+'.png')});
+     await tab('today');
+   }
    if(!process.env.QR_SAMPLE){
      await tab('rebound');
      await q.getByText('Paper preview',{exact:true}).waitFor();

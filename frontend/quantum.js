@@ -79,7 +79,7 @@
       '<circle cx="'+(W-5)+'" cy="'+y(series[series.length-1])+'" r="'+(small?2.6:4)+'" fill="currentColor"/></svg>';
   }
 
-  const pages={today:'Today',rebound:'10% test',learned:'What it learned',tools:'Tools'};
+  const pages={today:'Today',upmove:'10% Upmove',rebound:'10% test',learned:'What it learned',tools:'Tools'};
   const plans={5:'5 sessions · +10%',10:'10 sessions · +10%',60:'60 sessions · +20–50%'};
   const fold=(key,title,content)=>'<details data-fold="'+esc(key)+'" class="qr-fold"><summary>'+title+'</summary><div>'+content+'</div></details>';
   const captions={
@@ -260,7 +260,49 @@
         '<p>The trained price model is combined with momentum, delivered value, repeated delivery spikes, disclosed trades, orders, results, filings and news. High delivery means at least 1.5× the median quantity over the 20 sessions preceding the latest close.</p>'+
         '<p>A simulated quantum circuit compares four inputs with strong and weak examples. Each completed day and 20-session period can change model weights. These initial rules are experimental.</p>'+
         '<p>Policy links are estimates. A policy can favour an industry without generating an order for a company. Read the source before relying on it.</p>')+
+      (d.spring?card('10% Upmove','<p>'+upmoveState(d.spring)+'</p>'+btn('data-page="upmove"','Open 10% Upmove')):'')+
       '<div class="qr-flex">'+jump('learned','Check the track record')+jump('newsTrial','Separate news study')+'</div>';
+  }
+  function upmoveState(p){
+    const m=p.latest;
+    if(p.open)return 'A paper basket is open. It ends at the close of its '+p.hold+'th session.';
+    if(!m)return 'The first reading comes with the next market update.';
+    const now=pct(m.breadth,0)+' of liquid shares were above their 20-day average at the close on '+day(m.asof)+'.';
+    return m.signal?'The market has sold off enough. '+now+' The basket is saved before the next open.':'No signal yet. '+now+' It needs '+pct(p.level,0)+' or lower.';
+  }
+  function upmovePage(d){
+    const p=d.spring,top=head('10% Upmove','Volatile, strong shares, bought just after the whole market has sold off. This is the best way we found to catch a 10% rise in 20 sessions. Paper test: no orders and no alerts.');
+    if(!p)return top+empty('The 10% Upmove record is unavailable right now. Saved baskets are not affected.');
+    const t=p.study,l=p.live,m=p.latest;
+    const checked=new Map(d.rows.map(r=>[r.symbol,r.loss]));
+    const profit=x=>{const v=checked.get(x);return v?'<span class="qr-down">Loss-making</span>':v===false?'Profitable':'Not checked';};
+    const link=x=>'<a class="qr-link" href="stock.html?ticker='+encodeURIComponent(x)+'">'+esc(x)+'</a>';
+    return top+
+      card('Is it time?','<p><b>'+upmoveState(p)+'</b></p>'+(m?
+        kpis([['Shares above average now',pct(m.breadth,0)],['A week earlier',pct(m.week,0)],['Signal at or below',pct(p.level,0)]]):'')+
+        note('Signals came about four times a year in the test. Most days the answer is to wait.'))+
+      card(m&&m.signal?'Shares that fit':'Shares to watch',m&&m.rows.length?
+        table(['Share','Profit','Close','Usual daily range','12-month momentum','From 52-week high'],m.rows.map(r=>[link(r.symbol),profit(r.symbol),money(r.close,2),pct(r.range),val(r.year),pct(r.high)]))+
+        note((m.signal?'':'These fit the recipe, but the sell-off has not come. Bought on any day, shares like these averaged only '+sign(t.any_day)+' in 20 sessions. ')+
+          'Ten shares: the most volatile of the stronger half. The list changes every session. Loss-making shares are marked, not removed, because the test did not remove them.'):
+        empty('The list comes with the next market update.'))+
+      card('What are the real odds?',table(['Within 20 sessions, 2022–2026','Rose 10% or more'],[
+          ['This recipe, after a sell-off','<b>'+pct(t.touched,0)+'</b>'],['Any share, any day',pct(t.any_touched,0)]])+
+        '<p>About '+num(100-t.touched,0)+' in 100 never got there, and a basket can lose heavily. The one bought into the 2020 crash lost '+pct(-t.crash)+'. It is not proven.</p>'+
+        table(['Usual daily range','Rose 10%','Fell 10%'],p.by_range.map(r=>[pct(r[0]),pct(r[1],0),pct(r[2],0)]))+
+        note('Volatility shows how far a share can move, not which way. That is why the recipe also needs strength and a sell-off.'))+
+      card('Track record',table(['After costs','Baskets','Shares that rose 10%','Average basket','Made money'],[
+          ['Test, 2022–2026',num(t.baskets,0),pct(t.touched,0),val(t.average),pct(t.up,0)],
+          ['Live, on paper',num(l.baskets,0),pct(l.touched,0),l.average==null?'—':val(l.average),pct(l.up,0)]])+
+        note('Each basket is held to the close of the '+p.hold+'th session. Selling at +10% made less in the test. The Nifty 500 averaged '+sign(t.nifty500)+' over the same windows.'+
+          (p.baskets.length?'':' No live basket yet. '+num(p.mornings,0)+(p.mornings===1?' morning':' mornings')+' checked.')))+
+      p.baskets.map(b=>{
+        const r=b.result;
+        return card('Basket of '+day(b.day),r&&r.void?empty('No prices for its first session, so it is not counted.'):
+          kpis([['Result'+(r&&r.done?'':' so far'),r?val(r.net):'—'],['Nifty 500',r?val(r.index):'—'],['Sessions',(r?r.sessions:0)+' of '+p.hold],['Shares above average',pct(b.breadth,0)]])+
+          table(['Share','Opening price','Highest rise','Net'],(r?r.rows:b.picks.map(x=>({symbol:x}))).map(x=>[link(x.symbol),x.entry==null?(r?'Could not be bought':'—'):money(x.entry,2),val(x.peak),val(x.net)]))+
+          note('Saved '+esc(b.saved.slice(11,16))+' IST, before the open.'));
+      }).join('');
   }
   function reboundPage(d){
     const b=d.rebound;
@@ -815,6 +857,7 @@
       case 'journal':return journal(d);
       case 'learned':return report20(d);
       case 'newsLessons':return learned(d);
+      case 'upmove':return upmovePage(d);
       case 'rank':return ranks(r);
       case 'market':return marketPage(d);
       case 'rotation':case 'news':case 'flow':return evidence(d);

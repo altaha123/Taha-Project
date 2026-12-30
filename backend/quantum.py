@@ -146,6 +146,7 @@ def _industry_map(rows):
 def _statements(symbols,industries,day):
     """Use the existing local store, with no network calls or live-only overlays."""
     import scan
+    import leaders
     import fund_snapshot
     import fundamentals_store
 
@@ -162,6 +163,9 @@ def _statements(symbols,industries,day):
             facts=fund_snapshot.build(*records,sector=industries.get(sym),asof=day)
             if facts and facts.get('filed_at'):
                 result[sym]={k:number(facts.get(k)) for k in FACTS}
+                known=any(number(facts.get(k)) is not None for k in ('pat_ttm_cr','pat_cr'))
+                # The reason, or False for a profit, or None when the filings do not say.
+                result[sym]['loss']=(leaders.loss_text(facts) or False) if known else None
     return result
 
 
@@ -201,6 +205,7 @@ def context(row,scan,levels,delivery,events,day,reference=None):
                 sector_source='scan' if sector else 'directory' if fallback.get('sector') else None,
                 financials_source='scan' if tape.get('financials') else 'filings' if fund else None,
                 delivered=number(d.get('value_x')),shift=number(tape.get('sector_shift')),
+                loss=(fallback.get('financials') or {}).get('loss'),
                 facts=facts,events=[{k:v for k,v in e.items() if k in ('at','kind','text','url','score')}
                                     for e in items])
 
@@ -370,4 +375,10 @@ def feed(payload=None,warm=False):
     if warm or not cached:
         return dict(info,status='building' if due else 'ready')
     _,base,ledger,_=cached
-    return dict(info,status='ready',ledger=ledger,rebound=base.get('rebound'),news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))
+    try:
+        import spring
+        washout=spring.feed()
+    except Exception:
+        log.exception('Spring record unavailable')
+        washout=None
+    return dict(info,spring=washout,rebound=base.get('rebound'),status='ready',ledger=ledger,news=base.get('news'),twenty=base.get('twenty'),**enrich(base,payload,info['asof'],now,session=session,record_catalysts=True))

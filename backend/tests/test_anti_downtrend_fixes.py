@@ -263,7 +263,7 @@ def test_select_picks_vetoes_climax_distribution_live_crash_lagging_sector_and_t
     # because a lone 0.3 press story (< 0.5 CATALYST_REORDER_MIN) must never jump rank!
     assert [r["symbol"] for r in out["rows"]] == ["CLEAN1", "PRESSONLY"]
     assert out["rows"][0]["live_price"] == 202.0
-    assert any("Filtered out by live downtrend / exhaustion guards" in n for n in out["selection_notes"])
+    assert any("Filtered out by the risk checks" in n for n in out["selection_notes"])
 
 
 def test_stage3_month_quick_long_and_confluence_vetoes(monkeypatch):

@@ -847,6 +847,69 @@
     ]
    },
    {
+    "id": "deliv_surge_5d",
+    "label": "Delivery surge 5D",
+    "unit": "x",
+    "group": "Price and momentum",
+    "description": "5-session delivered rupee value divided by the 20-session daily baseline.",
+    "aliases": [
+     "delivery surge",
+     "deliv surge",
+     "delivery multiple",
+     "delivery ratio"
+    ]
+   },
+   {
+    "id": "up_dn_vol",
+    "label": "Up down volume",
+    "unit": "x",
+    "group": "Price and momentum",
+    "description": "20-session volume traded on advancing sessions divided by declining sessions.",
+    "aliases": [
+     "up/down volume",
+     "up down vol",
+     "accumulation ratio",
+     "buying volume ratio"
+    ]
+   },
+   {
+    "id": "coil_10d",
+    "label": "Coil range 10D",
+    "unit": "pct",
+    "group": "Price and momentum",
+    "description": "High to low range of the last 10 sessions as a percentage of price. Lower means tighter coil.",
+    "aliases": [
+     "range 10d",
+     "tightness 10d",
+     "10d range",
+     "coil width"
+    ]
+   },
+   {
+    "id": "sector_flow_score",
+    "label": "Sector flow score",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "0 to 100 daily sector money flow composite for the company's NSE sector.",
+    "aliases": [
+     "sector flow",
+     "money flow score",
+     "sector money flow"
+    ]
+   },
+   {
+    "id": "listing_sessions",
+    "label": "Listing sessions",
+    "unit": "num",
+    "group": "Price and momentum",
+    "description": "Number of NSE daily trading sessions recorded for the stock (under 380 identifies recent IPOs).",
+    "aliases": [
+     "listing age",
+     "sessions listed",
+     "ipo age"
+    ]
+   },
+   {
     "id": "breakout",
     "label": "Breakout",
     "unit": "text",
@@ -950,27 +1013,43 @@
    },
    {
     "name": "Growing sales and profits",
-    "query": "Sales growth 3Y > 15\nProfit growth 3Y > 15\nROE > 15"
+    "query": "Sales growth 3Y > 15\nProfit growth 3Y > 15\nROE > 15\nMarket cap > 500"
    },
    {
     "name": "Low PE with a return on capital",
-    "query": "PE < 15\nPE > 0\nROCE > 15\nMarket cap > 500"
+    "query": "PE < 15\nPE >= 4\nROCE > 15\nDebt to equity < 1\nMarket cap > 500"
    },
    {
     "name": "Latest quarter: sales and profit up 25%",
-    "query": "Sales growth YoY quarter > 25\nProfit growth YoY quarter > 25"
+    "query": "Sales growth YoY quarter > 25\nProfit growth YoY quarter > 25\nMarket cap > 500\nPrice vs DMA 50 > 0"
    },
    {
     "name": "Cash generative",
-    "query": "Free cash flow 3Y > 0\nCash conversion > 1\nNet debt < 0"
+    "query": "Free cash flow 3Y > 0\nCash conversion > 1\nNet debt < 0\nMarket cap > 500"
    },
    {
     "name": "High promoter stake, nothing pledged",
-    "query": "Promoter holding > 60\nPledged percentage = 0\nROE > 12"
+    "query": "Promoter holding > 60\nPledged percentage = 0\nROE > 12\nROE < 125\nMarket cap > 500"
    },
    {
     "name": "Paying dividends out of earnings",
-    "query": "Dividend yield > 2\nDividend payout < 70\nProfit growth 3Y > 5"
+    "query": "Dividend yield > 2\nDividend payout < 70\nProfit growth 3Y > 5\nPE >= 4"
+   },
+   {
+    "name": "Small-cap rocket launchpad",
+    "query": "Market cap < 15000\nUp down volume > 1.8\nCoil range 10D < 10\nReturn 1M > 5"
+   },
+   {
+    "name": "Fresh IPO leaders",
+    "query": "Listing sessions < 380\nReturn 1M > 5\nDown from 52W high < 15"
+   },
+   {
+    "name": "Stealth delivery accumulation",
+    "query": "Delivery surge 5D > 1.4\nCoil range 10D < 9\nSector flow score > 55"
+   },
+   {
+    "name": "Turnaround and earnings inflection",
+    "query": "Profit growth YoY quarter > 30\nSales growth YoY quarter > 15\nPrice vs DMA 50 > 0"
    }
   ],
   "default_columns": [
@@ -5874,12 +5953,13 @@
     }
    }
   },
-  "ROE > 12||": {
+  "ROE > 12\nROE < 125\nNet profit TTM > 0||": {
    "status": 200,
    "body": {
-    "query": "ROE > 12",
+    "query": "ROE > 12\nROE < 125\nNet profit TTM > 0",
     "fields_used": [
-     "roe"
+     "roe",
+     "net_profit_ttm"
     ],
     "columns": [
      {
@@ -5888,6 +5968,13 @@
       "unit": "pct",
       "group": "Returns",
       "description": "Return on equity, latest full year: profit after tax ÷ shareholders' equity."
+     },
+     {
+      "id": "net_profit_ttm",
+      "label": "Net profit TTM",
+      "unit": "cr",
+      "group": "Trailing 12 months",
+      "description": "Profit after tax over the last four quarters."
      },
      {
       "id": "price",
@@ -5942,6 +6029,7 @@
       "price_date": null,
       "tech_date": "2026-12-04",
       "roe": 21.2,
+      "net_profit_ttm": 610.0,
       "price": 812.5,
       "market_cap": 12500.0,
       "pe": 24.1,
@@ -5957,6 +6045,7 @@
       "price_date": null,
       "tech_date": "2026-12-04",
       "roe": 17.5,
+      "net_profit_ttm": 1150.0,
       "price": 1420.0,
       "market_cap": 38000.0,
       "pe": 31.0,

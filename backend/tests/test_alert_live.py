@@ -1576,7 +1576,7 @@ def test_mark_outcomes_tracks_swing_across_days_on_daily_close_and_high(loop, cl
     marked = intraday.mark_outcomes()
     assert marked == 2
     assert a_win["outcome"] == "TARGET" and a_win["swing_days"] == 3 and a_win["r"] == 2.5
-    assert a_stop["outcome"] == "STOP" and a_stop["swing_days"] == 2 and a_stop["r"] == -1.0
+    assert a_stop["outcome"] == "STOP" and a_stop["swing_days"] == 2 and a_stop["r"] == -1.25
     assert a_open["outcome"] is None and a_open["swing_days"] == 4 and a_open["unrealized_pct"] == 4.0
 
 

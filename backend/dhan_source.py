@@ -408,7 +408,11 @@ def daily_ohlcv(symbol: str, days: int = 400, with_today: bool = True, quotes: d
             "Volume": d.get("volume") or [0] * len(d["close"]),
         }, index=idx)
         df = df.dropna(subset=["Close"])
-        if len(df) < 60:
+        # Sixty sessions, or a third of the days asked for when that is fewer.
+        # A flat sixty refused every short request whole: 45 days hold about 31
+        # sessions, so the Swing calls, judged on 45 days of bars, never had
+        # one stop recorded and only their targets reached the record.
+        if len(df) < min(60, days // 3):
             return None
         if with_today:
             df = _append_today(symbol, df) if quotes is None else _append_today(symbol, df, quotes=quotes)

@@ -114,8 +114,12 @@ jobs:
             echo "::error::ALTAHA_ADMIN_KEY is not set, so no scan was started."
             exit 1
           fi
+          # The server scans after each close by its own clock (scan_clock.py),
+          # and this job can start hours late. A scheduled run only fills in
+          # for a scan that is missing or behind; one started by hand always
+          # scans.
           FORCE="true"
-          if [ "${CRON_EXPR}" = "30 2 * * *" ]; then
+          if [ -n "${CRON_EXPR}" ]; then
             FORCE="false"
           fi
           code=$(curl -sS --max-time 120 -o response.json -w "%{http_code}" \
@@ -128,8 +132,8 @@ jobs:
           r = json.load(open("response.json"))
           if r.get("started") or r.get("reason") == "already_running":
               sys.exit(0)
-          if os.environ.get("CRON_EXPR") == "30 2 * * *" and r.get("reason") == "cached":
-              print("Morning pre-market check: yesterday's post-close scan is already fresh.")
+          if os.environ.get("CRON_EXPR") and r.get("reason") == "cached":
+              print("The lists already carry the latest session.")
               sys.exit(0)
           print(f"::error::The scan did not start: {r.get('reason')}. {r.get('message', '')}")
           sys.exit(1)

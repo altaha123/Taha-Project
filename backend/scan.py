@@ -1987,7 +1987,8 @@ def run_scan(progress=None, names=None, checkpoint=None):
     # the watch list — a list of names given by hand is somebody's shortlist.
     if breakouts is not None and names is None:
         try:
-            meta = {sym: {"sector": b.get("sector"), "leader": b.get("score")}
+            meta = {sym: {"sector": b.get("sector"), "leader": b.get("score"),
+                          "loss": leaders.loss_text(b.get("fundamentals"))}
                     for sym, b in blocks.items()}
             breakouts.ingest({str(c["symbol"]).upper(): c.get("bo") for c in main_cands}, meta=meta)
         except Exception:

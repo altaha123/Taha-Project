@@ -22,17 +22,21 @@ OUT = HERE.parents[1] / "frontend" / "tests" / "fixtures" / "query.json"
 ROWS = [
     {"symbol": "ACME", "name": "Acme Chemicals Ltd", "industry": "Chemicals", "fy": "FY26",
      "price": 812.5, "market_cap": 12500.0, "pe": 24.1, "roce": 28.4, "roe": 21.2,
-     "sales_growth_3y": 18.5, "debt_to_equity": 0.12, "sales": 4200.0},
+     "sales_growth_3y": 18.5, "debt_to_equity": 0.12, "sales": 4200.0, "net_profit_ttm": 610.0},
     {"symbol": "BETA", "name": "Beta Pharma Ltd", "industry": "Pharmaceuticals", "fy": "FY26",
      "price": 1420.0, "market_cap": 38000.0, "pe": 31.0, "roce": 22.0, "roe": 17.5,
-     "sales_growth_3y": 12.2, "debt_to_equity": 0.3, "sales": 9100.0},
+     "sales_growth_3y": 12.2, "debt_to_equity": 0.3, "sales": 9100.0, "net_profit_ttm": 1150.0},
     {"symbol": "GAMMA", "name": "Gamma & Sons Ltd", "industry": "Textiles", "fy": "FY26",
      "price": 95.2, "market_cap": 640.0, "pe": None, "roce": 9.0, "roe": -3.0,
-     "sales_growth_3y": -2.0, "debt_to_equity": 1.4, "sales": 800.0},
+     "sales_growth_3y": -2.0, "debt_to_equity": 1.4, "sales": 800.0, "net_profit_ttm": -14.0},
     {"symbol": "DELTA", "name": "Delta Infra Ltd", "industry": "Construction", "fy": "FY26",
      "price": None, "market_cap": None, "pe": None, "roce": 26.0, "roe": None,
      "sales_growth_3y": 30.0, "debt_to_equity": None, "sales": 1500.0},
 ]
+
+# "Makes good money", as its card writes it.
+GOOD = "ROE > 12\nROE < 125\nNet profit TTM > 0"
+GREAT = GOOD.replace("12\n", "18\n", 1)
 
 
 def main():
@@ -54,12 +58,13 @@ def main():
         # What the finder's cards write (frontend/query.js, WISHES), alone and
         # together, and each step on the way, which the bars ask for.
         {"q": "ROE > 12"},
-        {"q": "ROE > 18"},
-        {"q": "ROE > 18\nDebt to equity < 0.5"},
-        {"q": "ROE > 12\nDebt to equity < 0.5"},
+        {"q": GOOD},
+        {"q": GREAT},
+        {"q": GREAT + "\nDebt to equity < 0.5"},
+        {"q": GOOD + "\nDebt to equity < 0.5"},
         {"q": "Debt to equity < 0.5"},
         {"q": "Debt to equity < 0.1"},
-        {"q": "Debt to equity < 0.1\nROE > 18"},
+        {"q": "Debt to equity < 0.1\n" + GREAT},
     ]
     for a in asks:
         params = {"q": a["q"], "limit": "50", "offset": "0"}
@@ -133,7 +138,7 @@ def chart_fixture(c, fields):
         "Relative strength rank > 80",
         'Chart pattern contains "from trigger"\nDistance to trigger < 5',
         'Chart pattern contains "from trigger"',
-        "ROE > 12",
+        GOOD,
     ]
     for q in asks:
         r = c.get("/fundamentals/query", params={"q": q, "limit": "50", "offset": "0"})

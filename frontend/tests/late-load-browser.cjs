@@ -178,12 +178,14 @@ function picture(){
       assert.equal(await page.evaluate(()=>document.documentElement.classList.contains('sh-wait')),false,url+': nothing was waiting');
       assert.equal(await page.evaluate(()=>getComputedStyle(document.getElementById('view-ideahub')).display!=='none'),true,url+': still on Ideas');
       assert.deepEqual(twice(asked),[],url+': nothing is fetched twice');
-      /* The three fonts the first screen is set in are preloaded on every
+      /* The four fonts the first screen is set in are preloaded on every
          page (tokens.css): a ticker symbol that swapped face after the first
-         paint moved the tape by a pixel. Those are for Market itself.
+         paint moved the tape by a pixel. The fourth holds the rupee sign,
+         which the market-cap button on the first screen shows: without it
+         the button moved two pixels (CI, 30 Dec 2026).
          Anything else preloaded would be a later file jumping the queue. */
       assert.equal(await page.evaluate(()=>document.querySelectorAll('link[rel=preload]:not([as=font])').length),0,url+': nothing later is asked for ahead of Market');
-      assert.equal(await page.evaluate(()=>document.querySelectorAll('link[rel=preload][as=font]').length),3,url+': the three first-screen fonts are preloaded');
+      assert.equal(await page.evaluate(()=>document.querySelectorAll('link[rel=preload][as=font]').length),4,url+': the four first-screen fonts are preloaded');
       assert.deepEqual(errors,[],url+': no script errors');
       await context.close();
     }
