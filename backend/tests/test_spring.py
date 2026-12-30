@@ -40,7 +40,8 @@ def prices(fall, k=60, seed=1):
 
 
 def record(db, a, session=SESSION, now=None):
-    spring.record(db, ['2026-12-18'], [f'S{i:02}' for i in range(a.shape[2])], a, a[3], session, now or at(session))
+    names = [f'S{i:02}' for i in range(a.shape[2])]
+    spring.record(db, ['2026-12-18'], names, {s: s+' Ltd' for s in names}, a, a[3], session, now or at(session))
 
 
 def rows(db):
@@ -57,12 +58,18 @@ def test_it_waits_until_the_market_is_washed_out(store):
     record(store, prices(.70))
     (_, level, picks), = rows(store)
     assert level == pytest.approx(.30) and picks is None
+    got = spring.feed()['latest']
+    assert not got['signal'] and got['breadth'] == 30.0 and len(got['rows']) == 10
 
 
 def test_a_washout_saves_ten_shares_once_and_only_before_the_open(store):
     a = prices(.80)
     record(store, a, now=at(SESSION, 9, 15))
     assert rows(store) == []
+    # Too late to save a basket, but the page still shows the reading and the shares.
+    got = spring.feed()
+    assert got['latest']['signal'] and got['latest']['breadth'] == 20.0 and not got['open'] and got['mornings'] == 0
+    assert len(got['latest']['rows']) == 10 and got['latest']['rows'][0]['name'].endswith(' Ltd')
     record(store, a, now=at(SESSION, 9, 14))
     record(store, prices(.90, seed=2), now=at(SESSION, 9, 14))
     (_, level, picks), = rows(store)
@@ -108,8 +115,9 @@ def test_the_grade_matches_a_hand_count_with_a_split_and_a_locked_share(store, m
     got = spring.feed()
     r = got['baskets'][0]['result']
     assert [x['net'] for x in r['rows']] == [pytest.approx(19.51), pytest.approx(-4.49), None, None]
+    assert [x['peak'] for x in r['rows']] == [25.0, pytest.approx(4.0), None, None]
     assert r['net'] == pytest.approx((19.51-4.49)/4, abs=.01) and r['index'] == 5.0 and r['done'] and not got['open']
-    assert got['live'] == dict(baskets=1, average=r['net'], up=100.0, at_10=0.0)
+    assert got['live'] == dict(baskets=1, average=r['net'], up=100.0, at_10=0.0, touched=50.0)
     assert json.loads(store.execute('SELECT result FROM spring').fetchone()[0]) == r
 
 
@@ -124,7 +132,10 @@ def test_a_basket_whose_first_session_never_traded_is_not_counted(store, monkeyp
 def test_the_page_quotes_the_published_study():
     study = json.loads((Path(__file__).parents[2]/'research'/'spring-lab.json').read_text())
     late, early = study['holdout'], study['dev'][study['chosen']]
-    assert spring.STUDY == dict({k: late[k] for k in ('baskets', 'average', 'up', 'at_10', 'worst', 'nifty500')}, crash=early['worst'])
+    moves = json.loads((Path(__file__).parents[2]/'research'/'volatility-lab.json').read_text())
+    assert spring.STUDY == dict({k: late[k] for k in ('baskets', 'average', 'up', 'at_10', 'worst', 'nifty500')}, crash=early['worst'],
+                                touched=late['shares_touching_10'], any_day=late['random_dates_average'], any_touched=moves['holdout']['any_share']['hit'])
+    assert spring.BY_RANGE == tuple((r['daily_range'], r['up_10'], r['down_10']) for r in moves['by_volatility'])
     assert study['verdict'] == dict(minimum=False, average=False, edge=True)
 
 
@@ -133,3 +144,9 @@ def test_a_spring_fault_never_stops_the_desk(store, monkeypatch):
     monkeypatch.setattr(feed, 'rank', lambda *a: [])
     monkeypatch.setattr(feed, '_freeze', lambda *a: None)
     assert feed.build(SESSION, SESSION, at(SESSION))['rows'] == []
+
+
+def test_a_loss_is_told_apart_from_a_profit_and_from_no_figures():
+    import quantum
+    row = lambda fund: quantum.context(dict(symbol='A'), {}, {}, {}, {}, '2026-12-18', dict(financials=fund))['loss']
+    assert row(dict(loss='loss-making')) == 'loss-making' and row(dict(loss=False)) is False and row(None) is None

@@ -46,10 +46,13 @@ if(!process.env.QR_SAMPLE){
   data.ledger={learning,days:0,version:"test",books:{plans:{60:{pending:null,closed:0}}},stats:Object.fromEntries([2,5,10,20,60].map(n=>[n,{verified:0,hits:0,missing:0,all_count:0,rows:[]}]))};
 }
 if(!process.env.QR_SAMPLE){
-  data.spring={version:'spring-1',level:20,hold:20,study:{baskets:20,average:4.2,up:65,at_10:30,worst:-11.2,nifty500:1.6,crash:-40.2},mornings:9,open:true,
-    live:{baskets:0,average:null,up:null,at_10:null},latest:{day:'2026-12-21',asof:'2026-12-18',saved:'2026-12-21T06:31:00+05:30',breadth:17.5},
-    baskets:[{day:'2026-12-21',saved:'2026-12-21T06:31:00+05:30',breadth:17.5,picks:['A&B','LOCKED'],
-      result:{sessions:3,done:false,void:false,end:'2026-12-23',net:1.2,index:.4,rows:[{symbol:'A&B',entry:120,net:2.4},{symbol:'LOCKED',entry:null,net:null}]}}]};
+  data.rows[0].loss='loss-making'; data.rows[1].loss=false;
+  data.spring={version:'spring-1',level:20,hold:20,by_range:[[2.2,20.1,15],[5.3,48.1,44.1]],mornings:9,open:false,
+    study:{baskets:20,average:4.2,up:65,at_10:30,worst:-11.2,nifty500:1.6,crash:-40.2,touched:60.3,any_touched:35,any_day:.29},
+    live:{baskets:1,average:1.2,up:100,at_10:0,touched:50},
+    latest:{asof:'2026-12-18',breadth:27.3,week:45.4,signal:false,rows:['A&B','SHARE1','OTHER'].map((symbol,i)=>({symbol,name:'India <Test>',close:120+i,range:6.1,year:80.5,high:-4.2}))},
+    baskets:[{day:'2026-11-18',saved:'2026-11-18T06:31:00+05:30',breadth:17.5,picks:['A&B','LOCKED'],
+      result:{sessions:20,done:true,void:false,end:'2026-12-16',net:1.2,index:.4,rows:[{symbol:'A&B',entry:120,net:2.4,peak:12.5},{symbol:'LOCKED',entry:null,net:null,peak:null}]}}]};
   data.twenty={session:data.session,asof:data.asof,observed:'2026-12-21T08:55:00+05:30',saved:'2026-12-21T08:55:01+05:30',
     coverage:{delivery:'15 of 15 shares',news:'ready',policy:'2 recent items'},screened:153,eligible:31,
     rows:Array.from({length:15},(_,i)=>({symbol:i?'SHARE'+i:'A&B',name:'India <Test>',sector:'Capital Goods',
@@ -96,7 +99,7 @@ if(!process.env.QR_SAMPLE){
    const tab=async k=>q.locator('.qr-tabs [data-page="'+k+'"]').click();
    const move=async k=>{
      await tab('tools');
-     assert.equal(await q.locator('.qr-directory button').count(),20);
+     assert.equal(await q.locator('.qr-directory button').count(),19);
      await q.locator('.qr-directory [data-page="'+k+'"]').click();
    };
    const capture=async k=>{
@@ -106,9 +109,17 @@ if(!process.env.QR_SAMPLE){
      assert.doesNotMatch(await q.innerText(),/undefined|NaN|Infinity/);
      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)<=width,'overflow in '+k);
    };
-   assert.equal(await q.locator('.qr-tabs button').count(),3);
+   assert.equal(await q.locator('.qr-tabs button').count(),4);
    assert.equal(await q.locator('.qr-candidate[open]').count(),0);
    await capture('today');
+   if(!process.env.QR_SAMPLE){
+     await tab('upmove');
+     const text=await q.innerText();
+     for(const t of ['No signal yet.','It needs 20% or lower.','Loss-making','Profitable','Not checked','Could not be bought','+12.50%'])assert.ok(text.includes(t),t);
+     await capture('upmove');
+     await q.screenshot({path:path.join(out,'upmove-full-'+width+'.png')});
+     await tab('today');
+   }
    if(!process.env.QR_SAMPLE){
      assert.equal(await q.locator('.qr-twenty').count(),5);
      for(const k of [10,15,5]){
@@ -195,7 +206,7 @@ if(!process.env.QR_SAMPLE){
    await q.getByText('No eligible share matches your search.').waitFor();
    await q.locator('#qr-search').fill('');
    if(width<500)assert.equal(await q.locator('.qr-draw').first().evaluate(el=>getComputedStyle(el).animationName),'none');
-   for(const k of ['rank','market','rotation','flow','news','breaks','strategies','exit','weights','replay','validation','spring','models','paper','quantum']){
+   for(const k of ['rank','market','rotation','flow','news','breaks','strategies','exit','weights','replay','validation','models','paper','quantum']){
     await move(k);
     if(k==='replay'){
      await q.locator('[data-fold="assumptions"] summary').click();
@@ -231,12 +242,12 @@ if(!process.env.QR_SAMPLE){
    down=false;
    await q.getByText('Check again').click();
    await q.locator('.qr-today').waitFor();
-   // The Quant Desk: hidden without the owner's key (20 tools above), working with it, gone when refused.
+   // The Quant Desk: hidden without the owner's key (19 tools above), working with it, gone when refused.
    await page.evaluate(()=>localStorage.setItem('altaha-admin-key','good'));
    await page.goto(url);
    await q.locator('.qr-today').waitFor();
    await tab('tools');
-   assert.equal(await q.locator('.qr-directory button').count(),21);
+   assert.equal(await q.locator('.qr-directory button').count(),20);
    await q.locator('.qr-directory [data-page="desk"]').click();
    await q.getByText('Scorecard',{exact:true}).waitFor();
    await q.getByText('Held, but not ranked today: GONE.').waitFor();

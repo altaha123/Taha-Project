@@ -323,8 +323,8 @@ def build(last, session, now):
         rows = rank(db, last)
         _freeze(db, rows, session, now)
         try:
-            days, symbols, _, a, raw = matrix(db, last, desk.WINDOW)
-            spring.record(db, days, symbols, a, raw, session, now)
+            days, symbols, names, a, raw = matrix(db, last, desk.WINDOW)
+            spring.record(db, days, symbols, names, a, raw, session, now)
         except Exception:
             log.exception('Spring could not be recorded for %s', session)
         version = desk.model()['version']

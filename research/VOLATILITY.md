@@ -38,3 +38,9 @@ At market washouts (`SPRING.md`) the law's hits rose to 63% in 2017-21 and 55% i
 choice, volatile shares among the stronger half, did better: 66% and 60%, and averaged +4.7% and +4.2% held for
 20 sessions. Selling at +10% cut that to 2.0% and 2.9%. So the best answer found here is three things together: a
 volatile share, a strong one, and a market that has just sold off.
+
+## Where it is shown
+
+Quantum Research, the "10% Upmove" tab: `backend/spring.py` and `upmovePage` in `frontend/quantum.js`. It shows how
+close the washout is, the ten shares that fit today, these odds, and a paper record of every basket. The rule is
+Spring's, unchanged. Loss-making shares are marked and not removed, because the study did not remove them.
