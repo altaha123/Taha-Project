@@ -258,7 +258,7 @@
         { id: 'proof', title: 'Our record', stack: true }
       ],
       items: [
-        { tab: 'ideahub', label: 'Overview', icon: 'bulb', hint: 'Fundamentals, Technicals & Charts and Intraday Alerts', kw: 'ideas find discover picks stock picks home fundamentals technicals charts swing month after results earnings quarterly long term compounders quality breakouts trend pullbacks swing dips money flow emerging best top ranked universe scan' },
+        { tab: 'ideahub', label: 'Overview', icon: 'bulb', hint: 'Fundamentals, Technicals & Charts and Intraday Alerts', kw: 'ideas find discover picks stock picks home fundamentals technicals charts alpha 20 demat recoil 10% 20 days swing month after results earnings quarterly long term compounders quality breakouts trend pullbacks swing dips money flow emerging best top ranked universe scan' },
         /* Alerts moved here from Market: the calls are the Intraday door on
            Ideas' own page, which section 'discover' with tab 'live' opens
            (nav.js sends every old way of asking for Alerts there). The full

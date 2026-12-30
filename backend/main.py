@@ -1433,6 +1433,13 @@ def beta_ideas(confirm: str = ""):
     return beta_feed.feed(_state.get("payload"), confirm, dhan)
 
 
+@app.get("/ideas/alpha20")
+def alpha20_ideas(confirm: str = ""):
+    """Long-only 20-session (+10% net target) Demat Elasticity & Recoil snapshot."""
+    import alpha20_feed
+    return alpha20_feed.feed(_state.get("payload"), confirm, dhan)
+
+
 @app.get("/ideas/quantum")
 def quantum_research():
     """Daily long-only signals with versioned, forward-only observations."""
